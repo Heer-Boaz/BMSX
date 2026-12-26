@@ -45,12 +45,11 @@ void main() {
 constexpr std::array<GLfloat, 6> kImportVertices{-1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f};
 constexpr std::array<GLES2AttributeBinding, 1> kImportAttributes{{{0u, "a_position"}}};
 
-void copyPackedGx16Rows(const GxGpuSoftwareState& software, const GxGpuPcrtcCircuit& circuit,
+void copyPackedLinearRows(const GxGpuSoftwareState& software, const GxGpuPcrtcCircuit& circuit,
 	u8* target, size_t width) {
 	const auto& vram = software.vram;
-	u32 address = circuit.framebufferBaseWord + circuit.linearFieldSourceY * circuit.framebufferWidth
-		+ circuit.framebufferX;
-	const u32 rowAdvance = circuit.linearFieldSourceRowStep * circuit.framebufferWidth;
+	u32 address = circuit.linearFieldSourceY * GX_GPU_VRAM_X_ADDRESS_PERIOD + circuit.framebufferX;
+	const u32 rowAdvance = circuit.linearFieldSourceRowStep * GX_GPU_VRAM_X_ADDRESS_PERIOD;
 	for (u32 row = 0; row < circuit.fieldDisplayLineCount; ++row) {
 		const size_t start = address & software.vramWordMask;
 		const size_t first = std::min(width, vram.size() - start);
@@ -133,14 +132,14 @@ void executeGxGpuPass(GPUBackend* backend, VideoPresenter*, void* fbo,
 	Clock::time_point scanoutStart;
 	if (profile != nullptr) scanoutStart = Clock::now();
 	const auto& scanout = output.pcrtcScanout;
-	const bool packed = !scanout.interlaced && scanout.compositionPath == GX_GPU_PCRTC_COMPOSE_GX16_DIRECT_CIRCUIT1
+	const bool packed = !scanout.interlaced && scanout.compositionPath == GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1
 		&& static_cast<u32>(state.width) == scanout.outputWidth && static_cast<u32>(state.height) == scanout.outputHeight;
 	const size_t bytes = pixels * (packed ? sizeof(u16) : sizeof(u32));
 	gx.scanoutPixels.resize((bytes + sizeof(u32) - 1u) / sizeof(u32));
 	if (packed) {
 		// We did not compose a retained interlaced field.
 		gx.software.interlacedValid = false;
-		copyPackedGx16Rows(gx.software, scanout.circuits[0u],
+		copyPackedLinearRows(gx.software, scanout.circuits[0u],
 			reinterpret_cast<u8*>(gx.scanoutPixels.data()), state.width);
 	} else {
 		scanoutGxGpuSoftwareVram(gx.software, gx.scanoutPixels.data(), state.width,

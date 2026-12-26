@@ -12,14 +12,14 @@ const operations = [
 		constant: 'GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB',
 		generic: `const source = READ_PIXEL;
 			target[output] = (source & 0x00ffffff) | (target[output] & 0xff000000);`,
-		gx16: `const word = rawWordAtAddress(software, address);
+		linear: `const word = rawWordAtAddress(software, address);
 			target[output] = (GX_GPU_SOFTWARE_RGB555_RGBA[word] & 0x00ffffff) | (target[output] & 0xff000000);`,
 	},
 	{
 		name: 'RawRgba',
 		constant: 'GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA',
 		generic: 'target[output] = READ_PIXEL >>> 0;',
-		gx16: `const word = rawWordAtAddress(software, address);
+		linear: `const word = rawWordAtAddress(software, address);
 			target[output] = GX_GPU_SOFTWARE_RGB555_RGBA[word];`,
 	},
 	{
@@ -27,7 +27,7 @@ const operations = [
 		constant: 'GX_GPU_PCRTC_SCANOUT_DRAW_RAW_ALPHA',
 		generic: `const source = READ_PIXEL;
 			target[output] = (target[output] & 0x00ffffff) | (source & 0xff000000);`,
-		gx16: 'target[output] = (target[output] & 0x00ffffff) | ((rawWordAtAddress(software, address) & 0x8000) << 16);',
+		linear: 'target[output] = (target[output] & 0x00ffffff) | ((rawWordAtAddress(software, address) & 0x8000) << 16);',
 	},
 	{
 		name: 'BlendSourceRgb',
@@ -37,7 +37,7 @@ const operations = [
 			const blendAlpha = (doubledAlpha | -(doubledAlpha >>> 8)) & 0xff;
 			const destination = target[output];
 			target[output] = blendOutputRgba(destination, source, blendAlpha, destination & 0xff000000);`,
-		gx16: `const word = rawWordAtAddress(software, address);
+		linear: `const word = rawWordAtAddress(software, address);
 			const sourceMask = -(word >>> 15);
 			const destination = target[output];
 			const rgb = (GX_GPU_SOFTWARE_RGB555_RGBA[word] & sourceMask & 0x00ffffff) | (destination & ~sourceMask & 0x00ffffff);
@@ -50,7 +50,7 @@ const operations = [
 			const doubledAlpha = source >>> 23 & 0x1fe;
 			const blendAlpha = (doubledAlpha | -(doubledAlpha >>> 8)) & 0xff;
 			target[output] = blendOutputRgba(target[output], source, blendAlpha, source & 0xff000000);`,
-		gx16: `const word = rawWordAtAddress(software, address);
+		linear: `const word = rawWordAtAddress(software, address);
 			const sourceMask = -(word >>> 15);
 			const destination = target[output];
 			const rgb = (GX_GPU_SOFTWARE_RGB555_RGBA[word] & sourceMask & 0x00ffffff) | (destination & ~sourceMask & 0x00ffffff);
@@ -62,7 +62,7 @@ const operations = [
 		generic: `const source = READ_PIXEL;
 			const destination = target[output];
 			target[output] = blendOutputRgba(destination, source, blendAlpha, destination & 0xff000000);`,
-		gx16: `const word = rawWordAtAddress(software, address);
+		linear: `const word = rawWordAtAddress(software, address);
 			const destination = target[output];
 			target[output] = blendOutputRgba(destination, GX_GPU_SOFTWARE_RGB555_RGBA[word], blendAlpha, destination & 0xff000000);`,
 	},
@@ -71,7 +71,7 @@ const operations = [
 		constant: 'GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGBA',
 		generic: `const source = READ_PIXEL;
 			target[output] = blendOutputRgba(target[output], source, blendAlpha, source & 0xff000000);`,
-		gx16: `const word = rawWordAtAddress(software, address);
+		linear: `const word = rawWordAtAddress(software, address);
 			target[output] = blendOutputRgba(
 				target[output],
 				GX_GPU_SOFTWARE_RGB555_RGBA[word],
@@ -81,47 +81,17 @@ const operations = [
 	},
 ];
 
-const storages = [
-	{ name: 'Ct32', constant: 'GX_GPU_PCRTC_STORAGE_CT32', reader: 'circuitPixelCt32(software, circuit, sourceX, sourceY)' },
-	{ name: 'Ct24', constant: 'GX_GPU_PCRTC_STORAGE_CT24', reader: 'circuitPixelCt24(software, circuit, sourceX, sourceY)' },
-	{ name: 'Ct16', constant: 'GX_GPU_PCRTC_STORAGE_CT16', reader: 'circuitPixelCt16(software, circuit, sourceX, sourceY)' },
-	{ name: 'Ct16S', constant: 'GX_GPU_PCRTC_STORAGE_CT16S', reader: 'circuitPixelCt16S(software, circuit, sourceX, sourceY)' },
-	{ name: 'Gpu24', constant: 'GX_GPU_PCRTC_STORAGE_GPU24', reader: 'circuitPixelGpu24(software, circuit, sourceX, sourceY)' },
-	{ name: 'Gx16', constant: 'GX_GPU_PCRTC_STORAGE_GX16', reader: 'circuitPixelGx16(software, circuit, sourceX, sourceY)' },
-	{ name: 'Zero', constant: 'GX_GPU_PCRTC_STORAGE_ZERO', reader: '0' },
-];
-
 function indent(text, tabs) {
 	const prefix = '\t'.repeat(tabs);
 	return text.split('\n').map(line => `${prefix}${line.replace(/^\t+/, '')}`).join('\n');
 }
 
-function genericFunction(operation, storage) {
-	const body = operation.generic.replaceAll('READ_PIXEL', storage.reader);
+function genericFunction(operation) {
+	const body = operation.generic.replaceAll('READ_PIXEL', 'circuitPixel(software, sourceX, sourceY)');
 	const blendAlpha = operation.name.startsWith('BlendConstant')
 		? '\tconst blendAlpha = scanout.blendAlpha;\n'
 		: '';
-	if (storage.name === 'Zero') {
-		return `function writeGeneric${storage.name}${operation.name}Rows(
-	state: GxGpuPipelineState,
-	target: Uint32Array,
-	scanout: GxGpuPcrtcScanout,
-	circuit: GxGpuPcrtcCircuit,
-): void {
-	const left = circuit.displayX;
-	const right = circuit.displayRight;
-${blendAlpha}\tlet outputY = circuit.fieldDisplayY;
-	for (let line = 0; line < circuit.fieldDisplayLineCount; line += 1) {
-		let output = outputY * state.width + left;
-		for (let outputX = left; outputX < right; outputX += 1) {
-${indent(body, 3)}
-			output += 1;
-		}
-		outputY += scanout.outputRowStep;
-	}
-}`;
-	}
-	return `function writeGeneric${storage.name}${operation.name}Rows(
+	return `function writeGeneric${operation.name}Rows(
 	software: GxGpuSoftwareState,
 	state: GxGpuPipelineState,
 	target: Uint32Array,
@@ -159,11 +129,11 @@ ${indent(body, 3)}
 }`;
 }
 
-function gx16Function(operation) {
+function linearFunction(operation) {
 	const blendAlpha = operation.name.startsWith('BlendConstant')
 		? '\tconst blendAlpha = scanout.blendAlpha;\n'
 		: '';
-	return `function writeGx16${operation.name}Rows(
+	return `function writeLinear${operation.name}Rows(
 	software: GxGpuSoftwareState,
 	state: GxGpuPipelineState,
 	target: Uint32Array,
@@ -175,12 +145,11 @@ function gx16Function(operation) {
 ${blendAlpha}	let sourceY = circuit.linearFieldSourceY;
 	let outputY = circuit.fieldDisplayY;
 	for (let line = 0; line < circuit.fieldDisplayLineCount; line += 1) {
-		let address = circuit.framebufferBaseWord
-			+ sourceY * circuit.framebufferWidth
+		let address = sourceY * GX_GPU_VRAM_X_ADDRESS_PERIOD
 			+ circuit.framebufferX + left - circuit.displayX;
 		let output = outputY * state.width + left;
 		for (let outputX = left; outputX < right; outputX += 1) {
-${indent(operation.gx16, 3)}
+${indent(operation.linear, 3)}
 			address += 1;
 			output += 1;
 		}
@@ -191,40 +160,25 @@ ${indent(operation.gx16, 3)}
 }
 
 const imports = operations.map(operation => `\t${operation.constant},`).join('\n');
-const storageImports = storages.map(storage => `\t${storage.constant},`).join('\n');
-const gx16Functions = operations.map(gx16Function).join('\n\n');
-const genericFunctions = operations.flatMap(operation => storages.map(storage => genericFunction(operation, storage))).join('\n\n');
-const gx16Cases = operations.map(operation => `\t\tcase ${operation.constant}:
-			writeGx16${operation.name}Rows(software, state, target, scanout, circuit);
+const linearFunctions = operations.map(linearFunction).join('\n\n');
+const genericFunctions = operations.map(genericFunction).join('\n\n');
+const linearCases = operations.map(operation => `\t\tcase ${operation.constant}:
+			writeLinear${operation.name}Rows(software, state, target, scanout, circuit);
 			return;`).join('\n');
-const genericCases = operations.map(operation => {
-	const storageCases = storages.map(storage => `\t\t\t\tcase ${storage.constant}:
-					writeGeneric${storage.name}${operation.name}Rows(${storage.name === 'Zero' ? '' : 'software, '}state, target, scanout, circuit);
-					return;`).join('\n');
-	return `\t\tcase ${operation.constant}:
-			switch (circuit.framebufferStoragePath) {
-${storageCases}
-			}
-			return;`;
-}).join('\n');
+const genericCases = operations.map(operation => `\t\tcase ${operation.constant}:
+			writeGeneric${operation.name}Rows(software, state, target, scanout, circuit);
+			return;`).join('\n');
 
 const source = `// Generated by scripts/render/generate_gx_gpu_software_scanout_specializations.mjs. Do not edit.
-// disable normalized_ast_duplicate_pattern repeated_statement_sequence_pattern repeated_expression_pattern -- generated storage and operation specialization is guarded by the generator check.
+// disable normalized_ast_duplicate_pattern repeated_statement_sequence_pattern repeated_expression_pattern -- generated operation specialization is guarded by the generator check.
 import {
 ${imports}
 	GX_GPU_PCRTC_SCANOUT_DRAW_NONE,
 	GX_GPU_PCRTC_SOURCE_DIVISION_SHIFT,
-${storageImports}
 	type GxGpuPcrtcCircuit,
 	type GxGpuPcrtcScanout,
 } from '../../../machine/devices/gx/gpu_pcrtc';
-import {
-	gxGpuLocalMemoryAddress16,
-	gxGpuLocalMemoryAddress16S,
-	gxGpuLocalMemoryAddress32,
-	gxGpuLocalMemoryAddressGpu24,
-	gxGpuLocalMemoryAddressGx16,
-} from '../../../machine/devices/gx/gpu_local_memory';
+import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import type { GxGpuPipelineState } from '../backend';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 import { GX_GPU_SOFTWARE_RGB555_RGBA } from './gx_gpu_scanout_palette';
@@ -241,63 +195,15 @@ function blendOutputRgba(destination: number, source: number, blendAlpha: number
 	return (red | (green << 8) | (blue << 16) | outputAlpha) >>> 0;
 }
 
-function circuitPixelCt32(software: GxGpuSoftwareState, circuit: GxGpuPcrtcCircuit, sourceX: number, sourceY: number): number {
-	const address = gxGpuLocalMemoryAddress32(
-		circuit.framebufferBaseWord,
-		circuit.framebufferPagesPerRow,
-		sourceX,
-		sourceY,
-	);
-	const low = rawWordAtAddress(software, address);
-	const high = rawWordAtAddress(software, address + 1);
-	return low | ((high & 0xff) << 16) | ((high >>> 8) << 24);
+function circuitPixel(software: GxGpuSoftwareState, sourceX: number, sourceY: number): number {
+	return GX_GPU_SOFTWARE_RGB555_RGBA[rawWordAtAddress(software, sourceY * GX_GPU_VRAM_X_ADDRESS_PERIOD + sourceX)];
 }
 
-function circuitPixelCt24(software: GxGpuSoftwareState, circuit: GxGpuPcrtcCircuit, sourceX: number, sourceY: number): number {
-	const address = gxGpuLocalMemoryAddress32(
-		circuit.framebufferBaseWord,
-		circuit.framebufferPagesPerRow,
-		sourceX,
-		sourceY,
-	);
-	const low = rawWordAtAddress(software, address);
-	return low | ((rawWordAtAddress(software, address + 1) & 0xff) << 16) | 0x80000000;
-}
-
-function circuitPixelCt16(software: GxGpuSoftwareState, circuit: GxGpuPcrtcCircuit, sourceX: number, sourceY: number): number {
-	const word = rawWordAtAddress(software, gxGpuLocalMemoryAddress16(
-		circuit.framebufferBaseWord, circuit.framebufferPagesPerRow, sourceX, sourceY));
-	return GX_GPU_SOFTWARE_RGB555_RGBA[word];
-}
-
-function circuitPixelCt16S(software: GxGpuSoftwareState, circuit: GxGpuPcrtcCircuit, sourceX: number, sourceY: number): number {
-	const word = rawWordAtAddress(software, gxGpuLocalMemoryAddress16S(
-		circuit.framebufferBaseWord, circuit.framebufferPagesPerRow, sourceX, sourceY));
-	return GX_GPU_SOFTWARE_RGB555_RGBA[word];
-}
-
-function circuitPixelGpu24(software: GxGpuSoftwareState, circuit: GxGpuPcrtcCircuit, sourceX: number, sourceY: number): number {
-	const first = rawWordAtAddress(software, gxGpuLocalMemoryAddressGpu24(
-		circuit.framebufferBaseWord, circuit.framebufferPagesPerRow, sourceX, sourceY, 0));
-	const second = rawWordAtAddress(software, gxGpuLocalMemoryAddressGpu24(
-		circuit.framebufferBaseWord, circuit.framebufferPagesPerRow, sourceX, sourceY, 1));
-	const rgb = (sourceX & 1) === 0
-		? first | ((second & 0xff) << 16)
-		: (first >>> 8) | (second << 8);
-	return rgb | 0x80000000;
-}
-
-function circuitPixelGx16(software: GxGpuSoftwareState, circuit: GxGpuPcrtcCircuit, sourceX: number, sourceY: number): number {
-	const word = rawWordAtAddress(software, gxGpuLocalMemoryAddressGx16(
-		circuit.framebufferBaseWord, circuit.framebufferWidth, sourceX, sourceY));
-	return GX_GPU_SOFTWARE_RGB555_RGBA[word];
-}
-
-${gx16Functions}
+${linearFunctions}
 
 ${genericFunctions}
 
-export function writeGx16CircuitRows(
+export function writeLinearCircuitRows(
 	software: GxGpuSoftwareState,
 	state: GxGpuPipelineState,
 	target: Uint32Array,
@@ -308,7 +214,7 @@ export function writeGx16CircuitRows(
 	switch (drawPath) {
 		case GX_GPU_PCRTC_SCANOUT_DRAW_NONE:
 			return;
-${gx16Cases}
+${linearCases}
 	}
 }
 

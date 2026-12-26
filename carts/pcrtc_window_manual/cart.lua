@@ -9,11 +9,9 @@ local gp0<const>: *word = 0x0801023c
 local gp1<const>: *word = 0x08010240
 local pmode<const>: *word = 0x08010354
 local framebuffer1<const>: *word = 0x0801035c
-local source1<const>: *word = 0x08010360
 local window1<const>: *word = 0x08010364
 local extent1<const>: *word = 0x08010368
 local framebuffer2<const>: *word = 0x0801036c
-local source2<const>: *word = 0x08010370
 local window2<const>: *word = 0x08010374
 local extent2<const>: *word = 0x08010378
 local pcrtc_csr<const>: *word = 0x080103d4
@@ -52,12 +50,10 @@ result.system_origin, result.system_size = system_vram_region()
 *irq_mask = 0
 *pcrtc_csr = 0x00000200
 *pmode = 0
-*framebuffer1 = 0x000fa000
-*source1 = 0
+*framebuffer1 = 0
 *window1 = 0x018553a8
 *extent1 = 0x0005f1ff
-*framebuffer2 = 0x000fa000
-*source2 = 0
+*framebuffer2 = 0
 *window2 = 0x018252a8
 *extent2 = 0x000bf3ff
 *gp1 = 0x09000000
@@ -91,7 +87,7 @@ while result.vblank_sequence == before_a do
 	await interrupt
 end
 result.after_vblank[0] = result.vblank_sequence
-result.programmed_source[0] = *source1
+result.programmed_source[0] = *framebuffer1
 result.programmed_window[0] = *window1
 result.completed_phase = 1
 local hold_a<const> = result.vblank_sequence
@@ -101,7 +97,7 @@ end
 
 -- B: change only the circuit-1 source origin, not pixels or display geometry.
 *irq_mask = 0
-*source1 = 0x00008020
+*framebuffer1 = 0x00008020
 *irq_ack = 0x00000004
 local before_b<const> = result.vblank_sequence
 result.before_vblank[1] = before_b
@@ -110,7 +106,7 @@ while result.vblank_sequence == before_b do
 	await interrupt
 end
 result.after_vblank[1] = result.vblank_sequence
-result.programmed_source[1] = *source1
+result.programmed_source[1] = *framebuffer1
 result.programmed_window[1] = *window1
 result.completed_phase = 2
 local hold_b<const> = result.vblank_sequence
@@ -129,7 +125,7 @@ while result.vblank_sequence == before_c do
 	await interrupt
 end
 result.after_vblank[2] = result.vblank_sequence
-result.programmed_source[2] = *source1
+result.programmed_source[2] = *framebuffer1
 result.programmed_window[2] = *window1
 result.completed_phase = 3
 while true do

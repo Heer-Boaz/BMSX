@@ -147,17 +147,7 @@ $(REPORTS)/video-timing.json: tools/video_timing.py design/video_baseline.json $
 	$(CAD) tools/video_timing.py
 $(REPORTS)/video-profile.json: tools/video_profile.py tools/video_timing.py design/analog_video_profile.json design/video_baseline.json design/video_output.json tools/video_circuit.py $(REPORTS)/video-circuit.json ../docs/book1/pcrtc.md ../machine/ts/machine/devices/gx/gpu_pcrtc.ts ../machine/cpp/machine/devices/gx/gpu_pcrtc.cpp
 	$(CAD) tools/video_profile.py
-build/video-memory: tests/video_memory.cpp ../machine/cpp/machine/devices/gx/gpu_local_memory.h ../machine/cpp/spec/gx/vram.h
-	@mkdir -p $(@D)
-	$(CXX) -std=c++20 -O2 -MMD -MP -I../machine/cpp $< -o $@
--include build/video-memory.d
-$(REPORTS)/video-memory-cpp.json: build/video-memory
-	@mkdir -p $(@D)
-	$< > $@
-$(REPORTS)/video-memory-ts.json: tests/video_memory.ts ../machine/ts/machine/devices/gx/gpu_local_memory.ts ../machine/ts/spec/gx/vram.ts
-	@mkdir -p $(@D)
-	$(TSX) $< > $@
-analyses: $(REPORTS)/system-bus-timing.json $(REPORTS)/thermal.json $(REPORTS)/video-circuit.json $(REPORTS)/video-timing.json $(REPORTS)/video-profile.json $(REPORTS)/video-memory-cpp.json $(REPORTS)/video-memory-ts.json
+analyses: $(REPORTS)/system-bus-timing.json $(REPORTS)/thermal.json $(REPORTS)/video-circuit.json $(REPORTS)/video-timing.json $(REPORTS)/video-profile.json
 
 build/tests/system_bus_%.vvp: rtl/system_bus_master.sv tests/system_bus_tb.sv
 	@mkdir -p $(@D)
@@ -393,11 +383,8 @@ $(REPORTS)/gfx-pcrtc-pipeline-rtl.txt: build/tests/gfx_pcrtc_sample_pipeline.vvp
 $(REPORTS)/gfx-pcrtc-pipeline-synthesis.txt $(EXPORTS)/rtl/gfx_pcrtc_sample_pipeline.json &: rtl/gfx_pcrtc_sample_pipeline.sv
 	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
 	$(YOSYS) -l $(REPORTS)/gfx-pcrtc-pipeline-synthesis.txt -p 'read_verilog -sv $^; hierarchy -check -top gfx_pcrtc_sample_pipeline; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/gfx_pcrtc_sample_pipeline.json' > /dev/null
-$(REPORTS)/gfx-pcrtc-pipeline-circuit2-synthesis.txt $(EXPORTS)/rtl/gfx_pcrtc_sample_pipeline_circuit2.json &: rtl/gfx_pcrtc_sample_pipeline.sv
-	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
-	$(YOSYS) -l $(REPORTS)/gfx-pcrtc-pipeline-circuit2-synthesis.txt -p 'read_verilog -sv $^; chparam -set CIRCUIT2 1 gfx_pcrtc_sample_pipeline; hierarchy -check -top gfx_pcrtc_sample_pipeline; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/gfx_pcrtc_sample_pipeline_circuit2.json' > /dev/null
 .PHONY: check-gfx-pcrtc-pipeline
-check-gfx-pcrtc-pipeline: $(REPORTS)/gfx-pcrtc-sample-cpp.txt $(REPORTS)/gfx-pcrtc-pipeline-rtl.txt $(REPORTS)/gfx-pcrtc-pipeline-synthesis.txt $(EXPORTS)/rtl/gfx_pcrtc_sample_pipeline.json $(REPORTS)/gfx-pcrtc-pipeline-circuit2-synthesis.txt $(EXPORTS)/rtl/gfx_pcrtc_sample_pipeline_circuit2.json
+check-gfx-pcrtc-pipeline: $(REPORTS)/gfx-pcrtc-sample-cpp.txt $(REPORTS)/gfx-pcrtc-pipeline-rtl.txt $(REPORTS)/gfx-pcrtc-pipeline-synthesis.txt $(EXPORTS)/rtl/gfx_pcrtc_sample_pipeline.json
 
 build/tests/gfx_pcrtc_compositor_vectors.cjs $(REPORTS)/gfx-pcrtc-compositor-inputs.json &: tests/gfx_pcrtc_compositor_vectors.ts
 	@mkdir -p build/tests $(REPORTS)

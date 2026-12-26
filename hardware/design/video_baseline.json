@@ -68,12 +68,12 @@
     "sram_tAA_max_ns": 10,
     "local_slot_ns": "1000/54",
     "read_non_sram_budget_ns": "1000/54 - 10 = 8.518518... for ASIC tCO + PCB outward/return delay + setup + jitter/skew",
-    "format_reads_per_sample_max": {
-      "circuit_1": 2,
+    "reads_per_sample_max": {
+      "circuit_1": 1,
       "circuit_2": 1,
-      "total": 3
+      "total": 2
     },
-    "format_note": "CT32/CT24 use one aligned external 32-bit word; GPU24 can use two distinct words and is defined on circuit 1 only. Selector 18 on circuit 2 supplies the already-specified zero sample, not a newly added black fallback. See the independent TS/C++ owner probe.",
+    "read_note": "Each circuit reads one 16-bit framebuffer word per sample, held in one half of an external 32-bit word.",
     "decoded_fifo_entries_per_circuit": 128,
     "scheduler_period_slots": 64,
     "scheduler_scanout_slots": 48,
@@ -86,7 +86,7 @@
     "model_request_to_output_samples": 8,
     "write_note": "Real async_sram RTL supplies two-slot writes and full direction guards. Generated-clock/pad/PCB STA and SRAM pin timing qualification remain required.",
     "underrun_contract": "An empty per-circuit decoded FIFO does not clock that circuit's pixel latch or advance its FIFO read pointer. Its raw RGBA latch retains the previous sample while beam/sync continue; later valid data is consumed in FIFO order, potentially shifted. No automatic black substitution, timing slowdown, hidden recovery or public CSR addition. Queue/configuration epoch transitions remain an RTL integration obligation.",
-    "limits": "The mathematical sample model assumes at most three uncached words per physical sample and two decode slots. Actual scheduler RTL tests cover addressed 2+1 word jobs every4 clocks, all64 calendar phases, renderer writes and real SRAM models: maximum raw delivery22clocks, not a full decoded/DAC/CDC proof. Arbitrarily full raw queues can take258/514clocks to deposit circuit1/2 results; capacity is not a per-job8sample deadline.",
+    "limits": "The mathematical sample model assumes two uncached words per physical sample, one per circuit, and two decode slots. Actual scheduler RTL tests cover addressed 2+1 word jobs every4 clocks, all64 calendar phases, renderer writes and real SRAM models: maximum raw delivery22clocks, not a full decoded/DAC/CDC proof. Arbitrarily full raw queues can take258/514clocks to deposit circuit1/2 results; capacity is not a per-job8sample deadline.",
     "raw_word_reservations_per_circuit": 128,
     "raw_scheduler_storage_bytes_default_tag8": 2544,
     "raw_scheduler_inflight_bits": 36,

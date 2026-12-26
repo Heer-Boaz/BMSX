@@ -147,12 +147,13 @@ def check_events():
 
 
 def check_schedule():
-    """Worst 3-read jobs, each phase of the64-slot schedule and4:1 clock.
+    """Worst two-read jobs, each phase of the64-slot schedule and4:1 clock.
 
     Each queued job is one physical sample (two circuits), not a raw-word
     FIFO entry. Decode takes two further local slots after its last read.
     RGB and sync share the assumed eight-sample pipeline latency.
     """
+    reads_per_sample = SPEC["memory"]["reads_per_sample_max"]["total"]
     cases = []
     for schedule_phase in range(64):
         jobs = deque()
@@ -164,7 +165,7 @@ def check_schedule():
         max_queue = max_decoded = max_latency = 0
         for slot in range(samples * 4 + 32):
             if slot % 4 == 0 and slot // 4 < samples:
-                jobs.append([slot // 4, 3, slot])
+                jobs.append([slot // 4, reads_per_sample, slot])
             if (slot + schedule_phase) % 64 < 48:
                 if current is None and jobs:
                     current = jobs.popleft()
@@ -185,7 +186,7 @@ def check_schedule():
                 completed.popleft()
             max_queue = max(max_queue, len(jobs) + int(current is not None))
             max_decoded = max(max_decoded, len(completed))
-        assert read_count == 3 * samples
+        assert read_count == reads_per_sample * samples
         assert not jobs and not completed and current is None
         assert max_decoded <= 128
         cases.append(

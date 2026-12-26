@@ -1,6 +1,5 @@
 #include "render/backend/software/gx_gpu_scanout.h"
 
-#include "machine/devices/gx/gpu_local_memory.h"
 #include "machine/devices/gx/gpu_pcrtc.h"
 #include "spec/gx/vram.h"
 #include "render/backend/software/gx_gpu_state.h"
@@ -28,7 +27,7 @@ enum class GenericCircuitOperation : u32 {
 	BlendConstantRgba,
 };
 
-enum class Gx16CircuitOperation : u32 {
+enum class LinearCircuitOperation : u32 {
 	WriteRgb,
 	WriteRgba,
 	WriteAlpha,
@@ -44,58 +43,11 @@ inline u32 rawWordAtAddress(
 	return software.vram[static_cast<size_t>(address) & software.vramWordMask];
 }
 
-template<u32 StoragePath>
 inline u32 circuitPixel(
 	const GxGpuSoftwareState& software,
-	const GxGpuPcrtcCircuit& circuit,
 	u32 sourceX,
 	u32 sourceY) {
-	if constexpr (StoragePath == GX_GPU_PCRTC_STORAGE_CT32) {
-		const u32 address = gxGpuLocalMemoryAddress32(
-			circuit.framebufferBaseWord,
-			circuit.framebufferPagesPerRow,
-			sourceX,
-			sourceY);
-		const u32 low = rawWordAtAddress(software, address);
-		const u32 high = rawWordAtAddress(software, address + 1u);
-		return low | ((high & 0xffu) << 16u) | ((high >> 8u) << 24u);
-	} else if constexpr (StoragePath == GX_GPU_PCRTC_STORAGE_CT24) {
-		const u32 address = gxGpuLocalMemoryAddress32(
-			circuit.framebufferBaseWord,
-			circuit.framebufferPagesPerRow,
-			sourceX,
-			sourceY);
-		const u32 low = rawWordAtAddress(software, address);
-		return low | ((rawWordAtAddress(software, address + 1u) & 0xffu) << 16u) | 0x80000000u;
-	} else if constexpr (StoragePath == GX_GPU_PCRTC_STORAGE_CT16) {
-		const u32 address = gxGpuLocalMemoryAddress16(
-			circuit.framebufferBaseWord, circuit.framebufferPagesPerRow, sourceX, sourceY);
-		const u32 word = rawWordAtAddress(software, address);
-		return GX_GPU_SOFTWARE_RGB555_RGBA[word];
-	} else if constexpr (StoragePath == GX_GPU_PCRTC_STORAGE_CT16S) {
-		const u32 address = gxGpuLocalMemoryAddress16S(
-			circuit.framebufferBaseWord, circuit.framebufferPagesPerRow, sourceX, sourceY);
-		const u32 word = rawWordAtAddress(software, address);
-		return GX_GPU_SOFTWARE_RGB555_RGBA[word];
-	} else if constexpr (StoragePath == GX_GPU_PCRTC_STORAGE_GPU24) {
-		const u32 first = rawWordAtAddress(software, gxGpuLocalMemoryAddressGpu24(
-			circuit.framebufferBaseWord, circuit.framebufferPagesPerRow, sourceX, sourceY, 0u));
-		const u32 second = rawWordAtAddress(software, gxGpuLocalMemoryAddressGpu24(
-			circuit.framebufferBaseWord, circuit.framebufferPagesPerRow, sourceX, sourceY, 1u));
-		const u32 rgb = (sourceX & 1u) == 0u
-			? first | ((second & 0xffu) << 16u)
-			: (first >> 8u) | (second << 8u);
-		return rgb | 0x80000000u;
-	} else if constexpr (StoragePath == GX_GPU_PCRTC_STORAGE_GX16) {
-		const u32 word = rawWordAtAddress(software, gxGpuLocalMemoryAddressGx16(
-			circuit.framebufferBaseWord,
-			circuit.framebufferWidth,
-			sourceX,
-			sourceY));
-		return GX_GPU_SOFTWARE_RGB555_RGBA[word];
-	} else if constexpr (StoragePath == GX_GPU_PCRTC_STORAGE_ZERO) {
-		return 0u;
-	}
+	return GX_GPU_SOFTWARE_RGB555_RGBA[rawWordAtAddress(software, sourceY * GX_GPU_VRAM_X_ADDRESS_PERIOD + sourceX)];
 }
 
 inline u32 outputArgb(u32 pixel) {
@@ -125,7 +77,7 @@ void fillBackgroundRows(
 }
 
 #if defined(__ARM_NEON) || defined(__SSE2__)
-void writeGx16RgbaRow(const GxGpuSoftwareState& software, u32* output, u32 address, u32 count) {
+void writeLinearRgbaRow(const GxGpuSoftwareState& software, u32* output, u32 address, u32 count) {
 #if defined(__ARM_NEON)
 	const uint16x8_t channelMask = vdupq_n_u16(31u);
 	const uint16x8_t alphaMask = vdupq_n_u16(0x8000u);
@@ -178,8 +130,8 @@ void writeGx16RgbaRow(const GxGpuSoftwareState& software, u32* output, u32 addre
 }
 #endif
 
-template<Gx16CircuitOperation Operation>
-void writeGx16CircuitRows(
+template<LinearCircuitOperation Operation>
+void writeLinearCircuitRows(
 	const GxGpuSoftwareState& software,
 	u32* pixels,
 	i32 pixelsPerRow,
@@ -190,23 +142,22 @@ void writeGx16CircuitRows(
 	u32 sourceY = circuit.linearFieldSourceY;
 	u32 y = circuit.fieldDisplayY;
 	for (u32 line = 0u; line < circuit.fieldDisplayLineCount; line += 1u) {
-		u32 address = circuit.framebufferBaseWord
-			+ sourceY * circuit.framebufferWidth
+		u32 address = sourceY * GX_GPU_VRAM_X_ADDRESS_PERIOD
 			+ circuit.framebufferX + left - circuit.displayX;
 		u32* output = pixels + static_cast<size_t>(y) * static_cast<size_t>(pixelsPerRow) + left;
 #if defined(__ARM_NEON) || defined(__SSE2__)
-		if constexpr (Operation == Gx16CircuitOperation::WriteRgba) {
-			writeGx16RgbaRow(software, output, address, right - left);
+		if constexpr (Operation == LinearCircuitOperation::WriteRgba) {
+			writeLinearRgbaRow(software, output, address, right - left);
 		} else
 #endif
 		{
 			for (u32 outputX = left; outputX < right; outputX += 1u) {
 				const u32 word = rawWordAtAddress(software, address);
-				if constexpr (Operation == Gx16CircuitOperation::WriteAlpha) {
+				if constexpr (Operation == LinearCircuitOperation::WriteAlpha) {
 					*output = (*output & 0x00ffffffu) | ((word & 0x8000u) << 16u);
-				} else if constexpr (Operation == Gx16CircuitOperation::BlendConstantRgb
-					|| Operation == Gx16CircuitOperation::BlendConstantRgba) {
-					if constexpr (Operation == Gx16CircuitOperation::BlendConstantRgba) {
+				} else if constexpr (Operation == LinearCircuitOperation::BlendConstantRgb
+					|| Operation == LinearCircuitOperation::BlendConstantRgba) {
+					if constexpr (Operation == LinearCircuitOperation::BlendConstantRgba) {
 						*output = blendOutputArgb(
 							*output, GX_GPU_SOFTWARE_RGB555_RGBA[word], scanout.blendAlpha, (word & 0x8000u) << 16u);
 					} else {
@@ -215,17 +166,17 @@ void writeGx16CircuitRows(
 					}
 				} else {
 					const u32 sourceRgba = outputArgb(GX_GPU_SOFTWARE_RGB555_RGBA[word]);
-					if constexpr (Operation == Gx16CircuitOperation::WriteRgb) {
+					if constexpr (Operation == LinearCircuitOperation::WriteRgb) {
 						*output = (sourceRgba & 0x00ffffffu) | (*output & 0xff000000u);
-					} else if constexpr (Operation == Gx16CircuitOperation::WriteRgba) {
+					} else if constexpr (Operation == LinearCircuitOperation::WriteRgba) {
 						*output = sourceRgba;
-					} else if constexpr (Operation == Gx16CircuitOperation::BlendSourceRgb
-						|| Operation == Gx16CircuitOperation::BlendSourceRgba) {
+					} else if constexpr (Operation == LinearCircuitOperation::BlendSourceRgb
+						|| Operation == LinearCircuitOperation::BlendSourceRgba) {
 						const u32 sourceMask = 0u - (word >> 15u);
 						const u32 destination = *output;
 						const u32 rgb = (sourceRgba & sourceMask & 0x00ffffffu)
 							| (destination & ~sourceMask & 0x00ffffffu);
-						if constexpr (Operation == Gx16CircuitOperation::BlendSourceRgba) {
+						if constexpr (Operation == LinearCircuitOperation::BlendSourceRgba) {
 							*output = rgb | ((word & 0x8000u) << 16u);
 						} else {
 							*output = rgb | (destination & 0xff000000u);
@@ -241,7 +192,7 @@ void writeGx16CircuitRows(
 	}
 }
 
-void writeGx16OutputRows(
+void writeLinearOutputRows(
 	const GxGpuSoftwareState& software,
 	u32* pixels,
 	i32 pixelsPerRow,
@@ -255,30 +206,30 @@ void writeGx16OutputRows(
 		fillBackgroundRows(pixels, pixelsPerRow, state, scanout, firstRow, rowStep);
 	}
 	if (scanout.circuit2OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB) {
-		writeGx16CircuitRows<Gx16CircuitOperation::WriteRgb>(software, pixels, pixelsPerRow, scanout, circuit2);
+		writeLinearCircuitRows<LinearCircuitOperation::WriteRgb>(software, pixels, pixelsPerRow, scanout, circuit2);
 	} else if (scanout.circuit2OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA) {
-		writeGx16CircuitRows<Gx16CircuitOperation::WriteRgba>(software, pixels, pixelsPerRow, scanout, circuit2);
+		writeLinearCircuitRows<LinearCircuitOperation::WriteRgba>(software, pixels, pixelsPerRow, scanout, circuit2);
 	} else if (scanout.circuit2OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_ALPHA) {
-		writeGx16CircuitRows<Gx16CircuitOperation::WriteAlpha>(software, pixels, pixelsPerRow, scanout, circuit2);
+		writeLinearCircuitRows<LinearCircuitOperation::WriteAlpha>(software, pixels, pixelsPerRow, scanout, circuit2);
 	}
 	if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB) {
-		writeGx16CircuitRows<Gx16CircuitOperation::WriteRgb>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeLinearCircuitRows<LinearCircuitOperation::WriteRgb>(software, pixels, pixelsPerRow, scanout, circuit1);
 	} else if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA) {
-		writeGx16CircuitRows<Gx16CircuitOperation::WriteRgba>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeLinearCircuitRows<LinearCircuitOperation::WriteRgba>(software, pixels, pixelsPerRow, scanout, circuit1);
 	} else if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_ALPHA) {
-		writeGx16CircuitRows<Gx16CircuitOperation::WriteAlpha>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeLinearCircuitRows<LinearCircuitOperation::WriteAlpha>(software, pixels, pixelsPerRow, scanout, circuit1);
 	} else if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGB) {
-		writeGx16CircuitRows<Gx16CircuitOperation::BlendSourceRgb>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeLinearCircuitRows<LinearCircuitOperation::BlendSourceRgb>(software, pixels, pixelsPerRow, scanout, circuit1);
 	} else if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGBA) {
-		writeGx16CircuitRows<Gx16CircuitOperation::BlendSourceRgba>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeLinearCircuitRows<LinearCircuitOperation::BlendSourceRgba>(software, pixels, pixelsPerRow, scanout, circuit1);
 	} else if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGB) {
-		writeGx16CircuitRows<Gx16CircuitOperation::BlendConstantRgb>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeLinearCircuitRows<LinearCircuitOperation::BlendConstantRgb>(software, pixels, pixelsPerRow, scanout, circuit1);
 	} else if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGBA) {
-		writeGx16CircuitRows<Gx16CircuitOperation::BlendConstantRgba>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeLinearCircuitRows<LinearCircuitOperation::BlendConstantRgba>(software, pixels, pixelsPerRow, scanout, circuit1);
 	}
 }
 
-template<u32 StoragePath, GenericCircuitOperation Operation>
+template<GenericCircuitOperation Operation>
 void writeGenericCircuitRows(
 	const GxGpuSoftwareState& software,
 	u32* pixels,
@@ -301,7 +252,7 @@ void writeGenericCircuitRows(
 		u32 sourceRemainder = sourceRemainderStart;
 		u32* output = pixels + static_cast<size_t>(y) * static_cast<size_t>(pixelsPerRow) + left;
 		for (u32 outputX = left; outputX < right; outputX += 1u) {
-			const u32 source = circuitPixel<StoragePath>(software, circuit, sourceX, sourceY);
+			const u32 source = circuitPixel(software, sourceX, sourceY);
 			if constexpr (Operation == GenericCircuitOperation::WriteRgba) {
 				*output = outputArgb(source);
 			} else if constexpr (Operation == GenericCircuitOperation::WriteRgb) {
@@ -337,38 +288,6 @@ void writeGenericCircuitRows(
 	}
 }
 
-template<GenericCircuitOperation Operation>
-void dispatchGenericCircuitRows(
-	const GxGpuSoftwareState& software,
-	u32* pixels,
-	i32 pixelsPerRow,
-	const GxGpuPcrtcScanout& scanout,
-	const GxGpuPcrtcCircuit& circuit) {
-	switch (circuit.framebufferStoragePath) {
-		case GX_GPU_PCRTC_STORAGE_CT32:
-			writeGenericCircuitRows<GX_GPU_PCRTC_STORAGE_CT32, Operation>(software, pixels, pixelsPerRow, scanout, circuit);
-			return;
-		case GX_GPU_PCRTC_STORAGE_CT24:
-			writeGenericCircuitRows<GX_GPU_PCRTC_STORAGE_CT24, Operation>(software, pixels, pixelsPerRow, scanout, circuit);
-			return;
-		case GX_GPU_PCRTC_STORAGE_CT16:
-			writeGenericCircuitRows<GX_GPU_PCRTC_STORAGE_CT16, Operation>(software, pixels, pixelsPerRow, scanout, circuit);
-			return;
-		case GX_GPU_PCRTC_STORAGE_CT16S:
-			writeGenericCircuitRows<GX_GPU_PCRTC_STORAGE_CT16S, Operation>(software, pixels, pixelsPerRow, scanout, circuit);
-			return;
-		case GX_GPU_PCRTC_STORAGE_GPU24:
-			writeGenericCircuitRows<GX_GPU_PCRTC_STORAGE_GPU24, Operation>(software, pixels, pixelsPerRow, scanout, circuit);
-			return;
-		case GX_GPU_PCRTC_STORAGE_GX16:
-			writeGenericCircuitRows<GX_GPU_PCRTC_STORAGE_GX16, Operation>(software, pixels, pixelsPerRow, scanout, circuit);
-			return;
-		case GX_GPU_PCRTC_STORAGE_ZERO:
-			writeGenericCircuitRows<GX_GPU_PCRTC_STORAGE_ZERO, Operation>(software, pixels, pixelsPerRow, scanout, circuit);
-			return;
-	}
-}
-
 void writeGenericOutputRows(
 	const GxGpuSoftwareState& software,
 	u32* pixels,
@@ -382,27 +301,27 @@ void writeGenericOutputRows(
 	}
 	const GxGpuPcrtcCircuit& circuit2 = scanout.circuits[1u];
 	if (scanout.circuit2OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB) {
-		dispatchGenericCircuitRows<GenericCircuitOperation::WriteRgb>(software, pixels, pixelsPerRow, scanout, circuit2);
+		writeGenericCircuitRows<GenericCircuitOperation::WriteRgb>(software, pixels, pixelsPerRow, scanout, circuit2);
 	} else if (scanout.circuit2OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA) {
-		dispatchGenericCircuitRows<GenericCircuitOperation::WriteRgba>(software, pixels, pixelsPerRow, scanout, circuit2);
+		writeGenericCircuitRows<GenericCircuitOperation::WriteRgba>(software, pixels, pixelsPerRow, scanout, circuit2);
 	} else if (scanout.circuit2OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_ALPHA) {
-		dispatchGenericCircuitRows<GenericCircuitOperation::WriteAlpha>(software, pixels, pixelsPerRow, scanout, circuit2);
+		writeGenericCircuitRows<GenericCircuitOperation::WriteAlpha>(software, pixels, pixelsPerRow, scanout, circuit2);
 	}
 	const GxGpuPcrtcCircuit& circuit1 = scanout.circuits[0u];
 	if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB) {
-		dispatchGenericCircuitRows<GenericCircuitOperation::WriteRgb>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeGenericCircuitRows<GenericCircuitOperation::WriteRgb>(software, pixels, pixelsPerRow, scanout, circuit1);
 	} else if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA) {
-		dispatchGenericCircuitRows<GenericCircuitOperation::WriteRgba>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeGenericCircuitRows<GenericCircuitOperation::WriteRgba>(software, pixels, pixelsPerRow, scanout, circuit1);
 	} else if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_ALPHA) {
-		dispatchGenericCircuitRows<GenericCircuitOperation::WriteAlpha>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeGenericCircuitRows<GenericCircuitOperation::WriteAlpha>(software, pixels, pixelsPerRow, scanout, circuit1);
 	} else if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGB) {
-		dispatchGenericCircuitRows<GenericCircuitOperation::BlendSourceRgb>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeGenericCircuitRows<GenericCircuitOperation::BlendSourceRgb>(software, pixels, pixelsPerRow, scanout, circuit1);
 	} else if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGBA) {
-		dispatchGenericCircuitRows<GenericCircuitOperation::BlendSourceRgba>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeGenericCircuitRows<GenericCircuitOperation::BlendSourceRgba>(software, pixels, pixelsPerRow, scanout, circuit1);
 	} else if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGB) {
-		dispatchGenericCircuitRows<GenericCircuitOperation::BlendConstantRgb>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeGenericCircuitRows<GenericCircuitOperation::BlendConstantRgb>(software, pixels, pixelsPerRow, scanout, circuit1);
 	} else if (scanout.circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGBA) {
-		dispatchGenericCircuitRows<GenericCircuitOperation::BlendConstantRgba>(software, pixels, pixelsPerRow, scanout, circuit1);
+		writeGenericCircuitRows<GenericCircuitOperation::BlendConstantRgba>(software, pixels, pixelsPerRow, scanout, circuit1);
 	}
 }
 
@@ -414,8 +333,8 @@ void writeOutputRows(
 	const GxGpuPcrtcScanout& scanout,
 	i32 firstRow,
 	i32 rowStep) {
-	if (scanout.compositionPath == GX_GPU_PCRTC_COMPOSE_GX16_DIRECT_CIRCUIT1) {
-		writeGx16CircuitRows<Gx16CircuitOperation::WriteRgba>(
+	if (scanout.compositionPath == GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1) {
+		writeLinearCircuitRows<LinearCircuitOperation::WriteRgba>(
 			software,
 			pixels,
 			pixelsPerRow,
@@ -423,8 +342,8 @@ void writeOutputRows(
 			scanout.circuits[0u]);
 		return;
 	}
-	if (scanout.compositionPath == GX_GPU_PCRTC_COMPOSE_GX16) {
-		writeGx16OutputRows(software, pixels, pixelsPerRow, state, scanout, firstRow, rowStep);
+	if (scanout.compositionPath == GX_GPU_PCRTC_COMPOSE_LINEAR) {
+		writeLinearOutputRows(software, pixels, pixelsPerRow, state, scanout, firstRow, rowStep);
 		return;
 	}
 	writeGenericOutputRows(software, pixels, pixelsPerRow, state, scanout, firstRow, rowStep);

@@ -15,12 +15,12 @@ module gfx_pcrtc_join (
  input wire req_valid,output wire req_ready,input wire [31:0] req_tag,
  input wire [31:0] req_pmode,req_bgcolor,
  input wire req_c1_inside,req_c2_inside,
- input wire [31:0] req_c1_dispfb,req_c1_x,req_c1_y,
- input wire [31:0] req_c2_dispfb,req_c2_x,req_c2_y,
+ input wire [31:0] req_c1_x,req_c1_y,
+ input wire [31:0] req_c2_x,req_c2_y,
  output wire [1:0] mem_req_valid,input wire [1:0] mem_req_ready,
- output wire [37:0] mem_req_address,output wire [11:0] mem_req_tag,
+ output wire [37:0] mem_req_address,output wire [9:0] mem_req_tag,
  input wire [1:0] mem_rsp_valid,output wire [1:0] mem_rsp_ready,
- input wire [63:0] mem_rsp_data,input wire [11:0] mem_rsp_tag,
+ input wire [63:0] mem_rsp_data,input wire [9:0] mem_rsp_tag,
  output wire rsp_valid,input wire rsp_ready,output wire [31:0] rsp_tag,rsp_rgba
 );
  reg [31:0] pmode[0:31],bgcolor[0:31],tags[0:31];
@@ -43,17 +43,17 @@ module gfx_pcrtc_join (
  assign join_valid=reset_n && count!=0 && (!needed1[head] || lane_rsp_valid[0]) && (!needed2[head] || lane_rsp_valid[1]);
  assign lane_rsp_ready[0]=reset_n && count!=0 && needed1[head] && (!needed2[head] || lane_rsp_valid[1]) && output_ready;
  assign lane_rsp_ready[1]=reset_n && count!=0 && needed2[head] && (!needed1[head] || lane_rsp_valid[0]) && output_ready;
- gfx_pcrtc_sample_pipeline #(.CIRCUIT2(0)) circuit1(
+ gfx_pcrtc_sample_pipeline circuit1(
   .clk(clk),.reset_n(reset_n),.req_valid(lane1_valid),.req_ready(lane_req_ready[0]),
-  .req_dispfb(req_c1_dispfb),.req_x(req_c1_x),.req_y(req_c1_y),
-  .mem_req_valid(mem_req_valid[0]),.mem_req_ready(mem_req_ready[0]),.mem_req_address(mem_req_address[18:0]),.mem_req_tag(mem_req_tag[5:0]),
-  .mem_rsp_valid(mem_rsp_valid[0]),.mem_rsp_ready(mem_rsp_ready[0]),.mem_rsp_data(mem_rsp_data[31:0]),.mem_rsp_tag(mem_rsp_tag[5:0]),
+  .req_x(req_c1_x),.req_y(req_c1_y),
+  .mem_req_valid(mem_req_valid[0]),.mem_req_ready(mem_req_ready[0]),.mem_req_address(mem_req_address[18:0]),.mem_req_tag(mem_req_tag[4:0]),
+  .mem_rsp_valid(mem_rsp_valid[0]),.mem_rsp_ready(mem_rsp_ready[0]),.mem_rsp_data(mem_rsp_data[31:0]),.mem_rsp_tag(mem_rsp_tag[4:0]),
   .rsp_valid(lane_rsp_valid[0]),.rsp_ready(lane_rsp_ready[0]),.rsp_rgba(lane1_rgba));
- gfx_pcrtc_sample_pipeline #(.CIRCUIT2(1)) circuit2(
+ gfx_pcrtc_sample_pipeline circuit2(
   .clk(clk),.reset_n(reset_n),.req_valid(lane2_valid),.req_ready(lane_req_ready[1]),
-  .req_dispfb(req_c2_dispfb),.req_x(req_c2_x),.req_y(req_c2_y),
-  .mem_req_valid(mem_req_valid[1]),.mem_req_ready(mem_req_ready[1]),.mem_req_address(mem_req_address[37:19]),.mem_req_tag(mem_req_tag[11:6]),
-  .mem_rsp_valid(mem_rsp_valid[1]),.mem_rsp_ready(mem_rsp_ready[1]),.mem_rsp_data(mem_rsp_data[63:32]),.mem_rsp_tag(mem_rsp_tag[11:6]),
+  .req_x(req_c2_x),.req_y(req_c2_y),
+  .mem_req_valid(mem_req_valid[1]),.mem_req_ready(mem_req_ready[1]),.mem_req_address(mem_req_address[37:19]),.mem_req_tag(mem_req_tag[9:5]),
+  .mem_rsp_valid(mem_rsp_valid[1]),.mem_rsp_ready(mem_rsp_ready[1]),.mem_rsp_data(mem_rsp_data[63:32]),.mem_rsp_tag(mem_rsp_tag[9:5]),
   .rsp_valid(lane_rsp_valid[1]),.rsp_ready(lane_rsp_ready[1]),.rsp_rgba(lane2_rgba));
  gfx_pcrtc_compositor compositor(.clk(clk),.reset_n(reset_n),.req_valid(join_valid),.req_ready(output_ready),
   .req_pmode(pmode[head]),.req_bgcolor(bgcolor[head]),.req_c1_rgba(lane1_rgba),.req_c2_rgba(lane2_rgba),

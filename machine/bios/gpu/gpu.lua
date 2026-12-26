@@ -5,8 +5,7 @@ local gx_registers<const> = require('bmsx/gx_registers')
 local gp0<const>: *word = 0x0801023c
 local gp1<const>: *word = 0x08010240
 local pcrtc_pmode<const>: *word = 0x08010354
-local pcrtc_dispfb1_low<const>: *word = 0x0801035c
-local pcrtc_dispfb1_high<const>: *word = 0x08010360
+local pcrtc_dispfb1<const>: *word = 0x0801035c
 local pcrtc_display1_low<const>: *word = 0x08010364
 local pcrtc_display1_high<const>: *word = 0x08010368
 local pcrtc_display2_low<const>: *word = 0x08010374
@@ -70,10 +69,7 @@ function gx_gpu.display_origin(origin_word)
 	local x<const> = origin_word & 0x0000ffff
 	local y<const> = origin_word >> 16
 	*gp1 = gx_registers.gp1_display_start_command | x | (y << 10)
-	local framebuffer_address<const> = (y << 10) + x
-	local framebuffer_offset<const> = framebuffer_address & 0x00000fff
-	*pcrtc_dispfb1_low = (framebuffer_address >> 12) | display_presets.pcrtc_dispfb_gx16_1024_layout_word
-	*pcrtc_dispfb1_high = (framebuffer_offset & 0x000003ff) | ((framebuffer_offset >> 10) << 11)
+	*pcrtc_dispfb1 = x | (y << 11)
 end
 
 function gx_gpu.reset_320x240()

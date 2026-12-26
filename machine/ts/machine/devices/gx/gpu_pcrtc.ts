@@ -43,29 +43,11 @@ import {
 	GX_GPU_PCRTC_SYNCV_HIGH,
 	GX_GPU_PCRTC_SYNCV_LOW,
 } from 'bmsx-spec/gx/pcrtc';
-import {
-	GX_GPU_PSGPU24,
-	GX_GPU_PSMCT16,
-	GX_GPU_PSMCT16S,
-	GX_GPU_PSMCT24,
-	GX_GPU_PSMCT32,
-	GX_GPU_PSMGX16,
-} from './gpu_local_memory';
 
 export const GX_GPU_PCRTC_COMPOSE_GENERIC = 0;
-export const GX_GPU_PCRTC_COMPOSE_GX16 = 1;
-export const GX_GPU_PCRTC_COMPOSE_GX16_DIRECT_CIRCUIT1 = 2;
+export const GX_GPU_PCRTC_COMPOSE_LINEAR = 1;
+export const GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1 = 2;
 
-export const GX_GPU_PCRTC_STORAGE_CT32 = 0;
-export const GX_GPU_PCRTC_STORAGE_CT24 = 1;
-export const GX_GPU_PCRTC_STORAGE_CT16 = 2;
-export const GX_GPU_PCRTC_STORAGE_CT16S = 3;
-export const GX_GPU_PCRTC_STORAGE_GPU24 = 4;
-export const GX_GPU_PCRTC_STORAGE_GX16 = 5;
-export const GX_GPU_PCRTC_STORAGE_ZERO = 6;
-export const GX_GPU_PCRTC_STORAGE_COUNT = 7;
-export const GX_GPU_PCRTC_SAMPLE_LINEAR_GX16 = GX_GPU_PCRTC_STORAGE_COUNT;
-export const GX_GPU_PCRTC_SAMPLE_PATH_COUNT = GX_GPU_PCRTC_STORAGE_COUNT + 1;
 
 export const GX_GPU_PCRTC_SCANOUT_DRAW_NONE = 0;
 export const GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB = 1;
@@ -113,11 +95,6 @@ export type GxGpuPcrtcState = {
 
 export type GxGpuPcrtcCircuit = {
 	enabled: number;
-	framebufferBaseWord: number;
-	framebufferWidth: number;
-	framebufferPagesPerRow: number;
-	framebufferStoragePath: number;
-	samplePath: number;
 	framebufferX: number;
 	framebufferY: number;
 	displayX: number;
@@ -160,26 +137,9 @@ function circuitDisplayLowIndex(circuit: number): number {
 	return circuit === 0 ? GX_GPU_PCRTC_DISPLAY1_LOW : GX_GPU_PCRTC_DISPLAY2_LOW;
 }
 
-function framebufferStoragePath(psm: number, circuit: number): number {
-	switch (psm) {
-		case GX_GPU_PSMCT32: return GX_GPU_PCRTC_STORAGE_CT32;
-		case GX_GPU_PSMCT24: return GX_GPU_PCRTC_STORAGE_CT24;
-		case GX_GPU_PSMCT16: return GX_GPU_PCRTC_STORAGE_CT16;
-		case GX_GPU_PSMCT16S: return GX_GPU_PCRTC_STORAGE_CT16S;
-		case GX_GPU_PSGPU24: return circuit === 0 ? GX_GPU_PCRTC_STORAGE_GPU24 : GX_GPU_PCRTC_STORAGE_ZERO;
-		case GX_GPU_PSMGX16: return GX_GPU_PCRTC_STORAGE_GX16;
-		default: return GX_GPU_PCRTC_STORAGE_ZERO;
-	}
-}
-
 function createCircuit(): GxGpuPcrtcCircuit {
 	return {
 		enabled: 0,
-		framebufferBaseWord: 0,
-		framebufferWidth: 0,
-		framebufferPagesPerRow: 0,
-		framebufferStoragePath: GX_GPU_PCRTC_STORAGE_CT32,
-		samplePath: GX_GPU_PCRTC_STORAGE_CT32,
 		framebufferX: 0,
 		framebufferY: 0,
 		displayX: 0,
@@ -365,17 +325,11 @@ export class GxGpuPcrtcScanout {
 			const circuit = this.circuits[index]!;
 			const dispFbLowIndex = circuitDispFbLowIndex(index);
 			const displayLowIndex = circuitDisplayLowIndex(index);
-			const dispFbLow = words[dispFbLowIndex]!;
-			const dispFbHigh = words[dispFbLowIndex + 1]!;
+			const dispFb = words[dispFbLowIndex]!;
 			const displayLow = words[displayLowIndex]!;
 			circuit.enabled = pmode >>> index & 1;
-			circuit.framebufferBaseWord = (dispFbLow & 0x1ff) << 12;
-			circuit.framebufferWidth = ((dispFbLow >>> 9) & 0x3f) * 64;
-			circuit.framebufferPagesPerRow = (dispFbLow >>> 9) & 0x3f;
-			const psm = (dispFbLow >>> 15) & 0x1f;
-			circuit.framebufferStoragePath = framebufferStoragePath(psm, index);
-			circuit.framebufferX = dispFbHigh & 0x7ff;
-			circuit.framebufferY = (dispFbHigh >>> 11) & 0x7ff;
+			circuit.framebufferX = dispFb & 0x7ff;
+			circuit.framebufferY = (dispFb >>> 11) & 0x7ff;
 			circuit.displaySignalX = displayLow & 0xfff;
 			circuit.displaySignalY = (displayLow >>> 12) & 0x7ff;
 			circuit.magnificationX = ((displayLow >>> 23) & 0xf) + 1;
@@ -420,7 +374,6 @@ export class GxGpuPcrtcScanout {
 				circuit.fieldSourcePhase = 0;
 				circuit.fieldSourceStride = 1;
 				circuit.linearSampling = false;
-				circuit.samplePath = circuit.framebufferStoragePath;
 				continue;
 			}
 			const displayHigh = words[circuitDisplayLowIndex(index) + 1]!;
@@ -440,10 +393,6 @@ export class GxGpuPcrtcScanout {
 			circuit.linearSampling = circuit.sourcePhaseX === 0
 				&& signalStepX === circuit.magnificationX
 				&& circuit.magnificationY === 1;
-			circuit.samplePath = circuit.framebufferStoragePath === GX_GPU_PCRTC_STORAGE_GX16
-				&& circuit.linearSampling
-				? GX_GPU_PCRTC_SAMPLE_LINEAR_GX16
-				: circuit.framebufferStoragePath;
 		}
 		this.backgroundColor = words[GX_GPU_PCRTC_BGCOLOR_LOW]! & 0x00ffffff;
 		this.blendAlpha = (pmode >>> GX_GPU_PCRTC_PMODE_ALP_SHIFT) & 0xff;
@@ -522,13 +471,12 @@ export class GxGpuPcrtcScanout {
 		const circuit2SampleRequired = this.circuit2OutputPath !== GX_GPU_PCRTC_SCANOUT_DRAW_NONE;
 		if (circuit1.enabled
 			&& circuit1.linearSampling
-			&& circuit1.framebufferStoragePath === GX_GPU_PCRTC_STORAGE_GX16
 			&& this.circuit1OutputPath === GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA
 			&& circuit1CoversOutput) {
-			this.compositionPath = GX_GPU_PCRTC_COMPOSE_GX16_DIRECT_CIRCUIT1;
-		} else if ((!circuit1SampleRequired || circuit1.linearSampling && circuit1.framebufferStoragePath === GX_GPU_PCRTC_STORAGE_GX16)
-			&& (!circuit2SampleRequired || circuit2.linearSampling && circuit2.framebufferStoragePath === GX_GPU_PCRTC_STORAGE_GX16)) {
-			this.compositionPath = GX_GPU_PCRTC_COMPOSE_GX16;
+			this.compositionPath = GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1;
+		} else if ((!circuit1SampleRequired || circuit1.linearSampling)
+			&& (!circuit2SampleRequired || circuit2.linearSampling)) {
+			this.compositionPath = GX_GPU_PCRTC_COMPOSE_LINEAR;
 		} else {
 			this.compositionPath = GX_GPU_PCRTC_COMPOSE_GENERIC;
 		}

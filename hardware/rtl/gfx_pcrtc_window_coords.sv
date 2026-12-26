@@ -16,8 +16,8 @@ module gfx_pcrtc_window_coords (
  input wire req_valid,output wire req_ready,
  input wire req_timing_running,input wire [31:0] req_pmode,req_smode1,req_smode2,
  input wire req_field,input wire [31:0] req_output_x,req_signal_y,
- input wire [31:0] req_display1_low,req_display1_high,req_dispfb1_high,
- input wire [31:0] req_display2_low,req_display2_high,req_dispfb2_high,
+ input wire [31:0] req_display1_low,req_display1_high,req_dispfb1,
+ input wire [31:0] req_display2_low,req_display2_high,req_dispfb2,
  output reg rsp_valid,input wire rsp_ready,
  output reg [1:0] rsp_inside,output reg [31:0] rsp_x1,rsp_y1,rsp_x2,rsp_y2
 );
@@ -27,10 +27,10 @@ module gfx_pcrtc_window_coords (
  wire interlaced=req_smode2[0],frame_mode=req_smode2[1];
  wire pixel_enabled=req_timing_running && req_smode1[24:21]!=0;
  wire [35:0] signal_x={4'b0,req_output_x}*req_smode1[24:21];
- wire [31:0] display_low[0:1],display_high[0:1],dispfb_high[0:1];
+ wire [31:0] display_low[0:1],display_high[0:1],dispfb[0:1];
  assign display_low[0]=req_display1_low;assign display_low[1]=req_display2_low;
  assign display_high[0]=req_display1_high;assign display_high[1]=req_display2_high;
- assign dispfb_high[0]=req_dispfb1_high;assign dispfb_high[1]=req_dispfb2_high;
+ assign dispfb[0]=req_dispfb1;assign dispfb[1]=req_dispfb2;
  wire [1:0] inside_mask;
  wire [31:0] source_x[0:1],source_y[0:1];
  // ceil(2^18 / (encoded + 1)); the encoded field covers all 16 rows.
@@ -63,8 +63,8 @@ module gfx_pcrtc_window_coords (
   assign inside_mask[j]=pixel_enabled && req_pmode[j] && signal_x>={4'b0,sx} && signal_x<{4'b0,xend} &&
                    req_signal_y>=sy && req_signal_y<yend &&
                    (!interlaced || ((req_signal_y-crop_y)&32'd1)=={31'd0,req_field});
-  assign source_x[j]={21'd0,dispfb_high[j][10:0]}+xquotient;
-  assign source_y[j]={21'd0,dispfb_high[j][21:11]}+
+  assign source_x[j]={21'd0,dispfb[j][10:0]}+xquotient;
+  assign source_y[j]={21'd0,dispfb[j][21:11]}+
     (interlaced && !frame_mode ? ({20'd0,yquotient}<<1)+{31'd0,(display_low[j][12]^req_field)} : {20'd0,yquotient});
  end endgenerate
  assign req_ready=reset_n && (!rsp_valid || rsp_ready);

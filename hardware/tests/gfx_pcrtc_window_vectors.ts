@@ -8,11 +8,11 @@ function div(n:number,d:number){return (n-n%d)/d;}
 const count=8192;process.stdout.write(`${count}\n`);
 for(let n=0;n<count;n++){
  const words=Uint32Array.from(GX_GPU_PCRTC_RESET_CONFIG_WORDS),pm=random(),step=n<16?n:random()&15;
- words[0]=pm;words[3]=random();words[4]=random();words[5]=random();words[7]=random();words[8]=random();words[9]=random();
+ words[0]=pm;words[2]=random();words[4]=random();words[5]=random();words[6]=random();words[8]=random();words[9]=random();
  words[12]=(words[12]!&~0x01e30000)|(step<<21)|((n%97===0)?0x00010000:0);
  words[14]=random();let field=random()&1;
- if(n===16){words[0]=3;words[3]=20<<11;words[4]=680|(7<<12)|(3<<23)|(1<<27);words[5]=31|(7<<12);words[7]=0;words[8]=680|(5<<12)|(3<<23);words[9]=31|(7<<12);words[12]=(words[12]!&~0x01e30000)|(4<<21);words[14]=1;field=0;}
- if(n===17){words[0]=1;words[3]=2047|(2047<<11);words[4]=4095|(2047<<12);words[5]=4095|(2047<<12);words[12]=(words[12]!&~0x01e30000)|(1<<21);words[14]=0;field=0;}
+ if(n===16){words[0]=3;words[2]=20<<11;words[4]=680|(7<<12)|(3<<23)|(1<<27);words[5]=31|(7<<12);words[6]=0;words[8]=680|(5<<12)|(3<<23);words[9]=31|(7<<12);words[12]=(words[12]!&~0x01e30000)|(4<<21);words[14]=1;field=0;}
+ if(n===17){words[0]=1;words[2]=2047|(2047<<11);words[4]=4095|(2047<<12);words[5]=4095|(2047<<12);words[12]=(words[12]!&~0x01e30000)|(1<<21);words[14]=0;field=0;}
  const timing=new GxGpuPcrtcTiming();timing.update(words);const scan=new GxGpuPcrtcScanout();scan.setField(field);scan.update(words,timing);
  const chosen=scan.circuits[n&1]!,s=timing.signalStepX;
  const begin=chosen.displaySignalX;let outputX=0;
@@ -40,5 +40,5 @@ for(let n=0;n<count;n++){
  if(n===16&&(mask&1)===0)throw new Error('documented interlaced example not inside');
  if(n===16&&out[1]!==21)throw new Error(`documented interlaced Y ${out[1]}`);
  if(n===17&&(mask!==1||out[0]!==6142||out[1]!==4094))throw new Error('maximum extent wrap');
- process.stdout.write([words[0],words[12],words[14],field,timing.running?1:0,outputX,signalY,words[4],words[5],words[3],words[8],words[9],words[7],mask,...out].map(v=>hex(v!)).join(' ')+'\n');
+ process.stdout.write([words[0],words[12],words[14],field,timing.running?1:0,outputX,signalY,words[4],words[5],words[2],words[8],words[9],words[6],mask,...out].map(v=>hex(v!)).join(' ')+'\n');
 }

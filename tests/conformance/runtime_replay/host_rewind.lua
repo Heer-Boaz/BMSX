@@ -23,8 +23,7 @@ local sample_sequence<const>: *word = 0x08000200
 local irq_vblank<const> = 0x0004
 
 -- PAL timing and the 256x192 mode, as the display presets give them.
-local dispfb1_low<const>: *word = 0x0801035c
-local dispfb1_high<const>: *word = 0x08010360
+local dispfb1<const>: *word = 0x0801035c
 local display1_low<const>: *word = 0x08010364
 local display1_high<const>: *word = 0x08010368
 local smode1_low<const>: *word = 0x080103ac
@@ -52,8 +51,7 @@ local syncv_high<const>: *word = 0x080103d0
 *smode2_high = 0
 *smode1_low = display_presets.pal_smode1_run_low_word
 *gp1 = gx_registers.gp1_display_start_command
-*dispfb1_low = display_presets.pcrtc_dispfb_gx16_1024_layout_word
-*dispfb1_high = 0
+*dispfb1 = 0
 *display1_low = display_presets.mode_256x192_pcrtc_display_low_word
 *display1_high = display_presets.mode_256x192_pcrtc_display_high_word
 *gp1 = display_presets.gp1_horizontal_display_range_command

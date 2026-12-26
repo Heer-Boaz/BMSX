@@ -9,7 +9,6 @@ local gp0<const>: *word = 0x0801023c
 local gp1<const>: *word = 0x08010240
 local pmode<const>: *word = 0x08010354
 local framebuffer<const>: *word = 0x0801035c
-local source<const>: *word = 0x08010360
 local display_origin<const>: *word = 0x08010364
 local display_extent<const>: *word = 0x08010368
 local pcrtc_csr<const>: *word = 0x080103d4
@@ -41,8 +40,7 @@ result.system_origin, result.system_size = system_vram_region()
 *irq_mask = 0
 *pcrtc_csr = 0x00000200
 *pmode = 0
-*framebuffer = 0x000fa000
-*source = 0
+*framebuffer = 0
 *display_origin = 0x01800000
 *display_extent = 0x000bf3ff
 *gp1 = 0x09000000
@@ -79,9 +77,9 @@ while result.vblank_sequence - hold_a < 2 do
 	await interrupt
 end
 
--- Switch only FBP; GX16, pitch, offsets and display geometry stay unchanged.
+-- Switch only the source origin; the display geometry stays unchanged.
 *irq_mask = 0
-*framebuffer = 0x000fa040
+*framebuffer = 0x00080000
 *irq_ack = 0x00000004
 local before_b<const> = result.vblank_sequence
 result.before_vblank[1] = before_b
@@ -115,7 +113,7 @@ end
 
 -- Select A again: the same storage now contains green, not its old red image.
 *irq_mask = 0
-*framebuffer = 0x000fa000
+*framebuffer = 0
 *irq_ack = 0x00000004
 local before_reuse<const> = result.vblank_sequence
 result.before_vblank[2] = before_reuse

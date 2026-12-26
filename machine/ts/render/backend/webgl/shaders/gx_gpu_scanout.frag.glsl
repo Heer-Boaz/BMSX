@@ -6,7 +6,7 @@ out vec4 outputColor;
 
 uniform sampler2D u_vram;
 layout(std140) uniform GxGpuScanoutCircuit {
-	uvec4 u_circuit[5];
+	uvec4 u_circuit[4];
 };
 uniform uvec4 u_interlace;
 
@@ -26,95 +26,22 @@ uvec4 rgb555Pixel(uint word) {
 	return uvec4(rgb8, (word & 0x8000u) != 0u ? 128u : 0u);
 }
 
-uint localMemoryAddress32(uint baseWord, uint pagesPerRow, uint x, uint y) {
-	uint page = (y >> 5u) * pagesPerRow + (x >> 6u);
-	uint pageX = x & 63u;
-	uint pageY = y & 31u;
-	uint blockX = pageX >> 3u;
-	uint blockY = pageY >> 3u;
-	uint block = (blockX & 1u)
-		| ((blockY & 1u) << 1u)
-		| ((blockX & 2u) << 1u)
-		| ((blockY & 2u) << 2u)
-		| ((blockX & 4u) << 2u);
-	uint column = (pageX & 1u)
-		| ((pageY & 1u) << 1u)
-		| ((pageX & 6u) << 1u)
-		| ((pageY & 6u) << 3u);
-	return (baseWord + (page << 12u) + (block << 7u) + (column << 1u)) & uint(GX_GPU_VRAM_ADDRESS_WORD_MASK);
-}
-
-uint localMemoryColumn16(uint pageX, uint pageY) {
-	return ((pageX & 1u) << 1u)
-		| ((pageX & 2u) << 2u)
-		| ((pageX & 4u) << 2u)
-		| ((pageX & 8u) >> 3u)
-		| ((pageY & 1u) << 2u)
-		| ((pageY & 2u) << 4u)
-		| ((pageY & 4u) << 4u);
-}
-
-uint localMemoryAddress16(uint baseWord, uint pagesPerRow, uint x, uint y, bool signedBlocks) {
-	uint page = (y >> 6u) * pagesPerRow + (x >> 6u);
-	uint pageX = x & 63u;
-	uint pageY = y & 63u;
-	uint blockX = pageX >> 4u;
-	uint blockY = pageY >> 3u;
-	uint block = signedBlocks
-		? (blockY & 1u) | ((blockX & 1u) << 1u) | (blockY & 4u) | ((blockY & 2u) << 2u) | ((blockX & 2u) << 3u)
-		: ((blockX & 1u) << 1u) | (blockY & 1u) | ((blockX & 2u) << 2u) | ((blockY & 2u) << 1u) | ((blockY & 4u) << 2u);
-	return (baseWord + (page << 12u) + (block << 7u) + localMemoryColumn16(pageX, pageY)) & uint(GX_GPU_VRAM_ADDRESS_WORD_MASK);
-}
-
-uint localMemoryAddressGpu24(uint baseWord, uint pagesPerRow, uint pixelX, uint y, uint word) {
-	return localMemoryAddress16(baseWord, pagesPerRow, ((pixelX * 3u) >> 1u) + word, y, false);
-}
-
 uvec4 circuitPixel(uint outputX, uint outputY) {
-#if defined(GX_GPU_SCANOUT_LINEAR_GX16)
-	uint sourceX = u_circuit[0].w + outputX - u_circuit[1].y;
+#if defined(GX_GPU_SCANOUT_LINEAR)
+	uint sourceX = u_circuit[0].x + outputX - u_circuit[0].z;
 #if defined(GX_GPU_INTERLACED_FIELD)
-	uint sourceY = u_circuit[3].w + ((outputY - u_circuit[3].z) >> 1u) * u_circuit[4].x;
+	uint sourceY = u_circuit[3].x + ((outputY - u_circuit[2].w) >> 1u) * u_circuit[3].y;
 #else
-	uint sourceY = u_circuit[3].w + outputY - u_circuit[3].z;
+	uint sourceY = u_circuit[3].x + outputY - u_circuit[2].w;
 #endif
-	return rgb555Pixel(rawWordAtAddress(u_circuit[0].x + sourceY * u_circuit[0].y + sourceX));
+	return rgb555Pixel(rawWordAtAddress(sourceY * uint(GX_GPU_VRAM_X_ADDRESS_PERIOD) + sourceX));
 #else
-	uint sourceXNumerator = u_circuit[2].x + (outputX - u_circuit[1].y) * u_circuit[2].z;
-	uint sourceX = u_circuit[0].w + ((sourceXNumerator * u_circuit[3].x) >> 18u);
-	uint sourceY = u_circuit[1].x
-		+ ((((outputY - u_circuit[1].z) * u_circuit[1].w) >> 18u) * u_circuit[2].w)
-		+ u_circuit[2].y;
-#if GX_GPU_SCANOUT_STORAGE_PATH == 0
-	uint address = localMemoryAddress32(u_circuit[0].x, u_circuit[0].z, sourceX, sourceY);
-	uint low = rawWordAtAddress(address);
-	uint high = rawWordAtAddress(address + 1u);
-	return uvec4(low & 0xffu, low >> 8u, high & 0xffu, high >> 8u);
-#elif GX_GPU_SCANOUT_STORAGE_PATH == 1
-	uint address = localMemoryAddress32(u_circuit[0].x, u_circuit[0].z, sourceX, sourceY);
-	uint low = rawWordAtAddress(address);
-	uint high = rawWordAtAddress(address + 1u);
-	return uvec4(low & 0xffu, low >> 8u, high & 0xffu, 128u);
-#elif GX_GPU_SCANOUT_STORAGE_PATH == 2
-	return rgb555Pixel(rawWordAtAddress(localMemoryAddress16(
-		u_circuit[0].x, u_circuit[0].z, sourceX, sourceY, false)));
-#elif GX_GPU_SCANOUT_STORAGE_PATH == 3
-	return rgb555Pixel(rawWordAtAddress(localMemoryAddress16(
-		u_circuit[0].x, u_circuit[0].z, sourceX, sourceY, true)));
-#elif GX_GPU_SCANOUT_STORAGE_PATH == 4
-	uint first = rawWordAtAddress(localMemoryAddressGpu24(u_circuit[0].x, u_circuit[0].z, sourceX, sourceY, 0u));
-	uint second = rawWordAtAddress(localMemoryAddressGpu24(u_circuit[0].x, u_circuit[0].z, sourceX, sourceY, 1u));
-	uint rgb = (sourceX & 1u) == 0u
-		? first | ((second & 0xffu) << 16u)
-		: (first >> 8u) | (second << 8u);
-	return uvec4(rgb & 0xffu, (rgb >> 8u) & 0xffu, (rgb >> 16u) & 0xffu, 128u);
-#elif GX_GPU_SCANOUT_STORAGE_PATH == 5
-	return rgb555Pixel(rawWordAtAddress(u_circuit[0].x + sourceY * u_circuit[0].y + sourceX));
-#elif GX_GPU_SCANOUT_STORAGE_PATH == 6
-	return uvec4(0u);
-#else
-#error Unsupported GX GPU scanout storage path
-#endif
+	uint sourceXNumerator = u_circuit[1].y + (outputX - u_circuit[0].z) * u_circuit[1].w;
+	uint sourceX = u_circuit[0].x + ((sourceXNumerator * u_circuit[2].y) >> 18u);
+	uint sourceY = u_circuit[0].y
+		+ ((((outputY - u_circuit[0].w) * u_circuit[1].x) >> 18u) * u_circuit[2].x)
+		+ u_circuit[1].z;
+	return rgb555Pixel(rawWordAtAddress(sourceY * uint(GX_GPU_VRAM_X_ADDRESS_PERIOD) + sourceX));
 #endif
 }
 
@@ -142,7 +69,7 @@ void main() {
 	uint outputY = u_interlace.z + fieldLine * 2u;
 	outputColor = outputPixel(uint(gl_FragCoord.x), outputY);
 #else
-	uint outputY = u_circuit[3].y - 1u - uint(gl_FragCoord.y);
+	uint outputY = u_circuit[2].z - 1u - uint(gl_FragCoord.y);
 	outputColor = outputPixel(uint(gl_FragCoord.x), outputY);
 #endif
 }

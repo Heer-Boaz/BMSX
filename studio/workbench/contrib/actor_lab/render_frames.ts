@@ -1,8 +1,7 @@
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { GxGpuPresentationObserver } from 'bmsx-machine/machine/devices/gx/gpu';
-import { GX_GPU_PCRTC_COMPOSE_GX16_DIRECT_CIRCUIT1, type GxGpuPcrtcScanout } from 'bmsx-machine/machine/devices/gx/gpu_pcrtc';
+import { GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1, type GxGpuPcrtcScanout } from 'bmsx-machine/machine/devices/gx/gpu_pcrtc';
 import { GX_GPU_STATUS_GPU_IDLE } from 'bmsx-machine/machine/devices/gx/gpu';
-import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import type { GameFrameObserver, VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
@@ -70,8 +69,7 @@ export class ActorRenderFrames implements GxGpuPresentationObserver, GameFrameOb
 		// observed planar composition. They remain viewable, not guessed pickable.
 		const circuit = scanout.circuits[0];
 		if ((statusWord & GX_GPU_STATUS_GPU_IDLE) === 0 || !scanout.outputActive || scanout.interlaced
-			|| scanout.compositionPath !== GX_GPU_PCRTC_COMPOSE_GX16_DIRECT_CIRCUIT1
-			|| circuit.framebufferBaseWord !== 0 || circuit.framebufferWidth !== GX_GPU_VRAM_X_ADDRESS_PERIOD) return;
+			|| scanout.compositionPath !== GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1) return;
 		let newest = 0;
 		for (const observation of this.observations) for (const page of observation.pages) {
 			if (page.x !== circuit.framebufferX || page.y !== circuit.linearFieldSourceY || page.order <= newest) continue;

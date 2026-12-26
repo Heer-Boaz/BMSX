@@ -4,10 +4,10 @@
 #include <iostream>
 using namespace bmsx;
 int main(){unsigned count;std::cin>>count;for(unsigned n=0;n<count;n++){
- u32 pm,sm1,sm2,field,running,sx,sy,d1l,d1h,f1h,d2l,d2h,f2h,expected_mask,expected_x1,expected_y1,expected_x2,expected_y2;
- std::cin>>std::hex>>pm>>sm1>>sm2>>field>>running>>sx>>sy>>d1l>>d1h>>f1h>>d2l>>d2h>>f2h>>expected_mask>>expected_x1>>expected_y1>>expected_x2>>expected_y2;
+ u32 pm,sm1,sm2,field,running,sx,sy,d1l,d1h,f1,d2l,d2h,f2,expected_mask,expected_x1,expected_y1,expected_x2,expected_y2;
+ std::cin>>std::hex>>pm>>sm1>>sm2>>field>>running>>sx>>sy>>d1l>>d1h>>f1>>d2l>>d2h>>f2>>expected_mask>>expected_x1>>expected_y1>>expected_x2>>expected_y2;
  auto words=GX_GPU_PCRTC_RESET_CONFIG_WORDS;words[0]=pm;words[12]=sm1;words[14]=sm2;
- words[4]=d1l;words[5]=d1h;words[3]=f1h;words[8]=d2l;words[9]=d2h;words[7]=f2h;
+ words[4]=d1l;words[5]=d1h;words[2]=f1;words[8]=d2l;words[9]=d2h;words[6]=f2;
  GxGpuPcrtcTiming timing;timing.update(words);if(timing.running!=static_cast<bool>(running))return 1;GxGpuPcrtcScanout scan;scan.setField(field);scan.update(words,timing);
  u32 mask=0,out[4]={};if(scan.outputActive){
   u32 s=timing.signalStepX,crop=(scan.cropSignalX+s-1)/s;

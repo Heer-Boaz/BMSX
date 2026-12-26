@@ -130,8 +130,9 @@ test('runtime and Terminal tools on a running cart', async t => {
 	});
 
 	await t.test('studio_control_lua pauses and continues a running evaluation', async () => {
-		// Long enough to run past one frame at any instruction price.
-		const evaluation = tool('studio_evaluate_lua', { target, context: 'cart', source: 'local n = 0 for i = 1, 400000 do n = n + 1 end return n' });
+		// Long enough to still run after the three host frames before the pause, each of
+		// which can run two frames of the machine, at any instruction price.
+		const evaluation = tool('studio_evaluate_lua', { target, context: 'cart', source: 'local n = 0 for i = 1, 2000000 do n = n + 1 end return n' });
 		await frame();
 		const { active } = await tool('studio_terminal_status', { target });
 		const paused = await tool('studio_control_lua', { target, evaluation: active.id, action: 'pause' });
@@ -140,7 +141,7 @@ test('runtime and Terminal tools on a running cart', async t => {
 		await stands('a paused evaluation does not run');
 		await assert.rejects(tool('studio_evaluate_lua', { target, context: 'cart', source: 'return 1' }), 'a paused evaluation is not replaced');
 		const finished = await tool('studio_control_lua', { target, evaluation: active.id, action: 'continue' });
-		assert.deepEqual([finished.status, finished.values], ['completed', ['400000']]);
+		assert.deepEqual([finished.status, finished.values], ['completed', ['2000000']]);
 		await assert.rejects(tool('studio_control_lua', { target, evaluation: active.id, action: 'pause' }), 'a finished evaluation cannot be controlled');
 	});
 

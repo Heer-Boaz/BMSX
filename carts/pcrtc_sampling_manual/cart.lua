@@ -8,12 +8,11 @@ local gp0<const>: *word = 0x0801023c
 local gp1<const>: *word = 0x08010240
 local pmode<const>: *word = 0x08010354
 local framebuffer<const>: *word = 0x0801035c
-local source<const>: *word = 0x08010360
 local window<const>: *word = 0x08010364
 local extent<const>: *word = 0x08010368
 local pcrtc_csr<const>: *word = 0x080103d4
 
--- Sixteen adjacent GX16 source pixels: red levels 0..15, stored bit 15 set.
+-- Sixteen adjacent source pixels: red levels 0..15, stored bit 15 set.
 rodata pixels: u16[16] = {
 	0x8000, 0x8001, 0x8002, 0x8003, 0x8004, 0x8005, 0x8006, 0x8007,
 	0x8008, 0x8009, 0x800a, 0x800b, 0x800c, 0x800d, 0x800e, 0x800f,
@@ -30,8 +29,7 @@ end
 *irq_mask = 0
 *pcrtc_csr = 0x00000200
 *pmode = 0
-*framebuffer = 0x000fa000
-*source = 0x00008020
+*framebuffer = 0x00008020
 *window = 0x010252aa
 *extent = 0x0000001f
 *gp1 = 0x09000000
@@ -66,7 +64,7 @@ while result.vblank_sequence == before do
 	await interrupt
 end
 result.after_vblank = result.vblank_sequence
-result.programmed_source = *source
+result.programmed_source = *framebuffer
 result.programmed_window = *window
 result.programmed_extent = *extent
 result.completed = 1

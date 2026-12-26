@@ -78,10 +78,11 @@ constexpr char kGxGpuCpuUploadShaderDefine[] = "#define GX_GPU_CPU_UPLOAD_SOURCE
 constexpr char kGxGpuInterlacedFieldShaderDefine[] = "#define GX_GPU_INTERLACED_FIELD 1\n";
 constexpr char kGxGpuFramebufferFetchArmShaderDefine[] = "#define GX_GPU_FRAMEBUFFER_FETCH_ARM 1\n";
 constexpr char kGxGpuVramAliasShaderDefine[] = "#define GX_GPU_VRAM_ALIAS 1\n";
-constexpr size_t kGxGpuScanoutCircuitUniformVectorCount = 5u;
-constexpr size_t kGxGpuScanoutProgramStorageCount = static_cast<size_t>(GX_GPU_PCRTC_SAMPLE_PATH_COUNT);
-constexpr size_t kGxGpuScanoutDoubleAlphaProgramBase = kGxGpuScanoutProgramStorageCount;
-constexpr size_t kGxGpuScanoutProgramCount = kGxGpuScanoutProgramStorageCount * 2u;
+constexpr size_t kGxGpuScanoutCircuitUniformVectorCount = 4u;
+// A scanout program is selected by linear sampling (bit 0) and doubled alpha (bit 1).
+constexpr size_t kGxGpuScanoutLinearProgram = 1u;
+constexpr size_t kGxGpuScanoutDoubleAlphaProgramBase = 2u;
+constexpr size_t kGxGpuScanoutProgramCount = 4u;
 constexpr GLuint kGxGpuScanoutPositionAttrib = 0u;
 constexpr GLuint kGxGpuTransferPositionAttrib = 0u;
 constexpr GLuint kGxGpuTransferSourceOffsetAttrib = 1u;
@@ -343,7 +344,7 @@ struct OpenGLES2GxGpuState {
 	GLint scanoutWeaveInterlaceUniform = -1;
 	GLint readbackParamsUniform = -1;
 	GLint readbackVramYAddressExtensionUniform = -1;
-	std::array<std::array<GLint, 20u>, 2u> scanoutCircuitWords{};
+	std::array<std::array<GLint, 16u>, 2u> scanoutCircuitWords{};
 	u32 scanoutCircuitWordRevision = 0u;
 	i32 scanoutCircuitWordField = -1;
 	bool scanoutCircuitWordsValid = false;
@@ -414,15 +415,11 @@ void initGxGpu(OpenGLES2Backend& backend) {
 		"#define GX_GPU_VRAM_X_ADDRESS_PERIOD %u\n"
 		"#define GX_GPU_VRAM_Y_ADDRESS_PERIOD %u\n"
 		"#define GX_GPU_VRAM_Y_ADDRESS_EXTENSION_BIT %u\n"
-		"#define GX_GPU_VRAM_ADDRESS_WORD_COUNT %zu\n"
-		"#define GX_GPU_VRAM_TEXTURE_ROWS %d\n"
-		"#define GX_GPU_VRAM_INSTALLED_WORDS %d\n%s%s%s",
+		"#define GX_GPU_VRAM_TEXTURE_ROWS %d\n%s%s%s",
 		GX_GPU_VRAM_X_ADDRESS_PERIOD,
 		GX_GPU_VRAM_Y_ADDRESS_PERIOD,
 		GX_GPU_VRAM_Y_ADDRESS_EXTENSION_BIT,
-		GX_GPU_VRAM_ADDRESS_WORD_COUNT,
 		gx.vramTextureRows,
-		kGxGpuVramXAddressPeriod * gx.vramTextureRows,
 		vramAliasShaderDefine,
 		backend.gxGpuDrawTargetMode() != GxGpuDrawTargetMode::FullVram ? "#define GX_GPU_CACHED_TARGETS 1\n" : "",
 		(backend.gxGpuDrawTargetMode() == GxGpuDrawTargetMode::SmallRgb5 || backend.gxGpuDrawTargetMode() == GxGpuDrawTargetMode::SmallRgb5Mali) ? "#define GX_GPU_TARGET_RGB5_A1 1\n" : "");
@@ -500,23 +497,14 @@ void initGxGpu(OpenGLES2Backend& backend) {
 		GL_VERTEX_SHADER, kGxGpuScanoutVertexShader, "gx_gpu_scanout_shared", "vertex");
 	try {
 		for (size_t program = 0u; program < kGxGpuScanoutProgramCount; program += 1u) {
-			const size_t storageProgram = program % kGxGpuScanoutProgramStorageCount;
-			const size_t storagePath = storageProgram == static_cast<size_t>(GX_GPU_PCRTC_SAMPLE_LINEAR_GX16)
-				? static_cast<size_t>(GX_GPU_PCRTC_STORAGE_GX16)
-				: storageProgram;
 			char defines[640]{};
-			const int baseLength = std::snprintf(
-				defines,
-				sizeof(defines),
-				"%s#define GX_GPU_SCANOUT_STORAGE_PATH %zu\n",
-				vramShaderDefines,
-				storagePath);
+			const int baseLength = std::snprintf(defines, sizeof(defines), "%s", vramShaderDefines);
 			size_t defineLength = static_cast<size_t>(baseLength);
-			if (storageProgram == static_cast<size_t>(GX_GPU_PCRTC_SAMPLE_LINEAR_GX16)) {
+			if ((program & kGxGpuScanoutLinearProgram) != 0u) {
 				defineLength += static_cast<size_t>(std::snprintf(
 					defines + defineLength,
 					sizeof(defines) - defineLength,
-					"#define GX_GPU_SCANOUT_LINEAR_GX16 1\n"));
+					"#define GX_GPU_SCANOUT_LINEAR 1\n"));
 			}
 			if (program >= kGxGpuScanoutDoubleAlphaProgramBase) {
 				std::snprintf(
@@ -3500,31 +3488,26 @@ size_t flushTexturedCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 }
 
 void writeGxGpuScanoutCircuitUniforms(
-	std::array<GLint, 20u>& words,
+	std::array<GLint, 16u>& words,
 	const GxGpuPcrtcScanout& scanout,
 	const GxGpuPcrtcCircuit& circuit) {
-	words[0u] = static_cast<GLint>(circuit.framebufferBaseWord);
-	words[1u] = static_cast<GLint>(circuit.framebufferWidth);
-	words[2u] = static_cast<GLint>(circuit.framebufferPagesPerRow);
-	words[3u] = static_cast<GLint>(circuit.framebufferX);
-	words[4u] = static_cast<GLint>(circuit.framebufferY);
-	words[5u] = static_cast<GLint>(circuit.displayX);
-	words[6u] = static_cast<GLint>(circuit.displayY);
-	words[7u] = static_cast<GLint>(circuit.fieldSourceDivisionMultiplierY);
-	words[8u] = static_cast<GLint>(circuit.sourcePhaseX);
-	words[9u] = static_cast<GLint>(circuit.fieldSourcePhase);
-	words[10u] = static_cast<GLint>(circuit.sourceStepX);
-	words[11u] = static_cast<GLint>(circuit.fieldSourceStride);
-	words[12u] = static_cast<GLint>(circuit.sourceDivisionMultiplierX);
-	words[13u] = static_cast<GLint>(scanout.outputHeight);
-	words[14u] = static_cast<GLint>(circuit.fieldDisplayY);
-	words[15u] = static_cast<GLint>(circuit.linearFieldSourceY);
-	words[16u] = static_cast<GLint>(circuit.linearFieldSourceRowStep);
-	const u32 linearBase = circuit.framebufferBaseWord
-		+ circuit.linearFieldSourceY * circuit.framebufferWidth + circuit.framebufferX;
-	words[17u] = static_cast<GLint>(linearBase & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u));
-	words[18u] = static_cast<GLint>((linearBase >> 10u) & ((GX_GPU_VRAM_ADDRESS_WORD_COUNT - 1u) >> 10u));
-	words[19u] = static_cast<GLint>(circuit.framebufferWidth >> 6u);
+	words[0u] = static_cast<GLint>(circuit.framebufferX);
+	words[1u] = static_cast<GLint>(circuit.framebufferY);
+	words[2u] = static_cast<GLint>(circuit.displayX);
+	words[3u] = static_cast<GLint>(circuit.displayY);
+	words[4u] = static_cast<GLint>(circuit.fieldSourceDivisionMultiplierY);
+	words[5u] = static_cast<GLint>(circuit.sourcePhaseX);
+	words[6u] = static_cast<GLint>(circuit.fieldSourcePhase);
+	words[7u] = static_cast<GLint>(circuit.sourceStepX);
+	words[8u] = static_cast<GLint>(circuit.fieldSourceStride);
+	words[9u] = static_cast<GLint>(circuit.sourceDivisionMultiplierX);
+	words[10u] = static_cast<GLint>(scanout.outputHeight);
+	words[11u] = static_cast<GLint>(circuit.fieldDisplayY);
+	words[12u] = static_cast<GLint>(circuit.linearFieldSourceY);
+	words[13u] = static_cast<GLint>(circuit.linearFieldSourceRowStep);
+	const u32 linearBase = circuit.linearFieldSourceY * GX_GPU_VRAM_X_ADDRESS_PERIOD + circuit.framebufferX;
+	words[14u] = static_cast<GLint>(linearBase & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u));
+	words[15u] = static_cast<GLint>((linearBase >> 10u) & ((GX_GPU_VRAM_ADDRESS_WORD_COUNT - 1u) >> 10u));
 }
 
 void prepareGxGpuScanoutState(OpenGLES2GxGpuState& gx, const GxGpuPcrtcScanout& scanout) {
@@ -3585,7 +3568,7 @@ void drawGxGpuScanoutPass(OpenGLES2GxGpuState& gx,
 	bool fieldProgram,
 	GLuint& boundProgram) {
 	const GxGpuPcrtcCircuit& circuit = scanout.circuits[circuitIndex];
-	size_t programIndex = static_cast<size_t>(circuit.samplePath);
+	size_t programIndex = circuit.linearSampling ? kGxGpuScanoutLinearProgram : 0u;
 	if (drawPath == GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGB) {
 		programIndex += kGxGpuScanoutDoubleAlphaProgramBase;
 	}

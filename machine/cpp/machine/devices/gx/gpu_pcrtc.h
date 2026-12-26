@@ -8,19 +8,8 @@
 namespace bmsx {
 
 constexpr u32 GX_GPU_PCRTC_COMPOSE_GENERIC = 0u;
-constexpr u32 GX_GPU_PCRTC_COMPOSE_GX16 = 1u;
-constexpr u32 GX_GPU_PCRTC_COMPOSE_GX16_DIRECT_CIRCUIT1 = 2u;
-
-constexpr u32 GX_GPU_PCRTC_STORAGE_CT32 = 0u;
-constexpr u32 GX_GPU_PCRTC_STORAGE_CT24 = 1u;
-constexpr u32 GX_GPU_PCRTC_STORAGE_CT16 = 2u;
-constexpr u32 GX_GPU_PCRTC_STORAGE_CT16S = 3u;
-constexpr u32 GX_GPU_PCRTC_STORAGE_GPU24 = 4u;
-constexpr u32 GX_GPU_PCRTC_STORAGE_GX16 = 5u;
-constexpr u32 GX_GPU_PCRTC_STORAGE_ZERO = 6u;
-constexpr u32 GX_GPU_PCRTC_STORAGE_COUNT = 7u;
-constexpr u32 GX_GPU_PCRTC_SAMPLE_LINEAR_GX16 = GX_GPU_PCRTC_STORAGE_COUNT;
-constexpr u32 GX_GPU_PCRTC_SAMPLE_PATH_COUNT = GX_GPU_PCRTC_STORAGE_COUNT + 1u;
+constexpr u32 GX_GPU_PCRTC_COMPOSE_LINEAR = 1u;
+constexpr u32 GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1 = 2u;
 
 constexpr u32 GX_GPU_PCRTC_SCANOUT_DRAW_NONE = 0u;
 constexpr u32 GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB = 1u;
@@ -61,11 +50,6 @@ struct GxGpuPcrtcState {
 
 struct GxGpuPcrtcCircuit {
 	u32 enabled = 0u;
-	u32 framebufferBaseWord = 0u;
-	u32 framebufferWidth = 0u;
-	u32 framebufferPagesPerRow = 0u;
-	u32 framebufferStoragePath = GX_GPU_PCRTC_STORAGE_CT32;
-	u32 samplePath = GX_GPU_PCRTC_STORAGE_CT32;
 	u32 framebufferX = 0u;
 	u32 framebufferY = 0u;
 	u32 displayX = 0u;

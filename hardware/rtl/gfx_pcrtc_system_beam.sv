@@ -35,8 +35,8 @@ module gfx_pcrtc_system_beam (
 );
  localparam [703:0] RESET_WORDS={32'h00a90005,32'h02101404,32'h00000000,32'h003484bc,
   32'h0007f5c2,32'h1fc83030,32'h00000000,32'h00000000,32'h00000007,32'h40806504,
-  32'h00000000,32'h00000000,32'h000ef4ff,32'h018252a8,32'h00000000,32'h000fa000,
-  32'h000ef4ff,32'h018252a8,32'h00000000,32'h000fa000,32'h00000000,32'h00000000};
+  32'h00000000,32'h00000000,32'h000ef4ff,32'h018252a8,32'h00000000,32'h00000000,
+  32'h000ef4ff,32'h018252a8,32'h00000000,32'h00000000,32'h00000000,32'h00000000};
  reg [31:0] words[0:21],display[0:21];
  // Exact per-word difference, maintained by the bank that owns writes and
  // VBlank capture. This avoids comparing the entire 704-bit bank every SYS

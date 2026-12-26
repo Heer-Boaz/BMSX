@@ -1,12 +1,12 @@
 import {
-	GX_GPU_PCRTC_COMPOSE_GX16,
-	GX_GPU_PCRTC_COMPOSE_GX16_DIRECT_CIRCUIT1,
+	GX_GPU_PCRTC_COMPOSE_LINEAR,
+	GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1,
 	type GxGpuPcrtcScanout,
 } from '../../../machine/devices/gx/gpu_pcrtc';
 import type { GxGpuPipelineState } from '../backend';
 import {
 	writeGenericCircuitRows,
-	writeGx16CircuitRows,
+	writeLinearCircuitRows,
 } from './gx_gpu_scanout_specialized.generated';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 
@@ -32,13 +32,13 @@ function writeOutputRows(
 	firstRow: number,
 	rowStep: number,
 ): void {
-	if (scanout.compositionPath === GX_GPU_PCRTC_COMPOSE_GX16_DIRECT_CIRCUIT1) {
-		writeGx16CircuitRows(software, state, target, scanout, scanout.circuits[0], scanout.circuit1OutputPath);
+	if (scanout.compositionPath === GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1) {
+		writeLinearCircuitRows(software, state, target, scanout, scanout.circuits[0], scanout.circuit1OutputPath);
 		return;
 	}
 	if (scanout.backgroundRequired) fillBackgroundRows(state, target, scanout, firstRow, rowStep);
-	const writeCircuitRows = scanout.compositionPath === GX_GPU_PCRTC_COMPOSE_GX16
-		? writeGx16CircuitRows
+	const writeCircuitRows = scanout.compositionPath === GX_GPU_PCRTC_COMPOSE_LINEAR
+		? writeLinearCircuitRows
 		: writeGenericCircuitRows;
 	writeCircuitRows(software, state, target, scanout, scanout.circuits[1], scanout.circuit2OutputPath);
 	writeCircuitRows(software, state, target, scanout, scanout.circuits[0], scanout.circuit1OutputPath);

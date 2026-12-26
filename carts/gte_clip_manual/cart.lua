@@ -14,7 +14,6 @@ local gp0<const>: *word = 0x0801023c
 local gp1<const>: *word = 0x08010240
 local pmode<const>: *word = 0x08010354
 local framebuffer<const>: *word = 0x0801035c
-local source<const>: *word = 0x08010360
 local window<const>: *word = 0x08010364
 local extent<const>: *word = 0x08010368
 local pcrtc_csr<const>: *word = 0x080103d4
@@ -50,8 +49,7 @@ result.system_origin, result.system_size = system_vram_region()
 *irq_mask = 0
 *pcrtc_csr = 0x00000200
 *pmode = 0
-*framebuffer = 0x000fa000
-*source = 0
+*framebuffer = 0
 *window = 0x018252a8
 *extent = 0x000bf3ff
 *gp1 = 0x09000000
@@ -155,7 +153,7 @@ for stage = 0, 1 do
 	end
 	while (*gp1 & 0x04000000) == 0 do
 	end
-	*framebuffer = 0x000fa000 | (stage << 6)
+	*framebuffer = stage << 19
 	*pmode = 0x0000ff21
 	*irq_ack = 0x00000004
 	local before<const> = result.vblank_sequence

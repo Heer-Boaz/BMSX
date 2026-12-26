@@ -75,11 +75,11 @@ type GxGpuPcrtcConfigWords = readonly [
 export const GX_GPU_PCRTC_RESET_CONFIG_WORDS: GxGpuPcrtcConfigWords = [
 	0x00000000,
 	0x00000000,
-	0x000fa000,
+	0x00000000,
 	0x00000000,
 	0x018252a8,
 	0x000ef4ff,
-	0x000fa000,
+	0x00000000,
 	0x00000000,
 	0x018252a8,
 	0x000ef4ff,

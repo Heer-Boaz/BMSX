@@ -60,9 +60,9 @@ const check = (title: string, cases: readonly Case[]) => test(title, async t => 
 });
 
 check('registers', [
-	['the values after reset: both circuits off, circuit 1 on VRAM word 0 as GX16, all events masked', `
+	['the values after reset: both circuits off, circuit 1 at VRAM word 0, all events masked', `
 return *pmode, dispfb1[0], dispfb1[1], display1[0], *csr & ~0x1f, csr[1], imr[0], imr[1]`,
-		[0, 0x000fa000, 0, 0x018252a8, 0x551b4000, 0, 0x00007f00, 0]],
+		[0, 0, 0, 0x018252a8, 0x551b4000, 0, 0x00007f00, 0]],
 	['a display register reads back at once, also its bits without a function', `
 pmode[0] = 0xffffffff
 pmode[1] = 0x12345678
@@ -150,14 +150,14 @@ check('RESET and FLUSH', [
 *gp1 = 0x09000001
 *gp0 = 0xe3012345
 *pmode = 0x0000ff21
-dispfb1[1] = 0x00008020
+dispfb1[0] = 0x00008020
 *imr = 0x7700
 *csr = 0x200
 *gp1 = 0x10000003
 local area<const> = *gp0
 poke(0, 600, 0x1234)
 poke(0, 88, 0x4321)
-return *pmode, dispfb1[1], *imr, area, peek(0, 600), *csr & 0x2000`,
+return *pmode, dispfb1[0], *imr, area, peek(0, 600), *csr & 0x2000`,
 		[0, 0, 0x7f00, 0, 0x1234, 0]],
 	['FLUSH ends an upload with the pixels received so far, and changes no settings', `
 poke(60, 60, 0)
@@ -195,7 +195,7 @@ test('the picture', async t => {
 poke(32, 16, 0x801f)
 poke(33, 16, 0x0000)
 poke(287, 207, 0x83e0)
-dispfb1[1] = 0x00008020
+dispfb1[0] = 0x00008020
 display1[1] = 0x000bf3ff
 *pmode = 0x0000ff21`);
 		assert.deepEqual(shown.size, [256, 192]);
@@ -220,7 +220,7 @@ upload(32)
 wait_vblanks(1)
 *gp0 = 0x0000fc00
 upload(40)
-dispfb1[1] = 0x00008020
+dispfb1[0] = 0x00008020
 display1[1] = 0x000bf3ff
 *pmode = 0x0000ff21`);
 		const red = rgba(255, 0, 0, 128), green = rgba(0, 255, 0, 128), blue = rgba(0, 0, 255, 128);
@@ -232,8 +232,7 @@ display1[1] = 0x000bf3ff
 	await t.test('with a pixel step other than the magnification, image pixels are skipped', () => {
 		const shown = picture('strip', `
 for index = 0, 15 do poke(32 + index, 16, 0x8000 + index) end
-dispfb1[0] = 0x000fa000
-dispfb1[1] = 0x00008020
+dispfb1[0] = 0x00008020
 display1[0] = 0x010252aa
 display1[1] = 0x0000001f
 *pmode = 0x0000ff21`);
@@ -264,12 +263,10 @@ display1[1] = 0x0000001f
 *gp0 = 0x60ff0000
 *gp0 = 0
 *gp0 = 256 | (192 << 16)
-dispfb1[0] = 0x000fa000
-dispfb1[1] = 0
+dispfb1[0] = 0
 display1[0] = 0x018252a8
 display1[1] = 0x000bf3ff
-dispfb2[0] = 0x000fa040
-dispfb2[1] = 0
+dispfb2[0] = 0x00080000
 display2[0] = 0x018252a8
 display2[1] = 0x000bf3ff
 bgcolor[0] = 0x0000ff00
@@ -284,25 +281,13 @@ bgcolor[0] = 0x0000ff00
 		assert.deepEqual([shown.size, shown.at(0, 0), shown.at(127, 191), shown.at(128, 0), shown.at(255, 191)], [[256, 192], left, left, right, right]);
 	});
 
-	await t.test('CT32 and CT16 images lie in VRAM in blocks', () => {
-		// CT32: pixel (1, 0) at word 2, pixel (8, 0) at word 128; R, G in the first word, B, alpha in the second.
-		const ct32 = picture('CT32', `
-poke(2, 0, 0x2010)
-poke(3, 0, 0x4030)
-poke(128, 0, 0x6050)
-poke(129, 0, 0x8070)
-dispfb1[0] = 0x00002000
-display1[1] = 0x00000023
+	await t.test('a start position past the end of a line continues on the next line', () => {
+		const shown = picture('next line', `
+poke(0, 17, 0x801f)
+dispfb1[0] = 1024 | (16 << 11)
+display1[1] = 0x00000003
 *pmode = 0x0000ff21`);
-		assert.deepEqual([ct32.size, ct32.at(1, 0), ct32.at(8, 0)], [[9, 1], rgba(0x10, 0x20, 0x30, 0x40), rgba(0x50, 0x60, 0x70, 0x80)]);
-		// CT16: pixel (1, 0) at word 2, pixel (16, 0) at word 256.
-		const ct16 = picture('CT16', `
-poke(2, 0, 0x801f)
-poke(256, 0, 0x7c00)
-dispfb1[0] = 0x00012000
-display1[1] = 0x00000043
-*pmode = 0x0000ff21`);
-		assert.deepEqual([ct16.size, ct16.at(1, 0), ct16.at(16, 0)], [[17, 1], rgba(255, 0, 0, 128), rgba(0, 0, 255, 0)]);
+		assert.deepEqual([shown.size, shown.at(0, 0)], [[1, 1], rgba(255, 0, 0, 128)]);
 	});
 });
 

@@ -42,8 +42,6 @@
 		"./machine/devices/gx/gpu": "./machine/devices/gx/gpu.ts",
 		"./machine/devices/gx/gpu_command_buffer": "./machine/devices/gx/gpu_command_buffer.ts",
 		"./machine/devices/gx/gpu_display": "./machine/devices/gx/gpu_display.ts",
-		"./machine/devices/gx/gpu_local_memory": "./machine/devices/gx/gpu_local_memory.ts",
-		"./machine/devices/gx/gpu_local_memory.ts": "./machine/devices/gx/gpu_local_memory.ts",
 		"./machine/devices/gx/gpu_pcrtc": "./machine/devices/gx/gpu_pcrtc.ts",
 		"./machine/devices/gx/gte": "./machine/devices/gx/gte.ts",
 		"./machine/devices/input/contracts": "./machine/devices/input/contracts.ts",

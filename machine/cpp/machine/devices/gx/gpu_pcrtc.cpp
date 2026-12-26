@@ -1,7 +1,5 @@
 #include "machine/devices/gx/gpu_pcrtc.h"
 
-#include "machine/devices/gx/gpu_local_memory.h"
-
 namespace bmsx {
 namespace {
 
@@ -21,18 +19,6 @@ constexpr u32 circuitDisplayLowIndex(u32 circuit) {
 
 constexpr u32 sourceDivisionMultiplier(u32 divisor) {
 	return (PCRTC_SOURCE_DIVISION_SCALE + divisor - 1u) / divisor;
-}
-
-constexpr u32 framebufferStoragePath(u32 psm, u32 circuit) {
-	switch (psm) {
-	case GX_GPU_PSMCT32: return GX_GPU_PCRTC_STORAGE_CT32;
-	case GX_GPU_PSMCT24: return GX_GPU_PCRTC_STORAGE_CT24;
-	case GX_GPU_PSMCT16: return GX_GPU_PCRTC_STORAGE_CT16;
-	case GX_GPU_PSMCT16S: return GX_GPU_PCRTC_STORAGE_CT16S;
-	case GX_GPU_PSGPU24: return circuit == 0u ? GX_GPU_PCRTC_STORAGE_GPU24 : GX_GPU_PCRTC_STORAGE_ZERO;
-	case GX_GPU_PSMGX16: return GX_GPU_PCRTC_STORAGE_GX16;
-	default: return GX_GPU_PCRTC_STORAGE_ZERO;
-	}
 }
 
 void updateFieldTraversal(GxGpuPcrtcCircuit& circuit, bool interlaced, u32 field, u32 outputRowStep) {
@@ -126,17 +112,11 @@ void GxGpuPcrtcScanout::update(
 		GxGpuPcrtcCircuit& circuit = circuits[index];
 		const u32 dispFbLowIndex = circuitDispFbLowIndex(index);
 		const u32 displayLowIndex = circuitDisplayLowIndex(index);
-		const u32 dispFbLow = words[dispFbLowIndex];
-		const u32 dispFbHigh = words[dispFbLowIndex + 1u];
+		const u32 dispFb = words[dispFbLowIndex];
 		const u32 displayLow = words[displayLowIndex];
 		circuit.enabled = (pmode >> index) & 1u;
-		circuit.framebufferBaseWord = (dispFbLow & 0x1ffu) << 12u;
-		circuit.framebufferWidth = ((dispFbLow >> 9u) & 0x3fu) * 64u;
-		circuit.framebufferPagesPerRow = (dispFbLow >> 9u) & 0x3fu;
-		const u32 psm = (dispFbLow >> 15u) & 0x1fu;
-		circuit.framebufferStoragePath = framebufferStoragePath(psm, index);
-		circuit.framebufferX = dispFbHigh & 0x7ffu;
-		circuit.framebufferY = (dispFbHigh >> 11u) & 0x7ffu;
+		circuit.framebufferX = dispFb & 0x7ffu;
+		circuit.framebufferY = (dispFb >> 11u) & 0x7ffu;
 		circuit.displaySignalX = displayLow & 0xfffu;
 		circuit.displaySignalY = (displayLow >> 12u) & 0x7ffu;
 		circuit.magnificationX = ((displayLow >> 23u) & 0x0fu) + 1u;
@@ -178,7 +158,6 @@ void GxGpuPcrtcScanout::update(
 			circuit.fieldSourcePhase = 0u;
 			circuit.fieldSourceStride = 1u;
 			circuit.linearSampling = false;
-			circuit.samplePath = circuit.framebufferStoragePath;
 			continue;
 		}
 		const u32 displayHigh = words[circuitDisplayLowIndex(index) + 1u];
@@ -196,10 +175,6 @@ void GxGpuPcrtcScanout::update(
 		circuit.linearSampling = circuit.sourcePhaseX == 0u
 			&& signalStepX == circuit.magnificationX
 			&& circuit.magnificationY == 1u;
-		circuit.samplePath = circuit.framebufferStoragePath == GX_GPU_PCRTC_STORAGE_GX16
-			&& circuit.linearSampling
-			? GX_GPU_PCRTC_SAMPLE_LINEAR_GX16
-			: circuit.framebufferStoragePath;
 	}
 	backgroundColor = words[GX_GPU_PCRTC_BGCOLOR_LOW] & 0x00ffffffu;
 	blendAlpha = (pmode >> GX_GPU_PCRTC_PMODE_ALP_SHIFT) & 0xffu;
@@ -276,13 +251,12 @@ void GxGpuPcrtcScanout::update(
 	const bool circuit2SampleRequired = circuit2OutputPath != GX_GPU_PCRTC_SCANOUT_DRAW_NONE;
 	if (circuit1.enabled
 		&& circuit1.linearSampling
-		&& circuit1.framebufferStoragePath == GX_GPU_PCRTC_STORAGE_GX16
 		&& circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA
 		&& circuit1CoversOutput) {
-		compositionPath = GX_GPU_PCRTC_COMPOSE_GX16_DIRECT_CIRCUIT1;
-	} else if ((!circuit1SampleRequired || (circuit1.linearSampling && circuit1.framebufferStoragePath == GX_GPU_PCRTC_STORAGE_GX16))
-		&& (!circuit2SampleRequired || (circuit2.linearSampling && circuit2.framebufferStoragePath == GX_GPU_PCRTC_STORAGE_GX16))) {
-		compositionPath = GX_GPU_PCRTC_COMPOSE_GX16;
+		compositionPath = GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1;
+	} else if ((!circuit1SampleRequired || circuit1.linearSampling)
+		&& (!circuit2SampleRequired || circuit2.linearSampling)) {
+		compositionPath = GX_GPU_PCRTC_COMPOSE_LINEAR;
 	} else {
 		compositionPath = GX_GPU_PCRTC_COMPOSE_GENERIC;
 	}

@@ -1,5 +1,4 @@
 import {
-	GX_GPU_DISPLAY_DISPFB_GX16_1024_LAYOUT_WORD,
 	GX_GPU_DISPLAY_HORIZONTAL_RANGE_WORD,
 	GX_GPU_DISPLAY_PMODE_CIRCUIT1_OPAQUE_WORD,
 	GX_GPU_DISPLAY_PRESET_256X192_PAL_WORDS,
@@ -62,7 +61,6 @@ const lines = [
 	'',
 	'return {',
 	`\tgp1_horizontal_display_range_command = ${gxGpuGp1CommandWord(GX_GPU_GP1_HORIZONTAL_DISPLAY_RANGE, GX_GPU_DISPLAY_HORIZONTAL_RANGE_WORD)},`,
-	`\tpcrtc_dispfb_gx16_1024_layout_word = ${GX_GPU_DISPLAY_DISPFB_GX16_1024_LAYOUT_WORD},`,
 	`\tpcrtc_pmode_circuit1_opaque_word = ${GX_GPU_DISPLAY_PMODE_CIRCUIT1_OPAQUE_WORD},`,
 ];
 

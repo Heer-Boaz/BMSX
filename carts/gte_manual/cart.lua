@@ -11,7 +11,6 @@ local control<const>: *word[32] = gte.control
 local command<const>: *word = gte.command
 local pmode<const>: *word = 0x08010354
 local framebuffer<const>: *word = 0x0801035c
-local source<const>: *word = 0x08010360
 local display_extent<const>: *word = 0x08010368
 local pcrtc_csr<const>: *word = 0x080103d4
 
@@ -65,7 +64,6 @@ end
 
 *irq_mask = 0
 *pcrtc_csr = 0x00000200
-*source = 0x00000000
 *display_extent = 0x000bf3ff
 
 -- Copy raw words from the authored operands; MMIO never uses halfword stores.
@@ -131,7 +129,7 @@ while true do
 
 	while (*gp1 & 0x04000000) == 0 do
 	end
-	*framebuffer = 0x000fa000 | (*back_buffer << 6)
+	*framebuffer = *back_buffer << 19
 	*pmode = 0x0000ff21
 	local before<const> = *vblank_sequence
 	while *vblank_sequence == before do

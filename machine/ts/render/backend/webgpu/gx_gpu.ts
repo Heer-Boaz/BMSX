@@ -40,9 +40,6 @@ import {
 	GX_GPU_PCRTC_SCANOUT_DRAW_RAW_ALPHA,
 	GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA,
 	GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB,
-	GX_GPU_PCRTC_SAMPLE_LINEAR_GX16,
-	GX_GPU_PCRTC_SAMPLE_PATH_COUNT,
-	GX_GPU_PCRTC_STORAGE_GX16,
 	type GxGpuPcrtcCircuit,
 	type GxGpuPcrtcScanout,
 } from '../../../machine/devices/gx/gpu_pcrtc';
@@ -97,7 +94,6 @@ import {
 	gxGpuVramWrappedWidth,
 } from '../gx_gpu_render_rules';
 import {
-	GX_GPU_VRAM_ADDRESS_WORD_COUNT,
 	GX_GPU_VRAM_X_ADDRESS_PERIOD,
 	GX_GPU_VRAM_Y_ADDRESS_PERIOD,
 	GX_GPU_VRAM_Y_ADDRESS_EXTENSION_BIT,
@@ -148,10 +144,12 @@ const GX_GPU_UNIFORM_SLOT_BYTES = 256;
 const GX_GPU_UNIFORM_BUFFER_BYTES = GX_GPU_COMMAND_CAPACITY * GX_GPU_UNIFORM_SLOT_BYTES;
 const GX_GPU_SCANOUT_UNIFORM_SLOT_COUNT = 3;
 const GX_GPU_SCANOUT_UNIFORM_BUFFER_BYTES = GX_GPU_SCANOUT_UNIFORM_SLOT_COUNT * GX_GPU_UNIFORM_SLOT_BYTES;
-const GX_GPU_SCANOUT_UNIFORM_WORD_COUNT = 28;
+const GX_GPU_SCANOUT_UNIFORM_WORD_COUNT = 24;
 const GX_GPU_SCANOUT_UNIFORM_BYTES = GX_GPU_SCANOUT_UNIFORM_WORD_COUNT * 4;
-const GX_GPU_SCANOUT_PROGRAM_STORAGE_COUNT = GX_GPU_PCRTC_SAMPLE_PATH_COUNT;
-const GX_GPU_SCANOUT_PIPELINE_COUNT = GX_GPU_PCRTC_SCANOUT_DRAW_PATH_COUNT * GX_GPU_SCANOUT_PROGRAM_STORAGE_COUNT;
+// A scanout pipeline is selected by draw path and by linear sampling (bit 0).
+const GX_GPU_SCANOUT_LINEAR_PROGRAM = 1;
+const GX_GPU_SCANOUT_SAMPLE_PROGRAM_COUNT = 2;
+const GX_GPU_SCANOUT_PIPELINE_COUNT = GX_GPU_PCRTC_SCANOUT_DRAW_PATH_COUNT * GX_GPU_SCANOUT_SAMPLE_PROGRAM_COUNT;
 const GX_GPU_RAW_VRAM_UPLOAD_ROW_BYTES = GX_GPU_VRAM_X_ADDRESS_PERIOD * GX_GPU_RAW_VRAM_BYTES_PER_PIXEL;
 const GX_GPU_READBACK_PACK_WIDTH = 512;
 const GX_GPU_READBACK_UNIFORM_BYTES = 32;
@@ -615,27 +613,22 @@ function bootstrapGxGpuPass(backend: WebGPUBackend): void {
 				writeMask = GPUColorWrite.ALL;
 			}
 		}
-		for (let storageProgram = 0;
-			storageProgram < GX_GPU_SCANOUT_PROGRAM_STORAGE_COUNT;
-			storageProgram += 1) {
-			const pipelineIndex = drawPath * GX_GPU_SCANOUT_PROGRAM_STORAGE_COUNT + storageProgram;
-			const storagePath = storageProgram === GX_GPU_PCRTC_SAMPLE_LINEAR_GX16
-				? GX_GPU_PCRTC_STORAGE_GX16
-				: storageProgram;
+		for (let sampleProgram = 0;
+			sampleProgram < GX_GPU_SCANOUT_SAMPLE_PROGRAM_COUNT;
+			sampleProgram += 1) {
+			const pipelineIndex = drawPath * GX_GPU_SCANOUT_SAMPLE_PROGRAM_COUNT + sampleProgram;
 			const constants = {
-				storagePath,
-				linearGx16: storageProgram === GX_GPU_PCRTC_SAMPLE_LINEAR_GX16 ? 1 : 0,
+				linearSampling: sampleProgram,
 				doubleAlpha: drawPath === GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGB ? 1 : 0,
 				interlacedField: 0,
 				gxGpuVramXAddressPeriod: GX_GPU_VRAM_X_ADDRESS_PERIOD,
-				gxGpuVramAddressWordMask: GX_GPU_VRAM_ADDRESS_WORD_COUNT - 1,
 				gxGpuVramPhysicalWordMask: backend.gxGpuVramPhysicalWordMask,
 			};
 			scanoutPipelines[pipelineIndex] = createScanoutPipeline(
 				device,
 				scanoutModule,
 				scanoutPipelineLayout,
-				`gx_gpu_scanout_${drawPath}_${storageProgram}`,
+				`gx_gpu_scanout_${drawPath}_${sampleProgram}`,
 				'fs_circuit',
 				constants,
 				writeMask,
@@ -646,7 +639,7 @@ function bootstrapGxGpuPass(backend: WebGPUBackend): void {
 				device,
 				scanoutModule,
 				scanoutPipelineLayout,
-				`gx_gpu_scanout_field_${drawPath}_${storageProgram}`,
+				`gx_gpu_scanout_field_${drawPath}_${sampleProgram}`,
 				'fs_interlaced_field',
 				constants,
 				writeMask,
@@ -2749,33 +2742,30 @@ function writeGxGpuScanoutCircuitUniforms(gx: WebGpuGxGpuState,
 	circuit: GxGpuPcrtcCircuit,
 	wordOffset: number,
 ): void {
-	gx.scanoutUniformScratch[wordOffset] = circuit.framebufferBaseWord;
-	gx.scanoutUniformScratch[wordOffset + 1] = circuit.framebufferWidth;
-	gx.scanoutUniformScratch[wordOffset + 2] = circuit.framebufferPagesPerRow;
-	gx.scanoutUniformScratch[wordOffset + 3] = circuit.framebufferX;
-	gx.scanoutUniformScratch[wordOffset + 4] = circuit.framebufferY;
-	gx.scanoutUniformScratch[wordOffset + 5] = circuit.displayX;
-	gx.scanoutUniformScratch[wordOffset + 6] = circuit.displayY;
-	gx.scanoutUniformScratch[wordOffset + 7] = circuit.fieldSourceDivisionMultiplierY;
-	gx.scanoutUniformScratch[wordOffset + 8] = circuit.sourcePhaseX;
-	gx.scanoutUniformScratch[wordOffset + 9] = circuit.fieldSourcePhase;
-	gx.scanoutUniformScratch[wordOffset + 10] = circuit.sourceStepX;
-	gx.scanoutUniformScratch[wordOffset + 11] = circuit.fieldSourceStride;
-	gx.scanoutUniformScratch[wordOffset + 12] = circuit.sourceDivisionMultiplierX;
-	gx.scanoutUniformScratch[wordOffset + 14] = circuit.fieldDisplayY;
-	gx.scanoutUniformScratch[wordOffset + 15] = circuit.linearFieldSourceY;
-	gx.scanoutUniformScratch[wordOffset + 16] = circuit.linearFieldSourceRowStep;
+	gx.scanoutUniformScratch[wordOffset] = circuit.framebufferX;
+	gx.scanoutUniformScratch[wordOffset + 1] = circuit.framebufferY;
+	gx.scanoutUniformScratch[wordOffset + 2] = circuit.displayX;
+	gx.scanoutUniformScratch[wordOffset + 3] = circuit.displayY;
+	gx.scanoutUniformScratch[wordOffset + 4] = circuit.fieldSourceDivisionMultiplierY;
+	gx.scanoutUniformScratch[wordOffset + 5] = circuit.sourcePhaseX;
+	gx.scanoutUniformScratch[wordOffset + 6] = circuit.fieldSourcePhase;
+	gx.scanoutUniformScratch[wordOffset + 7] = circuit.sourceStepX;
+	gx.scanoutUniformScratch[wordOffset + 8] = circuit.fieldSourceStride;
+	gx.scanoutUniformScratch[wordOffset + 9] = circuit.sourceDivisionMultiplierX;
+	gx.scanoutUniformScratch[wordOffset + 11] = circuit.fieldDisplayY;
+	gx.scanoutUniformScratch[wordOffset + 12] = circuit.linearFieldSourceY;
+	gx.scanoutUniformScratch[wordOffset + 13] = circuit.linearFieldSourceRowStep;
 }
 
 function writeGxGpuScanoutGlobalUniforms(gx: WebGpuGxGpuState, scanout: GxGpuPcrtcScanout, wordOffset: number): void {
-	gx.scanoutUniformScratch[wordOffset + 13] = scanout.outputHeight;
-	gx.scanoutUniformScratch[wordOffset + 20] = scanout.evenFieldHeight;
-	gx.scanoutUniformScratch[wordOffset + 21] = scanout.oddFieldHeight;
-	gx.scanoutUniformScratch[wordOffset + 22] = scanout.field;
-	gx.scanoutUniformScratch[wordOffset + 23] = scanout.fieldOffset;
-	gx.scanoutUniformScratch[wordOffset + 24] = scanout.backgroundColor & 0xff;
-	gx.scanoutUniformScratch[wordOffset + 25] = scanout.backgroundColor >>> 8 & 0xff;
-	gx.scanoutUniformScratch[wordOffset + 26] = scanout.backgroundColor >>> 16 & 0xff;
+	gx.scanoutUniformScratch[wordOffset + 10] = scanout.outputHeight;
+	gx.scanoutUniformScratch[wordOffset + 16] = scanout.evenFieldHeight;
+	gx.scanoutUniformScratch[wordOffset + 17] = scanout.oddFieldHeight;
+	gx.scanoutUniformScratch[wordOffset + 18] = scanout.field;
+	gx.scanoutUniformScratch[wordOffset + 19] = scanout.fieldOffset;
+	gx.scanoutUniformScratch[wordOffset + 20] = scanout.backgroundColor & 0xff;
+	gx.scanoutUniformScratch[wordOffset + 21] = scanout.backgroundColor >>> 8 & 0xff;
+	gx.scanoutUniformScratch[wordOffset + 22] = scanout.backgroundColor >>> 16 & 0xff;
 }
 
 function writeGxGpuScanoutUniforms(gx: WebGpuGxGpuState, scanout: GxGpuPcrtcScanout, field: number): void {
@@ -2822,7 +2812,8 @@ function drawGxGpuScanoutPass(gx: WebGpuGxGpuState,
 	fieldProgram: boolean,
 ): void {
 	const circuit = scanout.circuits[circuitIndex];
-	const pipelineIndex = drawPath * GX_GPU_SCANOUT_PROGRAM_STORAGE_COUNT + circuit.samplePath;
+	const pipelineIndex = drawPath * GX_GPU_SCANOUT_SAMPLE_PROGRAM_COUNT
+		+ (circuit.linearSampling ? GX_GPU_SCANOUT_LINEAR_PROGRAM : 0);
 	pass.setPipeline((fieldProgram ? gx.scanoutFieldPipelines : gx.scanoutPipelines)[pipelineIndex]!);
 	if (drawPath === GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGB
 		|| drawPath === GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGBA) {

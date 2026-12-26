@@ -36,9 +36,6 @@ import {
 	GX_GPU_PCRTC_SCANOUT_DRAW_RAW_ALPHA,
 	GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA,
 	GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB,
-	GX_GPU_PCRTC_SAMPLE_LINEAR_GX16,
-	GX_GPU_PCRTC_SAMPLE_PATH_COUNT,
-	GX_GPU_PCRTC_STORAGE_GX16,
 	type GxGpuPcrtcCircuit,
 	type GxGpuPcrtcScanout,
 } from '../../../machine/devices/gx/gpu_pcrtc';
@@ -93,7 +90,6 @@ import {
 	gxGpuVramWrappedWidth,
 } from '../gx_gpu_render_rules';
 import {
-	GX_GPU_VRAM_ADDRESS_WORD_COUNT,
 	GX_GPU_VRAM_X_ADDRESS_PERIOD,
 	GX_GPU_VRAM_Y_ADDRESS_PERIOD,
 	GX_GPU_VRAM_Y_ADDRESS_EXTENSION_BIT,
@@ -149,10 +145,12 @@ const GX_GPU_TRANSFER_VERTICES_PER_SEGMENT = 6;
 const GX_GPU_TRANSFER_SEGMENTS_PER_ROW = 3;
 const GX_GPU_TRANSFER_FLOAT_CAPACITY = GX_GPU_TRANSFER_MAX_HEIGHT * GX_GPU_TRANSFER_SEGMENTS_PER_ROW * GX_GPU_TRANSFER_VERTICES_PER_SEGMENT * GX_GPU_TRANSFER_VERTEX_FLOATS;
 const GX_GPU_SCANOUT_VERTEX_FLOATS = 2;
-const GX_GPU_SCANOUT_DOUBLE_ALPHA_PROGRAM_BASE = GX_GPU_PCRTC_SAMPLE_PATH_COUNT;
-const GX_GPU_SCANOUT_PROGRAM_COUNT = GX_GPU_PCRTC_SAMPLE_PATH_COUNT * 2;
+// A scanout program is selected by linear sampling (bit 0) and doubled alpha (bit 1).
+const GX_GPU_SCANOUT_LINEAR_PROGRAM = 1;
+const GX_GPU_SCANOUT_DOUBLE_ALPHA_PROGRAM_BASE = 2;
+const GX_GPU_SCANOUT_PROGRAM_COUNT = 4;
 const GX_GPU_SCANOUT_CIRCUIT_UNIFORM_BINDING = 3;
-const GX_GPU_SCANOUT_CIRCUIT_UNIFORM_WORD_COUNT = 20;
+const GX_GPU_SCANOUT_CIRCUIT_UNIFORM_WORD_COUNT = 16;
 const GX_GPU_SCANOUT_CIRCUIT_UNIFORM_BYTES = GX_GPU_SCANOUT_CIRCUIT_UNIFORM_WORD_COUNT * 4;
 const GX_GPU_SCANOUT_POSITION_ATTRIB = 0;
 const GX_GPU_RAW_VRAM_BYTES_PER_PIXEL = 4;
@@ -413,7 +411,7 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 		readsVram: false,
 		vramYAddressExtensionWord: 0,
 	};
-	const vramShaderDefines = `#define GX_GPU_VRAM_X_ADDRESS_PERIOD ${GX_GPU_VRAM_X_ADDRESS_PERIOD}\n#define GX_GPU_VRAM_Y_ADDRESS_PERIOD ${GX_GPU_VRAM_Y_ADDRESS_PERIOD}\n#define GX_GPU_VRAM_Y_ADDRESS_EXTENSION_BIT ${GX_GPU_VRAM_Y_ADDRESS_EXTENSION_BIT}\n#define GX_GPU_VRAM_ADDRESS_WORD_MASK ${GX_GPU_VRAM_ADDRESS_WORD_COUNT - 1}u\n#define GX_GPU_VRAM_TEXTURE_ROWS ${backend.gxGpuVramTextureRows}\n#define GX_GPU_VRAM_TEXTURE_ROW_MASK ${backend.gxGpuVramTextureRowMask}\n#define GX_GPU_VRAM_PHYSICAL_WORD_MASK ${backend.gxGpuVramPhysicalWordMask}u\n`;
+	const vramShaderDefines = `#define GX_GPU_VRAM_X_ADDRESS_PERIOD ${GX_GPU_VRAM_X_ADDRESS_PERIOD}\n#define GX_GPU_VRAM_Y_ADDRESS_PERIOD ${GX_GPU_VRAM_Y_ADDRESS_PERIOD}\n#define GX_GPU_VRAM_Y_ADDRESS_EXTENSION_BIT ${GX_GPU_VRAM_Y_ADDRESS_EXTENSION_BIT}\n#define GX_GPU_VRAM_TEXTURE_ROWS ${backend.gxGpuVramTextureRows}\n#define GX_GPU_VRAM_TEXTURE_ROW_MASK ${backend.gxGpuVramTextureRowMask}\n#define GX_GPU_VRAM_PHYSICAL_WORD_MASK ${backend.gxGpuVramPhysicalWordMask}u\n`;
 	const solidProgram = backend.buildProgram(solidVertexShader, solidFragmentShader, 'gx_gpu_fill', vramShaderDefines);
 	const fixedSolidProgram = backend.buildProgram(solidVertexShader, solidFragmentShader, 'gx_gpu_fixed_fill', vramShaderDefines + GX_GPU_FIXED_COLOR_PLANE_SHADER_DEFINE);
 	const lineProgram = backend.buildProgram(lineVertexShader, lineFragmentShader, 'gx_gpu_line', vramShaderDefines);
@@ -430,13 +428,8 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 	let readbackProgram!: WebGLProgram;
 	try {
 		for (let program = 0; program < GX_GPU_SCANOUT_PROGRAM_COUNT; program += 1) {
-			const storageProgram = program % GX_GPU_PCRTC_SAMPLE_PATH_COUNT;
-			const linearGx16 = storageProgram === GX_GPU_PCRTC_SAMPLE_LINEAR_GX16;
-			const storagePath = linearGx16
-				? GX_GPU_PCRTC_STORAGE_GX16
-				: storageProgram;
-			let defines = vramShaderDefines + `#define GX_GPU_SCANOUT_STORAGE_PATH ${storagePath}\n`;
-			if (linearGx16) defines += '#define GX_GPU_SCANOUT_LINEAR_GX16 1\n';
+			let defines = vramShaderDefines;
+			if ((program & GX_GPU_SCANOUT_LINEAR_PROGRAM) !== 0) defines += '#define GX_GPU_SCANOUT_LINEAR 1\n';
 			if (program >= GX_GPU_SCANOUT_DOUBLE_ALPHA_PROGRAM_BASE) defines += '#define GX_GPU_SCANOUT_DOUBLE_ALPHA 1\n';
 			scanoutPrograms.push(backend.buildProgramWithVertexShader(
 				scanoutVertex, scanoutFragmentShader, `gx_gpu_scanout_${program}`, defines));
@@ -2853,23 +2846,20 @@ function writeGxGpuScanoutCircuitUniforms(
 	scanout: GxGpuPcrtcScanout,
 	circuit: GxGpuPcrtcCircuit,
 ): void {
-	words[0] = circuit.framebufferBaseWord;
-	words[1] = circuit.framebufferWidth;
-	words[2] = circuit.framebufferPagesPerRow;
-	words[3] = circuit.framebufferX;
-	words[4] = circuit.framebufferY;
-	words[5] = circuit.displayX;
-	words[6] = circuit.displayY;
-	words[7] = circuit.fieldSourceDivisionMultiplierY;
-	words[8] = circuit.sourcePhaseX;
-	words[9] = circuit.fieldSourcePhase;
-	words[10] = circuit.sourceStepX;
-	words[11] = circuit.fieldSourceStride;
-	words[12] = circuit.sourceDivisionMultiplierX;
-	words[13] = scanout.outputHeight;
-	words[14] = circuit.fieldDisplayY;
-	words[15] = circuit.linearFieldSourceY;
-	words[16] = circuit.linearFieldSourceRowStep;
+	words[0] = circuit.framebufferX;
+	words[1] = circuit.framebufferY;
+	words[2] = circuit.displayX;
+	words[3] = circuit.displayY;
+	words[4] = circuit.fieldSourceDivisionMultiplierY;
+	words[5] = circuit.sourcePhaseX;
+	words[6] = circuit.fieldSourcePhase;
+	words[7] = circuit.sourceStepX;
+	words[8] = circuit.fieldSourceStride;
+	words[9] = circuit.sourceDivisionMultiplierX;
+	words[10] = scanout.outputHeight;
+	words[11] = circuit.fieldDisplayY;
+	words[12] = circuit.linearFieldSourceY;
+	words[13] = circuit.linearFieldSourceRowStep;
 }
 
 function prepareGxGpuScanoutCircuitUniforms(gx: WebGLGxGpuState, scanout: GxGpuPcrtcScanout): void {
@@ -2904,7 +2894,7 @@ function drawGxGpuScanoutPass(
 	const backend = gx.backend;
 	const gl = gx.gl;
 	const circuit = scanout.circuits[circuitIndex]!;
-	let programIndex = circuit.samplePath;
+	let programIndex = circuit.linearSampling ? GX_GPU_SCANOUT_LINEAR_PROGRAM : 0;
 	if (drawPath === GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGB) {
 		programIndex += GX_GPU_SCANOUT_DOUBLE_ALPHA_PROGRAM_BASE;
 	}
