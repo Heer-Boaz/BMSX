@@ -180,7 +180,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 		uniformBuffer = wgpu.device.createBuffer({ size: CRT_UNIFORM_FLOATS * Float32Array.BYTES_PER_ELEMENT, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 		// The noise the CRT pass binds is built with the passes when the presenter's options ask
 		// for that pass, not in the first frame that draws with it.
-		if (shouldExecuteAutoCrtPass(registry.presenter)) crtNoiseView(wgpu);
+		if (registry.presenter.crtActive) crtNoiseView(wgpu);
 	};
 
 	function writeHistoryState(ctx: RenderGraphPassContext, state: RenderPassStateRegistry['presentation_history_a'] | RenderPassStateRegistry['presentation_history_b'], targetSlot: 'frame_history_a' | 'frame_history_b'): void {

@@ -215,7 +215,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 			// The noise the presenter's options ask for is built with the pass, not in the first
 			// frame that draws with it. A later change of options builds it on use.
 			const presenter = registry.presenter;
-			if (shouldExecuteAutoCrtPass(presenter) && presenter.enable_noise) noiseTexture(webgl);
+			if (presenter.crtActive && presenter.enable_noise) noiseTexture(webgl);
 		},
 		teardown: () => {
 			destroyFullscreenQuad(crtQuad);

@@ -143,7 +143,7 @@ export class VideoPresenter {
 		this.viewportSize.y = this.offscreenCanvasSize.y;
 	}
 
-	/** Whether the CRT draws the picture; a plain copy presents it otherwise. */
+	/** Whether the options ask for the CRT; a plain copy presents the picture otherwise. */
 	public get crtActive(): boolean {
 		return this.crt_postprocessing_enabled
 			&& (this.enable_noise
@@ -155,9 +155,10 @@ export class VideoPresenter {
 				|| this.enable_aperture);
 	}
 
-	/** Target pixels per scanout pixel: only the CRT draws inside a source pixel. */
+	/** Target pixels per scanout pixel: only the CRT draws inside a source pixel, and the
+	 * software backend has none. */
 	public get presentationScale(): number {
-		return this.crtActive ? this.output.presentationScale : 1;
+		return this.crtActive && this.pipelineRegistry.has('crt') ? this.output.presentationScale : 1;
 	}
 
 	public mapDisplayPointToViewport(screenX: number, screenY: number, target: vec2): boolean {

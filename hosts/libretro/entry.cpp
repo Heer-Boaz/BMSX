@@ -1339,7 +1339,8 @@ void retro_run(void) {
 			g_video_presenter->applyFringing = g_crt_fringing_enabled;
 			g_video_presenter->applyAperture = g_crt_aperture_enabled;
 		}
-		// A change before the first frame, or after a load, leaves the size staged there behind.
+		// The first frame announces no size of its own when its target is allocated already,
+		// so the size staged at start must follow the options.
 		const auto& scanoutSize = g_video_presenter->offscreenCanvasSize;
 		g_video_output.stageScanoutSize(static_cast<bmsx::i32>(scanoutSize.x), static_cast<bmsx::i32>(scanoutSize.y), g_video_presenter->presentationScale());
 		const bmsx::DeviceQuantizeMode new_device_quantize_mode = read_device_quantize_mode();

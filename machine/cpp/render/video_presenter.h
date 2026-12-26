@@ -62,7 +62,7 @@ public:
 	Vec2 canvasSize;         // Allocated backing-buffer size; changes only when presenting.
 	Vec2 offscreenCanvasSize;// Native PCRTC source size, independent of the host surface.
 
-	// Whether the CRT draws the picture; a plain copy presents it otherwise.
+	// Whether the options ask for the CRT; a plain copy presents the picture otherwise.
 	bool crtActive() const;
 	// Target pixels per scanout pixel: only the CRT draws inside a source pixel.
 	i32 presentationScale() const { return crtActive() ? m_output.presentationScale : 1; }

@@ -85,7 +85,7 @@ void registerCRTPostSoftwarePass(RenderPassLibrary& registry) {
 	// The noise the presenter's options ask for is computed with the pass, not in the first
 	// frame that draws with it. A later change of options computes it on use.
 	VideoPresenter* presenter = registry.presenter();
-	if (shouldExecuteAutoCRTPass(presenter, nullptr) && presenter->applyNoise) noiseTextureBytes();
+	if (presenter->crtActive() && presenter->applyNoise) noiseTextureBytes();
 }
 
 } // namespace CRTPipeline

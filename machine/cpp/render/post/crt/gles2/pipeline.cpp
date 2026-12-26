@@ -157,7 +157,7 @@ static GLES2Texture* crtNoiseTexture(OpenGLES2Backend& backend, CRTGLES2State& p
 // The program and noise texture the presenter's options ask for are built with the pass, not
 // in the first frame that draws with them. A later change of options builds its own on use.
 void prepareCRTGLES2(OpenGLES2Backend& backend, CRTGLES2State& pipeline, VideoPresenter& presenter) {
-	if (!shouldExecuteAutoCRTPass(&presenter, nullptr)) return;
+	if (!presenter.crtActive()) return;
 	CRTPipelineState state;
 	writeCRTPresenterState(presenter, state);
 	crtProgram(backend, pipeline, state);
