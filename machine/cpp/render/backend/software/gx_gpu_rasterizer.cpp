@@ -165,7 +165,7 @@ void drawGxGpuSoftwareRectangle(
 		colorR8(colorWord) << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
 		colorG8(colorWord) << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
 		colorB8(colorWord) << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
-		0u, 0u, 0u, blendMode, checkMaskBit, setMaskBit};
+		0u, 0u, 0u, blendMode, checkMaskBit, setMaskBit, 0u};
 	for (i32 y = top; y < bottom; y += 1) {
 		if ((y & 1) == skippedLineParity) {
 			continue;
@@ -241,6 +241,7 @@ void drawGxGpuSoftwareTriangleImpl(
 	const bool checkMaskBit = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
 	const bool setMaskBit = gxGpuMaskBitSetWhileDrawing(maskBitModeWord);
 	const i32 skippedLineParity = static_cast<i32>(commandBuffer.commandSkippedLineParity[commandIndex]);
+	const u32 ditherShift = gxGpuDitherShift(commandBuffer.commandDitherPhase[commandIndex]);
 	const i64 edgeSign = flip ? -1 : 1;
 	const i64 edge0StepX = static_cast<i64>(y2 - y1) * edgeSign;
 	const i64 edge1StepX = static_cast<i64>(y0 - y2) * edgeSign;
@@ -306,12 +307,12 @@ void drawGxGpuSoftwareTriangleImpl(
 						rowR + static_cast<u32>(firstOffset) * rStepX,
 						rowG + static_cast<u32>(firstOffset) * gStepX,
 						rowB + static_cast<u32>(firstOffset) * bStepX,
-						rStepX, gStepX, bStepX, blendMode, checkMaskBit, setMaskBit}
+						rStepX, gStepX, bStepX, blendMode, checkMaskBit, setMaskBit, ditherShift}
 					: GxGpuSoftwareColorSpan{
 						r0 << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
 						g0 << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
 						b0 << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
-						0u, 0u, 0u, blendMode, checkMaskBit, setMaskBit};
+						0u, 0u, 0u, blendMode, checkMaskBit, setMaskBit, ditherShift};
 				gxGpuSoftwareWriteColorSpan<InterpolatesColor, DitherEnabled, SemiTransparencyEnabled>(
 					software, left + firstOffset, y, spanBounds[1] - firstOffset + 1, span);
 			}
@@ -466,6 +467,7 @@ void drawGxGpuSoftwareTexturedTriangleImpl(
 	const bool checkMaskBit = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
 	const bool setMaskBit = gxGpuMaskBitSetWhileDrawing(maskBitModeWord);
 	const i32 skippedLineParity = static_cast<i32>(commandBuffer.commandSkippedLineParity[commandIndex]);
+	const u32 ditherShift = gxGpuDitherShift(commandBuffer.commandDitherPhase[commandIndex]);
 	const i64 edgeSign = flip ? -1 : 1;
 	const i64 edge0StepX = static_cast<i64>(y2 - y1) * edgeSign;
 	const i64 edge1StepX = static_cast<i64>(y0 - y2) * edgeSign;
@@ -558,12 +560,12 @@ void drawGxGpuSoftwareTexturedTriangleImpl(
 						rowR + static_cast<u32>(firstOffset) * rStepX,
 						rowG + static_cast<u32>(firstOffset) * gStepX,
 						rowB + static_cast<u32>(firstOffset) * bStepX,
-						rStepX, gStepX, bStepX, blendMode, checkMaskBit, setMaskBit}
+						rStepX, gStepX, bStepX, blendMode, checkMaskBit, setMaskBit, ditherShift}
 					: GxGpuSoftwareColorSpan{
 						r0 << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
 						g0 << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
 						b0 << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
-						0u, 0u, 0u, blendMode, checkMaskBit, setMaskBit};
+						0u, 0u, 0u, blendMode, checkMaskBit, setMaskBit, ditherShift};
 				u32 uFixed = rowU + static_cast<u32>(firstOffset) * uStepX;
 				u32 vFixed = rowV + static_cast<u32>(firstOffset) * vStepX;
 				// Even a scaled or trapezoidal polygon can sample a single row.
@@ -661,7 +663,7 @@ void drawGxGpuSoftwareTexturedRectangleImpl(
 		colorR8(colorWord) << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
 		colorG8(colorWord) << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
 		colorB8(colorWord) << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
-		0u, 0u, 0u, blendMode, checkMaskBit, setMaskBit};
+		0u, 0u, 0u, blendMode, checkMaskBit, setMaskBit, 0u};
 	const i32 uStep = xFlip ? -1 : 1;
 	const i32 vStep = yFlip ? -1 : 1;
 	const i32 firstU = baseU + (left - x0) * uStep;
@@ -828,6 +830,7 @@ void drawGxGpuSoftwareLineSegment(
 	const bool blendEnabled = gxGpuCommandSemiTransparencyEnabled(opcode);
 	const u32 blendMode = gxGpuDrawModeTransparencyMode(drawModeWord);
 	const bool ditherEnabled = gxGpuDrawModeDitherEnabled(drawModeWord);
+	const u32 ditherShift = gxGpuDitherShift(commandBuffer.commandDitherPhase[commandIndex]);
 	const u32 maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
 	const bool checkMaskBit = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
 	const bool setMaskBit = gxGpuMaskBitSetWhileDrawing(maskBitModeWord);
@@ -909,7 +912,7 @@ void drawGxGpuSoftwareLineSegment(
 						lineFixedRgbToByte(currentR),
 						lineFixedRgbToByte(currentG),
 						lineFixedRgbToByte(currentB),
-						ditherEnabled,
+						ditherEnabled ? gxGpuSoftwareDitherOffset(ditherShift, pixelX, pixelY) : 0,
 						blendEnabled,
 						blendMode,
 						checkMaskBit,

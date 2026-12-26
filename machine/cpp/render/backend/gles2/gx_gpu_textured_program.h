@@ -23,7 +23,7 @@ struct GxGpuTexturedProgram : GxGpuRasterProgram {
 	GLint blendModeUniform = -1;
 	GLint checkMaskBitUniform = -1;
 	GLint setMaskBitUniform = -1;
-	GLint ditherEnableUniform = -1;
+	GLint ditherUniform = -1;
 	GLint skippedLineParityUniform = -1;
 	GLint rasterPhaseUniform = -1;
 	GLint logicalYBaseUniform = -1;

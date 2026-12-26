@@ -211,7 +211,7 @@ struct GxGpuPrimitiveBatch {
 	bool sampleSyncBefore = false;
 	bool fixedColor = false;
 	bool blendEnabled = false;
-	bool ditherEnabled = false;
+	u32 dither = GX_GPU_DITHER_NONE;
 };
 
 struct GxGpuPrimitiveSubmission {
@@ -239,7 +239,7 @@ struct GxGpuLineBatchState {
 	u32 topLeftWord = 0u;
 	u32 bottomRightWord = 0u;
 	u32 maskBitModeWord = 0u;
-	bool ditherEnabled = false;
+	u32 dither = GX_GPU_DITHER_NONE;
 	u32 skippedLineParity = GX_GPU_SKIPPED_LINE_NONE;
 	bool blendEnabled = false;
 	u32 blendMode = 0u;
@@ -2154,17 +2154,17 @@ u32 prepareGxGpuTexturedSourceReads(OpenGLES2GxGpuState& gx,
 }
 
 void writePrimitiveUniforms(GxGpuPrimitiveProgram& program,
-	bool blendEnabled, u32 blendMode, u32 maskBitModeWord, bool ditherEnabled,
+	bool blendEnabled, u32 blendMode, u32 maskBitModeWord, u32 dither,
 	u32 skippedLineParity, bool polygon) {
 	const std::array<GLint, 7> state{
 		blendEnabled ? 1 : 0, static_cast<GLint>(blendMode),
 		gxGpuMaskBitCheckBeforeDraw(maskBitModeWord) ? 1 : 0,
 		gxGpuMaskBitSetWhileDrawing(maskBitModeWord) ? 1 : 0,
-		ditherEnabled ? 1 : 0, static_cast<GLint>(skippedLineParity), polygon ? 1 : 0,
+		static_cast<GLint>(dither), static_cast<GLint>(skippedLineParity), polygon ? 1 : 0,
 	};
 	if (program.uniformStateValid && program.uniformState == state) return;
 	const std::array<GLint, 6> locations{program.blendEnableUniform, program.blendModeUniform,
-		program.checkMaskBitUniform, program.setMaskBitUniform, program.ditherEnableUniform,
+		program.checkMaskBitUniform, program.setMaskBitUniform, program.ditherUniform,
 		program.skippedLineParityUniform};
 	for (size_t i = 0; i < locations.size(); ++i)
 		if (!program.uniformStateValid || program.uniformState[i] != state[i]) glUniform1i(locations[i], state[i]);
@@ -2194,7 +2194,7 @@ void writeTexturedUniforms(GxGpuTexturedProgram& program, const GxGpuCommandStor
 		state[9] = gxGpuCommandSemiTransparencyEnabled(opcode) ? 1 : 0;
 		state[10] = static_cast<GLint>(gxGpuDrawModeTransparencyMode(drawModeWord));
 		state[11] = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord) ? 1 : 0;
-		state[12] = polygon && gxGpuDitheredPolygon(drawModeWord, opcode) ? 1 : 0;
+		state[12] = static_cast<GLint>(gxGpuCommandDither(commandBuffer, commandIndex));
 	}
 	if (program.uniformStateValid && program.uniformState == state) return;
 	if (!program.uniformStateValid || program.uniformState[0] != state[0]) glUniform1i(program.setMaskBitUniform, state[0]);
@@ -2206,7 +2206,7 @@ void writeTexturedUniforms(GxGpuTexturedProgram& program, const GxGpuCommandStor
 		if (!program.uniformStateValid || program.uniformState[5] != state[5] || program.uniformState[6] != state[6])
 			glUniform2i(program.textureWindowOrUniform, state[5], state[6]);
 		const std::array<GLint, 6> locations{program.textureModeUniform, program.rawTextureUniform,
-			program.blendEnableUniform, program.blendModeUniform, program.checkMaskBitUniform, program.ditherEnableUniform};
+			program.blendEnableUniform, program.blendModeUniform, program.checkMaskBitUniform, program.ditherUniform};
 		for (size_t i = 0; i < locations.size(); ++i)
 			if (!program.uniformStateValid || program.uniformState[i + 7] != state[i + 7]) glUniform1i(locations[i], state[i + 7]);
 	}
@@ -2227,8 +2227,8 @@ void writeTransferUniforms(GxGpuTransferProgram& program, i32 sourceTextureUnit,
 	}
 }
 
-void renderNewSolidCommands(OpenGLES2GxGpuState& gx, bool fixedColor, size_t vertexFloatCount, GLintptr vertexBufferOffset, const GxGpuVramCopyRect& drawBounds, bool blendEnabled, u32 blendMode, u32 maskBitModeWord, bool ditherEnabled, u32 skippedLineParity, GxGpuRasterKind rasterKind, std::span<const GxGpuVramCopyRect> primitiveBounds = {});
-void renderReadVramSolidQuad(OpenGLES2GxGpuState& gx, bool fixedColor, u32 topLeftWord, u32 bottomRightWord, u32 vramYAddressExtensionWord, bool blendEnabled, u32 blendMode, u32 maskBitModeWord, bool ditherEnabled, u32 skippedLineParity);
+void renderNewSolidCommands(OpenGLES2GxGpuState& gx, bool fixedColor, size_t vertexFloatCount, GLintptr vertexBufferOffset, const GxGpuVramCopyRect& drawBounds, bool blendEnabled, u32 blendMode, u32 maskBitModeWord, u32 dither, u32 skippedLineParity, GxGpuRasterKind rasterKind, std::span<const GxGpuVramCopyRect> primitiveBounds = {});
+void renderReadVramSolidQuad(OpenGLES2GxGpuState& gx, bool fixedColor, u32 topLeftWord, u32 bottomRightWord, u32 vramYAddressExtensionWord, bool blendEnabled, u32 blendMode, u32 maskBitModeWord, u32 dither, u32 skippedLineParity);
 size_t appendLineCommandVertices(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commandBuffer, u32 commandIndex, size_t vertexFloatCount);
 void renderTexturedCommand(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commandBuffer, u32 commandIndex, u32 topLeftWord, u32 bottomRightWord);
 size_t appendTexturedCommandVertices(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commandBuffer, u32 commandIndex, size_t vertexFloatCount);
@@ -2241,7 +2241,7 @@ void finishSolidBatch(OpenGLES2GxGpuState& gx,
 	u32 blendMode,
 	u32 maskBitModeWord,
 	u32 vramYAddressExtensionWord,
-	bool ditherEnabled,
+	u32 dither,
 	u32 skippedLineParity,
 	bool readsVram,
 	GxGpuRasterKind rasterKind) {
@@ -2260,7 +2260,7 @@ void finishSolidBatch(OpenGLES2GxGpuState& gx,
 		batch.sampleSyncBefore = readsVram && !gx.framebufferFetch && !gx.textureBarrier;
 		batch.fixedColor = fixedColor;
 		batch.blendEnabled = blendEnabled;
-		batch.ditherEnabled = ditherEnabled;
+		batch.dither = dither;
 		gx.primitiveSubmission.batchCount += 1u;
 	}
 	gx.primitiveSubmission.solidBatchStart = vertexFloatEnd;
@@ -2286,7 +2286,7 @@ void renderNewLineCommands(OpenGLES2GxGpuState& gx,
 	bool blendEnabled,
 	u32 blendMode,
 	u32 maskBitModeWord,
-	bool ditherEnabled,
+	u32 dither,
 	u32 skippedLineParity) {
 	const bool hardware = gx.drawTargets.hardwareBlending() && blendEnabled && !gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
 	GxGpuPrimitiveProgram& program = hardware ? gx.hardwareLineProgram : gx.lineProgram;
@@ -2300,7 +2300,7 @@ void renderNewLineCommands(OpenGLES2GxGpuState& gx,
 		const auto& targetBounds = gx.drawTargets.bounds();
 		program.target.write(targetBounds.left, targetBounds.top, targetBounds.right - targetBounds.left, targetBounds.bottom - targetBounds.top);
 		writePrimitiveUniforms(program, blendEnabled, blendMode, maskBitModeWord,
-			ditherEnabled, skippedLineParity, false);
+			dither, skippedLineParity, false);
 		if (!gx.framebufferFetch) {
 			gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SAMPLE);
 			gx.backend->bindTexture2D(textureBarrier ? &gx.drawTargets.color() : &gx.drawTargets.destinationSample());
@@ -2361,7 +2361,7 @@ void finishLineBatch(OpenGLES2GxGpuState& gx, size_t vertexFloatEnd) {
 		batch.sampleSyncBefore = gx.lineBatchState.readsVram && !gx.framebufferFetch && !gx.textureBarrier;
 		batch.fixedColor = false;
 		batch.blendEnabled = gx.lineBatchState.blendEnabled;
-		batch.ditherEnabled = gx.lineBatchState.ditherEnabled;
+		batch.dither = gx.lineBatchState.dither;
 		gx.primitiveSubmission.batchCount += 1u;
 	}
 	gx.primitiveSubmission.lineBatchStart = vertexFloatEnd;
@@ -2406,7 +2406,7 @@ void submitGxGpuPrimitiveBatches(OpenGLES2GxGpuState& gx) {
 				batch.blendEnabled,
 				batch.blendMode,
 				batch.maskBitModeWord,
-				batch.ditherEnabled,
+				batch.dither,
 				batch.skippedLineParity,
 				batch.rasterKind,
 				std::span{gx.primitiveSubmission.solidBounds}.subspan(batch.solidBoundsStart, batch.solidBoundsCount));
@@ -2418,7 +2418,7 @@ void submitGxGpuPrimitiveBatches(OpenGLES2GxGpuState& gx) {
 				batch.blendEnabled,
 				batch.blendMode,
 				batch.maskBitModeWord,
-				batch.ditherEnabled,
+				batch.dither,
 				batch.skippedLineParity);
 		}
 	}
@@ -2488,8 +2488,7 @@ bool gxGpuBlendPlanCommandMatches(const GxGpuCommandStorage& commandBuffer, u32 
 		&& commandBuffer.commandMaskBitModeWord[commandIndex] == commandBuffer.commandMaskBitModeWord[firstCommandIndex]
 		&& commandBuffer.commandSkippedLineParity[commandIndex] == commandBuffer.commandSkippedLineParity[firstCommandIndex]
 		&& gxGpuDrawModeTransparencyMode(commandBuffer.commandDrawModeWord[commandIndex]) == gxGpuDrawModeTransparencyMode(commandBuffer.commandDrawModeWord[firstCommandIndex])
-		&& (kind == GX_GPU_COMMAND_DRAW_LINE && gxGpuDrawModeDitherEnabled(commandBuffer.commandDrawModeWord[commandIndex]))
-			== (commandBuffer.commandKind[firstCommandIndex] == GX_GPU_COMMAND_DRAW_LINE && gxGpuDrawModeDitherEnabled(commandBuffer.commandDrawModeWord[firstCommandIndex]))
+		&& gxGpuCommandDither(commandBuffer, commandIndex) == gxGpuCommandDither(commandBuffer, firstCommandIndex)
 		&& gxGpuCommandSemiTransparencyEnabled(firstOpcode);
 }
 
@@ -2570,8 +2569,7 @@ u32 executeGxGpuBlendPlan(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& co
 
 	const u32 maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandStart];
 	const u32 blendMode = gxGpuDrawModeTransparencyMode(commandBuffer.commandDrawModeWord[commandStart]);
-	const bool ditherEnabled = commandBuffer.commandKind[commandStart] == GX_GPU_COMMAND_DRAW_LINE
-		&& gxGpuDrawModeDitherEnabled(commandBuffer.commandDrawModeWord[commandStart]);
+	const u32 dither = gxGpuCommandDither(commandBuffer, commandStart);
 	const u32 skippedLineParity = commandBuffer.commandSkippedLineParity[commandStart];
 	for (u16 layer = 1u; layer <= layerCount; layer += 1u) {
 		const size_t solidFloatStart = gx.primitiveSubmission.solidFloatCount;
@@ -2606,7 +2604,7 @@ u32 executeGxGpuBlendPlan(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& co
 			batch.sampleSyncBefore = !gx.framebufferFetch && !gx.textureBarrier;
 			batch.fixedColor = false;
 			batch.blendEnabled = true;
-			batch.ditherEnabled = ditherEnabled;
+			batch.dither = dither;
 			gx.primitiveSubmission.batchCount += 1u;
 		}
 		if (gx.primitiveSubmission.solidFloatCount != solidFloatStart) {
@@ -2624,7 +2622,7 @@ u32 executeGxGpuBlendPlan(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& co
 			batch.sampleSyncBefore = !gx.framebufferFetch && !gx.textureBarrier;
 			batch.fixedColor = false;
 			batch.blendEnabled = true;
-			batch.ditherEnabled = false;
+			batch.dither = GX_GPU_DITHER_NONE;
 			gx.primitiveSubmission.batchCount += 1u;
 		}
 	}
@@ -2662,7 +2660,7 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 	u32 solidBatchBottomRightWord = kGxGpuFullDrawingAreaBottomRightWord;
 	u32 solidBatchVramYAddressExtensionWord = 0u;
 	u32 solidBatchMaskBitModeWord = 0u;
-	bool solidBatchDitherEnabled = false;
+	u32 solidBatchDither = GX_GPU_DITHER_NONE;
 	u32 solidBatchSkippedLineParity = GX_GPU_SKIPPED_LINE_NONE;
 	bool solidBatchBlendEnabled = false;
 	u32 solidBatchBlendMode = 0u;
@@ -2689,7 +2687,7 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 				blendPlanEnd += 1u;
 			}
 			if (blendPlanEnd - commandIndex > 1u) {
-				finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+				finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 				texturedVertexFloatCount = flushTexturedCommands(gx, commandBuffer, texturedVertexFloatCount, texturedBatchCommandIndex);
 				finishLineBatch(gx, gx.primitiveSubmission.lineFloatCount);
 				commandIndex = executeGxGpuBlendPlan(gx, commandBuffer, commandIndex, blendPlanEnd) - 1u;
@@ -2722,7 +2720,7 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 				&& commandKind == GX_GPU_COMMAND_DRAW_POLYGON
 				&& (commandBuffer.drawColorStride[commandBuffer.commandDrawIndex[commandIndex]] != 0u)
 				&& !gxGpuCommandRawTextureEnabled(opcode);
-			const bool ditherEnabled = commandBuffer.commandKind[commandIndex] == GX_GPU_COMMAND_DRAW_POLYGON && gxGpuDitheredPolygon(drawModeWord, opcode);
+			const u32 dither = gxGpuCommandDither(commandBuffer, commandIndex);
 			const bool blendEnabled = gxGpuCommandSemiTransparencyEnabled(opcode);
 			const u32 blendMode = blendEnabled ? gxGpuDrawModeTransparencyMode(drawModeWord) : 0u;
 			const bool readsVram = (blendEnabled && (!hardwareSolidBlend || drawsTexture)) || gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
@@ -2735,7 +2733,7 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 				|| bottomRightWord != solidBatchBottomRightWord
 				|| vramYAddressExtensionWord != solidBatchVramYAddressExtensionWord
 				|| batchMaskChange
-				|| solidBatchDitherEnabled != ditherEnabled
+				|| solidBatchDither != dither
 				|| solidBatchSkippedLineParity != skippedLineParity
 				|| solidBatchBlendEnabled != blendEnabled
 				|| solidBatchBlendMode != blendMode
@@ -2744,13 +2742,13 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 				|| solidBatchRasterKind != rasterKind;
 			if (gx.primitiveSubmission.solidFloatCount != gx.primitiveSubmission.solidBatchStart
 				&& (batchStateChanged || drawsTexture || splitReadVramQuad)) {
-				finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+				finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 			}
 			solidBatchTopLeftWord = topLeftWord;
 			solidBatchBottomRightWord = bottomRightWord;
 			solidBatchVramYAddressExtensionWord = vramYAddressExtensionWord;
 			solidBatchMaskBitModeWord = maskBitModeWord;
-			solidBatchDitherEnabled = ditherEnabled;
+			solidBatchDither = dither;
 			solidBatchSkippedLineParity = skippedLineParity;
 			solidBatchBlendEnabled = blendEnabled;
 			solidBatchBlendMode = blendMode;
@@ -2762,7 +2760,7 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 					const u32 batchDrawModeWord = commandBuffer.commandDrawModeWord[texturedBatchCommandIndex];
 					const u32 batchOpcode = commandBuffer.commandOpcode[texturedBatchCommandIndex];
 					const bool batchBlendEnabled = gxGpuCommandSemiTransparencyEnabled(batchOpcode);
-					const bool batchDitherEnabled = commandBuffer.commandKind[texturedBatchCommandIndex] == GX_GPU_COMMAND_DRAW_POLYGON && gxGpuDitheredPolygon(batchDrawModeWord, batchOpcode);
+					const u32 batchDither = gxGpuCommandDither(commandBuffer, texturedBatchCommandIndex);
 					const bool batchFixedTexturedColor = commandBuffer.commandKind[texturedBatchCommandIndex] == GX_GPU_COMMAND_DRAW_POLYGON
 						&& (commandBuffer.drawColorStride[commandBuffer.commandDrawIndex[texturedBatchCommandIndex]] != 0u)
 						&& !gxGpuCommandRawTextureEnabled(batchOpcode);
@@ -2776,7 +2774,7 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 						|| skippedLineParity != commandBuffer.commandSkippedLineParity[texturedBatchCommandIndex]
 						|| gxGpuCommandRawTextureEnabled(opcode) != gxGpuCommandRawTextureEnabled(batchOpcode)
 						|| blendEnabled != batchBlendEnabled
-						|| ditherEnabled != batchDitherEnabled
+						|| dither != batchDither
 						|| fixedTexturedColor != batchFixedTexturedColor;
 					if (batchStateChanged) {
 						texturedVertexFloatCount = flushTexturedCommands(gx, commandBuffer, texturedVertexFloatCount, texturedBatchCommandIndex);
@@ -2833,12 +2831,12 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 						gx.primitiveSubmission.solidFloatCount = commandVertexStart;
 						submitGxGpuPrimitiveBatches(gx);
 						gx.primitiveSubmission.solidFloatCount = appendSolidCommandVertices(gx, commandBuffer, commandIndex, 0u);
-						renderReadVramSolidQuad(gx, fixedSolidColor, topLeftWord, bottomRightWord, vramYAddressExtensionWord, blendEnabled, blendMode, maskBitModeWord, ditherEnabled, skippedLineParity);
+						renderReadVramSolidQuad(gx, fixedSolidColor, topLeftWord, bottomRightWord, vramYAddressExtensionWord, blendEnabled, blendMode, maskBitModeWord, dither, skippedLineParity);
 						gx.primitiveSubmission.solidFloatCount = 0u;
 						gx.primitiveSubmission.solidBatchStart = 0u;
 					} else {
 						if (readsVram && commandVertexStart != gx.primitiveSubmission.solidBatchStart && gxGpuVramCopyRectsOverlap(gx, gx.solidBatchRect, gx.solidCommandRect, vramYAddressExtensionWord)) {
-							finishSolidBatch(gx, commandVertexStart, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+							finishSolidBatch(gx, commandVertexStart, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 						}
 						includeGxGpuVramCopyRect(gx.solidBatchRect, gx.solidCommandRect);
 						appendSolidPrimitiveBounds(gx, rasterKind, commandVertexStart, gx.primitiveSubmission.solidFloatCount, vertexFloatStride, topLeftWord, bottomRightWord, vramYAddressExtensionWord);
@@ -2854,14 +2852,14 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 			const u32 skippedLineParity = commandBuffer.commandSkippedLineParity[commandIndex];
 			const bool batchMaskChange = gxGpuMaskBitSetWhileDrawing(solidBatchMaskBitModeWord);
 			if (gx.primitiveSubmission.solidFloatCount != gx.primitiveSubmission.solidBatchStart
-				&& (solidBatchTopLeftWord != topLeftWord || solidBatchBottomRightWord != bottomRightWord || solidBatchVramYAddressExtensionWord != vramYAddressExtensionWord || batchMaskChange || solidBatchDitherEnabled || solidBatchSkippedLineParity != skippedLineParity || solidBatchBlendEnabled || solidBatchReadsVram || solidBatchFixedColor || solidBatchRasterKind != GxGpuRasterKind::Rectangle)) {
-				finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+				&& (solidBatchTopLeftWord != topLeftWord || solidBatchBottomRightWord != bottomRightWord || solidBatchVramYAddressExtensionWord != vramYAddressExtensionWord || batchMaskChange || solidBatchDither != GX_GPU_DITHER_NONE || solidBatchSkippedLineParity != skippedLineParity || solidBatchBlendEnabled || solidBatchReadsVram || solidBatchFixedColor || solidBatchRasterKind != GxGpuRasterKind::Rectangle)) {
+				finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 			}
 			solidBatchTopLeftWord = topLeftWord;
 			solidBatchBottomRightWord = bottomRightWord;
 			solidBatchVramYAddressExtensionWord = vramYAddressExtensionWord;
 			solidBatchMaskBitModeWord = 0u;
-			solidBatchDitherEnabled = false;
+			solidBatchDither = GX_GPU_DITHER_NONE;
 			solidBatchSkippedLineParity = skippedLineParity;
 			solidBatchBlendEnabled = false;
 			solidBatchBlendMode = 0u;
@@ -2888,7 +2886,7 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 		}
 		case GX_GPU_COMMAND_DRAW_LINE:
 		case GX_GPU_COMMAND_DRAW_POLYLINE: {
-			finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+			finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 			const u32 opcode = commandBuffer.commandOpcode[commandIndex];
 			const u32 drawModeWord = commandBuffer.commandDrawModeWord[commandIndex];
 			const u32 topLeftWord = commandBuffer.commandDrawingAreaTopLeftWord[commandIndex];
@@ -2897,14 +2895,14 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 			const u32 maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
 			const bool blendEnabled = gxGpuCommandSemiTransparencyEnabled(opcode);
 			const u32 blendMode = blendEnabled ? gxGpuDrawModeTransparencyMode(drawModeWord) : 0u;
-			const bool ditherEnabled = gxGpuDrawModeDitherEnabled(drawModeWord);
+			const u32 dither = gxGpuCommandDither(commandBuffer, commandIndex);
 			const u32 skippedLineParity = commandBuffer.commandSkippedLineParity[commandIndex];
 			const bool readsVram = (blendEnabled && !hardwareSolidBlend) || gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
 			if (gx.primitiveSubmission.lineFloatCount != gx.primitiveSubmission.lineBatchStart && (topLeftWord != gx.lineBatchState.topLeftWord
 				|| bottomRightWord != gx.lineBatchState.bottomRightWord
 				|| vramYAddressExtensionWord != gx.lineBatchState.vramYAddressExtensionWord
 				|| maskBitModeWord != gx.lineBatchState.maskBitModeWord
-				|| ditherEnabled != gx.lineBatchState.ditherEnabled
+				|| dither != gx.lineBatchState.dither
 				|| skippedLineParity != gx.lineBatchState.skippedLineParity
 				|| blendEnabled != gx.lineBatchState.blendEnabled
 				|| blendMode != gx.lineBatchState.blendMode
@@ -2915,7 +2913,7 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 			gx.lineBatchState.bottomRightWord = bottomRightWord;
 			gx.lineBatchState.vramYAddressExtensionWord = vramYAddressExtensionWord;
 			gx.lineBatchState.maskBitModeWord = maskBitModeWord;
-			gx.lineBatchState.ditherEnabled = ditherEnabled;
+			gx.lineBatchState.dither = dither;
 			gx.lineBatchState.skippedLineParity = skippedLineParity;
 			gx.lineBatchState.blendEnabled = blendEnabled;
 			gx.lineBatchState.blendMode = blendMode;
@@ -2924,25 +2922,25 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 			break;
 		}
 		case GX_GPU_COMMAND_COPY_VRAM_TO_VRAM:
-			finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+			finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 			submitGxGpuPrimitiveBatches(gx);
 			copyVramToVram(gx, commandBuffer, commandIndex);
 			break;
 		case GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM:
-			finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+			finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 			submitGxGpuPrimitiveBatches(gx);
 			uploadCpuToVram(gx, commandBuffer, commandIndex);
 			break;
 		}
 		if (gx.vramTextureRows != kGxGpuVramYAddressPeriod) {
-			finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+			finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 			texturedVertexFloatCount = flushTexturedCommands(gx, commandBuffer, texturedVertexFloatCount, texturedBatchCommandIndex);
 			finishLineBatch(gx, gx.primitiveSubmission.lineFloatCount);
 			submitGxGpuPrimitiveBatches(gx);
 		}
 	}
 	gx.processedCommandCount = commandIndex;
-	finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+	finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 	flushTexturedCommands(gx, commandBuffer, texturedVertexFloatCount, texturedBatchCommandIndex);
 	finishLineBatch(gx, gx.primitiveSubmission.lineFloatCount);
 	submitGxGpuPrimitiveBatches(gx);
@@ -2973,7 +2971,7 @@ size_t appendLineCommandVertices(OpenGLES2GxGpuState& gx,
 	return vertexFloatCount;
 }
 
-void renderNewSolidCommands(OpenGLES2GxGpuState& gx, bool fixedColor, size_t vertexFloatCount, GLintptr vertexBufferOffset, const GxGpuVramCopyRect& drawBounds, bool blendEnabled, u32 blendMode, u32 maskBitModeWord, bool ditherEnabled, u32 skippedLineParity, GxGpuRasterKind rasterKind, std::span<const GxGpuVramCopyRect> primitiveBounds) {
+void renderNewSolidCommands(OpenGLES2GxGpuState& gx, bool fixedColor, size_t vertexFloatCount, GLintptr vertexBufferOffset, const GxGpuVramCopyRect& drawBounds, bool blendEnabled, u32 blendMode, u32 maskBitModeWord, u32 dither, u32 skippedLineParity, GxGpuRasterKind rasterKind, std::span<const GxGpuVramCopyRect> primitiveBounds) {
 	const bool hardware = gx.drawTargets.hardwareBlending() && blendEnabled && !gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
 	GxGpuPrimitiveProgram& program = fixedColor ? (hardware ? gx.hardwareFixedSolidProgram : gx.fixedSolidProgram)
 		: (hardware ? gx.hardwareSolidProgram : gx.solidProgram);
@@ -2988,7 +2986,7 @@ void renderNewSolidCommands(OpenGLES2GxGpuState& gx, bool fixedColor, size_t ver
 		const auto& targetBounds = gx.drawTargets.bounds();
 		program.target.write(targetBounds.left, targetBounds.top, targetBounds.right - targetBounds.left, targetBounds.bottom - targetBounds.top);
 		writePrimitiveUniforms(program, blendEnabled, blendMode, maskBitModeWord,
-			ditherEnabled, skippedLineParity, rasterKind == GxGpuRasterKind::Polygon);
+			dither, skippedLineParity, rasterKind == GxGpuRasterKind::Polygon);
 		if (!gx.framebufferFetch) {
 			gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SAMPLE);
 			gx.backend->bindTexture2D(textureBarrier ? &gx.drawTargets.color() : &gx.drawTargets.destinationSample());
@@ -3045,7 +3043,7 @@ void renderNewSolidCommands(OpenGLES2GxGpuState& gx, bool fixedColor, size_t ver
 	gx.backend->drawState.disable(GLES2Capability::ScissorTest);
 }
 
-void renderReadVramSolidQuad(OpenGLES2GxGpuState& gx, bool fixedColor, u32 topLeftWord, u32 bottomRightWord, u32 vramYAddressExtensionWord, bool blendEnabled, u32 blendMode, u32 maskBitModeWord, bool ditherEnabled, u32 skippedLineParity) {
+void renderReadVramSolidQuad(OpenGLES2GxGpuState& gx, bool fixedColor, u32 topLeftWord, u32 bottomRightWord, u32 vramYAddressExtensionWord, bool blendEnabled, u32 blendMode, u32 maskBitModeWord, u32 dither, u32 skippedLineParity) {
 	const size_t triangleFloatCount = fixedColor ? kGxGpuFixedSolidTriangleFloats : kGxGpuSolidTriangleFloats;
 	const size_t vertexFloatStride = fixedColor ? kGxGpuFixedSolidVertexFloats : kGxGpuSolidVertexFloats;
 	const GLsizeiptr vertexByteCount = static_cast<GLsizeiptr>(triangleFloatCount * 2u * sizeof(f32));
@@ -3060,7 +3058,7 @@ void renderReadVramSolidQuad(OpenGLES2GxGpuState& gx, bool fixedColor, u32 topLe
 			static_cast<u32>(gx.solidCommandRect.bottom - gx.solidCommandRect.top),
 			vramYAddressExtensionWord);
 	}
-	renderNewSolidCommands(gx, fixedColor, triangleFloatCount, vertexBufferOffset, gx.solidCommandRect, blendEnabled, blendMode, maskBitModeWord, ditherEnabled, skippedLineParity, GxGpuRasterKind::Polygon);
+	renderNewSolidCommands(gx, fixedColor, triangleFloatCount, vertexBufferOffset, gx.solidCommandRect, blendEnabled, blendMode, maskBitModeWord, dither, skippedLineParity, GxGpuRasterKind::Polygon);
 	setGxGpuVertexBoundsRect(GxGpuRasterKind::Polygon, gx.solidCommandRect, gx.solidVertices.data(), triangleFloatCount, triangleFloatCount * 2u, vertexFloatStride, topLeftWord, bottomRightWord, vramYAddressExtensionWord);
 	if (!gx.framebufferFetch && !gx.textureBarrier && !gx.drawTargets.enabled()) {
 		syncGxGpuSampleTextureLogicalArea(gx,
@@ -3070,7 +3068,7 @@ void renderReadVramSolidQuad(OpenGLES2GxGpuState& gx, bool fixedColor, u32 topLe
 			static_cast<u32>(gx.solidCommandRect.bottom - gx.solidCommandRect.top),
 			vramYAddressExtensionWord);
 	}
-	renderNewSolidCommands(gx, fixedColor, triangleFloatCount, vertexBufferOffset + static_cast<GLintptr>(triangleFloatCount * sizeof(f32)), gx.solidCommandRect, blendEnabled, blendMode, maskBitModeWord, ditherEnabled, skippedLineParity, GxGpuRasterKind::Polygon);
+	renderNewSolidCommands(gx, fixedColor, triangleFloatCount, vertexBufferOffset + static_cast<GLintptr>(triangleFloatCount * sizeof(f32)), gx.solidCommandRect, blendEnabled, blendMode, maskBitModeWord, dither, skippedLineParity, GxGpuRasterKind::Polygon);
 }
 
 void renderTransferCommands(OpenGLES2GxGpuState& gx,

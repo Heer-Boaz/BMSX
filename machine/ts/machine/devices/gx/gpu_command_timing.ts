@@ -434,6 +434,7 @@ export function retimeGpuPacket(packet: GxGpuPacket, projectedState: GxGpuDrawSt
 	drawState.maskBitModeWord = projectedState.maskBitModeWord;
 	drawState.skippedLineParity = (projectedState.drawModeWord & GX_GPU_DRAW_MODE_DRAW_TO_DISPLAYED_FIELD) !== 0
 		? GX_GPU_SKIPPED_LINE_NONE : projectedState.skippedLineParity;
+	drawState.ditherPhase = projectedState.ditherPhase;
 	packet.ticks = gxGpuPacketTicks(packet.kind, packet.opcode, packet.words, 0,
 		packet.vertexCount, packet.positionStride, packet.sizeOffset, projectedState);
 }

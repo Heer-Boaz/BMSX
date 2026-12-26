@@ -14,6 +14,7 @@ rodata drawing_commands: word[] = {
 	0x02181008, 0, 256 | (192 << 16),
 	0x02684838, 640, 96 | (64 << 16),
 	-- Modulated quad, dither off. All four UVs select the same texel.
+	0xe100050a,
 	0x2ca0647c,
 	16 | (24 << 16), 0,
 	112 | (24 << 16), 0x010a << 16,
@@ -51,9 +52,12 @@ end
 *gp0 = 0xe40000ff | (191 << 10)
 *gp0 = 0xe5000000
 *gp0 = 0xe6000000
-for index = 0, #drawing_commands - 1 do
-	*gp0 = drawing_commands[index]
+local draw<const> = function()
+	for index = 0, #drawing_commands - 1 do
+		*gp0 = drawing_commands[index]
+	end
 end
+draw()
 
 -- Complete the command stream before enabling the display.
 *gp0 = 0x1f000000
@@ -66,6 +70,8 @@ end
 *pmode = 0x0000ff21
 *irq_ack = 0xffffffff
 *irq_mask = 0x00000004
+-- The dither phase moves at every VBlank: draw the picture again in each field.
 while true do
 	await interrupt
+	draw()
 end

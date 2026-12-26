@@ -368,6 +368,8 @@ template<class Writer> void writeGxGpuCommandBufferState(Writer& writer, const G
 	writer.u32s(state.commandMaskBitModeWord);
 	writer.u32(static_cast<u32>(state.commandSkippedLineParity.size()));
 	writer.bytes(state.commandSkippedLineParity);
+	writer.u32(static_cast<u32>(state.commandDitherPhase.size()));
+	writer.bytes(state.commandDitherPhase);
 	writer.u32(static_cast<u32>(state.words.size()));
 	writer.u32s(state.words);
 	writer.u8(state.readbackPhase);
@@ -397,6 +399,7 @@ GxGpuCommandBufferState readGxGpuCommandBufferState(BinaryReader& reader) {
 	state.commandDrawingOffsetWord = reader.u32s(reader.u32());
 	state.commandMaskBitModeWord = reader.u32s(reader.u32());
 	state.commandSkippedLineParity = reader.bytes(reader.u32());
+	state.commandDitherPhase = reader.bytes(reader.u32());
 	state.words = reader.u32s(reader.u32());
 	state.readbackPhase = reader.u8();
 	state.readbackFenceCommandCount = reader.u64();
@@ -605,6 +608,7 @@ template<class Writer> void writeGxGpuState(Writer& writer, const GxGpuState& st
 	writer.u32(state.presentHorizontalDisplayRangeWord);
 	writer.u32(state.presentVerticalDisplayRangeWord);
 	writeGxGpuPcrtcState(writer, state.pcrtc);
+	writer.u8(state.ditherPhase);
 	writer.boolean(state.pcrtcPresentationPending);
 	writer.boolean(state.vramPresentationPending);
 	writer.boolean(state.supervisorQuiesceRequested);
@@ -659,6 +663,7 @@ GxGpuState readGxGpuState(BinaryReader& reader) {
 	state.presentHorizontalDisplayRangeWord = reader.u32();
 	state.presentVerticalDisplayRangeWord = reader.u32();
 	state.pcrtc = readGxGpuPcrtcState(reader);
+	state.ditherPhase = reader.u8();
 	state.pcrtcPresentationPending = reader.boolean();
 	state.vramPresentationPending = reader.boolean();
 	state.supervisorQuiesceRequested = reader.boolean();

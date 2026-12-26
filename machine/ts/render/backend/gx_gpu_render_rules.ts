@@ -10,6 +10,12 @@ import {
 	gxGpuVramYAddress,
 	gxGpuVramYAddressMask,
 } from 'bmsx-spec/gx/vram';
+import {
+	GX_GPU_COMMAND_DRAW_LINE,
+	GX_GPU_COMMAND_DRAW_POLYGON,
+	GX_GPU_COMMAND_DRAW_POLYLINE,
+	type GxGpuCommandBufferView,
+} from '../../machine/devices/gx/gpu_command_buffer';
 
 export const GX_GPU_MAX_PRIMITIVE_WIDTH = 1024;
 export const GX_GPU_MAX_PRIMITIVE_HEIGHT = 512;
@@ -279,6 +285,16 @@ export function gxGpuDrawModeDitherEnabled(drawModeWord: number): boolean {
 	return (drawModeWord & GX_GPU_DRAW_MODE_DITHER_ENABLED) !== 0;
 }
 
+/**
+ * Where a pixel reads the dither matrix in a phase: at column x + shift and row
+ * y + (shift >> 2), both modulo 4. Over eight phases a pixel gets each of the
+ * eight offsets once. The largest step of the matrix alternates every phase,
+ * the next every two, the smallest every four.
+ */
+export function gxGpuDitherShift(phase: number): number {
+	return ((phase ^ (phase >> 1)) & 1) | ((phase >> 1) & 2) | ((phase << 1) & 4);
+}
+
 export function gxGpuDrawModeTextureRectangleXFlip(drawModeWord: number): boolean {
 	return (drawModeWord & GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_X_FLIP) !== 0;
 }
@@ -333,6 +349,25 @@ export function gxGpuDitheredPolygon(drawModeWord: number, opcode: number): bool
 		&& (gxGpuCommandTextureEnabled(opcode)
 			? !gxGpuCommandRawTextureEnabled(opcode)
 			: gxGpuCommandGouraud(opcode));
+}
+
+export const GX_GPU_DITHER_NONE = 8;
+
+/** A command's dither as the one value a batch and a shader carry: its matrix shift, or GX_GPU_DITHER_NONE. */
+export function gxGpuCommandDither(commandBuffer: GxGpuCommandBufferView, commandIndex: number): number {
+	const drawModeWord = commandBuffer.commandDrawModeWord[commandIndex];
+	switch (commandBuffer.commandKind[commandIndex]) {
+		case GX_GPU_COMMAND_DRAW_POLYGON:
+			if (!gxGpuDitheredPolygon(drawModeWord, commandBuffer.commandOpcode[commandIndex])) return GX_GPU_DITHER_NONE;
+			break;
+		case GX_GPU_COMMAND_DRAW_LINE:
+		case GX_GPU_COMMAND_DRAW_POLYLINE:
+			if (!gxGpuDrawModeDitherEnabled(drawModeWord)) return GX_GPU_DITHER_NONE;
+			break;
+		default:
+			return GX_GPU_DITHER_NONE;
+	}
+	return gxGpuDitherShift(commandBuffer.commandDitherPhase[commandIndex]);
 }
 
 export function gxGpuDrawModeTexturePageBaseX(drawModeWord: number): number {

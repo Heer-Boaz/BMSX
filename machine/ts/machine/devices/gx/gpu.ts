@@ -27,6 +27,7 @@ import type { IrqController } from '../irq/controller';
 import { WordFifo } from '../word_fifo';
 import type { GxGpuDeviceOutput } from './device_output';
 import {
+	GX_GPU_DITHER_PHASE_MASK,
 	GX_GPU_DRAW_MODE_DRAW_TO_DISPLAYED_FIELD,
 	GX_GPU_DRAW_MODE_TEXTURE_PAGE_Y_HIGH,
 	gxGpuTransferHeight,
@@ -291,6 +292,7 @@ export type GxGpuState = {
 	presentHorizontalDisplayRangeWord: number;
 	presentVerticalDisplayRangeWord: number;
 	pcrtc: GxGpuPcrtcState;
+	ditherPhase: number;
 	pcrtcPresentationPending: boolean;
 	vramPresentationPending: boolean;
 	supervisorQuiesceRequested: boolean;
@@ -330,7 +332,7 @@ export class GxGpu {
 	private readonly projectedDrawState: GxGpuDrawState = {
 		drawModeWord: 0, vramYAddressExtensionWord: 0, textureWindowWord: 0,
 		drawingAreaTopLeftWord: 0, drawingAreaBottomRightWord: 0, drawingOffsetWord: 0,
-		maskBitModeWord: 0, skippedLineParity: GX_GPU_SKIPPED_LINE_NONE,
+		maskBitModeWord: 0, skippedLineParity: GX_GPU_SKIPPED_LINE_NONE, ditherPhase: 0,
 	};
 
 	private gp0Fifo = new WordFifo(GX_GPU_COMMAND_FIFO_WORD_CAPACITY);
@@ -379,6 +381,8 @@ export class GxGpu {
 	private scanoutInterlacedDisplayField = 0;
 	private scanoutActiveLineLsb = 0;
 	private skippedLineParity = GX_GPU_SKIPPED_LINE_NONE;
+	/** Counts VBlanks. Neither GP1 nor a supervisor context touches it. */
+	private ditherPhase = 0;
 	private pcrtcTimingPublicationPending = false;
 	private pcrtcPresentationPending = false;
 	private m_lastFrameCommitted = false;
@@ -497,6 +501,7 @@ export class GxGpu {
 		this.publishVramSnapshotRevision();
 		this.publishVramReplacementRevision();
 		this.clearGp0CommandState();
+		this.ditherPhase = 0;
 		this.scanoutInterlacedField = 0;
 		this.scanoutInterlacedDisplayField = 0;
 		this.scanoutActiveLineLsb = 0;
@@ -873,6 +878,7 @@ export class GxGpu {
 			presentHorizontalDisplayRangeWord: this.presentHorizontalDisplayRangeWord,
 			presentVerticalDisplayRangeWord: this.presentVerticalDisplayRangeWord,
 			pcrtc: this.pcrtc.captureState(nowCycles),
+			ditherPhase: this.ditherPhase,
 			pcrtcPresentationPending: this.pcrtcPresentationPending,
 			vramPresentationPending: this.vramPresentationPending,
 			supervisorQuiesceRequested: this.supervisorQuiesceRequested,
@@ -932,6 +938,7 @@ export class GxGpu {
 		this.presentHorizontalDisplayRangeWord = state.presentHorizontalDisplayRangeWord >>> 0;
 		this.presentVerticalDisplayRangeWord = state.presentVerticalDisplayRangeWord >>> 0;
 		this.pcrtc.restoreState(state.pcrtc, this.scheduler.currentNowCycles());
+		this.ditherPhase = state.ditherPhase;
 		this.pcrtcPresentationPending = state.pcrtcPresentationPending;
 		this.vramPresentationPending = state.vramPresentationPending;
 		this.supervisorQuiesceRequested = state.supervisorQuiesceRequested;
@@ -1311,6 +1318,7 @@ export class GxGpu {
 		const interlace = GX_GPU_STATUS_VERTICAL_RESOLUTION | GX_GPU_STATUS_VERTICAL_INTERLACE;
 		state.skippedLineParity = (this.statusWord & interlace) === interlace
 			? this.scanoutActiveLineLsb : GX_GPU_SKIPPED_LINE_NONE;
+		state.ditherPhase = this.ditherPhase;
 	}
 
 	private rescheduleDeviceService(): void {
@@ -1347,7 +1355,10 @@ export class GxGpu {
 		}
 		this.rescheduleDeviceService();
 		this.notifySupervisorBoundary();
-		if (runtimeEdge === GX_GPU_PCRTC_RUNTIME_EDGE_VBLANK_BEGIN) timingPublished = true;
+		if (runtimeEdge === GX_GPU_PCRTC_RUNTIME_EDGE_VBLANK_BEGIN) {
+			timingPublished = true;
+			this.ditherPhase = (this.ditherPhase + 1) & GX_GPU_DITHER_PHASE_MASK;
+		}
 		return runtimeEdge | (timingPublished ? GX_GPU_SERVICE_TIMING_PUBLISHED : 0);
 	}
 
@@ -1716,6 +1727,7 @@ export class GxGpu {
 			this.drawingOffsetWord,
 			this.maskBitModeWord,
 			this.skippedLineParity,
+			this.ditherPhase,
 		);
 		if (this.operationObserver !== null) {
 			this.operationObserver.emitted(this.commandBuffer, this.commandBuffer.commandCount - 1, commandStartCycle, this.commandBuffer.words, wordStart);
