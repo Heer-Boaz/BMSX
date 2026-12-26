@@ -3,6 +3,7 @@ local clock<const> = require('cartlib/clock')
 local affine2<const> = require('cartlib/math/affine2')
 local div_toward_zero<const> = require('cartlib/util/div_toward_zero')
 local velocity<const> = require('cartlib/velocity')
+local spatial_hierarchy<const> = require('cartlib/world/spatial_hierarchy')
 
 -- Signed Q8.8 displacement and fractional integration state belong to this
 -- component. Object2D is the only pose authority; scheduled motion publishes
@@ -43,6 +44,19 @@ function fixed_point_velocity_component:on_attach()
 	end
 end
 
+
+-- The way in Q8.8 that `updates` updates take it, with the fraction that it has now.
+function fixed_point_velocity_component:travel(updates)
+	return self.fraction_x + self.velocity_x * updates, self.fraction_y + self.velocity_y * updates
+end
+
+-- Where the owner is after so many updates, if nothing changes its velocity but the component.
+function fixed_point_velocity_component:position_after(updates)
+	local spatial<const> = self.owner
+	spatial_hierarchy.resolve(spatial)
+	local x<const>, y<const> = self:travel(updates)
+	return spatial.wox + x // 0x100, spatial.woy + y // 0x100
+end
 
 -- Converts authored wall-clock velocity once at the fixed-point owner. Runtime
 -- integration continues to consume only signed Q8.8 words at the cart's fixed

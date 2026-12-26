@@ -3,6 +3,7 @@ import { executionDomainBit } from 'bmsx-spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import { luaFaultMessageString } from 'bmsx-spec/blua32/machine_strings';
 import { valueFromTag, type Value } from 'bmsx-spec/blua32/value';
+import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import { type CPU, RunSignal, AcceptedInterruptKind } from '../cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from '../errors';
 import { frameIsBuiltin, frameVarargWord, type CallFrame } from '../frames/call_state';
@@ -88,6 +89,10 @@ function admitGrant(cpu: CPU): RunResult | null {
 
 export function runLoop(cpu: CPU, instructionBudget: number): RunResult {
 	cpu.instructionBudgetRemaining = instructionBudget;
+	// Where each ROM owner's bytes end on the data bus. No ROM is installed while the CPU runs
+	// (C++ CPU::runLoop systemRomSize, cartRomSize).
+	const cartRom = cpu.memory.cartridgeController.romStorage();
+	const systemRomEnd = cpu.memory.systemRomStorage().bytes.byteLength, cartRomEnd = cartRom === null ? 0 : CART_ROM_BASE + cartRom.bytes.byteLength;
 	// A coroutine transfer selects another stack within this grant.
 	while (cpu.activeThread.currentFrame !== null) {
 		try {
@@ -109,7 +114,7 @@ export function runLoop(cpu: CPU, instructionBudget: number): RunResult {
 				cpu.enterPendingInterrupt();
 				continue;
 			}
-			if (executeCode(cpu, frame)) return RunResult.ExecutionStopped;
+			if (executeCode(cpu, frame, systemRomEnd, cartRomEnd)) return RunResult.ExecutionStopped;
 		} catch (error) {
 			handleRunLoopError(cpu, error);
 		}

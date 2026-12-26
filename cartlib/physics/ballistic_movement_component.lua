@@ -32,6 +32,13 @@ function ballistic_movement_component.factory(configuration)
 	end
 end
 
+-- Each update moves with the velocity that the one before it left, so the first adds nothing yet.
+function ballistic_movement_component:travel(updates)
+	local gained<const> = updates * (updates - 1) // 2
+	return self.fraction_x + self.velocity_x * updates + self.acceleration_x * gained,
+		self.fraction_y + self.velocity_y * updates + self.acceleration_y * gained
+end
+
 function ballistic_movement_component:set_acceleration_pixels_per_second_squared(
 	acceleration_x,
 	acceleration_y

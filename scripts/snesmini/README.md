@@ -223,31 +223,17 @@ scripts/snesmini/paced_runs.sh --ssh root@169.254.13.37 --set DIR --out OUT --gu
 
 FRAMES then counts guest frames, and the timeline's last frame must lie below it.
 
-Without `--guest-ticks` the average also depends on how long a build's startup
-takes. A host call grants the guest exactly one frame period, so the distance
-from the guest's VBlank to the end of the host call is fixed once the cart has
-set its video mode, and stays the same for the whole run. That phase decides how
-much of the guest's work, on the worker thread, overlaps the drawing on the
-frontend thread. The work itself hardly changes; the time until both are done does.
-A startup that sets the video mode one host call later also spends one more call at
-the BIOS's 49.76 Hz, which moves the phase by 18% of a frame at once.
+`--guest-ticks` ends every host call at the guest's VBlank, so the guest's work and
+the drawing hardly overlap and a change in either shows in the average. That average
+is higher than in play and is only meant for comparing. Six runs over three builds of
+gamecart-2023 stayed within 0.015 ms.
 
-Measured with gamecart-2023 on 2026-12-25 (average core_without_present; phase in
-percent of a guest frame; 1500 frames, or 1490 with `--guest-ticks`):
+Without it the guest works on the next frame while the frontend thread draws the
+last one, as in play. Extra guest work can then disappear behind the drawing. Use
+such runs for the frame times a player gets, tails included.
 
-| Build | Phase | Without | With `--guest-ticks` |
-| --- | --- | --- | --- |
-| master | 11% | 7.14 ms | 7.906, 7.901 ms |
-| master, phase moved by 3 ms | 29% | 6.72 ms | |
-| master, phase moved by 6 to 15 ms | 47 to 100% | 7.79 to 7.83 ms | |
-| master + a 3000-iteration loop at startup | 27% | 6.72 ms | 7.908, 7.901 ms |
-| `data-object-init` | not measured | 7.19 to 7.23 ms (2900 frames) | 7.916, 7.909 ms |
-
-`--guest-ticks` ends every host call at the VBlank, so every build runs at phase 0.
-There most of the overlap is gone: the average is higher than in play and is only
-meant for comparing. For the frame times a player gets, tails included, measure
-without it, and do not read a difference in the average between two builds as
-their work. The frame times of a build without it hold for its own phase only.
+A core from before 2026-12-26 has no fixed frame phase: without `--guest-ticks` its
+average also depends on how long the cart's startup takes (6.7 to 7.8 ms for one ROM).
 
 ## Display
 
@@ -306,7 +292,7 @@ unfavorable result on one workload does not remove another representation.
 
 The `bmsx_gles2_threaded` core option (the custom host's
 `--core-option bmsx_gles2_threaded on|off`) enables the C++ libretro emulation
-worker. It defaults to on on SNES Mini and off elsewhere. The frontend
+worker. It is on by default. The frontend
 thread keeps its GL context, input polling, audio/video callbacks, menu and rewind.
 The worker publishes completed GX command prefixes into two bounded, owned raw-word
 buffers while the frontend submits earlier work. An ordered Present packet owns
@@ -315,6 +301,9 @@ values; scanout, CRT and live overlays consume it without borrowing the Runtime.
 Selection still follows the fully admitted current cycle grant: no next-frame
 input, extra guest grant, audio queue or one-frame display latency is introduced.
 This is intra-frame submission overlap, not a continuous cross-frame pipeline.
+The worker publishes a frame at the VBlank that seals it and lets the guest go on
+while the frontend thread draws it. Every call ends seven eighths into the next
+guest frame, so how much work overlaps does not depend on the cart's startup.
 Readback and supervisor boundaries wait for the ordered publications; every frame
 returns machine ownership before capture,
 restore or context teardown. The TypeScript execution route is unchanged.

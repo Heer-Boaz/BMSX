@@ -611,36 +611,63 @@ DISPATCH_LABEL(MOVIS) {
 	DISPATCH_NEXT();
 }
 
-// Displaced memory access: address = reg[B] + C words.
-#define DISPATCH_LOAD(load, kind) \
+// Displaced memory access: address = reg[B] + C words. A complete access to
+// RAM or ROM is resolved here. Device registers, faults, F64 and values that
+// need conversion go to the bus (arm32/memory.dasc).
+#define MEMORY_ADDRESS() (wordOperand(REG(OP_B)) + (static_cast<u32>(OP_C) << 2u))
+#define DISPATCH_BUS_LOAD(kind, address) do { \
+	PUBLISH_SCALAR_FRONTIER(); \
+	executeMemoryLoad(FRAME, OP_A, kind, address); \
+	DISPATCH_CONTINUE(); \
+} while (0)
+#define DISPATCH_BUS_STORE(kind, address) do { \
+	PUBLISH_SCALAR_FRONTIER(); \
+	if (!executeMemoryStore(FRAME, OP_A, kind, address)) DISPATCH_BLOCKED(); \
+	DISPATCH_CONTINUE(); \
+} while (0)
+#define DISPATCH_LOAD(load, kind, width, tag, read) \
 	DISPATCH_LABEL(load) { \
-		PUBLISH_SCALAR_FRONTIER(); \
-		executeMemoryLoad(FRAME, OP_A, kind, wordOperand(REG(OP_B)) + (static_cast<u32>(OP_C) << 2u)); \
-		DISPATCH_CONTINUE(); \
+		const u32 address = MEMORY_ADDRESS(); \
+		if ((address & ((width) - 1u)) == 0u && (address < RAM_BASE ? address + (width) <= systemRomSize \
+			: address < CART_ROM_BASE ? address + (width) <= m_memory.ramBusEnd() : address - CART_ROM_BASE + (width) <= cartRomSize)) { \
+			const u8* const source = guest + address; \
+			SET_REGISTER_FAST(OP_A, valueFromTag(tag, read)); \
+			DISPATCH_NEXT(); \
+		} \
+		DISPATCH_BUS_LOAD(kind, address); \
 	}
-#define DISPATCH_STORE(store, kind) \
+#define DISPATCH_STORE(store, kind, width, tag, write) \
 	DISPATCH_LABEL(store) { \
-		PUBLISH_SCALAR_FRONTIER(); \
-		if (!executeMemoryStore(FRAME, OP_A, kind, wordOperand(REG(OP_B)) + (static_cast<u32>(OP_C) << 2u))) DISPATCH_BLOCKED(); \
-		DISPATCH_CONTINUE(); \
+		const u32 address = MEMORY_ADDRESS(); \
+		const Value value = REG(OP_A); \
+		if ((address & ((width) - 1u)) == 0u && address >= RAM_BASE && address <= m_memory.ramBusEnd() - (width) && valueTag(value) == tag) { \
+			u8* const target = m_memory.guestBase() + address; \
+			const u32 payload = valuePayload(value); \
+			write; \
+			DISPATCH_NEXT(); \
+		} \
+		DISPATCH_BUS_STORE(kind, address); \
 	}
 
-DISPATCH_LOAD(LDW, MemoryAccessKind::Word)
-DISPATCH_LOAD(LDU8, MemoryAccessKind::U8)
-DISPATCH_LOAD(LDU16, MemoryAccessKind::U16LE)
-DISPATCH_LOAD(LDU32, MemoryAccessKind::U32LE)
-DISPATCH_LOAD(LDF32, MemoryAccessKind::F32LE)
-DISPATCH_LOAD(LDF64, MemoryAccessKind::F64LE)
-DISPATCH_LOAD(LDI8, MemoryAccessKind::I8)
-DISPATCH_LOAD(LDI16, MemoryAccessKind::I16LE)
-DISPATCH_STORE(STW, MemoryAccessKind::Word)
-DISPATCH_STORE(STU8, MemoryAccessKind::U8)
-DISPATCH_STORE(STU16, MemoryAccessKind::U16LE)
-DISPATCH_STORE(STU32, MemoryAccessKind::U32LE)
-DISPATCH_STORE(STF32, MemoryAccessKind::F32LE)
-DISPATCH_STORE(STF64, MemoryAccessKind::F64LE)
+DISPATCH_LOAD(LDW, MemoryAccessKind::Word, 4u, ValueTag::Integer, readLE32(source))
+DISPATCH_LOAD(LDU8, MemoryAccessKind::U8, 1u, ValueTag::Integer, *source)
+DISPATCH_LOAD(LDU16, MemoryAccessKind::U16LE, 2u, ValueTag::Integer, readLE16(source))
+DISPATCH_LOAD(LDU32, MemoryAccessKind::U32LE, 4u, ValueTag::Integer, readLE32(source))
+DISPATCH_LOAD(LDF32, MemoryAccessKind::F32LE, 4u, ValueTag::Float, readLE32(source))
+DISPATCH_LABEL(LDF64) { DISPATCH_BUS_LOAD(MemoryAccessKind::F64LE, MEMORY_ADDRESS()); }
+DISPATCH_LOAD(LDI8, MemoryAccessKind::I8, 1u, ValueTag::Integer, static_cast<u32>(static_cast<i32>(static_cast<i8>(*source))))
+DISPATCH_LOAD(LDI16, MemoryAccessKind::I16LE, 2u, ValueTag::Integer, static_cast<u32>(static_cast<i32>(static_cast<i16>(readLE16(source)))))
+DISPATCH_STORE(STW, MemoryAccessKind::Word, 4u, ValueTag::Integer, writeLE32(target, payload))
+DISPATCH_STORE(STU8, MemoryAccessKind::U8, 1u, ValueTag::Integer, *target = static_cast<u8>(payload))
+DISPATCH_STORE(STU16, MemoryAccessKind::U16LE, 2u, ValueTag::Integer, writeLE16(target, payload))
+DISPATCH_STORE(STU32, MemoryAccessKind::U32LE, 4u, ValueTag::Integer, writeLE32(target, payload))
+DISPATCH_STORE(STF32, MemoryAccessKind::F32LE, 4u, ValueTag::Float, writeLE32(target, payload))
+DISPATCH_LABEL(STF64) { DISPATCH_BUS_STORE(MemoryAccessKind::F64LE, MEMORY_ADDRESS()); }
 #undef DISPATCH_LOAD
 #undef DISPATCH_STORE
+#undef DISPATCH_BUS_LOAD
+#undef DISPATCH_BUS_STORE
+#undef MEMORY_ADDRESS
 
 DISPATCH_LABEL(STWORDS) {
 	PUBLISH_SCALAR_FRONTIER();

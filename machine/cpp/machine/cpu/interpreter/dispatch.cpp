@@ -355,6 +355,10 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// Guest address A is guest + A (Memory::guestBase): one fixed base, as
 	// LuaJIT's PC is a plain pointer.
 	const u8* const guest = m_memory.guestBase();
+	// The bytes each ROM owner exposes to the data bus.
+	const u32 systemRomSize = static_cast<u32>(m_memory.systemRomStorage().size());
+	const auto* cartRom = m_memory.cartridgeController().romStorage();
+	const u32 cartRomSize = cartRom ? static_cast<u32>(std::min<size_t>(cartRom->size(), CART_ROM_SIZE)) : 0u;
 	// LuaJIT's KBASE: the running prototype's constants, kgc below and kn
 	// from it on. Loaded with BASE: at fetch, RESUME, FUNCF/FUNCV and RET.
 	const u8* kbase = nullptr;
@@ -397,9 +401,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	window.heap = &m_heap;
 	window.strings = &m_stringPool;
 	window.guest = m_memory.guestBase();
-	window.systemRomSize = static_cast<u32>(m_memory.systemRomStorage().size());
-	const auto* cartRom = m_memory.cartridgeController().romStorage();
-	window.cartRomSize = cartRom ? static_cast<u32>(std::min<size_t>(cartRom->size(), CART_ROM_SIZE)) : 0u;
+	window.systemRomSize = systemRomSize;
+	window.cartRomSize = cartRomSize;
 	window.gcControl = m_heap.controlAddress();
 #define BIND_RUN() do { \
 	window.bindThread(*thread); \

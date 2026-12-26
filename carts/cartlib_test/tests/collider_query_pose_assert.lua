@@ -20,6 +20,11 @@ prefab.define({ def_id = 'cartlib_test.query_target', class = object_2d,
 		local_area = { left = 0, top = 0, right = 0.5, bottom = 0.5 } }) },
 })
 
+-- Would they overlap if `a` stood that much further?
+local overlaps_after<const> = function(a, b, delta_x, delta_y)
+	return collision.overlap(a:resolve_shape(), a.wox + delta_x, a.woy + delta_y, b:resolve_shape(), b.wox, b.woy)
+end
+
 return { kind = 'unit', tests = {
 	candidate_displacement_preserves_exact_shape_and_live_pose = function()
 		local actor<const> = world.spawn('cartlib_test.query_body', {})
@@ -31,12 +36,12 @@ return { kind = 'unit', tests = {
 		local shape<const> = body:resolve_shape()
 		local basis_revision<const>, origin_revision<const> = pose._basis_revision, pose._origin_revision
 		assert(collision.collides(body, probe) == nil, 'current pose unexpectedly intersects the candidate target')
-		local candidate<const> = collision.collides(body, probe, 40, 20)
+		local candidate<const> = overlaps_after(body, probe, 40, 20)
 		assert(candidate ~= nil, 'world displacement lost the actual collider attachment or shear')
 		local normal_x<const>, normal_y<const> = candidate.normal.x, candidate.normal.y
 		local depth<const>, point_x<const>, point_y<const> = candidate.depth, candidate.point.x, candidate.point.y
 		for _ = 1, 64 do
-			assert(collision.collides(body, probe, 40, 20) == candidate,
+			assert(overlaps_after(body, probe, 40, 20) == candidate,
 				'candidate query replaced its retained contact record')
 		end
 		assert(pose.ox == 10 and pose.oy == 10 and pose.wox == 10 and pose.woy == 10
@@ -46,7 +51,7 @@ return { kind = 'unit', tests = {
 			'candidate query published or restored actor/collider authority or invalidated geometry')
 		assert(collision.collides(body, probe) == nil, 'a candidate displacement leaked into the next query')
 		target:set_global_position(53.25, 34.25)
-		assert(collision.collides(body, probe, 40, 20) == nil,
+		assert(overlaps_after(body, probe, 40, 20) == nil,
 			'candidate query replaced the exact sheared polygon with its broadphase box')
 		target:set_global_position(57.25, 33.25)
 		actor:set_global_position(50, 30)

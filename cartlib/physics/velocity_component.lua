@@ -46,20 +46,28 @@ function velocity_component:on_attach()
 end
 
 
+-- The way that `updates` updates take it, and the remainders that they leave.
+local integrate<const> = function(self, updates)
+	local speed_den<const> = self.speed_den
+	local travel_x<const>, travel_y<const> = self.speed_x_num * updates, self.speed_y_num * updates
+	if speed_den == 1 then return self.speed_accum_x + travel_x, self.speed_accum_y + travel_y, 0, 0 end
+	local dx<const>, accum_x<const> = velocity.consume_axis_accum(self.speed_accum_x, travel_x, speed_den)
+	local dy<const>, accum_y<const> = velocity.consume_axis_accum(self.speed_accum_y, travel_y, speed_den)
+	return dx, dy, accum_x, accum_y
+end
+
+-- Where the owner is after so many updates, if its speed stays as it is.
+function velocity_component:position_after(updates)
+	local spatial<const> = self.owner
+	spatial_hierarchy.resolve(spatial)
+	local dx<const>, dy<const> = integrate(self, updates)
+	return spatial.wox + dx, spatial.woy + dy
+end
+
 -- A singular committed parent can reject the world-space request. That is
 -- not a collision and does not consume the candidate integration remainder.
 function velocity_component:move()
-	local speed_den<const> = self.speed_den
-	local dx, dy, next_accum_x, next_accum_y
-	if speed_den == 1 then
-		dx = self.speed_accum_x + self.speed_x_num
-		dy = self.speed_accum_y + self.speed_y_num
-		next_accum_x = 0
-		next_accum_y = 0
-	else
-		dx, next_accum_x = velocity.consume_axis_accum(self.speed_accum_x, self.speed_x_num, speed_den)
-		dy, next_accum_y = velocity.consume_axis_accum(self.speed_accum_y, self.speed_y_num, speed_den)
-	end
+	local dx<const>, dy<const>, next_accum_x<const>, next_accum_y<const> = integrate(self, 1)
 	if dx ~= 0 or dy ~= 0 then
 		local spatial<const> = self.owner
 		if spatial._flags ~= 0 then
