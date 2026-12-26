@@ -45,8 +45,6 @@ constexpr u32 GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU = 3u;
 
 constexpr u32 GX_GPU_DRAW_MODE_POLYGON_TEXPAGE_MASK = 0x09ffu;
 constexpr u32 GX_GPU_DRAW_MODE_DITHER_ENABLED = 1u << 9u;
-// The dither phase counts VBlanks; a dithered pixel reads the matrix at a place the phase moves.
-constexpr u32 GX_GPU_DITHER_PHASE_MASK = 7u;
 constexpr u32 GX_GPU_DRAW_MODE_DRAW_TO_DISPLAYED_FIELD = 1u << 10u;
 constexpr u32 GX_GPU_DRAW_MODE_TEXTURE_PAGE_Y_HIGH = 1u << 11u;
 constexpr u32 GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_X_FLIP = 1u << 12u;

@@ -15,8 +15,7 @@ uniform uint u_blendEnable;
 uniform uint u_blendMode;
 uniform uint u_checkMaskBit;
 uniform uint u_setMaskBit;
-// The dither matrix shift: X in bits 1:0, Y in bit 2. 8 draws without dither.
-uniform uint u_dither;
+uniform uint u_ditherEnable;
 uniform uint u_skippedLineParity;
 uniform uint u_destinationYBase;
 flat in uvec2 v_uvPlaneBase;
@@ -86,8 +85,7 @@ uvec3 blendRgb5(uvec3 src5, uvec3 dst5) {
 }
 
 int ditherOffset(ivec2 coord) {
-	int shift = int(u_dither);
-	switch ((((coord.y + (shift >> 2)) & 3) << 2) | ((coord.x + shift) & 3)) {
+	switch (((coord.y & 3) << 2) | (coord.x & 3)) {
 		case 0: return -4;
 		case 1: return 0;
 		case 2: return -3;
@@ -109,7 +107,7 @@ int ditherOffset(ivec2 coord) {
 
 uvec3 modulatedTextureRgb5(uvec3 texture5, uvec3 vertex8, ivec2 logicalCoord) {
 	ivec3 preDither = ivec3((texture5 * vertex8) >> uvec3(4u));
-	if (u_dither < 8u) {
+	if (u_ditherEnable != 0u) {
 		preDither += ivec3(ditherOffset(logicalCoord));
 	}
 	return uvec3(clamp(preDither >> ivec3(3), ivec3(0), ivec3(31)));

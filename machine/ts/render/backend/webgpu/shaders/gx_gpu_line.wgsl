@@ -3,8 +3,7 @@ struct PrimitiveUniforms {
 	blendMode: u32,
 	checkMaskBit: u32,
 	setMaskBit: u32,
-	// The dither matrix shift: X in bits 1:0, Y in bit 2. 8 draws without dither.
-	dither: u32,
+	ditherEnabled: u32,
 	skippedLineParity: u32,
 	rasterPhase: f32,
 	destinationYBase: u32,
@@ -75,7 +74,7 @@ fn blendRgb5(src5: vec3<u32>, dst5: vec3<u32>) -> vec3<u32> {
 }
 
 fn ditherOffset(coord: vec2<u32>) -> i32 {
-	switch (((coord.y + (u.dither >> 2u)) & 3u) << 2u) | ((coord.x + u.dither) & 3u) {
+	switch ((coord.y & 3u) << 2u) | (coord.x & 3u) {
 		case 0u: { return -4; }
 		case 1u: { return 0; }
 		case 2u: { return -3; }
@@ -96,7 +95,7 @@ fn ditherOffset(coord: vec2<u32>) -> i32 {
 }
 
 fn rgb8ToRgb5(color8: vec3<u32>, fragCoord: vec2<u32>) -> vec3<u32> {
-	if (u.dither >= 8u) {
+	if (u.ditherEnabled == 0u) {
 		return color8 >> vec3<u32>(3u);
 	}
 	let dithered = clamp(vec3<i32>(color8) + vec3<i32>(ditherOffset(fragCoord)), vec3<i32>(0), vec3<i32>(255));

@@ -80,9 +80,8 @@ export function gxGpuSoftwareBlendRgb555(sourceWord: number, destinationWord: nu
 	return color & 0x7fff;
 }
 
-/** shift is gxGpuDitherShift of the command's dither phase. */
-export function gxGpuSoftwareDitherOffset(shift: number, x: number, y: number): number {
-	switch ((((y + (shift >> 2)) & 3) << 2) | ((x + shift) & 3)) {
+export function gxGpuSoftwareDitherOffset(x: number, y: number): number {
+	switch (((y & 3) << 2) | (x & 3)) {
 		case 0: return -4;
 		case 1: return 0;
 		case 2: return -3;
@@ -127,14 +126,15 @@ export function gxGpuSoftwareWriteRenderVramPixel5(software: GxGpuSoftwareState,
 	software.vram[index] = color | maskBit;
 }
 
-export function gxGpuSoftwareWriteRenderVramPixel(software: GxGpuSoftwareState, x: number, y: number, r8: number, g8: number, b8: number, ditherOffset: number, blendEnabled: boolean, blendMode: number, checkMaskBit: boolean, setMaskBit: boolean): void {
+export function gxGpuSoftwareWriteRenderVramPixel(software: GxGpuSoftwareState, x: number, y: number, r8: number, g8: number, b8: number, ditherEnabled: boolean, blendEnabled: boolean, blendMode: number, checkMaskBit: boolean, setMaskBit: boolean): void {
 	let r = r8;
 	let g = g8;
 	let b = b8;
-	if (ditherOffset !== 0) {
-		r = ditheredByte(r, ditherOffset);
-		g = ditheredByte(g, ditherOffset);
-		b = ditheredByte(b, ditherOffset);
+	if (ditherEnabled) {
+		const offset = gxGpuSoftwareDitherOffset(x, y);
+		r = ditheredByte(r, offset);
+		g = ditheredByte(g, offset);
+		b = ditheredByte(b, offset);
 	}
 	gxGpuSoftwareWriteRenderVramPixel5(software, x, y, r >>> 3, g >>> 3, b >>> 3, blendEnabled, blendMode, checkMaskBit, setMaskBit, 0);
 }

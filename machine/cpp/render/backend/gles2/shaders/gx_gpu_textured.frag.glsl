@@ -31,8 +31,7 @@ uniform int u_blendClass;
 #endif
 uniform int u_checkMaskBit;
 uniform int u_setMaskBit;
-// The dither matrix shift: X in bits 1:0, Y in bit 2. 8 draws without dither.
-uniform int u_dither;
+uniform int u_ditherEnable;
 uniform int u_skippedLineParity;
 #ifdef GX_GPU_VRAM_ALIAS
 uniform int u_logicalYBase;
@@ -176,8 +175,6 @@ ivec3 blendRgb5(ivec3 src5, ivec3 dst5) {
 }
 
 int ditherOffset(ivec2 coord) {
-	int shiftY = u_dither / 4;
-	coord += ivec2(u_dither - shiftY * 4, shiftY);
 	int x = coord.x - (coord.x / 4) * 4;
 	int y = coord.y - (coord.y / 4) * 4;
 	if (y == 0) {
@@ -213,7 +210,7 @@ ivec3 fixedColor8(ivec2 logicalCoord) {
 
 ivec3 modulatedTextureRgb5(ivec3 texture5, ivec3 vertex8, ivec2 logicalCoord) {
 	ivec3 preDither = ivec3(texture5.x * (vertex8.x / 16) + texture5.x * (vertex8.x - (vertex8.x / 16) * 16) / 16, texture5.y * (vertex8.y / 16) + texture5.y * (vertex8.y - (vertex8.y / 16) * 16) / 16, texture5.z * (vertex8.z / 16) + texture5.z * (vertex8.z - (vertex8.z / 16) * 16) / 16);
-	if (u_dither < 8) {
+	if (u_ditherEnable != 0) {
 		preDither += ivec3(ditherOffset(logicalCoord));
 	}
 	return ivec3(

@@ -394,8 +394,6 @@ function writeGxGpuCommandBufferState(writer: BinarySink, state: GxGpuCommandBuf
 	writer.u32s(state.commandMaskBitModeWord);
 	writer.u32(state.commandSkippedLineParity.length);
 	writer.u8s(state.commandSkippedLineParity);
-	writer.u32(state.commandDitherPhase.length);
-	writer.u8s(state.commandDitherPhase);
 	writer.u32(state.words.length);
 	writer.u32s(state.words);
 	writer.u8(state.readbackPhase);
@@ -425,7 +423,6 @@ function readGxGpuCommandBufferState(reader: BinaryReader): GxGpuCommandBufferSt
 		commandDrawingOffsetWord: reader.u32s(reader.u32()),
 		commandMaskBitModeWord: reader.u32s(reader.u32()),
 		commandSkippedLineParity: reader.u8s(reader.u32()),
-		commandDitherPhase: reader.u8s(reader.u32()),
 		words: reader.u32s(reader.u32()),
 		readbackPhase: reader.u8(),
 		readbackFenceCommandCount: reader.u64(),
@@ -634,7 +631,6 @@ function writeGxGpuState(writer: BinarySink, state: GxGpuState): void {
 	writer.u32(state.presentHorizontalDisplayRangeWord);
 	writer.u32(state.presentVerticalDisplayRangeWord);
 	writeGxGpuPcrtcState(writer, state.pcrtc);
-	writer.u8(state.ditherPhase);
 	writer.bool(state.pcrtcPresentationPending);
 	writer.bool(state.vramPresentationPending);
 	writer.bool(state.supervisorQuiesceRequested);
@@ -689,7 +685,6 @@ function readGxGpuState(reader: BinaryReader): GxGpuState {
 		presentHorizontalDisplayRangeWord: reader.u32(),
 		presentVerticalDisplayRangeWord: reader.u32(),
 		pcrtc: readGxGpuPcrtcState(reader),
-		ditherPhase: reader.u8(),
 		pcrtcPresentationPending: reader.bool(),
 		vramPresentationPending: reader.bool(),
 		supervisorQuiesceRequested: reader.bool(),

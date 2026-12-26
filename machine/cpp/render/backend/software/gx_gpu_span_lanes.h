@@ -23,7 +23,7 @@ inline constexpr DitherRows DITHER_ROWS = [] {
 	DitherRows rows{};
 	for (i32 y = 0; y < 4; y += 1) {
 		for (i32 x = 0; x < 12; x += 1) {
-			rows.offsets[y][x] = static_cast<i16>(gxGpuSoftwareDitherOffset(0u, x, y));
+			rows.offsets[y][x] = static_cast<i16>(gxGpuSoftwareDitherOffset(x, y));
 		}
 	}
 	return rows;
@@ -73,8 +73,8 @@ struct ColorLanes {
 };
 
 // The dither offset has period four in X, so one vector serves a whole run.
-inline int16x8_t ditherLanes(u32 shift, i32 x, i32 y) {
-	return vld1q_s16(DITHER_ROWS.offsets[(y + static_cast<i32>(shift >> 2u)) & 3] + ((x + static_cast<i32>(shift)) & 3));
+inline int16x8_t ditherLanes(i32 x, i32 y) {
+	return vld1q_s16(DITHER_ROWS.offsets[y & 3] + (x & 3));
 }
 
 // Untextured: dither clamps each byte to 0..255 before discarding three bits.
@@ -151,8 +151,8 @@ struct ColorLanes {
 	}
 };
 
-inline __m128i ditherLanes(u32 shift, i32 x, i32 y) {
-	return _mm_loadu_si128(reinterpret_cast<const __m128i*>(DITHER_ROWS.offsets[(y + static_cast<i32>(shift >> 2u)) & 3] + ((x + static_cast<i32>(shift)) & 3)));
+inline __m128i ditherLanes(i32 x, i32 y) {
+	return _mm_loadu_si128(reinterpret_cast<const __m128i*>(DITHER_ROWS.offsets[y & 3] + (x & 3)));
 }
 
 template<bool DitherEnabled>

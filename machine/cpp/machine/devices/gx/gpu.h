@@ -190,7 +190,6 @@ struct GxGpuState {
 	u32 presentHorizontalDisplayRangeWord = 0;
 	u32 presentVerticalDisplayRangeWord = 0;
 	GxGpuPcrtcState pcrtc;
-	u8 ditherPhase = 0u;
 	bool pcrtcPresentationPending = false;
 	bool vramPresentationPending = false;
 	bool supervisorQuiesceRequested = false;
@@ -376,8 +375,6 @@ private:
 	u32 m_scanoutInterlacedDisplayField = 0u;
 	u32 m_scanoutActiveLineLsb = 0u;
 	u8 m_skippedLineParity = GX_GPU_SKIPPED_LINE_NONE;
-	// Counts VBlanks. Neither GP1 nor a supervisor context touches it.
-	u8 m_ditherPhase = 0u;
 	bool m_pcrtcTimingPublicationPending = false;
 	bool m_pcrtcPresentationPending = false;
 	std::vector<u8> m_vramSnapshotBytes;

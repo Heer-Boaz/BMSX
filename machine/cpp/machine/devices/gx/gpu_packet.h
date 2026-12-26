@@ -32,7 +32,6 @@ struct GxGpuDrawState {
 	u32 maskBitModeWord = 0u;
 	// Projected state carries beam parity, independent of E1 draw-to-field.
 	u8 skippedLineParity = GX_GPU_SKIPPED_LINE_NONE;
-	u8 ditherPhase = 0u;
 };
 
 struct GxGpuPacket {

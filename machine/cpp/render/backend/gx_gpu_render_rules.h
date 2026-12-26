@@ -285,14 +285,6 @@ inline bool gxGpuDrawModeDitherEnabled(u32 drawModeWord) {
 	return (drawModeWord & GX_GPU_DRAW_MODE_DITHER_ENABLED) != 0u;
 }
 
-// Where a pixel reads the dither matrix in a phase: at column x + shift and row
-// y + (shift >> 2), both modulo 4. Over eight phases a pixel gets each of the
-// eight offsets once. The largest step of the matrix alternates every phase,
-// the next every two, the smallest every four.
-inline u32 gxGpuDitherShift(u32 phase) {
-	return ((phase ^ (phase >> 1u)) & 1u) | ((phase >> 1u) & 2u) | ((phase << 1u) & 4u);
-}
-
 inline bool gxGpuDrawModeTextureRectangleXFlip(u32 drawModeWord) {
 	return (drawModeWord & GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_X_FLIP) != 0u;
 }
@@ -347,26 +339,6 @@ inline bool gxGpuDitheredPolygon(u32 drawModeWord, u32 opcode) {
 		&& (gxGpuCommandTextureEnabled(opcode)
 			? !gxGpuCommandRawTextureEnabled(opcode)
 			: gxGpuCommandGouraud(opcode));
-}
-
-constexpr u32 GX_GPU_DITHER_NONE = 8u;
-
-// A command's dither as the one value a batch and a shader carry: its matrix
-// shift, or GX_GPU_DITHER_NONE.
-inline u32 gxGpuCommandDither(const GxGpuCommandStorage& commandBuffer, size_t commandIndex) {
-	const u32 drawModeWord = commandBuffer.commandDrawModeWord[commandIndex];
-	switch (commandBuffer.commandKind[commandIndex]) {
-		case GX_GPU_COMMAND_DRAW_POLYGON:
-			if (!gxGpuDitheredPolygon(drawModeWord, commandBuffer.commandOpcode[commandIndex])) return GX_GPU_DITHER_NONE;
-			break;
-		case GX_GPU_COMMAND_DRAW_LINE:
-		case GX_GPU_COMMAND_DRAW_POLYLINE:
-			if (!gxGpuDrawModeDitherEnabled(drawModeWord)) return GX_GPU_DITHER_NONE;
-			break;
-		default:
-			return GX_GPU_DITHER_NONE;
-	}
-	return gxGpuDitherShift(commandBuffer.commandDitherPhase[commandIndex]);
 }
 
 inline u32 gxGpuDrawModeTexturePageBaseX(u32 drawModeWord) {
