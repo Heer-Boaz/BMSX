@@ -93,9 +93,9 @@ until the GPU has finished.
 
 ### Showing the result {#sec-gpu-select-the-completed-pixels-for-display}
 
-To show the pixels, set the PCRTC to GX16, VRAM word 0, image width 1024 and
-start position (0, 0); the pixel at (40, 24) then appears at (40, 24) on the
-screen. The new setting takes effect at the next VBlank. See the
+To show the pixels, set the PCRTC start position to (0, 0); the pixel at
+(40, 24) then appears at (40, 24) on the screen. The new setting takes effect
+at the next VBlank. See the
 [PCRTC example](pcrtc.md#sec-pcrtc-31-set-a-256-192-window-on-circuit-1) and
 [double buffering](#sec-gpu-render-successive-frames).
 
@@ -157,7 +157,7 @@ An 8-bit read of GP0 is a full read and can take a word from a readback. A
 | 24 | GPU interrupt request (GP0(1Fh)) |
 | 23 | Display disabled (GP1(03h)) |
 | 22 | Vertical interlace (GP1(08h) bit 5) |
-| 21 | 24-bit display colour (GP1(08h) bit 4) |
+| 21 | GP1(08h) bit 4 |
 | 20 | PAL (GP1(08h) bit 3) |
 | 19 | Vertical resolution (GP1(08h) bit 2) |
 | 18–17 | Horizontal resolution 1 (GP1(08h) bits 1–0) |
@@ -304,14 +304,15 @@ in the PCRTC.
 | 1–0 | Horizontal resolution 1 | 18–17 |
 | 2 | Vertical resolution | 19 |
 | 3 | PAL | 20 |
-| 4 | 24-bit colour | 21 |
+| 4 | No function | 21 |
 | 5 | Vertical interlace | 22 |
 | 6 | Horizontal resolution 2 | 16 |
 | 7 | — | — |
 
 : {tbl-colwidths="[12,44,44]"}
 
-These bits are reported in GPUSTAT. The screen mode itself is set in the PCRTC.
+These bits are reported in GPUSTAT. The screen mode itself is set in the PCRTC;
+bit 4 is stored and reported only.
 
 ### GP1(09h) — VRAM Y extension {#sec-gpu-gp109h-select-the-vram-y-address-gate}
 
@@ -412,11 +413,11 @@ B is shown, and shows A again. Both lie outside the BIOS VRAM area (here
 
 | Picture | VRAM area | DISPFB1_LOW | First word |
 |---|---|---|---|
-| A | (0, 0)–(255, 191) | `000FA000H` | `00000H` |
-| B | (0, 256)–(255, 447) | `000FA040H` | `40000H` |
+| A | (0, 0)–(255, 191) | `00000000H` | `00000H` |
+| B | (0, 256)–(255, 447) | `00080000H` | `40000H` |
 
-DISPFB1_HIGH is 0. Both use GX16 with an image width of 1024. DISPLAY1_LOW =
-`01800000H` and DISPLAY1_HIGH = `000BF3FFH` give a 256 × 192 picture.
+DISPLAY1_LOW = `01800000H` and DISPLAY1_HIGH = `000BF3FFH` give a 256 × 192
+picture.
 
 #### Preparation {#sec-memory-prepare-the-storage-and-display-route}
 
@@ -431,8 +432,7 @@ end
 mem[0x08000008] = 0           -- Mask interrupts.
 mem[0x080103d4] = 0x00000200  -- PCRTC reset.
 mem[0x08010354] = 0           -- PMODE: display off.
-mem[0x0801035c] = 0x000fa000  -- DISPFB1_LOW: picture A.
-mem[0x08010360] = 0           -- DISPFB1_HIGH
+mem[0x0801035c] = 0           -- DISPFB1_LOW: picture A.
 mem[0x08010364] = 0x01800000  -- DISPLAY1_LOW
 mem[0x08010368] = 0x000bf3ff  -- DISPLAY1_HIGH
 mem[0x08010240] = 0x09000000  -- VRAM Y extension off.
@@ -467,7 +467,7 @@ To show B:
 
 ```lua
 mem[0x08000008] = 0
-mem[0x0801035c] = 0x000fa040
+mem[0x0801035c] = 0x00080000
 mem[0x08000004] = 4
 local before = *vblank_sequence
 mem[0x08000008] = 4
@@ -478,7 +478,7 @@ end
 
 While B is shown, redraw A green with GP0 `0200FF00H`, `00000000H`,
 `00C00100H` and a white square `02FFFFFFH`, `00500070H`, `00200020H`, wait for
-GPU idle, and show A again with DISPFB1_LOW = `000FA000H`.
+GPU idle, and show A again with DISPFB1_LOW = `00000000H`.
 
 #### Results {#sec-memory-what-each-phase-establishes}
 
@@ -543,7 +543,7 @@ Example: a 2 × 2 image at (32, 16):
 | (33, 17) | `00004421H` | `00008842H` | `FFFFH` white, mask bit set |
 
 The second line begins 1024 words after the first. The GPU draws in this
-linear layout; the PCRTC shows it with format GX16.
+linear layout and the PCRTC reads it in the same layout.
 
 ## Choosing a shape {#sec-gpu-choose-a-primitive-for-the-required-image}
 
@@ -1135,7 +1135,6 @@ local gp0<const>: *word = 0x0801023c
 local gp1<const>: *word = 0x08010240
 local pmode<const>: *word = 0x08010354
 local framebuffer<const>: *word = 0x0801035c
-local source<const>: *word = 0x08010360
 local display_extent<const>: *word = 0x08010368
 local pcrtc_csr<const>: *word = 0x080103d4
 
@@ -1217,8 +1216,7 @@ end
 *irq_mask = 0
 *pcrtc_csr = 0x00000200             -- PCRTC and GPU reset.
 *pmode = 0                          -- Display off.
-*framebuffer = 0x000fa000           -- GX16, VRAM word 0, width 1024.
-*source = 0
+*framebuffer = 0                    -- Start position (0, 0).
 *display_extent = 0x000bf3ff        -- 256 × 192.
 *gp1 = 0x09000000                   -- VRAM Y extension off.
 

@@ -934,8 +934,8 @@ The screen FIFO now holds:
 | D[13] | (160, 64) | `004000A0H` |
 | D[14] | (128, 128) | `00800080H` |
 
-The image is GX16 at VRAM word 0, 1024 pixels wide, 256 × 192 shown. All GPU
-words are written to GP0 at `0801023CH`.
+The image is at VRAM position (0, 0), 256 × 192 shown. All GPU words are
+written to GP0 at `0801023CH`.
 
 ### Drawing settings and clearing {#sec-gte-set-drawing-state-and-clear-the-destination}
 
@@ -968,10 +968,9 @@ unchanged. Then wait until bit 26 of GPUSTAT (`08010240H`) is 1.
 
 | Order | Address | Register | Value | Meaning |
 |---:|---|---|---|---|
-| 1 | `0801035CH` | DISPFB1_LOW | `000FA000H` | VRAM word 0, width 1024, GX16 |
-| 2 | `08010360H` | DISPFB1_HIGH | `00000000H` | Start (0, 0) |
-| 3 | `08010368H` | DISPLAY1_HIGH | `000BF3FFH` | 256 × 192 |
-| 4 | `08010354H` | PMODE_LOW | `0000FF21H` | Circuit 1 on |
+| 1 | `0801035CH` | DISPFB1_LOW | `00000000H` | Start (0, 0) |
+| 2 | `08010368H` | DISPLAY1_HIGH | `000BF3FFH` | 256 × 192 |
+| 3 | `08010354H` | PMODE_LOW | `0000FF21H` | Circuit 1 on |
 
 From the next VBlank, the screen shows a red triangle on black, with corners
 (96, 64), (160, 64) and (128, 128). The PCRTC settings take effect at VBlank;
@@ -1004,8 +1003,8 @@ three colours.
 
 | Image | VRAM lines | DISPFB1_LOW |
 |---:|---|---|
-| 0 | 0–191 | `000FA000H` |
-| 1 | 256–447 | `000FA040H` |
+| 0 | 0–191 | `00000000H` |
+| 1 | 256–447 | `00080000H` |
 
 ### Each frame {#sec-gte-observe-the-hand-offs-in-the-loop}
 
@@ -1022,8 +1021,8 @@ three colours.
 ### Commands {#sec-gte-frame-register-and-packet-order}
 
 Before the loop: mask interrupts, write RESET (`00000200H`) to the PCRTC CSR
-(`080103D4H`), set DISPFB1_HIGH to 0 and DISPLAY1_HIGH to `000BF3FFH`, load
-the GTE settings, send GP0 `E1000400H` and `E6000000H`, clear the interrupt
+(`080103D4H`), set DISPLAY1_HIGH to `000BF3FFH`, load the GTE settings, send
+GP0 `E1000400H` and `E6000000H`, clear the interrupt
 flags and enable VBlank (`00000004H` to `08000008H`).
 
 Each frame, with b the image (0 or 1) and y = 256 × b, send to GP0:
@@ -1051,7 +1050,7 @@ positive, load the normals and base colour, give NCCT (`0008043FH`) and send:
 | 6 | Third screen word |
 
 Wait for GPUSTAT bit 26. With interrupts masked, write
-`0x000fa000 | (b << 6)` to DISPFB1_LOW and `0000FF21H` to PMODE_LOW, clear the
+`b << 19` to DISPFB1_LOW and `0000FF21H` to PMODE_LOW, clear the
 VBlank flag, enable VBlank and wait for the next VBlank. Then change b.
 
 ### Result {#sec-gte-output-plate-ncct-vertex-colour-triangle}
@@ -2385,13 +2384,13 @@ For each depth Z:
 | 512 | 3072 | `348A5C63H` | (99, 92, 138) |
 | 768 | 4096 | `34A05F4FH` | (79, 95, 160) |
 
-### Drawing the colours {#sec-gte-displaying-the-retained-color-in-gx16}
+### Drawing the colours {#sec-gte-displaying-the-retained-color}
 
 Each rectangle is a GPU command `0x60000000 | (RGB2 & 0x00ffffff)`: the CODE
-byte is replaced by the rectangle command. In GX16 each colour component keeps
+byte is replaced by the rectangle command. In VRAM each colour component keeps
 5 bits, so the colours on the screen differ slightly from the GTE results:
 
-| Z | GX16 | On screen |
+| Z | VRAM word | On screen |
 |---:|---:|---|
 | 256 | `A553H` | (156, 82, 74) |
 | 384 | `B96EH` | (115, 90, 115) |
@@ -2405,8 +2404,8 @@ byte is replaced by the rectangle command. In GX16 each colour component keeps
 
 ### GPU commands {#sec-gte-display-and-readback-sequence}
 
-Display settings: DISPFB1_LOW = `000FA000H`, DISPFB1_HIGH = 0, DISPLAY1_LOW =
-`018252A8H`, DISPLAY1_HIGH = `000BF3FFH`. GP0: `E1000400H`, `E2000000H`,
+Display settings: DISPFB1_LOW = `00000000H`, DISPLAY1_LOW = `018252A8H`,
+DISPLAY1_HIGH = `000BF3FFH`. GP0: `E1000400H`, `E2000000H`,
 `E3000000H`, `E402FCFFH`, `E5000000H`, `E6000001H`; clear with `60000000H`,
 `00000000H`, `00C00100H`; each rectangle: colour command, position (X, 48),
 size `0060002CH`. Wait for GPU idle, then write PMODE_LOW = `0000FF21H`.
@@ -2416,7 +2415,7 @@ size `0060002CH`. Wait for GPU idle, then write PMODE_LOW = `0000FF21H`.
 A second picture shows the lighting example with NCS and with NCCS for two
 materials:
 
-| Command | RGBC | RGB2 | Colour | GX16 | On screen |
+| Command | RGBC | RGB2 | Colour | VRAM word | On screen |
 |---|---|---|---|---|---|
 | NCS `0008041EH` | `34C060A0H` | `3464D9FCH` | (252, 217, 100) | `B37FH` | (255, 222, 99) |
 | NCCS `0008041BH` | `34C060A0H` | `344B519EH` | (158, 81, 75) | `A553H` | (156, 82, 74) |
@@ -2425,7 +2424,7 @@ materials:
 FLAG is `00400000H` after each command (the back-facing light).
 
 The picture is drawn in VRAM lines 256–447 (drawing area GP0 `E3040000H`,
-`E406FCFFH`, offset `E5080000H`) and shown with DISPFB1_LOW = `000FA040H`.
+`E406FCFFH`, offset `E5080000H`) and shown with DISPFB1_LOW = `00080000H`.
 Three 56 × 96 rectangles lie at X = 20, 100 and 180, Y = 48.
 
 ![Lighting without material, material A and material B](figures/gte-material.png){#fig-gte-material}

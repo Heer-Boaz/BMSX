@@ -10,10 +10,10 @@ The PCRTC has two read-out circuits. Each circuit reads its own part of VRAM
 and shows it in its own window on the screen, with its own magnification. The
 output of the two circuits is mixed over a background colour.
 
-For each circuit, **DISPFB** gives the image in VRAM and the position in it
-where reading starts, and **DISPLAY** gives the window on the screen and the
-magnification. **PMODE** switches the circuits on and selects how they are
-mixed. The timing registers set the screen timing and the display interrupts.
+For each circuit, **DISPFB** gives the position in VRAM where reading starts,
+and **DISPLAY** gives the window on the screen and the magnification.
+**PMODE** switches the circuits on and selects how they are mixed. The timing
+registers set the screen timing and the display interrupts.
 
 ![PCRTC display data path and controls](figures/pcrtc-overview.svg){#fig-pcrtc-overview}
 
@@ -24,7 +24,7 @@ mixed. The timing registers set the screen timing and the display interrupts.
 | VRAM | 2 MiB: 1,048,576 16-bit words, low byte first |
 | Read-out circuits | 2, each with its own image, start position and window |
 | Registers | 26 words, at `08010354H`–`08010380H` and `080103ACH`–`080103E0H` |
-| Image formats | CT32, CT24, CT16, CT16S, GPU24 (circuit 1 only), GX16 |
+| Image | One 16-bit word per pixel, 1024 words per line |
 | Timing clock | 13,500,000 Hz |
 | Pixel step | 0–15 signal units per output pixel |
 | Window | Width 1–4096 signal units, height 1–2048 lines |
@@ -38,33 +38,22 @@ sizes are given in @sec-pcrtc-33-select-a-display-geometry-and-its-timing.
 
 ### Framebuffer reading and display windows {#sec-pcrtc-21-framebuffer-reading-and-display-windows}
 
-Three settings determine what a circuit shows: the **start position** in the
-image (which pixels are read), the **window** (where they appear on the
+Three settings determine what a circuit shows: the **start position** in
+VRAM (which pixels are read), the **window** (where they appear on the
 screen) and the **magnification** (how many signal units one image pixel
 takes). The **pixel step** in SMODE1 then sets how many signal units make one
 output pixel.
 
 #### The image {#sec-pcrtc-choose-the-stored-source}
 
-Take a 256 × 192 view of a GX16 image that starts at VRAM word 0 and is 1024
-pixels wide, starting at image position (32, 16). The pixels shown are
-(32, 16) to (287, 207).
+Take a 256 × 192 view of VRAM, starting at position (32, 16). The pixels
+shown are (32, 16) to (287, 207).
 
-The image width is the width of the image in VRAM, not of the window: each
-image line is 1024 words further on, although only 256 pixels of it are
-shown. GX16 has one 16-bit word per pixel; the other formats are described in
+A pixel is one 16-bit VRAM word, and a VRAM line is 1024 words: each image
+line is 1024 words further on, although only 256 pixels of it are shown. See
 @sec-pcrtc-23-local-memory-samples and @sec-pcrtc-24-local-memory-address-layout.
 
-DISPFB holds:
-
-```text
-Image base   = FBP × 4096 words
-Image width  = FBW × 64 pixels
-Start        = (source X, source Y)
-```
-
-A VRAM word is 16 bits; one FBP unit is 8192 bytes. For this example: FBP = 0,
-FBW = 16, format 31 (GX16).
+DISPFB holds the start position (source X, source Y); here (32, 16).
 
 #### The window {#sec-pcrtc-relate-source-pixels-to-the-output-window}
 
@@ -100,8 +89,7 @@ For this example:
 
 | Register | Fields | Value |
 |---|---|---|
-| DISPFB1_LOW | FBP = 0; FBW = 16; format 31 (GX16) | `000FA000H` |
-| DISPFB1_HIGH | Source X = 32; source Y = 16 | `00008020H` |
+| DISPFB1_LOW | Source X = 32; source Y = 16 | `00008020H` |
 | DISPLAY1_LOW | Signal X = 680; signal Y = 37; X mag. field 3; Y mag. field 0 | `018252A8H` |
 | DISPLAY1_HIGH | Width field 1023; height field 191 | `000BF3FFH` |
 
@@ -115,20 +103,20 @@ least one circuit is switched on.
 
 ### Set a 256 × 192 window on circuit 1 {#sec-pcrtc-31-set-a-256-192-window-on-circuit-1}
 
-Starting from the reset settings (circuit 1: VRAM word 0, width 1024, GX16,
-signal position (680, 37), X magnification 4, Y magnification 1), write:
+Starting from the reset settings (circuit 1: start (0, 0), signal position
+(680, 37), X magnification 4, Y magnification 1), write:
 
 | Order | Address | Register | Value | Setting |
 |---:|---|---|---|---|
-| 1 | `08010360H` | `DISPFB1_HIGH` | `00008020H` | Start (32, 16) |
+| 1 | `0801035CH` | `DISPFB1_LOW` | `00008020H` | Start (32, 16) |
 | 2 | `08010368H` | `DISPLAY1_HIGH` | `000BF3FFH` | 1024 signal units × 192 lines |
 | 3 | `08010354H` | `PMODE_LOW` | `0000FF21H` | Circuit 1 on, circuit 2 off; ALP = 255 |
 
 Switch the circuit on last. From the next VBlank, the screen shows the
 256 × 192 view described above.
 
-The output alpha is the alpha of the GX16 pixel (0 or 128, from bit 15); ALP
-does not change it.
+The output alpha is the alpha of the pixel (0 or 128, from bit 15); ALP does
+not change it.
 
 A complete program with two images is given in
 [Prepare, publish and reuse two surfaces](gpu.md#sec-memory-prepare-publish-and-reuse-two-surfaces).
@@ -228,7 +216,7 @@ Because signal Y 7 is odd, field 0 reads the odd image lines in field mode.
 The output is built up from the background, then circuit 2, then circuit 1.
 The background colour is BGCOLOR_LOW (R bits 7–0, G 15–8, B 23–16), with
 alpha 0. Each circuit acts only inside its own window; a circuit that is off
-has no effect. The colour and alpha of each image format are given in
+has no effect. The colour and alpha of a pixel are given in
 @sec-pcrtc-23-local-memory-samples.
 
 Circuit 2:
@@ -352,9 +340,8 @@ contiguous.
 
 A wrong access causes a CPU exception and is recorded in the
 [bus-fault registers](memory.md#sec-memory-bus-fault-status-and-cpu-exceptions);
-it sets no CSR bit. Unknown image formats and VRAM addresses beyond the end of
-VRAM are not faults: see @sec-pcrtc-23-local-memory-samples and
-@sec-pcrtc-24-local-memory-address-layout.
+it sets no CSR bit. A start position that leads beyond the end of VRAM is not
+a fault: see @sec-pcrtc-24-local-memory-address-layout.
 
 ## Setting examples {#sec-pcrtc-3-setting-example}
 
@@ -374,15 +361,14 @@ requested as soon as step 3 is written.
 
 ### Screen sizes {#sec-pcrtc-33-select-a-display-geometry-and-its-timing}
 
-The following settings give GX16 pictures of 256 to 640 pixels wide, using
-circuit 1 only, start position (0, 0) and an image width of 1024 pixels. All
-use:
+The following settings give pictures of 256 to 640 pixels wide, using
+circuit 1 only and start position (0, 0). All use:
 
 | Address | Register | Value |
 |---|---|---|
 | `08010354H` | PMODE_LOW | `0000FF21H` |
 | `08010358H` | PMODE_HIGH | `00000000H` |
-| `0801035CH` | DISPFB1_LOW | `000FA000H` |
+| `0801035CH` | DISPFB1_LOW | `00000000H` |
 | `08010360H` | DISPFB1_HIGH | `00000000H` |
 | `0801037CH` | BGCOLOR_LOW | `00000000H` |
 | `08010380H` | BGCOLOR_HIGH | `00000000H` |
@@ -444,7 +430,7 @@ The previous picture stays on the screen while the timing is stopped.
 
 The GP1 display mode and display range commands are GPU settings and do not
 replace these PCRTC settings. To show another part of VRAM, change only the
-DISPFB base and start position.
+DISPFB start position.
 
 ## Registers {#sec-pcrtc-4-register-reference}
 
@@ -493,39 +479,25 @@ before switching a circuit on.
 
 | Address | Name | Purpose | Access | Reset |
 |---|---|---|---|---|
-| `0801035CH` | `DISPFB1_LOW` | Framebuffer base, width, and storage selection | R/W | `000FA000H` |
-| `08010360H` | `DISPFB1_HIGH` | Framebuffer source origin | R/W | `00000000H` |
+| `0801035CH` | `DISPFB1_LOW` | Framebuffer source origin | R/W | `00000000H` |
+| `08010360H` | `DISPFB1_HIGH` | No function | R/W | `00000000H` |
 
 | Word | Bits | Field |
 | --- | --- | --- |
-| LOW | 31:20 | R |
-| LOW | 19:15 | Storage |
-| LOW | 14:9 | Width |
-| LOW | 8:0 | Base |
+| LOW | 31:22 | R |
+| LOW | 21:11 | Source Y |
+| LOW | 10:0 | Source X |
 
 : {tbl-colwidths="[18,18,64]"}
 
 | Word | Bits | Field |
 | --- | --- | --- |
-| HIGH | 31:22 | R |
-| HIGH | 21:11 | Source Y |
-| HIGH | 10:0 | Source X |
+| HIGH | 31:0 | R |
 
 : {tbl-colwidths="[18,18,64]"}
 
-Base (FBP) is in units of 4096 VRAM words; width (FBW) in units of 64 pixels.
-Source X and Y give the start position. See @sec-pcrtc-23-local-memory-samples
-and @sec-pcrtc-24-local-memory-address-layout.
-
-| Storage selector | Circuit 1 format |
-|---:|---|
-| 0 | CT32 |
-| 1 | CT24 |
-| 2 | CT16 |
-| 10 | CT16S |
-| 18 | GPU24 |
-| 31 | GX16 |
-| Other | Black, alpha 0 |
+Source X and Y give the start position in VRAM. See
+@sec-pcrtc-23-local-memory-samples and @sec-pcrtc-24-local-memory-address-layout.
 
 ### DISPLAY1 — Circuit 1 signal window {#sec-pcrtc-43-display1-circuit-1-signal-window}
 
@@ -566,36 +538,24 @@ output pixels; see @sec-pcrtc-21-framebuffer-reading-and-display-windows.
 
 | Address | Name | Purpose | Access | Reset |
 |---|---|---|---|---|
-| `0801036CH` | `DISPFB2_LOW` | Framebuffer base, width, and storage selection | R/W | `000FA000H` |
-| `08010370H` | `DISPFB2_HIGH` | Framebuffer source origin | R/W | `00000000H` |
+| `0801036CH` | `DISPFB2_LOW` | Framebuffer source origin | R/W | `00000000H` |
+| `08010370H` | `DISPFB2_HIGH` | No function | R/W | `00000000H` |
 
 | Word | Bits | Field |
 | --- | --- | --- |
-| LOW | 31:20 | R |
-| LOW | 19:15 | Storage |
-| LOW | 14:9 | Width |
-| LOW | 8:0 | Base |
+| LOW | 31:22 | R |
+| LOW | 21:11 | Source Y |
+| LOW | 10:0 | Source X |
 
 : {tbl-colwidths="[18,18,64]"}
 
 | Word | Bits | Field |
 | --- | --- | --- |
-| HIGH | 31:22 | R |
-| HIGH | 21:11 | Source Y |
-| HIGH | 10:0 | Source X |
+| HIGH | 31:0 | R |
 
 : {tbl-colwidths="[18,18,64]"}
 
-As DISPFB1. Circuit 2 cannot show GPU24.
-
-| Storage selector | Circuit 2 format |
-|---:|---|
-| 0 | CT32 |
-| 1 | CT24 |
-| 2 | CT16 |
-| 10 | CT16S |
-| 31 | GX16 |
-| 18 or other | Black, alpha 0 |
+As DISPFB1.
 
 ### DISPLAY2 — Circuit 2 signal window {#sec-pcrtc-45-display2-circuit-2-signal-window}
 
@@ -886,117 +846,35 @@ Bits 13–14 always read 1; the other unused bits read 0. Reset masks all five
 events. Enabling the mask of a pending event requests the interrupt at once;
 see @sec-pcrtc-32-acknowledge-stale-hsint-and-unmask-only-hsint.
 
-## Image formats {#sec-pcrtc-local-memory-format-reference}
+## Pixels in VRAM {#sec-pcrtc-local-memory-format-reference}
 
-### Pixel formats {#sec-pcrtc-23-local-memory-samples}
+### Pixel word {#sec-pcrtc-23-local-memory-samples}
 
-The format field selects how pixels are stored and where they lie in VRAM
-(@sec-pcrtc-24-local-memory-address-layout). `L` is the word at the pixel's
-address and `H` the next word. Colours and alpha are 8-bit values.
+A pixel is one 16-bit VRAM word `L`, as the GPU draws it:
 
-| Selector | Format | Circuits | RGB packing | Sample alpha |
-|---:|---|---|---|---|
-| 0 | CT32 | 1, 2 | R = L[7:0]; G = L[15:8]; B = H[7:0] | H[15:8] |
-| 1 | CT24 | 1, 2 | Same RGB placement as CT32; H[15:8] is ignored | 128 |
-| 2 | CT16 | 1, 2 | R = L[4:0]; G = L[9:5]; B = L[14:10]; expand each component | 128 if L[15] = 1; otherwise 0 |
-| 10 | CT16S | 1, 2 | Same packing as CT16; different address layout | 128 if L[15] = 1; otherwise 0 |
-| 18 | GPU24 | 1 only | Three packed bytes per pixel; see below | 128 |
-| 31 | GX16 | 1, 2 | Same packing as CT16; linear address layout | 128 if L[15] = 1; otherwise 0 |
+| Bits | Contents |
+|---|---|
+| 15 | Alpha: 128 if set, otherwise 0 |
+| 14:10 | B |
+| 9:5 | G |
+| 4:0 | R |
 
-Expand each five-bit RGB component `c` as follows:
+Each five-bit component `c` is expanded to eight bits:
 
 ```text
 Eight-bit component = (c << 3) | (c >> 2)
 ```
 
-GPU24 obtains two words through the CT16 address layout. For framebuffer coordinate
-`(x, y)`, fetch `L` at `((3 × x) >> 1, y)` and `H` at
-`(((3 × x) >> 1) + 1, y)`:
-
-| Pixel X | R | G | B |
-|---|---|---|---|
-| Even | L[7:0] | L[15:8] | H[7:0] |
-| Odd | L[15:8] | H[7:0] | H[15:8] |
-
-Any other format value, and 18 on circuit 2, gives black pixels with alpha 0.
-The circuit stays on and mixes these pixels as set in PMODE.
-
 ### VRAM addresses {#sec-pcrtc-24-local-memory-address-layout}
 
-The following formulas give the VRAM word address of image pixel (x, y),
-start position included.
+The VRAM word address of image pixel (x, y), start position included, is:
 
 ```text
-B = FBP << 12
-P = FBW
-W = P × 64
-M = 000FFFFFH
+A = (1024 × y + x) AND 000FFFFFH
 ```
 
-Addresses wrap at the end of VRAM (mask `M`).
-
-#### CT32 and CT24 {#sec-pcrtc-ct32-and-ct24}
-
-These formats use 64 × 32-pixel pages:
-
-```text
-page   = (y >> 5) × P + (x >> 6)
-px     = x & 63
-py     = y & 31
-bx     = px >> 3
-by     = py >> 3
-
-block  = (bx & 1) | ((by & 1) << 1)
-       | ((bx & 2) << 1) | ((by & 2) << 2) | ((bx & 4) << 2)
-column = (px & 1) | ((py & 1) << 1)
-       | ((px & 6) << 1) | ((py & 6) << 3)
-
-A = (B + (page << 12) + (block << 7) + (column << 1)) & M
-```
-
-Fetch `L` at `A` and `H` at `(A + 1) & M`.
-
-#### CT16 and CT16S {#sec-pcrtc-ct16-and-ct16s}
-
-These formats use 64 × 64-pixel pages and share their column calculation:
-
-```text
-page   = (y >> 6) × P + (x >> 6)
-px     = x & 63
-py     = y & 63
-bx     = px >> 4
-by     = py >> 3
-
-column = ((px & 1) << 1) | ((px & 2) << 2)
-       | ((px & 4) << 2) | ((px & 8) >> 3)
-       | ((py & 1) << 2) | ((py & 2) << 4) | ((py & 4) << 4)
-```
-
-Select the block calculation for the programmed format:
-
-```text
-CT16:
-block = ((bx & 1) << 1) | (by & 1) | ((bx & 2) << 2)
-      | ((by & 2) << 1) | ((by & 4) << 2)
-
-CT16S:
-block = (by & 1) | ((bx & 1) << 1) | (by & 4)
-      | ((by & 2) << 2) | ((bx & 2) << 3)
-
-A = (B + (page << 12) + (block << 7) + column) & M
-```
-
-#### GX16 and GPU24 {#sec-pcrtc-gx16-and-gpu24}
-
-GX16 uses linear word addressing:
-
-```text
-A = (B + y × W + x) & M
-```
-
-GPU24 uses the CT16 calculation twice, at the two word coordinates in @sec-pcrtc-23-local-memory-samples.
-
-With FBW = 0 every image line starts at the same address.
+Addresses wrap at the end of VRAM. X is not limited to one line: a pixel with
+x of 1024 or more is read from the following VRAM line.
 
 ## Example: start position and window position {#sec-pcrtc-5-source-origin-and-display-window-position}
 
@@ -1010,18 +888,16 @@ square and a red 8 × 8 square. It does not change during the example.
 
 ### Settings {#sec-pcrtc-program-the-fixed-canvas-and-initial-cutout}
 
-Both circuits read GX16 from VRAM word 0 with an image width of 1024, at the
-reset timing, X magnification 4 and Y magnification 1. Write PMODE last.
+Both circuits use the reset timing, X magnification 4 and Y magnification 1.
+Write PMODE last.
 
 | Register | Address | Stage-A raw word |
 |---|---|---|
 | PMODE_LOW | `08010354H` | `0000FF23H` |
-| DISPFB1_LOW | `0801035CH` | `000FA000H` |
-| DISPFB1_HIGH | `08010360H` | `00000000H` |
+| DISPFB1_LOW | `0801035CH` | `00000000H` |
 | DISPLAY1_LOW | `08010364H` | `018553A8H` |
 | DISPLAY1_HIGH | `08010368H` | `0005F1FFH` |
-| DISPFB2_LOW | `0801036CH` | `000FA000H` |
-| DISPFB2_HIGH | `08010370H` | `00000000H` |
+| DISPFB2_LOW | `0801036CH` | `00000000H` |
 | DISPLAY2_LOW | `08010374H` | `018252A8H` |
 | DISPLAY2_HIGH | `08010378H` | `000BF3FFH` |
 
@@ -1033,20 +909,20 @@ circuits on; circuit 1 covers circuit 2 inside its window.
 
 The window column gives output pixels, end excluded.
 
-| Stage | DISPFB1_HIGH | DISPLAY1_LOW | Start position | Signal position | Window on screen |
+| Stage | DISPFB1_LOW | DISPLAY1_LOW | Start position | Signal position | Window on screen |
 |---|---|---|---|---|---|
 | A | `00000000H` | `018553A8H` | (0, 0) | (936, 85) | [64, 192) × [48, 144) |
 | B | `00008020H` | `018553A8H` | (32, 16) | (936, 85) | [64, 192) × [48, 144) |
 | C | `00008020H` | `01855428H` | (32, 16) | (1064, 85) | [96, 224) × [48, 144) |
 
-From A to B only DISPFB1_HIGH changes: the window shows another part of the
+From A to B only DISPFB1_LOW changes: the window shows another part of the
 image. From B to C only DISPLAY1_LOW changes: the window moves 32 pixels to the
 right.
 
 ### Program {#sec-pcrtc-prepare-the-source-and-publish-the-changes}
 
 With interrupts masked, write RESET (`00000200H`) to CSR, then 0 to PMODE,
-and the eight DISPFB and DISPLAY values of stage A. Set the GPU to drawing
+and the six DISPFB and DISPLAY values of stage A. Set the GPU to drawing
 offset 0, drawing area (0,0)–(255,191), no dithering and E6 = 1 (set bit 15),
 then draw the image:
 
@@ -1089,7 +965,7 @@ bss vblank_sequence: word
 local irq_ack<const>: *word = 0x08000004
 local irq_mask<const>: *word = 0x08000008
 local pmode<const>: *word = 0x08010354
-local source1<const>: *word = 0x08010360
+local framebuffer1<const>: *word = 0x0801035c
 local window1<const>: *word = 0x08010364
 
 function irq(flags)
@@ -1110,7 +986,7 @@ while *vblank_sequence == before do
 end
 ```
 
-For stage B, use the same sequence with `*source1 = 0x00008020` instead of
+For stage B, use the same sequence with `*framebuffer1 = 0x00008020` instead of
 the PMODE write; for stage C, `*window1 = 0x01855428`.
 
 ![Stage A](figures/pcrtc-window-a.png){#fig-pcrtc-window-a}
@@ -1144,29 +1020,28 @@ A = (S + s - 1) div s
 sourceX(n) = framebufferX + ((A*s - S + n*s) div M)
 ```
 
-`framebufferX` is the source X of DISPFB_HIGH and n the output pixel within the window. Each output pixel moves s signal units further; each image pixel is M signal units wide, so with s ≠ M the image pixels are not shown one by one.
+`framebufferX` is the source X of DISPFB_LOW and n the output pixel within the window. Each output pixel moves s signal units further; each image pixel is M signal units wide, so with s ≠ M the image pixels are not shown one by one.
 
 The window width in output pixels is found by rounding the left and right signal boundaries up to a multiple of s and subtracting.
 
-### Eight-pixel GX16 strip {#sec-pcrtc-eight-pixel-gx16-strip}
+### Eight-pixel strip {#sec-pcrtc-eight-pixel-strip}
 
 Use reset timing with `SMODE1_LOW = 40806504H` (`s = 4`) and `SMODE2_LOW = 00000000H` (noninterlaced), with these display words:
 
 | Register | Word |
 |---|---|
 | PMODE_LOW | 0000FF21H |
-| DISPFB1_LOW | 000FA000H |
-| DISPFB1_HIGH | 00008020H |
+| DISPFB1_LOW | 00008020H |
 | DISPLAY1_LOW | 010252AAH |
 | DISPLAY1_HIGH | 0000001FH |
 
-Circuit 1 reads GX16 from VRAM word 0, image width 1024, start (32, 16). The window is at signal (682, 37), 32 signal units wide and 1 line high; M = 3.
+Circuit 1 starts at (32, 16). The window is at signal (682, 37), 32 signal units wide and 1 line high; M = 3.
 
 The window runs from signal X 682 to 714; rounded up to multiples of 4 these are output columns 171 and 179: 8 pixels. The first pixel is at signal X 684, 2 units into the window. The image line holds the words `8000H` to `800FH` at (32, 16) to (47, 16).
 
 In the table, `N = 2 + 4n` and the image offset is `N div 3`. Addresses are VRAM word addresses.
 
-| n | Signal X | N | Source offset | Source X,Y | Word address | GX16 word |
+| n | Signal X | N | Source offset | Source X,Y | Word address | Word |
 |---:|---:|---:|---:|---|---|---|
 | 0 | 684 | 2 | 0 | (32,16) | 4020H | 8000H |
 | 1 | 688 | 6 | 2 | (34,16) | 4022H | 8002H |
@@ -1200,13 +1075,11 @@ rodata pixels: word[8] = {
     0x80098008, 0x800b800a, 0x800d800c, 0x800f800e,
 }
 local framebuffer<const>: *word = 0x0801035c
-local source<const>: *word = 0x08010360
 local window<const>: *word = 0x08010364
 local extent<const>: *word = 0x08010368
 *irq_mask = 0
 *pmode = 0
-*framebuffer = 0x000fa000
-*source = 0x00008020
+*framebuffer = 0x00008020
 *window = 0x010252aa
 *extent = 0x0000001f
 *gp1 = 0x09000000
@@ -1227,7 +1100,7 @@ Then write PMODE `0000FF21H` and wait for the next VBlank, as in the previous ex
 
 Both circuits cover the same 256 × 192 screen. Circuit 1 shows red; its left half has alpha 0 and its right half alpha 128. Circuit 2 shows blue with alpha 128. The background is green. Only PMODE changes between the four settings.
 
-The GX16 words are `001FH` (red, alpha 0), `801FH` (red, alpha 128) and `FC00H` (blue, alpha 128). ALP is 128 throughout.
+The pixel words are `001FH` (red, alpha 0), `801FH` (red, alpha 128) and `FC00H` (blue, alpha 128). ALP is 128 throughout.
 
 | Phase | PMODE_LOW | MMOD | AMOD | SLBG | ALP |
 |---|---:|---:|---:|---:|---:|
@@ -1249,7 +1122,7 @@ A (MMOD = 1) mixes with the fixed factor ALP = 128, whatever the pixel alpha: th
 
 C differs from B in SLBG: the green background replaces the blue of circuit 2. D differs from B in AMOD: the colours are the same, but the output alpha now comes from circuit 2.
 
-The two images are in VRAM lines 0–191 and 256–447, image width 1024; circuit 2 uses FBP = 64 (word `40000H`).
+The two images are in VRAM lines 0–191 and 256–447; circuit 2 starts at (0, 256), word `40000H`.
 
 After each PMODE write, wait for the next VBlank before looking at the screen.
 
@@ -1268,9 +1141,9 @@ With interrupts masked, write RESET to CSR and 0 to PMODE, then:
 
 | Register | Address | Word |
 |---|---|---|
-| DISPFB1_LOW / HIGH | `0801035CH` / `08010360H` | `000FA000H` / `00000000H` |
+| DISPFB1_LOW | `0801035CH` | `00000000H` |
 | DISPLAY1_LOW / HIGH | `08010364H` / `08010368H` | `018252A8H` / `000BF3FFH` |
-| DISPFB2_LOW / HIGH | `0801036CH` / `08010370H` | `000FA040H` / `00000000H` |
+| DISPFB2_LOW | `0801036CH` | `00080000H` |
 | DISPLAY2_LOW / HIGH | `08010374H` / `08010378H` | `018252A8H` / `000BF3FFH` |
 | BGCOLOR_LOW | `0801037CH` | `0000FF00H` |
 
