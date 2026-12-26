@@ -21,7 +21,7 @@ rodata heights: word[3] = { 96, 48, 48 }
 bss textures: atlas_test_texture[6]
 bss pages: gx_page[6]
 bss sprite: gx_image
-bss draw: word[40]
+bss packets: word[32]
 
 return {
 	kind = 'unit',
@@ -73,20 +73,18 @@ return {
 			sprite.uv0, sprite.uv1 = gp0.uv(3, 32), gp0.uv(10, 32)
 			sprite.uv2, sprite.uv3 = gp0.uv(3, 39), gp0.uv(10, 39)
 			sprite.size = gp0.pair16(8, 8)
-			local list<const>: *gx_command_list = draw
-			local packets<const>: *word = draw + sizeof(gx_command_list)
-			commands.init(draw, #draw)
-			list.draw_mode = pages[1].mode
+			local draw<const> = commands.new(packets, 32)
+			draw.draw_mode = pages[1].mode
 			image.blit(sprite, draw, 0, 0)
 			assert((packets[2] & 0xffff) == gp0.uv(3, 128))
-			list.cursor = packets
+			draw.word_count = 0
 			image.draw_source_rect(sprite, draw, 1, 2, 4, 4, 0, 0, 0xffffff, 0, 0, 0x12340000)
 			assert(packets[2] == 0x12348204)
-			list.cursor = packets
+			draw.word_count = 0
 			image.draw_quad(sprite, draw, 0,0, 7,0, 0,7, 7,7, 0,0, 8,0, 0,8, 8,8, 0xffffff, 0, 0x12340000)
-			assert(packets[2] == 0x12348003 and packets[4] == ((list.draw_mode << 16) | 0x800a))
+			assert(packets[2] == 0x12348003 and packets[4] == ((draw.draw_mode << 16) | 0x800a))
 			assert(packets[6] == 0x8703 and packets[8] == 0x870a)
-			list.cursor = packets
+			draw.word_count = 0
 			affine.repeated_image(draw, sprite, 0, 0, 8, 0, 1, 0, 0, 1, 0, 0, 0xffffff)
 			assert(packets[2] == pages[1].clut + sprite.uv0 and packets[8] == 0x870a)
 			commands.discard(draw)

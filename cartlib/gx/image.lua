@@ -44,17 +44,17 @@ function image.draw_source_rect(address, draw, source_x, source_y, width, height
 		mode = mode | (blend & gp0.blend_equation)
 		command = command | gp0.blend_packet
 	end
-	local list<const>: *gx_command_list = draw
-	if mode ~= list.draw_mode then
+	if mode ~= draw.draw_mode then
 		if mode >= gp0.absent_draw_mode then gp0.texture_absent(address) end
-		command_list.mode(draw, mode)
+		draw:mode(mode)
 	end
-	local words<const>: *word = list.cursor
-	words[0] = command
-	words[1] = gp0.projected_xy(x, y)
-	words[2] = gp0.uv(u, v) | (clut or (origin & 0xffff0000))
-	words[3] = gp0.pair16(width, height)
-	list.cursor = words + 4 * sizeof(word)
+	local index<const> = draw.word_count
+	local words<const>: *word = draw.words
+	words[index] = command
+	words[index + 1] = gp0.projected_xy(x, y)
+	words[index + 2] = gp0.uv(u, v) | (clut or (origin & 0xffff0000))
+	words[index + 3] = gp0.pair16(width, height)
+	draw.word_count = index + 4
 end
 
 function image.draw(address, draw, x, y, color, flip_flags, blend, clut)
@@ -78,22 +78,22 @@ function image.draw_quad(address, draw,
 		mode = mode | (blend & gp0.blend_equation)
 		command = command | gp0.blend_packet
 	end
-	local list<const>: *gx_command_list = draw
-	if mode ~= list.draw_mode then
+	if mode ~= draw.draw_mode then
 		if mode >= gp0.absent_draw_mode then gp0.texture_absent(address) end
-		command_list.polygon_mode(draw, mode)
+		gp0.polygon_mode(draw, mode)
 	end
-	local words<const>: *word = list.cursor
-	words[0] = command
-	words[1] = gp0.projected_xy(x0, y0)
-	words[2] = gp0.uv(u + u0, v + v0) | (clut or (origin & 0xffff0000))
-	words[3] = gp0.projected_xy(x1, y1)
-	words[4] = gp0.uv_texpage(u + u1, v + v1, mode)
-	words[5] = gp0.projected_xy(x2, y2)
-	words[6] = gp0.uv(u + u2, v + v2)
-	words[7] = gp0.projected_xy(x3, y3)
-	words[8] = gp0.uv(u + u3, v + v3)
-	list.cursor = words + 9 * sizeof(word)
+	local index<const> = draw.word_count
+	local words<const>: *word = draw.words
+	words[index] = command
+	words[index + 1] = gp0.projected_xy(x0, y0)
+	words[index + 2] = gp0.uv(u + u0, v + v0) | (clut or (origin & 0xffff0000))
+	words[index + 3] = gp0.projected_xy(x1, y1)
+	words[index + 4] = gp0.uv_texpage(u + u1, v + v1, mode)
+	words[index + 5] = gp0.projected_xy(x2, y2)
+	words[index + 6] = gp0.uv(u + u2, v + v2)
+	words[index + 7] = gp0.projected_xy(x3, y3)
+	words[index + 8] = gp0.uv(u + u3, v + v3)
+	draw.word_count = index + 9
 end
 
 function image.draw_affine(address, draw, x, y, ax, ay, bx, by, flip_flags, color, blend, clut)
@@ -106,27 +106,5 @@ function image.draw_affine(address, draw, x, y, ax, ay, bx, by, flip_flags, colo
 		x, y, x + ax, y + ay, x + bx, y + by, x + ax + bx, y + ay + by, color, blend, clut)
 end
 
--- The producer chooses the opcode. Only variable rectangles carry a size.
-function image.blit(address, draw, x, y)
-	local source<const>: *gx_image = address
-	local page<const>: *gx_page = source.page
-	local list<const>: *gx_command_list = draw
-	local mode<const> = page.mode
-	if mode ~= list.draw_mode then
-		if mode >= gp0.absent_draw_mode then gp0.texture_absent(address) end
-		command_list.mode(draw, mode)
-	end
-	local words<const>: *word = list.cursor
-	local command<const> = source.command
-	words[0] = command
-	words[1] = gp0.projected_xy(x, y)
-	words[2] = source.uv0 + page.clut
-	if command == (gp0.draw_raw_textured_rectangle | 0x00808080) then
-		words[3] = source.size
-		list.cursor = words + 4 * sizeof(word)
-	else
-		list.cursor = words + 3 * sizeof(word)
-	end
-end
-
+image.blit = command_list.blit
 return image

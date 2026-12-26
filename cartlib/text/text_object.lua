@@ -8,7 +8,6 @@ local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
 local wrap_text_width<const> = require('cartlib/util/text').wrap_text_width
 local gp0<const> = require('cartlib/gx/gp0')
-local command_list<const> = require('cartlib/gx/command_list')
 local font_module<const> = require('cartlib/font')
 local smoothstep<const> = require('cartlib/easing').smoothstep
 local visual_2d_component<const> = require('cartlib/component/visual_2d_component')
@@ -53,7 +52,7 @@ function text_object_component:draw_visual(draw)
 		-- at layout, typing and highlight mutations. The command batch consumes
 		-- that view without rediscovering logical-line state during presentation.
 		if self._translation_only then
-			command_list.horizontal_rect_span(draw,
+			draw:horizontal_rect_span(
 				owner._background_line_indices, owner._background_line_count,
 				owner.wrapped_line_y_offsets, self.line_widths,
 				x, y, self.font.line_height, self.background_color)
@@ -753,7 +752,7 @@ function text_object:submit_highlight(draw, xx, xy, yx, yy, ox, oy)
 		local offset_x<const> = self.highlight_jitter_enabled and self.highlight_vibe_offset_x or 0
 		local offset_y<const> = self.highlight_jitter_enabled and self.highlight_vibe_offset_y or 0
 		local padded_x<const> = horizontal_margin * scale
-		command_list.mode(draw, gp0.draw_mode_blend_half)
+		draw:mode(gp0.draw_mode_blend_half)
 		affine_batch.semitransparent_rect(draw,
 			rect.left - padded_x + offset_x, self.highlight_anim_y + offset_y,
 			rect.right + padded_x + offset_x, self.highlight_anim_y + self.highlight_anim_h + offset_y,

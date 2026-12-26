@@ -21,12 +21,14 @@ rodata fills: word[2] = { 0x801f801f, 0x001f001f }
 bss textures: blend_test_texture[2]
 bss pages: gx_page[2]
 bss sprites: gx_image[2]
-bss draw: word[73]
+bss packets: word[64]
 
 local gp0_port<const>: *word = 0x0801023c
 local gp1_port<const>: *word = 0x08010240
 local side<const> = 64
 local white<const>, grey<const>, green<const>, blue<const> = 0xffffffff, 0xff808080, 0xff00ff00, 0xff0000ff
+
+local draw<const> = commands.new(packets, #packets)
 
 local sprite<const> = function(index)
 	return sprites + index * sizeof(gx_image)
@@ -80,9 +82,8 @@ end
 -- What the target holds where `route` drew over `background`, as four hex
 -- digits; beside it the background has to be left as it was.
 local drawn<const> = function(target, background, route)
-	commands.init(draw, #draw)
 	commands.begin(draw, gp0.draw_mode_blend_half, target)
-	commands.rect(draw, 0, 0, 24, 8, background)
+	draw:rect(0, 0, 24, 8, background)
 	route()
 	commands.submit(draw)
 	assert(pixel(target, 20, 4) == pixel(target, 12, 4), 'the draw reached beyond its image')
@@ -120,9 +121,8 @@ return {
 				gp0.blend_add, gp0.blend_subtract, gp0.blend_none,
 			}
 			local expected<const> = { '001f', '2117', '2117', '001f', '421f', '4200', '001f' }
-			commands.init(draw, #draw)
 			commands.begin(draw, gp0.draw_mode_blend_half, target)
-			commands.rect(draw, 0, 0, 64, 8, grey)
+			draw:rect(0, 0, 64, 8, grey)
 			for index = 1, #blends do
 				image.draw(ink, draw, (index - 1) * 8, 0, white, 0, blends[index])
 			end
@@ -162,11 +162,11 @@ return {
 		a_shaded_triangle_blends_by_the_draw_mode_of_the_list = function()
 			local target<const> = prepare()
 			is(drawn(target, green, function()
-				commands.gouraud_triangle(draw, 0, 0, blue, 16, 0, blue, 0, 16, blue)
+				draw:gouraud_triangle(0, 0, blue, 16, 0, blue, 0, 16, blue)
 			end), '7c00')
 			is(drawn(target, green, function()
-				commands.mode(draw, gp0.draw_mode_blend_add)
-				commands.semitransparent_gouraud_triangle(draw, 0, 0, blue, 16, 0, blue, 0, 16, blue)
+				draw:mode(gp0.draw_mode_blend_add)
+				draw:semitransparent_gouraud_triangle(0, 0, blue, 16, 0, blue, 0, 16, blue)
 			end), '7fe0')
 		end,
 	},

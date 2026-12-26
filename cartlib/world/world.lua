@@ -136,7 +136,7 @@ local executing_tick_group
 local mutation_boundary_request
 local visual_sequence
 local visual_revision = 0
-command_list.init(cartlib_render_commands, render_command_capacity)
+local draw_commands<const> = command_list.new(cartlib_render_commands, render_command_capacity)
 -- Retained visual-order-sorted render lane; entries past the count are nil.
 local render_visuals<const> = {}
 local render_visual_count
@@ -1273,17 +1273,17 @@ local rebuild_render_visuals<const> = function()
 end
 
 local build_render_commands<const> = function(target_page)
-	command_list.begin(cartlib_render_commands, gp0.draw_mode_blend_half, target_page)
-	command_list.clear(cartlib_render_commands, target_page, page_size, clear_color)
+	command_list.begin(draw_commands, gp0.draw_mode_blend_half, target_page)
+	draw_commands:clear(target_page, page_size, clear_color)
 	rebuild_render_visuals()
 	for i = 1, render_visual_count do
 		local visual<const> = render_visuals[i]
 		if visual.owner.visible and visual.visible then
-			visual:draw(cartlib_render_commands)
+			visual:draw(draw_commands)
 		end
 	end
 	-- The next frame begins without the offset of this frame's last camera.
-	command_list.origin(cartlib_render_commands, 0, 0)
+	draw_commands:origin(0, 0)
 end
 
 function world.render()
@@ -1291,9 +1291,9 @@ function world.render()
 	local target_page<const> = draw_page
 	build_render_commands(target_page)
 	if display_page == nil then
-		command_list.submit(cartlib_render_commands)
+		command_list.submit(draw_commands)
 	else
-		command_list.submit_fenced(cartlib_render_commands)
+		command_list.submit_fenced(draw_commands)
 		gx_display.origin(target_page)
 		draw_page = display_page
 		display_page = target_page

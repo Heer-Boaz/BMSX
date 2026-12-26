@@ -1,7 +1,6 @@
 -- Affine geometry consumes the same admitted image/row/glyph records as the
 -- rectangle datapaths. Resolve a pose at the batch owner, not per vertex.
 local gp0<const> = require('cartlib/gx/gp0')
-local command_list<const> = require('cartlib/gx/command_list')
 local affine_batch<const> = {}
 
 struct affine_textured_quad_packet
@@ -19,8 +18,8 @@ end
 -- One native primitive, using the central GP0
 -- coordinate conversion. UV/page/CLUT words are published by atlas admission.
 local write_quad<const> = function(draw, x, y, ax, ay, bx, by, command, uv0, uv1, uv2, uv3)
-	local list<const>: *gx_command_list = draw
-	local packet<const>: *affine_textured_quad_packet = list.cursor
+	local index<const> = draw.word_count
+	local packet<const>: *affine_textured_quad_packet = draw.words + index * sizeof(word)
 	packet.command = command
 	packet.position0 = gp0.projected_xy(x, y)
 	packet.uv0 = uv0
@@ -30,7 +29,7 @@ local write_quad<const> = function(draw, x, y, ax, ay, bx, by, command, uv0, uv1
 	packet.uv2 = uv2
 	packet.position3 = gp0.projected_xy(x + ax + bx, y + ay + by)
 	packet.uv3 = uv3
-	list.cursor = packet + sizeof(affine_textured_quad_packet)
+	draw.word_count = index + 9
 end
 
 local emit_quad<const> = function(draw, address, x, y, ax, ay, bx, by, command)
@@ -39,17 +38,16 @@ local emit_quad<const> = function(draw, address, x, y, ax, ay, bx, by, command)
 	local draw_mode<const> = page.mode
 	local origin<const> = page.clut
 	local uv<const> = origin & 0xffff
-	local list<const>: *gx_command_list = draw
-	if draw_mode ~= list.draw_mode then
+	if draw_mode ~= draw.draw_mode then
 		if draw_mode >= gp0.absent_draw_mode then gp0.texture_absent(address) end
-		command_list.polygon_mode(draw, draw_mode)
+		gp0.polygon_mode(draw, draw_mode)
 	end
 	write_quad(draw, x, y, ax, ay, bx, by, command,
 		source.uv0 + origin, (source.uv1 + uv) | (draw_mode << 16), source.uv2 + uv, source.uv3 + uv)
 end
 
 local emit_color_quad<const> = function(draw, command, x, y, ax, ay, bx, by)
-	command_list.quad_words(draw, command, gp0.projected_xy(x,y), gp0.projected_xy(x+ax,y+ay),
+	draw:quad_words(command, gp0.projected_xy(x,y), gp0.projected_xy(x+ax,y+ay),
 		gp0.projected_xy(x+bx,y+by), gp0.projected_xy(x+ax+bx,y+ay+by))
 end
 
@@ -89,16 +87,16 @@ end
 function affine_batch.glyph_rows(draw, glyphs, x_offsets, first, last, visible_height, xx, xy, yx, yy, ox, oy, color)
 	local command<const> = texture_command(color)
 	local bx<const>, by<const> = yx*visible_height, yy*visible_height
-	local list<const>: *gx_command_list = draw
 	for glyph_index = first, last do
 		local source<const>: *gx_image = glyphs[glyph_index]
 		local page<const>: *gx_page = source.page
 		local draw_mode<const> = page.mode
-		if draw_mode ~= list.draw_mode then
+		if draw_mode ~= draw.draw_mode then
 			if draw_mode >= gp0.absent_draw_mode then gp0.texture_absent(source) end
-			command_list.polygon_mode(draw, draw_mode)
+			gp0.polygon_mode(draw, draw_mode)
 		end
-		local packet<const>: *affine_textured_quad_packet = list.cursor
+		local index<const> = draw.word_count
+		local packet<const>: *affine_textured_quad_packet = draw.words + index * sizeof(word)
 		local offset<const> = x_offsets[glyph_index]
 		local x<const>, y<const> = ox + xx*offset, oy + xy*offset
 		local ax<const>, ay<const> = xx*(source.size & 0xffff), xy*(source.size & 0xffff)
@@ -115,7 +113,7 @@ function affine_batch.glyph_rows(draw, glyphs, x_offsets, first, last, visible_h
 		packet.uv2 = (uv0 & 0xffff) + bottom
 		packet.position3 = gp0.projected_xy(x+ax+bx,y+ay+by)
 		packet.uv3 = uv1 + bottom
-		list.cursor = packet + sizeof(affine_textured_quad_packet)
+		draw.word_count = index + 9
 	end
 end
 
@@ -139,10 +137,9 @@ function affine_batch.repeated_image(draw, address, first, last, step_x, step_y,
 	local x, y = ox + first*dx, oy + first*dy
 	local page<const>: *gx_page = source.page
 	local mode<const> = page.mode
-	local list<const>: *gx_command_list = draw
-	if mode ~= list.draw_mode then
+	if mode ~= draw.draw_mode then
 		if mode >= gp0.absent_draw_mode then gp0.texture_absent(address) end
-		command_list.polygon_mode(draw, mode)
+		gp0.polygon_mode(draw, mode)
 	end
 	local origin<const> = page.clut
 	local uv<const> = origin & 0xffff
@@ -188,7 +185,7 @@ function affine_batch.rect(draw, left, top, right, bottom, xx, xy, yx, yy, ox, o
 	local ax<const>, ay<const> = xx*width, xy*width
 	local bx<const>, by<const> = yx*height, yy*height
 	if xx == 1 and xy == 0 and yx == 0 and yy == 1 then
-		command_list.rect(draw, x0,y0, x0+width,y0+height, color)
+		draw:rect(x0,y0, x0+width,y0+height, color)
 	else
 		emit_color_quad(draw,gp0.draw_quad | gp0.argb_to_rgb(color),x0,y0,ax,ay,bx,by)
 	end
@@ -198,7 +195,7 @@ function affine_batch.semitransparent_rect(draw, left, top, right, bottom, xx, x
 	local x<const>, y<const> = ox + xx*left + yx*top, oy + xy*left + yy*top
 	local width<const>, height<const> = right-left, bottom-top
 	if xx == 1 and xy == 0 and yx == 0 and yy == 1 then
-		command_list.semitransparent_rect(draw, x,y,x+width,y+height,color)
+		draw:semitransparent_rect(x,y,x+width,y+height,color)
 	else
 		emit_color_quad(draw,gp0.draw_semitransparent_quad | gp0.argb_to_rgb(color),x,y,
 			xx*width,xy*width,yx*height,yy*height)

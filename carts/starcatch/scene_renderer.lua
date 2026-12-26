@@ -3,7 +3,6 @@ local gte<const> = require('cartlib/gx/gte')
 local gte_transform<const> = require('cartlib/gx/gte_transform')
 local affine3<const> = require('cartlib/math/affine3')
 local affine_batch<const> = require('cartlib/gx/affine_batch')
-local commands<const> = require('cartlib/gx/command_list')
 local data<const>: *word = gte.data
 local control<const>: *word = gte.control
 local command<const>: *word = gte.command
@@ -126,31 +125,31 @@ end
 
 local draw_hud<const> = function(game, draw)
 	if game.phase ~= 'play' then return end
-	commands.rect(draw, 0, 0, 320, 24, 0xff17263e)
+	draw:rect(0, 0, 320, 24, 0xff17263e)
 	for index = 1, 12 do
 		local color = 0xff344763
 		if index <= game.score then color = 0xffffd866 end
-		commands.rect(draw, 10 + (index - 1) * 15, 8, 20 + (index - 1) * 15, 16, color)
+		draw:rect(10 + (index - 1) * 15, 8, 20 + (index - 1) * 15, 16, color)
 	end
 	for index = 1, 3 do
 		local color = 0xff344763
 		if index <= game.lives then color = 0xffed627b end
-		commands.triangle(draw, 260 + (index - 1) * 18, 7, 267 + (index - 1) * 18, 18, 253 + (index - 1) * 18, 18, color)
+		draw:triangle(260 + (index - 1) * 18, 7, 267 + (index - 1) * 18, 18, 253 + (index - 1) * 18, 18, color)
 	end
-	if game.dash_unlocked then commands.rect(draw, 202, 8, 214, 16, 0xff64dcb0) end
-	if game.twin_cannon then commands.rect(draw, 220, 8, 232, 16, 0xffa893e3) end
+	if game.dash_unlocked then draw:rect(202, 8, 214, 16, 0xff64dcb0) end
+	if game.twin_cannon then draw:rect(220, 8, 232, 16, 0xffa893e3) end
 end
 
 function renderer.draw(component, draw)
 	local game<const> = component.owner.game
-	commands.rect(draw, 0, 0, 320, 240, 0xff0b1223)
+	draw:rect(0, 0, 320, 240, 0xff0b1223)
 	for index = 1, 36 do
 		local y = 28 + (index * 43) % 190
 		if game.scene.definition.scrolling then y = 28 + (index * 43 + game.frame) % 190 end
-		commands.rect(draw, 10 + (index * 67) % 300, y, 11 + (index * 67) % 300, y + 2, 0xff344d6d)
+		draw:rect(10 + (index * 67) % 300, y, 11 + (index * 67) % 300, y + 2, 0xff344d6d)
 	end
-	commands.line(draw, 10, 25, 10, 222, 0xff28435d)
-	commands.line(draw, 310, 25, 310, 222, 0xff28435d)
+	draw:line(10, 25, 10, 222, 0xff28435d)
+	draw:line(310, 25, 310, 222, 0xff28435d)
 	face_count = 0
 	local ship<const> = game.player
 	if ship ~= nil and ship.visible then
@@ -180,7 +179,7 @@ function renderer.draw(component, draw)
 	sort_faces()
 	for index = 1, face_count do
 		local face<const> = face_order[index]
-		commands.triangle_words(draw, face_commands[face], face_sxy0[face], face_sxy1[face], face_sxy2[face])
+		draw:triangle_words(face_commands[face], face_sxy0[face], face_sxy1[face], face_sxy2[face])
 	end
 	for index = 1, #game.player_bolts do
 		local bolt<const> = game.player_bolts[index]
@@ -203,10 +202,10 @@ function renderer.draw(component, draw)
 		local xx<const>, xy<const>, yx<const>, yy<const>, x<const>, y<const> = burst:get_global_transform()
 		local ax<const>, ay<const> = xx*r, xy*r
 		local bx<const>, by<const> = yx*r, yy*r
-		commands.line(draw, x-bx,y-by, x+ax,y+ay, 0xffffd866)
-		commands.line(draw, x+ax,y+ay, x+bx,y+by, 0xffffd866)
-		commands.line(draw, x+bx,y+by, x-ax,y-ay, 0xffffd866)
-		commands.line(draw, x-ax,y-ay, x-bx,y-by, 0xffffd866)
+		draw:line(x-bx,y-by, x+ax,y+ay, 0xffffd866)
+		draw:line(x+ax,y+ay, x+bx,y+by, 0xffffd866)
+		draw:line(x+bx,y+by, x-ax,y-ay, 0xffffd866)
+		draw:line(x-ax,y-ay, x-bx,y-by, 0xffffd866)
 	end
 	draw_hud(game, draw)
 end

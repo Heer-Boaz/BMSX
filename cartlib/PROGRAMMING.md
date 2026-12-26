@@ -314,7 +314,7 @@ power-on, where the linker puts it, and again after an eviction or
 `atlas.release_cached()`, when `atlas.placement_revision` also advances. The
 value lies above the fourteen mode bits that GP0 reads. A cartlib draw
 routine that is given an image refuses it with an error that names the
-texture. GP0 itself ignores the bit, and so do `command_list.mode` and
+texture. GP0 itself ignores the bit, and so do a list's `mode` and
 `command_list.textured_span`: code that reads a page itself compares
 `page.mode` with `gp0.absent_draw_mode` first.
 Load the texture before drawing from it. A page that a cart fills in itself
@@ -2019,48 +2019,49 @@ holds its end frame for one more frame at each turn, also without another `apply
 ## Command lists
 
 A command list holds GP0 packets until they go to the GPU in one ordered DMA
-transfer. A list is a block of static words: a `gx_command_list` record, then
-the packets. Its address is the list; there is no Lua object.
+transfer. The packet words are a static block of the cart; `new` returns the
+list that fills it.
 
 ```lua
 local list<const> = require('cartlib/gx/command_list')
-bss frame: word[4096]
-list.init(frame, #frame)
+bss frame_words: word[4096]
+local frame<const> = list.new(frame_words, #frame_words)
 
 list.begin(frame, gp0.draw_mode_blend_half, back_page)
-list.clear(frame, back_page, page_size, 0xff000000)
-list.rect(frame, 8, 8, 24, 24, 0xffffd866)
+frame:clear(back_page, page_size, 0xff000000)
+frame:rect(8, 8, 24, 24, 0xffffd866)
 list.submit_fenced(frame)
 ```
 
-`init` runs once. `begin` starts a frame for a target page that the GPU already
-draws to (`gpu.draw_target`). `submit` sends the packets and empties the list,
-which then continues from the GPU state they leave; `submit_fenced` also
-returns only once the GPU has run them. `reserve(list, n)` submits first when
-`n` more words do not fit; the packet functions themselves do not check. A
-visual gets the world's list as the argument of its `draw`.
+`new` runs once for a block. `begin` starts a frame for a target page that the
+GPU already draws to (`gpu.draw_target`). `submit` sends the packets and empties
+the list, which then continues from the GPU state they leave; `submit_fenced`
+also returns only once the GPU has run them. The packet functions do not check
+for room: code that can fill the block compares `word_count` with
+`word_capacity` and submits first. A visual gets the world's list as the
+argument of its `draw`.
 
-Every function of `cartlib/gx/command_list` takes the list first, and is called
-directly: the module is a `module<const>`. `mode` and `polygon_mode` write a
-draw mode only when it differs from the list's; `origin(list, x, y)` moves 0, 0
-of what follows on the target page.
+The shapes are methods of the list: `frame:rect(...)`, `frame:quad(...)`,
+`frame:line(...)`. `frame:mode(draw_mode)` and `gp0.polygon_mode(frame,
+draw_mode)` write a draw mode only when it differs from the list's;
+`frame:origin(x, y)` moves 0, 0 of what follows on the target page.
 
-Code that writes its own packets uses the record:
+Code that writes its own packets uses the fields of the list:
 
 ```lua
-local record<const>: *gx_command_list = draw
-local packet<const>: *word = record.cursor
-packet[0] = gp0.draw_rectangle | color
-packet[1] = position
-packet[2] = size
-record.cursor = packet + 3 * sizeof(word)
+local index<const> = draw.word_count
+local words<const>: *word = draw.words
+words[index] = gp0.draw_rectangle | color
+words[index + 1] = position
+words[index + 2] = size
+draw.word_count = index + 3
 ```
 
-`cursor` is the address of the next packet word and `limit` the address after
-the block. `draw_mode` and `drawing_offset` are what the GPU holds once the
-packets so far have run; code that writes a draw-mode word of its own also
-stores it in `draw_mode`. `target_x` and `target_y` are where 0, 0 lies in VRAM.
-After a `submit`, read `cursor` again.
+`words` is the address of the block, `word_count` the number of packet words
+it holds and `word_capacity` its size in words. `draw_mode` and
+`drawing_offset` are what the GPU holds once the packets so far have run; code
+that writes a draw-mode word of its own also stores it in `draw_mode`.
+`target_x` and `target_y` are where 0, 0 lies in VRAM.
 
 ### Blending
 
@@ -2082,9 +2083,9 @@ with bit 15 set blend; the others are drawn as they are.
 A shape without a texture blends in the way of the list's draw mode:
 
 ```lua
-list.mode(frame, gp0.draw_mode_blend_add)
-list.semitransparent_rect(frame, 0, 0, 320, 240, 0xff202020)
-list.semitransparent_gouraud_triangle(frame, x, y, glow, x1, y1, 0, x2, y2, 0)
+frame:mode(gp0.draw_mode_blend_add)
+frame:semitransparent_rect(0, 0, 320, 240, 0xff202020)
+frame:semitransparent_gouraud_triangle(x, y, glow, x1, y1, 0, x2, y2, 0)
 ```
 
 ## A 2D camera

@@ -43,9 +43,9 @@ bss models: eviction_test_model[2]
 bss pages: gx_page[3]
 bss sprites: gx_image[3]
 bss offset_source: eviction_test_offset_source
--- Two command lists: the record, then room for 64 and for 8 packet words.
-bss draw: word[73]
-bss other: word[17]
+-- The packet words of two command lists.
+bss packets: word[64]
+bss other_packets: word[8]
 bss tape_body: word[8]
 bss tape_modes: word[1]
 bss tape_uvs: word[1]
@@ -132,13 +132,15 @@ local pixel<const> = function(target, x, y)
 	return *gp0_port & 0x7fff
 end
 
+local draw<const> = commands.new(packets, #packets)
+local other<const> = commands.new(other_packets, #other_packets)
+
 local refused<const> = function(list, expected, route)
-	local record<const>: *gx_command_list = list
-	local cursor<const>, mode<const> = record.cursor, record.draw_mode
+	local word_count<const>, mode<const> = list.word_count, list.draw_mode
 	local accepted<const>, message<const> = pcall(route)
 	assert(not accepted, 'accepted: ' .. expected)
 	assert(string.find(message, expected, 1, true), message)
-	assert(record.cursor == cursor and record.draw_mode == mode, 'a refused call changed the command list')
+	assert(list.word_count == word_count and list.draw_mode == mode, 'a refused call changed the command list')
 end
 
 local one_cell_row<const> = function(source)
@@ -169,7 +171,6 @@ return {
 			row_packets.refresh_packets(rows, 1)
 			assert(row.draw_modes[1] == gp0.absent_draw_mode)
 
-			commands.init(draw, #draw)
 			commands.begin(draw, gp0.draw_mode_blend_half, target)
 			local glyphs<const> = { a, x_offsets = { 0 }, visible_count = 1 }
 			refused(draw, absent_red, function() image.blit(a, draw, 0, 0) end)
@@ -229,8 +230,6 @@ return {
 			row_packets.refresh_packets(rows, 1)
 			assert(row.draw_modes[1] == pages[0].mode)
 
-			local packets<const>: *word = draw + sizeof(gx_command_list)
-			commands.init(draw, #draw)
 			commands.begin(draw, gp0.draw_mode_blend_half, target)
 			image.blit(a, draw, 0, 0)
 			assert(packets[1] == (gp0.draw_mode | pages[0].mode) and packets[1] ~= (gp0.draw_mode | first_mode))
@@ -249,7 +248,7 @@ return {
 			local standing<const>: *gx_image = rom.image_standing
 			local page<const>: *gx_page = standing.page
 			assert(page.mode == gp0.absent_draw_mode)
-			commands.init(draw, #draw)
+			commands.discard(draw)
 			refused(draw, "GX texture 'collision' is not in video memory.", function() image.blit(standing, draw, 0, 0) end)
 			refused(draw, "GX texture 'collision' is not in video memory.", function()
 				image.draw(standing, draw, 0, 0, white, 0, 0)
@@ -277,7 +276,6 @@ return {
 				assert(atlas.residents[texture(1)] == nil and pages[1].mode == gp0.absent_draw_mode)
 				assert(slot.x == x and slot.y == y and pages[0].mode == mode)
 			end
-			commands.init(draw, #draw)
 			commands.begin(draw, gp0.draw_mode_blend_half, target)
 			image.blit(sprite(0), draw, 0, 0)
 			commands.submit(draw)
@@ -287,7 +285,6 @@ return {
 		packets_sent_before_an_eviction_draw_the_old_texture = function()
 			local target<const> = prepare(1)
 			atlas.load(texture(0))
-			commands.init(draw, #draw)
 			commands.begin(draw, gp0.draw_mode_blend_half, target)
 			image.blit(sprite(0), draw, 0, 0)
 			commands.submit(draw)
@@ -300,7 +297,6 @@ return {
 		image_acquire_sends_waiting_packets_before_its_upload = function()
 			local target<const> = prepare(1)
 			atlas.load(texture(0))
-			commands.init(draw, #draw)
 			commands.begin(draw, gp0.draw_mode_blend_half, target)
 			image.blit(sprite(0), draw, 0, 0)
 			assert(commands.unsent())
@@ -315,13 +311,10 @@ return {
 			local blue_slot<const> = atlas.load(texture(1))
 			local revision<const> = atlas.placement_revision
 			local red_mode<const>, blue_mode<const> = pages[0].mode, pages[1].mode
-			local list<const>: *gx_command_list = draw
-			local packets<const>: *word = draw + sizeof(gx_command_list)
-			commands.init(draw, #draw)
-			commands.init(other, #other)
+			commands.discard(other)
 			commands.begin(draw, gp0.draw_mode_blend_half, target)
 			image.blit(sprite(0), draw, 0, 0)
-			local cursor<const> = list.cursor
+			local word_count<const> = draw.word_count
 			local mode_word<const>, command_word<const>, uv_word<const> = packets[1], packets[2], packets[4]
 
 			local unchanged<const> = function()
@@ -341,7 +334,7 @@ return {
 			end)
 			unchanged()
 			-- A texture in video memory needs no upload.
-			assert(atlas.load(texture(1)) == blue_slot and list.cursor == cursor)
+			assert(atlas.load(texture(1)) == blue_slot and draw.word_count == word_count)
 
 			-- Packets in any list wait, not only in the one drawn to last.
 			commands.submit(draw)
@@ -363,10 +356,8 @@ return {
 		discarded_packets_never_run_and_stop_blocking_uploads = function()
 			local target<const> = prepare(1)
 			atlas.load(texture(0))
-			commands.init(draw, #draw)
-			commands.init(other, #other)
 			commands.begin(draw, gp0.draw_mode_blend_half, target)
-			commands.clear(draw, target, vram.page_size, 0xff000000)
+			draw:clear(target, vram.page_size, 0xff000000)
 			commands.submit(draw)
 			image.blit(sprite(0), draw, 0, 0)
 			commands.begin(other, gp0.draw_mode_blend_half, target)
@@ -397,9 +388,8 @@ return {
 			batch.textures[1], batch.textures[2], batch.textures[3] = red_model, blue_model, red_model
 			batch.count, batch.has_textures = 3, true
 			local revision<const> = atlas.placement_revision
-			commands.init(draw, #draw)
 			commands.begin(draw, gp0.draw_mode_blend_half, target)
-			commands.clear(draw, target, vram.page_size, 0xff000000)
+			draw:clear(target, vram.page_size, 0xff000000)
 			batch:submit(draw)
 			assert(not commands.unsent())
 			assert(pixel(target, 8, 8) == red and pixel(target, 56, 8) == blue and pixel(target, 104, 8) == red)
