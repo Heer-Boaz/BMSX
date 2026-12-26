@@ -203,9 +203,6 @@ return {
 			refused(draw, 'A fixed tile tape draws from a GX texture that is not in video memory.', function()
 				commands.prepare_fixed_tile_tape(tape_body, tape, tape_rows, 1, 8, tape_modes, tape_uvs)
 			end)
-			refused(draw, 'A draw mode comes from the page of a GX texture that is not in video memory.', function()
-				commands.mode(draw, pages[0].mode)
-			end)
 
 			-- The textures that stayed still draw.
 			image.blit(sprite(1), draw, 0, 0)

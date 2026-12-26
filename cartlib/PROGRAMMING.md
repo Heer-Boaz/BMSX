@@ -312,11 +312,11 @@ A texture is in VRAM only between its load and its eviction. Outside that
 time each of its pages holds `gp0.absent_draw_mode` in `page.mode`: from
 power-on, where the linker puts it, and again after an eviction or
 `atlas.release_cached()`, when `atlas.placement_revision` also advances. The
-value lies above the fourteen mode bits that GP0 reads. The cartlib draw
-routines and `command_list.mode` refuse it with an error; a routine that is
-given an image names its texture. GP0 itself ignores the bit, so code that
-writes its own draw-mode words compares `page.mode` with
-`gp0.absent_draw_mode` first.
+value lies above the fourteen mode bits that GP0 reads. A cartlib draw
+routine that is given an image refuses it with an error that names the
+texture. GP0 itself ignores the bit, and so do `command_list.mode` and
+`command_list.textured_span`: code that reads a page itself compares
+`page.mode` with `gp0.absent_draw_mode` first.
 Load the texture before drawing from it. A page that a cart fills in itself
 for a texture the atlas never loads keeps whatever the cart writes.
 

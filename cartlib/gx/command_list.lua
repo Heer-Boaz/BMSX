@@ -198,9 +198,6 @@ function command_list.mode(list, draw_mode)
 	if draw_mode == record.draw_mode then
 		return
 	end
-	if draw_mode >= gp0.absent_draw_mode then
-		error('A draw mode comes from the page of a GX texture that is not in video memory.')
-	end
 	local cursor<const>: *word = record.cursor
 	*cursor = gp0.draw_mode | draw_mode
 	record.cursor = cursor + sizeof(word)
