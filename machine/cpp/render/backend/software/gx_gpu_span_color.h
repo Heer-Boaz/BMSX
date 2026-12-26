@@ -19,6 +19,8 @@ struct GxGpuSoftwareColorSpan {
 	u32 blendMode;
 	bool checkMaskBit;
 	bool setMaskBit;
+	// gxGpuDitherShift of the command's dither phase; read only by a dithered span.
+	u32 ditherShift;
 };
 
 namespace gx_gpu_span_detail {

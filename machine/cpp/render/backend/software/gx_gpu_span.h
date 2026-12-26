@@ -17,7 +17,8 @@ inline void writeColorScalar(GxGpuSoftwareState& software, i32 x, i32 y, i32 cou
 	for (i32 end = x + count; x < end; x += 1) {
 		gxGpuSoftwareWriteRenderVramPixel(software, x, y,
 			colorByte(span.rFixed), colorByte(span.gFixed), colorByte(span.bFixed),
-			DitherEnabled, BlendEnabled, span.blendMode, span.checkMaskBit, span.setMaskBit);
+			DitherEnabled ? gxGpuSoftwareDitherOffset(span.ditherShift, x, y) : 0,
+			BlendEnabled, span.blendMode, span.checkMaskBit, span.setMaskBit);
 		advanceColors<InterpolatesColor>(span, 1u);
 	}
 }
@@ -27,7 +28,8 @@ inline void writeTexturedScalar(GxGpuSoftwareState& software, i32 x, i32 y, i32 
 	for (i32 end = x + count; x < end; x += 1) {
 		gxGpuSoftwareWriteTexturedVramPixel<RawTextureEnabled, SemiTransparencyEnabled>(software, x, y,
 			colorByte(span.rFixed), colorByte(span.gFixed), colorByte(span.bFixed), sampler(),
-			DitherEnabled, span.blendMode, span.checkMaskBit, span.setMaskBit);
+			DitherEnabled ? gxGpuSoftwareDitherOffset(span.ditherShift, x, y) : 0,
+			span.blendMode, span.checkMaskBit, span.setMaskBit);
 		advanceColors<InterpolatesColor>(span, 1u);
 	}
 }
@@ -37,7 +39,7 @@ inline void writeTexturedScalar(GxGpuSoftwareState& software, i32 x, i32 y, i32 
 template<bool InterpolatesColor, bool DitherEnabled, bool BlendEnabled, u32 BlendMode>
 inline void writeColorVectors(GxGpuSoftwareState& software, i32 x, i32 y, i32 vectorPixels, GxGpuSoftwareColorSpan& span) {
 	u16* target = software.vram.data() + gxGpuSoftwareVramIndex(software, x, y);
-	const auto dither = ditherLanes(x, y);
+	const auto dither = ditherLanes(span.ditherShift, x, y);
 	ColorLanes<InterpolatesColor> colors(span);
 	const bool readsDestination = BlendEnabled || span.checkMaskBit;
 	for (i32 done = 0; done < vectorPixels; done += SPAN_PIXELS) {
@@ -65,7 +67,7 @@ inline void writeColorVectors(GxGpuSoftwareState& software, i32 x, i32 y, i32 ve
 template<bool RawTextureEnabled, bool SemiTransparencyEnabled, bool InterpolatesColor, bool DitherEnabled, u32 BlendMode, typename Sampler>
 inline void writeTexturedVectors(GxGpuSoftwareState& software, i32 x, i32 y, i32 vectorPixels, GxGpuSoftwareColorSpan& span, Sampler& sampler) {
 	u16* target = software.vram.data() + gxGpuSoftwareVramIndex(software, x, y);
-	const auto dither = ditherLanes(x, y);
+	const auto dither = ditherLanes(span.ditherShift, x, y);
 	ColorLanes<InterpolatesColor> colors(span);
 	alignas(16) u16 samples[SPAN_PIXELS];
 	for (i32 done = 0; done < vectorPixels; done += SPAN_PIXELS) {

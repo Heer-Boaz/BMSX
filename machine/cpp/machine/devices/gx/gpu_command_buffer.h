@@ -33,6 +33,7 @@ struct GxGpuCommandBufferState {
 	std::vector<u32> commandDrawingOffsetWord;
 	std::vector<u32> commandMaskBitModeWord;
 	std::vector<u8> commandSkippedLineParity;
+	std::vector<u8> commandDitherPhase;
 	std::vector<u32> words;
 	u8 readbackPhase = GX_GPU_READBACK_IDLE;
 	size_t readbackFenceCommandCount = 0u;
@@ -264,6 +265,7 @@ public:
 		state.commandDrawingOffsetWord.assign(commandDrawingOffsetWord.begin(), commandDrawingOffsetWord.begin() + static_cast<std::ptrdiff_t>(commandCount));
 		state.commandMaskBitModeWord.assign(commandMaskBitModeWord.begin(), commandMaskBitModeWord.begin() + static_cast<std::ptrdiff_t>(commandCount));
 		state.commandSkippedLineParity.assign(commandSkippedLineParity.begin(), commandSkippedLineParity.begin() + static_cast<std::ptrdiff_t>(commandCount));
+		state.commandDitherPhase.assign(commandDitherPhase.begin(), commandDitherPhase.begin() + static_cast<std::ptrdiff_t>(commandCount));
 		state.words.assign(words.begin() + static_cast<std::ptrdiff_t>(wordHead), words.begin() + static_cast<std::ptrdiff_t>(wordEnd()));
 		// The image is VRAM, not state: a restored read-back fetches it again.
 		state.readbackPhase = readback.m_phase == GX_GPU_READBACK_IDLE ? GX_GPU_READBACK_IDLE : GX_GPU_READBACK_PENDING;
@@ -297,6 +299,7 @@ public:
 			commandDrawingOffsetWord[index] = state.commandDrawingOffsetWord[index];
 			commandMaskBitModeWord[index] = state.commandMaskBitModeWord[index];
 			commandSkippedLineParity[index] = state.commandSkippedLineParity[index];
+			commandDitherPhase[index] = state.commandDitherPhase[index];
 			appendDrawLayout(index);
 		}
 		for (size_t index = 0u; index < wordCount; index += 1u) {
@@ -339,6 +342,7 @@ public:
 			commandDrawingOffsetWord[commandIndex] = commandDrawingOffsetWord[sourceIndex];
 			commandMaskBitModeWord[commandIndex] = commandMaskBitModeWord[sourceIndex];
 			commandSkippedLineParity[commandIndex] = commandSkippedLineParity[sourceIndex];
+			commandDitherPhase[commandIndex] = commandDitherPhase[sourceIndex];
 			commandDrawIndex[commandIndex] = static_cast<u16>(commandDrawIndex[sourceIndex] - retiredDraws);
 		}
 		if (retiredDraws != 0u) {
@@ -409,6 +413,7 @@ public:
 		commandDrawingOffsetWord[index] = state.drawingOffsetWord;
 		commandMaskBitModeWord[index] = state.maskBitModeWord;
 		commandSkippedLineParity[index] = state.skippedLineParity;
+		commandDitherPhase[index] = state.ditherPhase;
 		commandDrawIndex[index] = static_cast<u16>(drawCount);
 		if (packet.kind >= GX_GPU_COMMAND_DRAW_POLYGON && packet.kind <= GX_GPU_COMMAND_DRAW_RECTANGLE) {
 			drawVertexCount[drawCount] = packet.vertexCount;
@@ -434,7 +439,8 @@ public:
 		u32 drawingAreaBottomRightWord,
 		u32 drawingOffsetWord,
 		u32 maskBitModeWord,
-		u8 skippedLineParity) {
+		u8 skippedLineParity,
+		u8 ditherPhase) {
 		const size_t commandIndex = commandCount;
 		commandKind[commandIndex] = kind;
 		commandOpcode[commandIndex] = opcode;
@@ -448,6 +454,7 @@ public:
 		commandDrawingOffsetWord[commandIndex] = drawingOffsetWord;
 		commandMaskBitModeWord[commandIndex] = maskBitModeWord;
 		commandSkippedLineParity[commandIndex] = skippedLineParity;
+		commandDitherPhase[commandIndex] = ditherPhase;
 		appendDrawLayout(commandIndex);
 		commandCount = commandIndex + 1u;
 	}

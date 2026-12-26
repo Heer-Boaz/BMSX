@@ -122,8 +122,9 @@ inline void gxGpuSoftwareWriteRenderVramPixel5(
 	software.vram[index] = static_cast<u16>(color | maskBit);
 }
 
-constexpr i32 gxGpuSoftwareDitherOffset(i32 x, i32 y) {
-	switch (((y & 3) << 2) | (x & 3)) {
+// shift is gxGpuDitherShift of the command's dither phase.
+constexpr i32 gxGpuSoftwareDitherOffset(u32 shift, i32 x, i32 y) {
+	switch ((((y + static_cast<i32>(shift >> 2u)) & 3) << 2) | ((x + static_cast<i32>(shift)) & 3)) {
 		case 0:
 			return -4;
 		case 1:
@@ -166,7 +167,7 @@ inline void gxGpuSoftwareWriteRenderVramPixel(
 	u32 r8,
 	u32 g8,
 	u32 b8,
-	bool ditherEnabled,
+	i32 ditherOffset,
 	bool blendEnabled,
 	u32 blendMode,
 	bool checkMaskBit,
@@ -174,11 +175,10 @@ inline void gxGpuSoftwareWriteRenderVramPixel(
 	u32 r = r8;
 	u32 g = g8;
 	u32 b = b8;
-	if (ditherEnabled) {
-		const i32 offset = gxGpuSoftwareDitherOffset(x, y);
-		const i32 ditheredR = static_cast<i32>(r) + offset;
-		const i32 ditheredG = static_cast<i32>(g) + offset;
-		const i32 ditheredB = static_cast<i32>(b) + offset;
+	if (ditherOffset != 0) {
+		const i32 ditheredR = static_cast<i32>(r) + ditherOffset;
+		const i32 ditheredG = static_cast<i32>(g) + ditherOffset;
+		const i32 ditheredB = static_cast<i32>(b) + ditherOffset;
 		r = ditheredR < 0 ? 0u : (ditheredR > 255 ? 255u : static_cast<u32>(ditheredR));
 		g = ditheredG < 0 ? 0u : (ditheredG > 255 ? 255u : static_cast<u32>(ditheredG));
 		b = ditheredB < 0 ? 0u : (ditheredB > 255 ? 255u : static_cast<u32>(ditheredB));
@@ -206,7 +206,7 @@ inline void gxGpuSoftwareWriteTexturedVramPixel(
 	u32 colorG,
 	u32 colorB,
 	u32 sampleWord,
-	bool ditherEnabled,
+	i32 ditherOffset,
 	u32 blendMode,
 	bool checkMaskBit,
 	bool setMaskBit) {
@@ -217,7 +217,6 @@ inline void gxGpuSoftwareWriteTexturedVramPixel(
 	u32 g5 = (sampleWord >> 5u) & 0x1fu;
 	u32 b5 = (sampleWord >> 10u) & 0x1fu;
 	if constexpr (!RawTextureEnabled) {
-		const i32 ditherOffset = ditherEnabled ? gxGpuSoftwareDitherOffset(x, y) : 0;
 		r5 = gxGpuSoftwareTextureModulationChannel5(r5, colorR, ditherOffset);
 		g5 = gxGpuSoftwareTextureModulationChannel5(g5, colorG, ditherOffset);
 		b5 = gxGpuSoftwareTextureModulationChannel5(b5, colorB, ditherOffset);

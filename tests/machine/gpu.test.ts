@@ -33,6 +33,11 @@ end
 local function idle()
 	while (*gp1 & 0x04000000) == 0 do end
 end
+-- Returns when the next VBlank has begun.
+local function vblank()
+	*irq_ack = 4
+	while (*irq_flags & 4) == 0 do end
+end
 `;
 
 /** Builds one program: the lines it runs, and the values it returns in the order they were read. */
@@ -50,6 +55,7 @@ class Stream {
 	area(left: number, top: number, right: number, bottom: number) { return this.gp0(0xe3000000 | left | top << 10, 0xe4000000 | right | bottom << 10); }
 	read(expression: string) { return this.lua(`local r${this.count++}<const> = ${expression}`); }
 	peek(...points: (readonly [number, number])[]) { for (const [x, y] of points) this.read(`peek(${x}, ${y})`); return this; }
+	vblank() { return this.lua('vblank()'); }
 	/** GPUSTAT without the displayed-line bit, which follows the beam. */
 	status(mask = 0x7fffffff) { return this.read(`*gp1 & ${mask}`); }
 	source() { return `${SETUP}${this.lines.join('\n')}\nreturn ${Array.from({ length: this.count }, (_, index) => `r${index}`).join(', ')}`; }
@@ -68,6 +74,30 @@ const check = (title: string, cases: readonly Case[]) => test(title, async t => 
 const at = (x: number, y: number) => x | y << 16;
 const row = (y: number, ...xs: number[]) => xs.map(x => [x, y] as const);
 const QUAD = [at(40, 24), at(46, 24), at(40, 26), at(46, 26)];
+
+/**
+ * What four pixels of the colour (7, 8, 15) on a matrix row become in each dither phase: a negative
+ * offset gives 0x0400, zero 0x0420, a positive one 0x0821. The ninth field is in phase 0 again.
+ */
+const DITHER_FIELDS = [
+	0x0400, 0x0420, 0x0400, 0x0821,
+	0x0420, 0x0400, 0x0821, 0x0400,
+	0x0400, 0x0821, 0x0400, 0x0821,
+	0x0821, 0x0400, 0x0821, 0x0400,
+	0x0400, 0x0821, 0x0400, 0x0420,
+	0x0821, 0x0400, 0x0420, 0x0400,
+	0x0400, 0x0821, 0x0400, 0x0821,
+	0x0821, 0x0400, 0x0821, 0x0400,
+	0x0400, 0x0420, 0x0400, 0x0821,
+];
+/** Draws the same dithered pixels in nine successive fields and reads them after each. */
+const ditherFields = (s: Stream, y: number, ...command: number[]) => {
+	s.gp0(0xe1000600).area(0, 0, 63, 31);
+	for (let field = 0; field < 9; field++) {
+		if (field !== 0) s.vblank();
+		s.gp0(...command).peek(...row(y, 16, 17, 18, 19));
+	}
+};
 
 /** The textured triangle of the manual: an 8-bit texture at the edge of VRAM, its palette wrapping in X. */
 const texturedTriangle = (s: Stream, command: number) => {
@@ -111,6 +141,8 @@ check('polygons', [
 		.poke(42, 26, 0xa505).gp0(0x37c08040, ...SHADED).peek([42, 26])
 		.poke(42, 26, 0xa505).poke(229, 100, 0x7194).gp0(0x36c08040, ...SHADED).peek([42, 26]),
 		[0xfe77, 0xfe7a, 0x06a3, 0xf172, 0xfe99, 0x7172]],
+	['a Gouraud triangle reads the dither matrix at a place that moves at every VBlank, and returns after eight', s =>
+		ditherFields(s, 24, 0x300f0807, at(16, 24), 0x000f0807, at(20, 24), 0x000f0807, at(16, 28)), DITHER_FIELDS],
 	['a triangle wider than 1024 pixels is not drawn', s => s
 		.fill(0, 0, 0, 0, 0, 16, 16).gp0(0xe1000400).area(0, 0, 1023, 511).gp0(0x20ffffff, 0x000007ff & -1024, at(1023, 0), at(0, 10)).peek([0, 3])
 		.gp0(0x20ffffff, at(0, 0), at(8, 0), at(0, 10)).peek([0, 3]),
@@ -121,6 +153,8 @@ check('lines and rectangles', [
 	['a line of one colour is dithered when dithering is on', s => s
 		.gp0(0xe1000600).area(0, 0, 63, 31).gp0(0x450f0807, at(16, 20), at(19, 20)).peek(...row(20, 16, 17, 18, 19)),
 		[0x0400, 0x0420, 0x0400, 0x0821]],
+	['a dithered line reads the dither matrix at a place that moves at every VBlank, and returns after eight', s =>
+		ditherFields(s, 20, 0x450f0807, at(16, 20), at(19, 20)), DITHER_FIELDS],
 	['a polyline draws the point two lines share twice', s => s
 		.fill(0, 0, 0, 32, 16, 16, 16).gp0(0xe1000420).area(0, 0, 63, 31).gp0(0x4a000020, at(40, 30), at(43, 30), at(46, 30), 0x5abc5def)
 		.peek(...row(30, 40, 41, 42, 43, 44, 45, 46)),

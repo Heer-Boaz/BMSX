@@ -324,7 +324,9 @@ RESET also restores all PCRTC registers to their reset values at once (both
 circuits off), sets FIELD to 0 and restarts the timing. It resets the GPU
 drawing settings: drawing mode, texture window, drawing area, drawing offset,
 mask setting, display start, display mode and display ranges, and switches off
-readback DMA. The GP1 VRAM Y-address setting is kept. VRAM is not cleared.
+readback DMA. The GP1 VRAM Y-address setting and the GPU
+[dither phase](gpu.md#sec-gpu-choose-texture-gain-and-dither-deliberately) are
+kept. VRAM is not cleared.
 
 ### Register access {#sec-pcrtc-210-bus-access}
 
