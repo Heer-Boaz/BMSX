@@ -7,9 +7,11 @@ import {
 	LUA_FAULT_REASON_GLOBAL_DEFINED, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, cop0FieldImplemented, COP0_EXEC,
 } from 'bmsx-spec/blua32/cop0';
 import { INSTRUCTION_JUMP_BIAS } from 'bmsx-spec/blua32/instruction_format';
+import { MemoryAccessKind, MEMORY_ACCESS_KIND_ALIGNMENT_MASKS } from 'bmsx-spec/blua32/memory_access_kind';
 import { NumericOrder } from 'bmsx-spec/blua32/numeric';
 import { OpCode } from 'bmsx-spec/blua32/opcode';
 import { ValueTag, valuePayload, valueFromTag, valueTag } from 'bmsx-spec/blua32/value';
+import { CART_ROM_BASE, RAM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import { FRAME_MARK, frameVarargWord, type CallFrame } from '../frames/call_state';
@@ -51,7 +53,7 @@ function publishScalarFrontier(frame: CallFrame, ip: number): void {
  * published; a helper that keeps control in this frame is followed by a resume, any other by a
  * return to the grant loop. True: a hook stopped the run before its word.
  */
-export function executeCode(cpu: CPU, frame: CallFrame): true | undefined {
+export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, cartRomEnd: number): true | undefined {
 	const memory = cpu.memory, words = memory.guestWords, bytes = memory.guestBytes;
 	const registers = frame.registers, thread = frame.thread, slots = thread.stackRegisters;
 	const globals = cpu.globalBank, systemGlobals = cpu.systemGlobalBank, tables = cpu.gc.tables, strings = cpu.stringPool;
@@ -430,9 +432,37 @@ export function executeCode(cpu: CPU, frame: CallFrame): true | undefined {
 			case Bc.LDW: case Bc.LDU8: case Bc.LDU16: case Bc.LDU32: case Bc.LDF32: case Bc.LDF64: case Bc.LDI8: case Bc.LDI16:
 			case Bc.STW: case Bc.STU8: case Bc.STU16: case Bc.STU32: case Bc.STF32: case Bc.STF64: {
 				const address = (wordOperand(registers.get(word >>> 24)) + (((word >>> 16) & 0xff) << 2)) >>> 0;
+				// A complete access to RAM or ROM is resolved here. Device registers, faults, F64 and
+				// values that need conversion go to the bus (C++ arm32/memory.dasc).
+				const load = op < BC_STORE_FIRST, kind = load ? op - BC_LOAD_FIRST : op - BC_STORE_FIRST;
+				const mask = MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[kind];
+				if (kind !== MemoryAccessKind.F64LE && (address & mask) === 0) {
+					const end = address + mask + 1;
+					if (load) {
+						if (address < RAM_BASE ? end <= systemRomEnd : address < CART_ROM_BASE ? end <= memory.ramBusEnd() : end <= cartRomEnd) {
+							if (mask === 3) registers.setEncoded(a, kind === MemoryAccessKind.F32LE ? ValueTag.Float : ValueTag.Integer, words[address >>> 2]);
+							else if (kind === MemoryAccessKind.U8) registers.setEncoded(a, ValueTag.Integer, bytes[address]);
+							else if (kind === MemoryAccessKind.I8) registers.setEncoded(a, ValueTag.Integer, (bytes[address] << 24) >> 24);
+							else {
+								const half = bytes[address] | (bytes[address + 1] << 8);
+								registers.setEncoded(a, ValueTag.Integer, kind === MemoryAccessKind.I16LE ? (half << 16) >> 16 : half);
+							}
+							break;
+						}
+					} else if (address >= RAM_BASE && end <= memory.ramBusEnd()
+						&& registers.getTag(a) === (kind === MemoryAccessKind.F32LE ? ValueTag.Float : ValueTag.Integer)) {
+						const payload = registers.getPayload(a);
+						if (mask === 3) words[address >>> 2] = payload;
+						else {
+							bytes[address] = payload;
+							if (mask === 1) bytes[address + 1] = payload >>> 8;
+						}
+						break;
+					}
+				}
 				publishScalarFrontier(frame, ip); pending = false;
-				if (op < BC_STORE_FIRST) executeMemoryLoad(cpu, frame, a, op - BC_LOAD_FIRST, address);
-				else executeMemoryStore(cpu, frame, a, op - BC_STORE_FIRST, address);
+				if (load) executeMemoryLoad(cpu, frame, a, kind, address);
+				else executeMemoryStore(cpu, frame, a, kind, address);
 				return;
 			}
 			case Bc.STWORDS:
