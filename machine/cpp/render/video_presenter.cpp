@@ -24,7 +24,6 @@ VideoPresenter::VideoPresenter(VideoOutput& output, std::unique_ptr<GPUBackend> 
 	, offscreenCanvasSize{static_cast<f32>(viewportWidth), static_cast<f32>(viewportHeight)}
 	, m_output(output)
 	, m_backend(std::move(backend))
-	, m_targetSize{static_cast<f32>(viewportWidth * output.presentationScale), static_cast<f32>(viewportHeight * output.presentationScale)}
 {
 }
 
@@ -37,7 +36,6 @@ VideoPresenter::~VideoPresenter() {
 void VideoPresenter::setScanoutSize(i32 width, i32 height) {
 	if (!fixedRenderTargetSize) {
 		viewportSize = {static_cast<f32>(width), static_cast<f32>(height)};
-		m_targetSize = {static_cast<f32>(width * m_output.presentationScale), static_cast<f32>(height * m_output.presentationScale)};
 	}
 	if (offscreenCanvasSize.x == static_cast<f32>(width) && offscreenCanvasSize.y == static_cast<f32>(height)) return;
 	offscreenCanvasSize = {static_cast<f32>(width), static_cast<f32>(height)};
@@ -46,15 +44,24 @@ void VideoPresenter::setScanoutSize(i32 width, i32 height) {
 
 void VideoPresenter::setFixedRenderTargetSize(i32 width, i32 height, i32 viewportWidth, i32 viewportHeight) {
 	fixedRenderTargetSize = true;
-	m_targetSize = {static_cast<f32>(width), static_cast<f32>(height)};
+	m_fixedTargetSize = {static_cast<f32>(width), static_cast<f32>(height)};
 	viewportSize = {static_cast<f32>(viewportWidth), static_cast<f32>(viewportHeight)};
 }
 
 void VideoPresenter::useScanoutRenderTargetSize() {
 	fixedRenderTargetSize = false;
 	viewportSize = offscreenCanvasSize;
-	const f32 scale = static_cast<f32>(m_output.presentationScale);
-	m_targetSize = {offscreenCanvasSize.x * scale, offscreenCanvasSize.y * scale};
+}
+
+bool VideoPresenter::crtActive() const {
+	return crt_postprocessing_enabled
+		&& (applyNoise
+			|| applyColorBleed
+			|| applyScanlines
+			|| applyBlur
+			|| applyGlow
+			|| applyFringing
+			|| applyAperture);
 }
 
 void VideoPresenter::clearTextures() {
@@ -114,11 +121,13 @@ RgbaImage VideoPresenter::captureGameFrame() {
 void VideoPresenter::present(const GxGpuPresentation& output, f64 timeSeconds, f64 deltaSeconds) {
 	// Size requests may arrive between frames. Allocate only when the new
 	// target will actually be drawn, retaining the old image in the meantime.
-	const i32 width = static_cast<i32>(m_targetSize.x), height = static_cast<i32>(m_targetSize.y);
-	const bool resized = canvasSize.x != m_targetSize.x || canvasSize.y != m_targetSize.y;
+	const f32 scale = static_cast<f32>(presentationScale());
+	const Vec2 targetSize = fixedRenderTargetSize ? m_fixedTargetSize : Vec2{offscreenCanvasSize.x * scale, offscreenCanvasSize.y * scale};
+	const i32 width = static_cast<i32>(targetSize.x), height = static_cast<i32>(targetSize.y);
+	const bool resized = canvasSize.x != targetSize.x || canvasSize.y != targetSize.y;
 	if (resized) {
 		m_backend->resizePresentationTarget(width, height);
-		canvasSize = m_targetSize;
+		canvasSize = targetSize;
 	}
 	if (resized || displayedViewportSize.x != viewportSize.x || displayedViewportSize.y != viewportSize.y) {
 		displayedViewportSize = viewportSize;

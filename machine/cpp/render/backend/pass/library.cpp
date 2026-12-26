@@ -194,25 +194,11 @@ void setDeviceQuantizeGraph(RenderPassDef& desc) {
 }
 
 bool shouldExecuteAutoPresentPass(VideoPresenter* presenter, void*) {
-	return !presenter->crt_postprocessing_enabled
-		|| (!presenter->applyNoise
-			&& !presenter->applyColorBleed
-			&& !presenter->applyScanlines
-			&& !presenter->applyBlur
-			&& !presenter->applyGlow
-			&& !presenter->applyFringing
-			&& !presenter->applyAperture);
+	return !presenter->crtActive();
 }
 
 bool shouldExecuteAutoCRTPass(VideoPresenter* presenter, void*) {
-	return presenter->crt_postprocessing_enabled
-		&& (presenter->applyNoise
-			|| presenter->applyColorBleed
-			|| presenter->applyScanlines
-			|| presenter->applyBlur
-			|| presenter->applyGlow
-			|| presenter->applyFringing
-			|| presenter->applyAperture);
+	return presenter->crtActive();
 }
 
 bool shouldExecuteDeviceQuantizePass(VideoPresenter* presenter, void*) {

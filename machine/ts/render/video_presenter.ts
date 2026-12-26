@@ -59,14 +59,13 @@ export class VideoPresenter {
 	private _deviceQuantizeMode = DeviceQuantizeMode.None;
 	private _deviceQuantizeConfigurationRevision = 0;
 	private fixedRenderTargetSize = false;
-	private readonly targetSize: vec2;
+	private readonly fixedTargetSize: vec2 = { x: 0, y: 0 };
 	private committedSequence: number | undefined;
 
 	constructor(private readonly output: VideoOutput, backend: GPUBackend, viewportWidth: number, viewportHeight: number) {
 		this.backend = backend;
 		this.nativeCtx = backend.context;
 		this.viewportSize = { x: viewportWidth, y: viewportHeight };
-		this.targetSize = { x: viewportWidth * output.presentationScale, y: viewportHeight * output.presentationScale };
 		this.displayedViewportSize = { x: viewportWidth, y: viewportHeight };
 		this.visibleViewportBounds = output.visibleViewportBounds;
 		this.canvasSize = { x: viewportWidth, y: viewportHeight };
@@ -122,8 +121,6 @@ export class VideoPresenter {
 		if (!this.fixedRenderTargetSize) {
 			this.viewportSize.x = width;
 			this.viewportSize.y = height;
-			this.targetSize.x = width * this.output.presentationScale;
-			this.targetSize.y = height * this.output.presentationScale;
 		}
 		if (this.offscreenCanvasSize.x === width && this.offscreenCanvasSize.y === height) return;
 		this.offscreenCanvasSize.x = width;
@@ -134,8 +131,8 @@ export class VideoPresenter {
 	/** Select raster allocation independently of the logical host composition. */
 	public setFixedRenderTargetSize(width: number, height: number, viewportWidth: number, viewportHeight: number): void {
 		this.fixedRenderTargetSize = true;
-		this.targetSize.x = width;
-		this.targetSize.y = height;
+		this.fixedTargetSize.x = width;
+		this.fixedTargetSize.y = height;
 		this.viewportSize.x = viewportWidth;
 		this.viewportSize.y = viewportHeight;
 	}
@@ -144,12 +141,23 @@ export class VideoPresenter {
 		this.fixedRenderTargetSize = false;
 		this.viewportSize.x = this.offscreenCanvasSize.x;
 		this.viewportSize.y = this.offscreenCanvasSize.y;
-		this.targetSize.x = this.offscreenCanvasSize.x * this.output.presentationScale;
-		this.targetSize.y = this.offscreenCanvasSize.y * this.output.presentationScale;
 	}
 
+	/** Whether the CRT draws the picture; a plain copy presents it otherwise. */
+	public get crtActive(): boolean {
+		return this.crt_postprocessing_enabled
+			&& (this.enable_noise
+				|| this.enable_colorbleed
+				|| this.enable_scanlines
+				|| this.enable_blur
+				|| this.enable_glow
+				|| this.enable_fringing
+				|| this.enable_aperture);
+	}
+
+	/** Target pixels per scanout pixel: only the CRT draws inside a source pixel. */
 	public get presentationScale(): number {
-		return this.output.presentationScale;
+		return this.crtActive ? this.output.presentationScale : 1;
 	}
 
 	public mapDisplayPointToViewport(screenX: number, screenY: number, target: vec2): boolean {
@@ -166,7 +174,9 @@ export class VideoPresenter {
 	public present(output: GxGpuDeviceOutput, timeSeconds: number, deltaSeconds: number): void {
 		// Size requests may arrive between frames. Allocate only when the new
 		// target will actually be drawn, retaining the old image in the meantime.
-		const width = this.targetSize.x, height = this.targetSize.y;
+		const scale = this.presentationScale;
+		const width = this.fixedRenderTargetSize ? this.fixedTargetSize.x : this.offscreenCanvasSize.x * scale;
+		const height = this.fixedRenderTargetSize ? this.fixedTargetSize.y : this.offscreenCanvasSize.y * scale;
 		const resized = this.canvasSize.x !== width || this.canvasSize.y !== height;
 		if (resized) {
 			this.backend.resizePresentationTarget(width, height);

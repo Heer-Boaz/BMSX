@@ -40,9 +40,9 @@ export interface VideoOutput {
 	/** Retained half-open visible bounds in the full presentation target's logical pixels. */
 	readonly visibleViewportBounds: Readonly<RectBounds>;
 	/**
-	 * Presentation target pixels per scanout pixel on each axis. At two the CRT
-	 * shapes the inside of a source pixel: a scanline's beam and gap, a blur
-	 * towards the nearer neighbour.
+	 * Presentation target pixels per scanout pixel on each axis while the CRT draws;
+	 * without the CRT the target has the scanout size. At two the CRT shapes the inside
+	 * of a source pixel: a scanline's beam and gap, a blur towards the nearer neighbour.
 	 */
 	readonly presentationScale: number;
 	/** Publish raster dimensions and the logical composition displayed in them together. */

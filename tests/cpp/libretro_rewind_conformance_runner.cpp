@@ -2,6 +2,7 @@
 #include "libretro_state.h"
 #include "common/endian.h"
 #include "machine/runtime/save_state/codec.h"
+#include "platform_profile.h"
 #include "spec/bmsx/model.h"
 #include "spec/gx/pcrtc.h"
 
@@ -38,6 +39,8 @@ BmsxShutdownReason shutdownReason = BMSX_SHUTDOWN_REASON_UNSPECIFIED;
 unsigned shutdownReasons = 0;
 bool acceptShutdownReason = true;
 const char* gamepadHoldAction = nullptr;
+const char* crtPostprocessing = "off";
+retro_game_geometry geometry{};
 bool variablesUpdated = false;
 constexpr uint16_t quickMenu = (1u << RETRO_DEVICE_ID_JOYPAD_SELECT)
 	| (1u << RETRO_DEVICE_ID_JOYPAD_START);
@@ -70,12 +73,16 @@ bool environment(unsigned command, void* data) {
 			static_cast<retro_log_callback*>(data)->log = logMessage; return true;
 		case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
 			*static_cast<const char**>(data) = systemDirectory.c_str(); return true;
+		case RETRO_ENVIRONMENT_SET_GEOMETRY:
+			geometry = *static_cast<retro_game_geometry*>(data); return true;
+		case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
+			geometry = static_cast<retro_system_av_info*>(data)->geometry; return true;
 		case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
 			return *static_cast<retro_pixel_format*>(data) == RETRO_PIXEL_FORMAT_XRGB8888;
 		case RETRO_ENVIRONMENT_GET_VARIABLE: {
 			auto& variable = *static_cast<retro_variable*>(data);
 			if (std::strcmp(variable.key, "bmsx_render_backend") == 0) { variable.value = "software"; return true; }
-			if (std::strcmp(variable.key, "bmsx_crt_postprocessing") == 0) { variable.value = "off"; return true; }
+			if (std::strcmp(variable.key, "bmsx_crt_postprocessing") == 0) { variable.value = crtPostprocessing; return true; }
 			if (std::strcmp(variable.key, "bmsx_gamepad_hold_action") == 0 && gamepadHoldAction) {
 				variable.value = gamepadHoldAction; return true;
 			}
@@ -102,6 +109,7 @@ bool environment(unsigned command, void* data) {
 
 void video(const void* data, unsigned frameWidth, unsigned frameHeight, size_t pitch) {
 	if (!data) return;
+	require(frameWidth == geometry.base_width && frameHeight == geometry.base_height, "a frame has the size the core announced");
 	++videoFrames;
 	width = frameWidth; height = frameHeight;
 	pixels.resize(static_cast<size_t>(width) * height);
@@ -109,6 +117,13 @@ void video(const void* data, unsigned frameWidth, unsigned frameHeight, size_t p
 		std::memcpy(pixels.data() + static_cast<size_t>(row) * width,
 			static_cast<const bmsx::u8*>(data) + row * pitch, width * 4u);
 	}
+}
+
+void loadGame(const retro_game_info* game, const char* message) {
+	require(retro_load_game(game), message);
+	retro_system_av_info info{};
+	retro_get_system_av_info(&info);
+	geometry = info.geometry;
 }
 
 size_t audio(const int16_t* samples, size_t frames) {
@@ -196,6 +211,34 @@ void checkQuickMenuPause(const char* imageName) {
 		"closing the menu must resume frontend audio exactly once");
 }
 
+void installState(std::vector<bmsx::u8>& envelope, const bmsx::RuntimeSaveState& state) {
+	const auto payload = bmsx::encodeRuntimeSaveState(state);
+	bmsx::writeLE32(envelope.data() + 4u, static_cast<bmsx::u32>(payload.size()));
+	std::memcpy(envelope.data() + bmsx::LIBRETRO_STATE_HEADER_BYTES, payload.data(), payload.size());
+}
+
+/** The picture has the platform's scale only while the CRT draws it, and a loaded state keeps that. */
+void checkPresentationScale() {
+	auto envelope = captureBytes();
+	auto state = capture();
+	// The cart programs a 256x192 circuit and leaves it off; a loaded state announces the size of one that is on.
+	auto& pcrtc = state.machineState.machine.gxGpu.pcrtc;
+	pcrtc.registerWords[bmsx::GX_GPU_PCRTC_PMODE_LOW] = bmsx::GX_GPU_PCRTC_PMODE_EN1;
+	pcrtc.presentWords[bmsx::GX_GPU_PCRTC_PMODE_LOW] = bmsx::GX_GPU_PCRTC_PMODE_EN1;
+	installState(envelope, state);
+	for (const char* crt : {"on", "off"}) {
+		crtPostprocessing = crt;
+		variablesUpdated = true;
+		const unsigned scale = std::strcmp(crt, "on") == 0 ? bmsx::PLATFORM_PRESENTATION_SCALE : 1;
+		// The second load finds the presentation target at its size already.
+		for (int load = 0; load < 2; ++load) {
+			require(retro_unserialize(envelope.data(), envelope.size()), "frontend state load failed");
+			for (int index = 0; index < 3; ++index) frame();
+			require(width == 256 * scale && height == 192 * scale, "the CRT decides the scale of the picture");
+		}
+	}
+}
+
 void checkPausedExternalRestore() {
 	press(quickMenu);
 	require(audioSuspended, "external restore starts with the options menu paused");
@@ -208,9 +251,7 @@ void checkPausedExternalRestore() {
 	pcrtc.presentWords[bmsx::GX_GPU_PCRTC_PMODE_LOW] = 0u;
 	pcrtc.registerWords[bmsx::GX_GPU_PCRTC_BGCOLOR_LOW] = 0x002a579bu;
 	pcrtc.presentWords[bmsx::GX_GPU_PCRTC_BGCOLOR_LOW] = 0x002a579bu;
-	const auto payload = bmsx::encodeRuntimeSaveState(state);
-	bmsx::writeLE32(envelope.data() + 4u, static_cast<bmsx::u32>(payload.size()));
-	std::memcpy(envelope.data() + bmsx::LIBRETRO_STATE_HEADER_BYTES, payload.data(), payload.size());
+	installState(envelope, state);
 	const size_t sample = static_cast<size_t>(height - 8u) * width + 8u;
 	const auto previousPixel = pixels[sample] & 0x00ffffffu;
 	constexpr uint32_t expectedPixel = 0x009b572au;
@@ -246,7 +287,7 @@ int main(int argc, char** argv) {
 		require(inputLifecycle.cancel_keyboard && inputLifecycle.cancel_gamepad, "live core publishes input cancellation callbacks");
 		retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
 		const retro_game_info game{argv[2], nullptr, 0, nullptr};
-		require(retro_load_game(&game), "real cartridge admission failed");
+		loadGame(&game, "real cartridge admission failed");
 		require(keyboardCallback.callback, "content admission publishes the physical keyboard callback");
 		checkQuickMenuPause("power-on-paused");
 		for (int index = 0; index < 6; ++index) frame();
@@ -306,6 +347,7 @@ int main(int argc, char** argv) {
 		require(retro_unserialize(saved.data(), saved.size()), "frontend state load failed");
 		require(capture().machineState.schedulerNowCycles == savedCycles, "frontend load restores machine time");
 		for (int index = 0; index < 5; ++index) frame();
+		checkPresentationScale();
 		checkPausedExternalRestore();
 		press(quickMenu);
 		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
@@ -321,8 +363,12 @@ int main(int argc, char** argv) {
 			"the paused menu requests game exit without a suspend");
 		retro_unload_game(); retro_deinit();
 		require(!inputLifecycle.cancel_keyboard && !inputLifecycle.cancel_gamepad, "deinit revokes callbacks before their input owner is destroyed");
+		crtPostprocessing = "on";
 		retro_init();
-		require(retro_load_game(nullptr), "cartridge-free firmware admission failed");
+		loadGame(nullptr, "cartridge-free firmware admission failed");
+		// The frontend turns the CRT off before the first frame.
+		crtPostprocessing = "off";
+		variablesUpdated = true;
 		checkQuickMenuPause("no-cart-paused");
 		retro_reset();
 		for (int index = 0; index < 5; ++index) frame();
@@ -334,7 +380,7 @@ int main(int argc, char** argv) {
 		gamepadHoldAction = "exit";
 		retro_init();
 		retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
-		require(retro_load_game(&game), "exit-hold cartridge admission failed");
+		loadGame(&game, "exit-hold cartridge admission failed");
 		press(quickMenu);
 		require(audioSuspended, "a short configured chord still opens the menu");
 		press(quickMenu);
@@ -373,7 +419,7 @@ int main(int argc, char** argv) {
 		retro_unload_game(); retro_deinit();
 		retro_init();
 		retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
-		require(retro_load_game(&game), "recording cartridge admission failed");
+		loadGame(&game, "recording cartridge admission failed");
 		require(rewindRecording.load(recording.data(), recording.size(), true) && rewindRecording.playing(),
 			"a new session loads the recording and plays it");
 		require(capture().machineState.frameScheduler.lastTickSequence < suspended.frameScheduler.lastTickSequence,

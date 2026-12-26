@@ -62,7 +62,10 @@ public:
 	Vec2 canvasSize;         // Allocated backing-buffer size; changes only when presenting.
 	Vec2 offscreenCanvasSize;// Native PCRTC source size, independent of the host surface.
 
-	i32 presentationScale() const { return m_output.presentationScale; }
+	// Whether the CRT draws the picture; a plain copy presents it otherwise.
+	bool crtActive() const;
+	// Target pixels per scanout pixel: only the CRT draws inside a source pixel.
+	i32 presentationScale() const { return crtActive() ? m_output.presentationScale : 1; }
 	void setScanoutSize(i32 width, i32 height);
 	void setFixedRenderTargetSize(i32 width, i32 height, i32 viewportWidth, i32 viewportHeight);
 	void useScanoutRenderTargetSize();
@@ -141,7 +144,7 @@ private:
 	DeviceQuantizeMode m_deviceQuantizeMode = DeviceQuantizeMode::None;
 	u64 m_deviceQuantizeConfigurationRevision = 0u;
 	bool fixedRenderTargetSize = false;
-	Vec2 m_targetSize;
+	Vec2 m_fixedTargetSize{};
 
 	// Frame timing
 	u32 m_renderFrameIndex = 0u;

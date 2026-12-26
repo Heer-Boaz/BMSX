@@ -5,27 +5,12 @@ import { fmix32 } from 'bmsx-common/hash';
 import { DeviceQuantizeMode } from '../device_quantize/mode';
 
 export function shouldExecuteAutoPresentPass(presenter: VideoPresenter): boolean {
-	return !presenter.crt_postprocessing_enabled
-		|| (!presenter.enable_noise
-			&& !presenter.enable_colorbleed
-			&& !presenter.enable_scanlines
-			&& !presenter.enable_blur
-			&& !presenter.enable_glow
-			&& !presenter.enable_fringing
-			&& !presenter.enable_aperture);
+	return !presenter.crtActive;
 }
 
 export function shouldExecuteAutoCrtPass(presenter: VideoPresenter): boolean {
-	return presenter.crt_postprocessing_enabled
-		&& (presenter.enable_noise
-			|| presenter.enable_colorbleed
-			|| presenter.enable_scanlines
-			|| presenter.enable_blur
-			|| presenter.enable_glow
-			|| presenter.enable_fringing
-			|| presenter.enable_aperture);
+	return presenter.crtActive;
 }
-
 
 function currentFrameSourceTexture(ctx: RenderGraphPassContext, presenter: VideoPresenter) {
 	return ctx.deviceColorEnabled && presenter.deviceQuantizeMode !== DeviceQuantizeMode.None ? ctx.getTex('device_color') : ctx.getTex('frame_color');
