@@ -37,8 +37,9 @@ const VV_OPERATIONS: readonly OpCode[] = [OpCode.POW, OpCode.BAND, OpCode.BOR, O
 // window here, not on every Lua-to-Lua transfer. `ip` is the word index after the issuing
 // instruction: the instruction in the runtime is the word before the published PC, so a
 // handler that can fault publishes before it transfers (C++ CPU::publishScalarFrontier).
-function publishScalarFrontier(frame: CallFrame, ip: number): void {
+function publishScalarFrontier(cpu: CPU, frame: CallFrame, ip: number, budget: number): void {
 	const thread = frame.thread;
+	cpu.instructionBudgetRemaining = budget;
 	if (frame.stackBase !== thread.base || frame.stackBase + frame.registers.capacity() !== thread.stackTop) thread.enterFrame(frame);
 	frame.pc = ip * 4;
 }
@@ -61,6 +62,9 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 	// pending: the loop holds unpublished state. keep: no exit was requested (a pending final
 	// mark leaves before the next word issues, as lj_dispatch_update swaps the dispatch table).
 	let pending = true, keep = true;
+	// The grant of this loop (C++ rule 8): cpu.instructionBudgetRemaining is its published copy,
+	// stored with the frontier and loaded again where a helper hands control back.
+	let budget = cpu.instructionBudgetRemaining;
 	// lj_dispatch_update: a switch has no dispatch row to swap (C++ switch builds).
 	const hooked = cpu.hooked;
 	try {
@@ -68,11 +72,12 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 			// lj_vm_inshook: lj_dispatch_ins sees the frontier in front of the word, which
 			// then issues (C++ DISPATCH_HOOK).
 			if (hooked) {
-				publishScalarFrontier(frame, ip);
+				publishScalarFrontier(cpu, frame, ip, budget);
 				if (cpu.dispatchIns(frame)) return true;
+				budget = cpu.instructionBudgetRemaining;
 			}
 			const word = words[ip++], op = word & 0xff, a = (word >>> 8) & 0xff;
-			cpu.instructionBudgetRemaining -= BC_CYCLES[op];
+			budget -= BC_CYCLES[op];
 			switch (op) {
 			// BC_ISLT .. BC_ISNEN: the comparison decides the JMP that follows it. One issue: the
 			// JMP word is neither dispatched nor charged. The negated form is the opcode + 1.
@@ -91,10 +96,10 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 					taken = +((op <= Bc.ISGE ? order === NumericOrder.Less : order <= NumericOrder.Equal) === expected);
 				}
 				if (taken === DEFERRED_COMPARISON) {
-					publishScalarFrontier(frame, ip); pending = false;
+					publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 					taken = executeDeferredComparison(cpu, left, right, op);
 					if (taken === DEFERRED_COMPARISON) return;
-					pending = true;
+					pending = true; budget = cpu.instructionBudgetRemaining;
 					if (cpu.gc.finalMarkPending()) keep = false;
 				}
 				ip += taken ? 1 + (words[ip] >>> 16) - INSTRUCTION_JUMP_BIAS : 1;
@@ -122,9 +127,9 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 					registers.set(a, op === Bc.UNM ? valueNegate(operand) : valueInteger(~integerOperand(operand)));
 					break;
 				}
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				if (executeArithmetic(cpu, frame, op === Bc.UNM ? OpCode.UNM : OpCode.BNOT, a, operand, operand)) return;
-				pending = true;
+				pending = true; budget = cpu.instructionBudgetRemaining;
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			}
@@ -134,9 +139,9 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 					registers.setInteger(a, strings.byteLength(registers.getStringId(source)));
 					break;
 				}
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				if (executeLength(cpu, frame, a, source)) return;
-				pending = true;
+				pending = true; budget = cpu.instructionBudgetRemaining;
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			}
@@ -153,9 +158,9 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 				if (valueIsNumber(left) && valueIsNumber(right)) { registers.set(a, valueArithmetic(operation, left, right)); break; }
 				// A non-Number operand takes the CPU's arithmetic operation: string coercion, the
 				// event metamethod or the fault (lvm.c luaT_trybinTM).
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				if (executeArithmetic(cpu, frame, operation, a, left, right)) return;
-				pending = true;
+				pending = true; budget = cpu.instructionBudgetRemaining;
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			}
@@ -170,9 +175,9 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 				}
 				const left = registers.get(b), right = valueInteger(c), operation = VV_OPERATIONS[op - Bc.SHLI + Bc.SHL - Bc.POW];
 				if (valueIsNumber(left)) { registers.set(a, valueArithmetic(operation, left, right)); break; }
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				if (executeArithmetic(cpu, frame, operation, a, left, right)) return;
-				pending = true;
+				pending = true; budget = cpu.instructionBudgetRemaining;
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			}
@@ -182,17 +187,17 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 				if (registers.getTag(b) === ValueTag.Integer) { registers.setInteger(a, registers.getInteger(b) >> c); break; }
 				const left = registers.get(b), right = valueInteger(1 << c);
 				if (valueIsNumber(left)) { registers.set(a, valueArithmetic(OpCode.FLOORDIV, left, right)); break; }
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				if (executeArithmetic(cpu, frame, OpCode.FLOORDIV, a, left, right)) return;
-				pending = true;
+				pending = true; budget = cpu.instructionBudgetRemaining;
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			}
 			// BC_CAT: A = B .. ~ .. C.
 			case Bc.CAT:
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				if (executeConcat(cpu, frame, a, word >>> 24, (word >>> 16) & 0xff)) return;
-				pending = true;
+				pending = true; budget = cpu.instructionBudgetRemaining;
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			case Bc.KSTR: registers.setString(a, words[k - 1 - (word >>> 16)]); break;
@@ -220,7 +225,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 					thread.closeUpvalues(frame.stackBase + a);
 					if (thread.closingIndex(frame.stackBase, a) >= 0) {
 						// The __close returns to this word: it closes the next value, or jumps.
-						publishScalarFrontier(frame, ip); pending = false;
+						publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 						closeScope(cpu, frame);
 						return;
 					}
@@ -229,19 +234,19 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 				break;
 			// BC_FNEW: the child prototype is a kgc entry.
 			case Bc.FNEW:
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				cpu.newLuaFunction(words[k - 1 - (word >>> 16)], frame, a);
-				pending = true;
+				pending = true; budget = cpu.instructionBudgetRemaining;
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			// BC_TNEW: D holds the array size and the hash size's log2.
 			// BC_TDUP: copy the static table record that the kgc entry names.
 			case Bc.TNEW: case Bc.TDUP: {
 				const d = word >>> 16, hashBits = d >>> TNEW_ARRAY_BITS;
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				registers.setTable(a, op === Bc.TNEW ? tables.create(d & TNEW_ARRAY_MAX, hashBits ? 1 << hashBits : 0)
 					: tables.duplicate(tables.rom.template(words[k - 1 - d])));
-				pending = true;
+				pending = true; budget = cpu.instructionBudgetRemaining;
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			}
@@ -252,7 +257,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 				const result = tables.lookup;
 				tables.resolveIndex(registers.get(word >>> 24), key, result);
 				if (result.status === TableLookupStatus.Resolved) { registers.set(a, result.value); break; }
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				finishTableRead(cpu, key, result);
 				return;
 			}
@@ -261,17 +266,17 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 				const c = (word >>> 16) & 0xff, base = registers.get(word >>> 24), value = registers.get(a);
 				const key = op === Bc.TSETV ? registers.get(c) : op === Bc.TSETS ? valueString(words[k - 1 - c]) : valueInteger(c);
 				if (valueTag(base) === ValueTag.Table && tables.tryAssign(valuePayload(base), key, value, tables.lookup)) break;
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				if (storeTableIndex(cpu, base, key, value, tables.lookup.slot)) return;
-				pending = true;
+				pending = true; budget = cpu.instructionBudgetRemaining;
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			}
 			// BC_TSETM: the MULTRES values from A go into table A-1 from array index kn(D).
 			case Bc.TSETM:
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				executeSetMulti(cpu, frame, a, words[k + 2 * (word >>> 16)]);
-				pending = true;
+				pending = true; budget = cpu.instructionBudgetRemaining;
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			// vm_arm.dasc ins_call: the arguments lie above the callee in A. A Lua callee
@@ -291,9 +296,9 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 						if (count > placed) registers.clear(count - placed, a + placed);
 						registers.setEncoded(a - 1, ValueTag.KeyIndex, cursor);
 						// vm_IITERN: consume ITERL A directly if it can issue.
-						if (keep && cpu.instructionBudgetRemaining > 0 && ((word ^ words[ip]) & 0xffff) === (Bc.ITERN ^ Bc.ITERL)) {
+						if (keep && budget > 0 && ((word ^ words[ip]) & 0xffff) === (Bc.ITERN ^ Bc.ITERL)) {
 							const next = words[ip++];
-							cpu.instructionBudgetRemaining -= BC_CYCLES[Bc.ITERL];
+							budget -= BC_CYCLES[Bc.ITERL];
 							if (cursor) { ip += (next >>> 16) - INSTRUCTION_JUMP_BIAS; }
 						}
 						break;
@@ -308,7 +313,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 					if (scalar) {
 						const first = a + 1, argc = c - 1, pad = Math.max(b - 2, 0);
 						if (first + Math.max(argc, pad) <= registers.capacity()) {
-							cpu.instructionBudgetRemaining -= BUILTIN_CYCLES[id];
+							budget -= BUILTIN_CYCLES[id];
 							const result = scalar(cpu, registers, first, argc);
 							if (b !== 1) registers.set(a, result);
 							if (!b) frame.multres = 1;
@@ -320,7 +325,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 				const tail = op === Bc.CALLMT || op === Bc.CALLT;
 				let nargs = op === Bc.CALLM ? c + frame.multres : op === Bc.CALLMT ? (word >>> 16) + frame.multres : op === Bc.CALLT ? (word >>> 16) - 1 : c - 1;
 				if (registers.getTag(a) === ValueTag.Table) {
-					publishScalarFrontier(frame, ip);
+					publishScalarFrontier(cpu, frame, ip, budget);
 					nargs = prepareTableCall(cpu, frame, a, nargs + 1) - 1;
 					if (cpu.gc.finalMarkPending()) keep = false;
 				}
@@ -329,14 +334,14 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 					ip = entered >>> 2;
 					break;
 				}
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				executeCall(cpu, frame, word, nargs);
 				return;
 			}
 			case Bc.VARG:
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				executeVararg(cpu, frame, a, word >>> 24, (word >>> 16) & 0xff);
-				pending = true;
+				pending = true; budget = cpu.instructionBudgetRemaining;
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			// Lua 5.5 OP_TFORPREP: the closing value goes below the control variable A.
@@ -345,9 +350,9 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 				registers.copySlot(a, a - 1);
 				registers.set(a - 1, closing);
 				if (valueTag(closing) > ValueTag.False) {
-					publishScalarFrontier(frame, ip); pending = false;
+					publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 					registerClosingSlot(cpu, frame, a - 1);
-					pending = true;
+					pending = true; budget = cpu.instructionBudgetRemaining;
 					if (cpu.gc.finalMarkPending()) keep = false;
 				}
 				ip += (word >>> 16) - INSTRUCTION_JUMP_BIAS;
@@ -368,7 +373,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 					k = Closure.protoK(words, frame.functionPc);
 					break;
 				}
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				executeReturn(cpu, frame, a, count);
 				return;
 			}
@@ -405,9 +410,9 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 						registers.rebase(slots, base, a);
 					}
 				} else {
-					publishScalarFrontier(frame, ip); pending = false;
+					publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 					completeEntry(cpu, frame);
-					pending = true;
+					pending = true; budget = cpu.instructionBudgetRemaining;
 					if (cpu.gc.finalMarkPending()) keep = false;
 				}
 				k = Closure.protoK(words, pc);
@@ -415,7 +420,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 			}
 			case Bc.TBC:
 				if (registers.getTag(a) > ValueTag.False) {
-					publishScalarFrontier(frame, ip); pending = false;
+					publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 					registerClosingSlot(cpu, frame, a);
 					return;
 				}
@@ -460,41 +465,41 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 						break;
 					}
 				}
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				if (load) executeMemoryLoad(cpu, frame, a, kind, address);
 				else executeMemoryStore(cpu, frame, a, kind, address);
 				return;
 			}
 			case Bc.STWORDS:
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				executeWordStores(cpu, frame, wordOperand(registers.get(word >>> 24)), a, (word >>> 16) & 0xff);
 				return;
 			case Bc.MFC0: {
 				const field = word >>> 16;
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				if (cpu.isUserMode()) cpu.enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 				else if (!cop0FieldImplemented(field)) cpu.hardHalt();
 				else registers.setInteger(a, field === COP0_EXEC ? 0 : cpu.cop0Words[field]);
 				return;
 			}
 			case Bc.MTC0:
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				executeControlWrite(cpu, frame, a, word >>> 16);
 				return;
 			case Bc.RFE:
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				cpu.returnFromException(frame);
 				return;
 			case Bc.HALT:
-				publishScalarFrontier(frame, ip); pending = false;
+				publishScalarFrontier(cpu, frame, ip, budget); pending = false;
 				cpu.haltUntilIrq();
 				return;
 			}
-			if (!keep || cpu.instructionBudgetRemaining <= 0) break;
+			if (!keep || budget <= 0) break;
 		}
 	} catch (error) {
-		if (pending) publishScalarFrontier(frame, ip);
+		if (pending) publishScalarFrontier(cpu, frame, ip, budget);
 		throw error;
 	}
-	publishScalarFrontier(frame, ip);
+	publishScalarFrontier(cpu, frame, ip, budget);
 }
