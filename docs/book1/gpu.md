@@ -461,7 +461,7 @@ mem[0x08000004] = 4
 local before = *vblank_sequence
 mem[0x08000008] = 4
 while *vblank_sequence == before do
-    halt_until_irq
+    await interrupt
 end
 ```
 
@@ -474,7 +474,7 @@ mem[0x08000004] = 4
 local before = *vblank_sequence
 mem[0x08000008] = 4
 while *vblank_sequence == before do
-    halt_until_irq
+    await interrupt
 end
 ```
 
@@ -1336,7 +1336,7 @@ end
 *irq_ack = 0xffffffff
 *irq_mask = 0x00000004
 while true do
-	halt_until_irq
+	await interrupt
 end
 ```
 

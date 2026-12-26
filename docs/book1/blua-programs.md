@@ -25,7 +25,7 @@ Text compiled while the program runs uses the smaller language of
 | Memory access | `mem`, `mem8`, `mem16le`, `mem32le`, `memf32le`, `memf64le` | [Memory access](#sec-blua-programs-byte-addressed-memory-maps) |
 | Control registers | `cop0.…` | [cop0](#sec-blua-programs-control-registers-cop0) |
 | Intrinsics | `blua32.closure`, `blua32.float_bits`, `blua32.float_from_bits`, `blua32.trace`, `blua32.trace_sink` | [blua32](#sec-blua-programs-intrinsic-calls-blua32) |
-| Interrupt wait | `halt_until_irq` | [halt_until_irq](#sec-blua-programs-interrupt-waiting-halt_until_irq) |
+| Interrupt wait | `await interrupt` | [await interrupt](#sec-blua-programs-interrupt-waiting-await interrupt) |
 | Augmented assignment | `+=`, `-=`, `*=`, `/=`, `%=`, `^=` | [Augmented assignment](#sec-blua-programs-augmented-assignment) |
 | Operators | `&`, `->`, `<<<`, `>>>` | [`&`](#sec-blua-programs-unary-storage-address-or-string), [`->`](#sec-blua-programs-named-members-with), [`<<<` and `>>>`](#sec-blua-programs-arithmetic-shifts) |
 
@@ -629,15 +629,15 @@ blua32.trace(subject, 'movement.step', 4)
 blua32.trace_sink(subject, 'movement.step', nil)
 ```
 
-### halt_until_irq {#sec-blua-programs-interrupt-waiting-halt_until_irq}
+### await interrupt {#sec-blua-programs-interrupt-waiting-await interrupt}
 
-`halt_until_irq` stops the CPU until an interrupt is accepted. If an interrupt
+`await interrupt` stops the CPU until an interrupt is accepted. If an interrupt
 has already occurred since the last wait, it continues at once. Also usable in
 user mode. Test the condition in a loop:
 
 ```lua
 while completion_sequence == previous_sequence do
-    halt_until_irq
+    await interrupt
 end
 ```
 

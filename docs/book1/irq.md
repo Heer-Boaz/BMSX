@@ -108,7 +108,7 @@ execute RFE itself. The CPU's exception registers and RFE are described under
 
 ### Waiting for an interrupt {#sec-irq-wait-for-service-not-merely-for-a-wake-up}
 
-The statement `halt_until_irq` executes the CPU's HALT instruction. HALT stops
+The statement `await interrupt` executes the CPU's HALT instruction. HALT stops
 the CPU until an interrupt is accepted; the devices continue to run. If an
 interrupt was accepted after the last HALT, the next HALT returns at once.
 This prevents an interrupt that arrives just before HALT from being missed.
@@ -134,7 +134,7 @@ In the program:
 local before<const> = *service_count
 -- Start the operation that will raise the interrupt.
 while *service_count == before do
-    halt_until_irq
+    await interrupt
 end
 ```
 
@@ -222,7 +222,7 @@ Enable the GPU source, send a marker and wait for it to be serviced:
 *irq_mask = 0x00000040              -- Enable the GPU source.
 *gp0 = 0x1f000000                   -- Marker.
 while *gpu_services == 0 do
-    halt_until_irq
+    await interrupt
 end
 *irq_mask = 0
 ```

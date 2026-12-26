@@ -15,7 +15,7 @@ table; they are available when the program starts.
 | `pcall`, `xpcall` | Calls a function and catches its errors | The function returns or raises an error |
 | `coroutine.resume` | Runs a coroutine | The coroutine yields, returns or raises an error |
 | `coroutine.yield` | Suspends the running coroutine | The coroutine is resumed again |
-| `halt_until_irq` | Stops the CPU until an interrupt | An interrupt is accepted; see [HALT](cpu.md#sec-cpu-halt) |
+| `await interrupt` | Stops the CPU until an interrupt | An interrupt is accepted; see [HALT](cpu.md#sec-cpu-halt) |
 
 The BIOS preserves each suspended thread’s continuation and register backing.
 A yield does not copy its locals onto the resumer’s stack: the BIOS selects

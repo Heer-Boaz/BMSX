@@ -339,7 +339,7 @@ Not available:
 | Several names or targets | One name, one target |
 | `local function f()`, `function f()` | `local f = function() … end` |
 | Generic `for`, `repeat`, `do … end`, `goto` | `while`, numeric `for` |
-| `halt_until_irq` | — |
+| `await interrupt` | — |
 | Table constructor `{…}` | Tables from the environment |
 | `...` | — |
 

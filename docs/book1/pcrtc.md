@@ -984,7 +984,7 @@ end
 local before<const> = *vblank_sequence
 *irq_mask = 4
 while *vblank_sequence == before do
-    halt_until_irq
+    await interrupt
 end
 ```
 
@@ -1182,7 +1182,7 @@ Then select each setting with its PMODE value, for example C:
 local before<const> = *vblank_sequence
 *irq_mask = 4
 while *vblank_sequence == before do
-    halt_until_irq
+    await interrupt
 end
 ```
 

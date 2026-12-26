@@ -1100,7 +1100,7 @@ mem[0x08000008] = 0
 mem[0x08000004] = 4
 mem[0x08000008] = 4
 while *services == 0 do
-    halt_until_irq
+    await interrupt
 end
 ```
 
