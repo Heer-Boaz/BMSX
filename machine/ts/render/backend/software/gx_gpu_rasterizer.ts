@@ -326,6 +326,11 @@ export function drawGxGpuSoftwareTriangle(software: GxGpuSoftwareState,
 	const triangleEdge1 = software.triangleEdge1;
 	const triangleEdge2 = software.triangleEdge2;
 	const triangleSpanBounds = software.triangleSpanBounds;
+	// An opaque pixel without dithering is one word. The drawing area keeps x inside a row.
+	const direct = !blendEnabled && !checkMaskBit && !ditherEnabled;
+	const vram = software.vram;
+	const setBit = setMaskBit ? 0x8000 : 0;
+	const word0 = (r0 >>> 3) | ((g0 >>> 3) << 5) | ((b0 >>> 3) << 10) | setBit;
 	if (!sameColor) {
 		triangleColorPlaneScratch[0] = r0;
 		triangleColorPlaneScratch[1] = g0;
@@ -366,12 +371,27 @@ export function drawGxGpuSoftwareTriangle(software: GxGpuSoftwareState,
 				let gFixed = rowG + (firstOffset * gStepX);
 				let bFixed = rowB + (firstOffset * bStepX);
 				const spanEnd = left + triangleSpanBounds[1];
-				for (let x = left + firstOffset; x <= spanEnd; x += 1) {
-					const r8 = sameColor ? r0 : (rFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff;
-					const g8 = sameColor ? g0 : (gFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff;
-					const b8 = sameColor ? b0 : (bFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff;
-					gxGpuSoftwareWriteRenderVramPixel(software, x, y, r8, g8, b8, ditherEnabled ? gxGpuSoftwareDitherOffset(ditherShift, x, y) : 0, blendEnabled, blendMode, checkMaskBit, setMaskBit);
-					if (!sameColor) {
+				if (!direct) {
+					for (let x = left + firstOffset; x <= spanEnd; x += 1) {
+						const r8 = sameColor ? r0 : (rFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff;
+						const g8 = sameColor ? g0 : (gFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff;
+						const b8 = sameColor ? b0 : (bFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff;
+						gxGpuSoftwareWriteRenderVramPixel(software, x, y, r8, g8, b8, ditherEnabled ? gxGpuSoftwareDitherOffset(ditherShift, x, y) : 0, blendEnabled, blendMode, checkMaskBit, setMaskBit);
+						if (!sameColor) {
+							rFixed += rStepX;
+							gFixed += gStepX;
+							bFixed += bStepX;
+						}
+					}
+				} else if (sameColor) {
+					const target = gxGpuSoftwareVramIndex(software, 0, y);
+					vram.fill(word0, target + left + firstOffset, target + spanEnd + 1);
+				} else {
+					const target = gxGpuSoftwareVramIndex(software, 0, y);
+					for (let x = left + firstOffset; x <= spanEnd; x += 1) {
+						vram[target + x] = (((rFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff) >>> 3)
+							| ((((gFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff) >>> 3) << 5)
+							| ((((bFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff) >>> 3) << 10) | setBit;
 						rFixed += rStepX;
 						gFixed += gStepX;
 						bFixed += bStepX;
@@ -544,6 +564,10 @@ export function drawGxGpuSoftwareTexturedTriangle(software: GxGpuSoftwareState,
 	const textureWords = (latched & 1) !== 0 ? software.textureLatchScratch : software.vram;
 	const clutWords = (latched & 2) !== 0 ? software.textureLatchScratch : software.vram;
 	const clutRow = gxGpuSoftwareVramIndex(software, 0, clutBaseY);
+	// An opaque raw texel is the VRAM word itself. The drawing area keeps x inside a row.
+	const direct = rawTextureEnabled && !semiTransparencyEnabled && !checkMaskBit;
+	const vram = software.vram;
+	const setBit = setMaskBit ? 0x8000 : 0;
 	rowW0 -= gxGpuTriangleEdgeCoverageMinimum(edge0StepX, edge0StepY);
 	rowW1 -= gxGpuTriangleEdgeCoverageMinimum(edge1StepX, edge1StepY);
 	rowW2 -= gxGpuTriangleEdgeCoverageMinimum(edge2StepX, edge2StepY);
@@ -565,35 +589,49 @@ export function drawGxGpuSoftwareTexturedTriangle(software: GxGpuSoftwareState,
 				let vFixed = rowV + (firstOffset * vStepX);
 				let row = gxGpuSoftwareVramIndex(software, 0, pageY + textureWindowCoord(vFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndY, textureWindowOrY));
 				const spanEnd = left + triangleSpanBounds[1];
-				for (let x = left + firstOffset; x <= spanEnd; x += 1) {
-					const r8 = interpolatesColor ? (rFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff : r0;
-					const g8 = interpolatesColor ? (gFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff : g0;
-					const b8 = interpolatesColor ? (bFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff : b0;
-					const u = textureWindowCoord(uFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndX, textureWindowOrX);
-					const sampleWord = sampleGxGpuSoftwareTextureRow(textureWords, row, clutWords, clutRow, pageX, clutBaseX, textureMode, u);
-					writeGxGpuSoftwareTexturedPixel(software,
-						x,
-						y,
-						r8,
-						g8,
-						b8,
-						sampleWord,
-						ditherEnabled ? gxGpuSoftwareDitherOffset(ditherShift, x, y) : 0,
-						rawTextureEnabled,
-						semiTransparencyEnabled,
-						blendMode,
-						checkMaskBit,
-						setMaskBit,
-					);
-					if (interpolatesColor) {
-						rFixed += rStepX;
-						gFixed += gStepX;
-						bFixed += bStepX;
+				if (direct) {
+					const target = gxGpuSoftwareVramIndex(software, 0, y);
+					for (let x = left + firstOffset; x <= spanEnd; x += 1) {
+						const u = textureWindowCoord(uFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndX, textureWindowOrX);
+						const sampleWord = sampleGxGpuSoftwareTextureRow(textureWords, row, clutWords, clutRow, pageX, clutBaseX, textureMode, u);
+						if (sampleWord !== 0) vram[target + x] = sampleWord | setBit;
+						uFixed += uStepX;
+						if (vStepX !== 0) {
+							vFixed += vStepX;
+							row = gxGpuSoftwareVramIndex(software, 0, pageY + textureWindowCoord(vFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndY, textureWindowOrY));
+						}
 					}
-					uFixed += uStepX;
-					if (vStepX !== 0) {
-						vFixed += vStepX;
-						row = gxGpuSoftwareVramIndex(software, 0, pageY + textureWindowCoord(vFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndY, textureWindowOrY));
+				} else {
+					for (let x = left + firstOffset; x <= spanEnd; x += 1) {
+						const r8 = interpolatesColor ? (rFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff : r0;
+						const g8 = interpolatesColor ? (gFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff : g0;
+						const b8 = interpolatesColor ? (bFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff : b0;
+						const u = textureWindowCoord(uFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndX, textureWindowOrX);
+						const sampleWord = sampleGxGpuSoftwareTextureRow(textureWords, row, clutWords, clutRow, pageX, clutBaseX, textureMode, u);
+						writeGxGpuSoftwareTexturedPixel(software,
+							x,
+							y,
+							r8,
+							g8,
+							b8,
+							sampleWord,
+							ditherEnabled ? gxGpuSoftwareDitherOffset(ditherShift, x, y) : 0,
+							rawTextureEnabled,
+							semiTransparencyEnabled,
+							blendMode,
+							checkMaskBit,
+							setMaskBit,
+						);
+						if (interpolatesColor) {
+							rFixed += rStepX;
+							gFixed += gStepX;
+							bFixed += bStepX;
+						}
+						uFixed += uStepX;
+						if (vStepX !== 0) {
+							vFixed += vStepX;
+							row = gxGpuSoftwareVramIndex(software, 0, pageY + textureWindowCoord(vFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndY, textureWindowOrY));
+						}
 					}
 				}
 			}

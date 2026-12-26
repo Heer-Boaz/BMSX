@@ -128,6 +128,8 @@ check('polygons', [
 		.gp0(0x66c08040, at(48, 24), 0x7d3f05fb, at(2, 2)).peek([48, 24], [49, 24], [48, 25], [49, 25]),
 		[0x7de3, 0xfe45, 0x0c41, 0x8c41, 0x7e04, 0xfe24, 0x0c41, 0x7de3, 0xfe45, 0x7e04, 0x86bf, 0xfe45, 0x7e04, 0x7e04, 0xfe45]],
 	['a raw texture is not modulated by the command colour', s => texturedTriangle(s, 0x27).peek([40, 24], [41, 24]), [0x6208, 0xee49]],
+	['an opaque raw texture writes its texels unchanged, and sets bit 15 when asked', s => texturedTriangle(s, 0x25).peek([40, 24], [41, 24], [42, 24], [40, 26])
+		.gp0(0xe6000001, 0x25c08040, at(40, 24), 0x7d3f05fa, at(44, 24), 0x08bf05fe, at(40, 28), 0xe10009fa).peek([40, 24], [42, 24]), [0x6208, 0xe208, 0x0c41, 0x6208, 0xe208, 0x0c41]],
 	['a mirrored quad draws four stripes in reverse order at double width', s => s
 		// Red, green, blue, white at the right edge of the texture page.
 		.poke(1022, 10, 0xfdfc).poke(1023, 10, 0xfffe)
