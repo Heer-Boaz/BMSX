@@ -2110,6 +2110,46 @@ coordinates run from -1024 to 1023.
 Move the camera after the objects that it follows have their final place. A state's
 `update` runs before the screen-boundary system; a gameplay timeline runs after it.
 
+## Asking what overlaps
+
+The overlap system tells every pair of colliders when they begin to touch. To ask something
+yourself, there are two modules.
+
+`cartlib/collision/collision_2d` knows shapes and places, and nothing of the world. `overlap`
+takes two shapes, each with a place of its own, so the places need not be those of now:
+
+```lua
+-- Would the claw touch the hero if he keeps running for ten updates?
+local contact<const> = collision_2d.overlap(
+	collision_shape.select(rom.collision_shape_claw, self.flip_h, false), self.ox, self.oy,
+	hero.collider:resolve_shape(), hero.collider.wox + hero.speed_x * 10, hero.collider.woy)
+```
+
+It gives the contact, or nil. Copy what must be kept: the next question fills the same record.
+With an older place from a history the same call answers for what an actor saw late. Ask the
+shape that strikes how far an attack gets, and there is no list of distances to keep up to date
+with the drawings.
+
+`collides(a, b)` asks it of two colliders where they are now, if they heed each other's layer.
+`find_overlaps` takes one shape and a list of colliders, and has GEO test them all in one job.
+
+`cartlib/collision/world_query_2d` asks it of the active colliders in the active space:
+
+```lua
+local found<const> = {}
+
+-- Is there room to stand here?
+local is_free<const> = world_query_2d.find_overlaps(shape, x, y, layer_wall | layer_crate, found) == 0
+
+-- Whom does the explosion hit?
+for index = 1, world_query_2d.find_overlaps(blast, x, y, layer_enemy, found) do
+	found[index].owner:hurt()
+end
+```
+
+The caller owns `found` and can use it again. An actor whose own collider is on one of the
+layers finds itself as well. Shapes that only touch at their edges do not overlap.
+
 ## Behaviour-tree work for a number of updates
 
 To repeat a task for a number of updates, run it beside a `wait`. The task needs no

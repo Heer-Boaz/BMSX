@@ -1,5 +1,7 @@
 -- collision_2d.lua
--- GEO overlap orchestration for direct pair queries + same-step ECS overlap passes
+-- What overlaps what, answered by GEO. `overlap` and `find_overlaps` take a shape and a
+-- place, so they answer for any place: where something was, is or may come to stand. They
+-- know nothing of the world; overlap_2d_system and world_query_2d ask for what is in it.
 
 local collision_2d<const> = {}
 local irq<const> = require('cartlib/irq')
@@ -94,13 +96,13 @@ end
 
 -- Exact geometry belongs to the collider's retained cache or immutable asset.
 -- The workspace holds only per-pass instance, candidate and result records.
-local stage_geo_overlap_instance<const> = function(collider, shape_ref, tx, ty, instance_addr, source_index)
+local stage_geo_overlap_instance<const> = function(shape_ref, tx, ty, layer, mask, instance_addr, source_index)
 	local instance<const>: *geo_overlap_instance = instance_addr
 	instance->shape = shape_ref
 	instance->tx = tx
 	instance->ty = ty
-	instance->layer = collider.layer
-	instance->mask = collider.mask
+	instance->layer = layer
+	instance->mask = mask
 	instance->source_index = source_index
 end
 
@@ -245,7 +247,7 @@ function collision_2d.collect_overlaps(colliders, collider_count, pairs)
 		local shape_ref<const> = collider:resolve_shape()
 		if shape_ref ~= nil then
 			if instance_count >= instance_capacity then error('GEO overlap workspace capacity exceeded') end
-			stage_geo_overlap_instance(collider, shape_ref, collider.wox, collider.woy,
+			stage_geo_overlap_instance(shape_ref, collider.wox, collider.woy, collider.layer, collider.mask,
 				instance_base + instance_count * geo_instance_bytes, i - 1)
 			instance_count = instance_count + 1
 		end
@@ -266,52 +268,86 @@ function collision_2d.collect_overlaps(colliders, collider_count, pairs)
 	return decode_overlap_results(colliders, instance_base, result_base, summary_base, pairs)
 end
 
--- Optional world displacement applies to A in this query only. Geometry and
--- published transforms stay owned by their existing components.
-function collision_2d.collides(a, b, delta_x, delta_y)
-	local shape_a<const> = a:resolve_shape()
-	if shape_a == nil then return nil end
-	local shape_b<const> = b:resolve_shape()
-	if shape_b == nil then return nil end
-	local tx, ty = a.wox, a.woy
-	if delta_x ~= nil then tx, ty = tx + delta_x, ty + delta_y end
+-- The first instance is the shape that is asked about, and each other one makes a pair with it.
+local submit_candidates<const> = function(instance_base, count, result_base, summary_base)
+	local pair_base<const> = instance_base + (count + 1) * geo_instance_bytes
+	local pairs_of<const>: *geo_overlap_pair = pair_base
+	for index = 0, count - 1 do
+		pairs_of[index].instance_a = 0
+		pairs_of[index].instance_b = index + 1
+		pairs_of[index].meta = index + 1
+	end
+	submit_geo_overlap_candidate_batch(instance_base, pair_base, result_base, summary_base, count + 1, count)
+end
+
+-- Does `shape` at that place overlap the other one at its place? Gives the contact, or nil; the
+-- next question fills the same record again. A shape is an address that GEO can read: of a
+-- collider (`resolve_shape`) or of an image (`collision_shape.select`).
+function collision_2d.overlap(shape, x, y, other, other_x, other_y)
 	local instance_base<const> = workspace_base
-	local instance_end<const> = instance_base + geo_instance_bytes * 2
-	if instance_end + geo_pair_bytes + geo_result_bytes + geo_summary_bytes > workspace_end then
-		error('GEO overlap workspace capacity exceeded')
-	end
-	stage_geo_overlap_instance(a, shape_a, tx, ty, instance_base, 0)
-	stage_geo_overlap_instance(b, shape_b, b.wox, b.woy, instance_base + geo_instance_bytes, 1)
-	local pair_base<const> = instance_end
-	local result_base<const> = pair_base + geo_pair_bytes
+	local result_base<const> = instance_base + geo_instance_bytes * 2 + geo_pair_bytes
 	local summary_base<const> = result_base + geo_result_bytes
-	local direct_pair<const>: *geo_overlap_pair = pair_base
-	direct_pair->instance_a = 0
-	direct_pair->instance_b = 1
-	direct_pair->meta = 1
-	submit_geo_overlap_candidate_batch(
-		instance_base,
-		pair_base,
-		result_base,
-		summary_base,
-		2,
-		1
-	)
-	local direct_summary<const>: *geo_overlap_summary = summary_base
-	if direct_summary.result_count == 0 then
-		return nil
-	end
-	local direct_result<const>: *geo_overlap_result = result_base
+	if summary_base + geo_summary_bytes > workspace_end then error('GEO overlap workspace capacity exceeded') end
+	stage_geo_overlap_instance(shape, x, y, 1, 1, instance_base, 0)
+	stage_geo_overlap_instance(other, other_x, other_y, 1, 1, instance_base + geo_instance_bytes, 0)
+	submit_candidates(instance_base, 1, result_base, summary_base)
+	local summary<const>: *geo_overlap_summary = summary_base
+	if summary.result_count == 0 then return nil end
+	local result<const>: *geo_overlap_result = result_base
 	local contact<const> = direct_query_contact
-	contact.normal.x = direct_result.nx
-	contact.normal.y = direct_result.ny
-	contact.depth = direct_result.depth
-	contact.point.x = direct_result.px
-	contact.point.y = direct_result.py
-	contact.piece_a = direct_result.piece_a
-	contact.piece_b = direct_result.piece_b
-	contact.feature_meta = direct_result.feature_meta
+	contact.normal.x = result.nx
+	contact.normal.y = result.ny
+	contact.depth = result.depth
+	contact.point.x = result.px
+	contact.point.y = result.py
+	contact.piece_a = result.piece_a
+	contact.piece_b = result.piece_b
+	contact.feature_meta = result.feature_meta
 	return contact
+end
+
+-- Do two colliders that heed each other's layer overlap where they are now?
+function collision_2d.collides(a, b)
+	if (a.layer & b.mask) == 0 or (b.layer & a.mask) == 0 then return nil end
+	local shape_a<const>, shape_b<const> = a:resolve_shape(), b:resolve_shape()
+	if shape_a == nil or shape_b == nil then return nil end
+	return collision_2d.overlap(shape_a, a.wox, a.woy, shape_b, b.wox, b.woy)
+end
+
+-- Fills `found` with those of `colliders` that are on one of `layers` and overlap `shape` at that
+-- place, in the order of the list, and gives their number. All of them are one job for GEO.
+function collision_2d.find_overlaps(shape, x, y, colliders, layers, found)
+	local instance_base<const> = workspace_base
+	local capacity<const> = (workspace_end - instance_base - geo_instance_bytes - geo_summary_bytes)
+		// (geo_instance_bytes + geo_pair_bytes + geo_result_bytes)
+	local count, found_count = 0, 0
+	for index = 1, #colliders do
+		local collider<const> = colliders[index]
+		if (collider.layer & layers) ~= 0 then
+			local candidate<const> = collider:resolve_shape()
+			if candidate ~= nil then
+				if count >= capacity then error('GEO overlap workspace capacity exceeded') end
+				count = count + 1
+				stage_geo_overlap_instance(candidate, collider.wox, collider.woy, 1, 1,
+					instance_base + count * geo_instance_bytes, index)
+			end
+		end
+	end
+	if count > 0 then
+		stage_geo_overlap_instance(shape, x, y, 1, 1, instance_base, 0)
+		local result_base<const> = instance_base + (count + 1) * geo_instance_bytes + count * geo_pair_bytes
+		local summary_base<const> = result_base + count * geo_result_bytes
+		submit_candidates(instance_base, count, result_base, summary_base)
+		local instances<const>: *geo_overlap_instance = instance_base
+		local results<const>: *geo_overlap_result = result_base
+		local summary<const>: *geo_overlap_summary = summary_base
+		found_count = summary.result_count
+		for index = 1, found_count do
+			found[index] = colliders[instances[results[index - 1].pair_meta].source_index]
+		end
+	end
+	for index = #found, found_count + 1, -1 do found[index] = nil end
+	return found_count
 end
 
 return collision_2d
