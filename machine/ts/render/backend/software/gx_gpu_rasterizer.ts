@@ -209,6 +209,18 @@ export function drawGxGpuSoftwareRectangle(software: GxGpuSoftwareState, command
 	const r8 = colorR8(colorWord);
 	const g8 = colorG8(colorWord);
 	const b8 = colorB8(colorWord);
+	if (!blendEnabled && !checkMaskBit) {
+		// An opaque rectangle writes one word. The drawing area keeps x inside a row.
+		const word = (r8 >>> 3) | ((g8 >>> 3) << 5) | ((b8 >>> 3) << 10) | (setMaskBit ? 0x8000 : 0);
+		for (let y = top; y < bottom; y += 1) {
+			if ((y & 1) === skippedLineParity) {
+				continue;
+			}
+			const target = gxGpuSoftwareVramIndex(software, 0, y);
+			software.vram.fill(word, target + left, target + right);
+		}
+		return;
+	}
 	for (let y = top; y < bottom; y += 1) {
 		if ((y & 1) === skippedLineParity) {
 			continue;
@@ -648,6 +660,42 @@ export function drawGxGpuSoftwareTexturedRectangle(software: GxGpuSoftwareState,
 	const textureWords = (latched & 1) !== 0 ? software.textureLatchScratch : software.vram;
 	const clutWords = (latched & 2) !== 0 ? software.textureLatchScratch : software.vram;
 	const clutRow = gxGpuSoftwareVramIndex(software, 0, clutBaseY);
+	if (rawTextureEnabled && !semiTransparencyEnabled && !checkMaskBit) {
+		// An opaque raw texel is the VRAM word itself, and the drawing area keeps x
+		// inside a row. One loop per texture mode, as the C++ templates give.
+		const vram = software.vram;
+		const setBit = setMaskBit ? 0x8000 : 0;
+		const xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1;
+		for (let y = top; y < bottom; y += 1, v += vStep) {
+			if ((y & 1) === skippedLineParity) {
+				continue;
+			}
+			const row = gxGpuSoftwareVramIndex(software, 0, pageY + textureWindowCoord(v, textureWindowAndY, textureWindowOrY));
+			const target = gxGpuSoftwareVramIndex(software, 0, y);
+			let u = firstU;
+			if (textureMode === GX_GPU_TEXTURE_MODE_PALETTE4) {
+				for (let x = left; x < right; x += 1, u += uStep) {
+					const windowU = textureWindowCoord(u, textureWindowAndX, textureWindowOrX);
+					const packed = textureWords[row + ((pageX + (windowU >>> 2)) & xMask)];
+					const sampleWord = clutWords[clutRow + ((clutBaseX + ((packed >>> ((windowU & 3) * 4)) & 15)) & xMask)];
+					if (sampleWord !== 0) vram[target + x] = sampleWord | setBit;
+				}
+			} else if (textureMode === GX_GPU_TEXTURE_MODE_PALETTE8) {
+				for (let x = left; x < right; x += 1, u += uStep) {
+					const windowU = textureWindowCoord(u, textureWindowAndX, textureWindowOrX);
+					const packed = textureWords[row + ((pageX + (windowU >>> 1)) & xMask)];
+					const sampleWord = clutWords[clutRow + ((clutBaseX + ((packed >>> ((windowU & 1) * 8)) & 255)) & xMask)];
+					if (sampleWord !== 0) vram[target + x] = sampleWord | setBit;
+				}
+			} else {
+				for (let x = left; x < right; x += 1, u += uStep) {
+					const sampleWord = textureWords[row + ((pageX + textureWindowCoord(u, textureWindowAndX, textureWindowOrX)) & xMask)];
+					if (sampleWord !== 0) vram[target + x] = sampleWord | setBit;
+				}
+			}
+		}
+		return;
+	}
 	for (let y = top; y < bottom; y += 1, v += vStep) {
 		if ((y & 1) === skippedLineParity) {
 			continue;

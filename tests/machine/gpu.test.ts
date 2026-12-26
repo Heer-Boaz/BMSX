@@ -137,6 +137,15 @@ check('lines and rectangles', [
 		.fill(208, 208, 208, 0, 16, 32, 16).poke(187, 495, 0xa512).poke(187, 493, 0x3612).poke(133, 300, 0x25ab).poke(22, 300, 0x8000).poke(1010, 300, 0)
 		.gp0(0xe1003491, 0xe2008061).area(13, 22, 17, 25).gp0(0x64808080, at(10, 20), 0x4b3e0102, at(8, 6)).peek([13, 22], [14, 22], [13, 24]),
 		[0x25ab, 0x6b5a, 0x8000]],
+	['a raw textured rectangle writes its texels unchanged in every texture mode, and sets bit 15 when asked', s => {
+		s.poke(187, 495, 0xa512).poke(187, 493, 0x3612).poke(133, 300, 0x25ab).poke(22, 300, 0x8000).poke(1010, 300, 0)
+			.poke(5, 300, 0x1234).poke(2, 300, 0x4321).gp0(0xe2008061).area(13, 22, 17, 25);
+		// 8-bit, 4-bit and 16-bit texels, then 8-bit with the mask bit set.
+		for (const [mode, mask] of [[0x3491, 0], [0x3411, 0], [0x3511, 0], [0x3491, 1]]) {
+			s.fill(208, 208, 208, 0, 16, 32, 16).gp0(0xe1000000 | mode, 0xe6000000 | mask, 0x65000000, at(10, 20), 0x4b3e0102, at(8, 6))
+				.peek([13, 22], [14, 22], [13, 24], [17, 25]);
+		}
+	}, [0x25ab, 0x6b5a, 0x8000, 0x7795, 0x6f5b, 0x5d45, 0x9d67, 0x8d6a, 0x2f92, 0x096b, 0x0e4e, 0x558b, 0xa5ab, 0x6b5a, 0x8000, 0xf795]],
 	['the drawing offset moves a position; the settings read back through the status query', s => s
 		.fill(0, 0, 0, 0, 16, 32, 16).gp0(0xe1000400, 0xe2f08061, 0xe3f8580d, 0xe4f86411, 0xe5ffeffe, 0xe6ffff03, 0x68ffffff, at(16, 27)).peek([14, 24]).status(0x1800)
 		.gp1(0x10000002).read('*gp0').gp1(0x10000003).read('*gp0').gp1(0x10000004).read('*gp0').gp1(0x10000005).read('*gp0')
