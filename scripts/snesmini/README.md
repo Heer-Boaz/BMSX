@@ -292,7 +292,7 @@ unfavorable result on one workload does not remove another representation.
 
 The `bmsx_gles2_threaded` core option (the custom host's
 `--core-option bmsx_gles2_threaded on|off`) enables the C++ libretro emulation
-worker. It defaults to on on SNES Mini and off elsewhere. The frontend
+worker. It is on by default. The frontend
 thread keeps its GL context, input polling, audio/video callbacks, menu and rewind.
 The worker publishes completed GX command prefixes into two bounded, owned raw-word
 buffers while the frontend submits earlier work. An ordered Present packet owns

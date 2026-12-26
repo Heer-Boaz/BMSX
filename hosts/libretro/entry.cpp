@@ -436,7 +436,7 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Run the machine on a worker thread while the frontend thread submits GX work. GLES2 only. Requires restart.",
 		"video",
 		{{kToggleOff, "Off"}, {kToggleOn, "On"}, {nullptr, nullptr}},
-		bmsx::PLATFORM_GLES_THREADED_SUBMISSION ? kToggleOn : kToggleOff
+		kToggleOn
 	},
 	{
 		kOptionGamepadHoldAction,
