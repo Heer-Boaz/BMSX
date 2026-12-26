@@ -27,17 +27,26 @@ u32 ApuOutputMixer::steadyFrames(const AudioControllerState& s, i64 frames) cons
 		const auto& v = s.voices[slot];
 		const auto& src = sources[slot];
 		const auto* w = v.words.data() + v.bank;
-		if (v.stage != 3 || v.position < 0 || src.stepQ16 < 0
-			|| src.stepRest < 0 || (w[23] & 64) || (!src.rom && (s.effects.registers[16] & 3))
+		if (v.stage != 3 || v.position < 0 || (w[23] & 64) || (!src.rom && (s.effects.registers[16] & 3))
 			|| ((w[8] & 65535) && v.step != toSignedWord(w[7]))) return 1;
 		if (v.fadeLeft) {
 			// Only a stop fade needs the END edge; a ramp can finish in the block.
 			count = std::min<i64>(count, v.fadeLeft - (v.fadeToTarget ? 0 : 1));
 			if (count < 2) return 1;
 		}
-		const auto stride = src.stepQ16 + (src.stepRest != 0);
 		auto end = i64(w[1]) << 16;
 		const auto mode = (w[0] >> 27) & 3;
+		if (src.stepQ16 < 0 || src.stepRest < 0) {
+			// A reversed one-shot runs down to the start of its source.
+			if (v.reflected || v.position >= end || (!v.exitLoop && (mode == 1 || mode == 2))) return 1;
+			const auto stride = (src.stepRest != 0) - src.stepQ16;
+			if (count * stride > v.position) {
+				count = v.position / stride;
+				if (count < 2) return 1;
+			}
+			continue;
+		}
+		const auto stride = src.stepQ16 + (src.stepRest != 0);
 		if (!v.exitLoop && (mode == 1 || mode == 2)) {
 			const auto high = loopEnd(v, src);
 			// Wrap excludes the upper endpoint; ping-pong can land on it.

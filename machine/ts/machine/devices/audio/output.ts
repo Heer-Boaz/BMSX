@@ -38,17 +38,26 @@ export class ApuOutputMixer {
 			const src = this.sources[slot];
 			const w = v.words;
 			const b = v.bank;
-			if (v.stage !== 3 || v.position < 0 || src.stepQ16 < 0
-				|| src.stepRest < 0 || (w[b + 23] & 64) || (!src.rom && (s.effects.registers[16] & 3))
+			if (v.stage !== 3 || v.position < 0 || (w[b + 23] & 64) || (!src.rom && (s.effects.registers[16] & 3))
 				|| ((w[b + 8] & 65535) && v.step !== toSignedWord(w[b + 7]))) return 1;
 			if (v.fadeLeft) {
 				// Only a stop fade needs the END edge; a ramp can finish in the block.
 				count = Math.min(count, v.fadeLeft - (v.fadeToTarget ? 0 : 1));
 				if (count < 2) return 1;
 			}
-			const stride = src.stepQ16 + (src.stepRest ? 1 : 0);
 			let end = w[b + 1] * 65536;
 			const mode = (w[b] >>> 27) & 3;
+			if (src.stepQ16 < 0 || src.stepRest < 0) {
+				// A reversed one-shot runs down to the start of its source.
+				if (v.reflected || v.position >= end || (!v.exitLoop && (mode === 1 || mode === 2))) return 1;
+				const stride = (src.stepRest ? 1 : 0) - src.stepQ16;
+				if (count * stride > v.position) {
+					count = Math.trunc(v.position / stride);
+					if (count < 2) return 1;
+				}
+				continue;
+			}
+			const stride = src.stepQ16 + (src.stepRest ? 1 : 0);
 			if (!v.exitLoop && (mode === 1 || mode === 2)) {
 				const high = loopEnd(v, src);
 				// Wrap excludes the upper endpoint; ping-pong can land on it.

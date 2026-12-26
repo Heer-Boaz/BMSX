@@ -52,15 +52,15 @@ void readBadp(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
 	v.nextCode = next;
 }
 
-// Only this channel needs the full cursor at a turn or wrap. Its final
-// advance is still pending publication, including any change of direction.
-void readLoop(ApuVoiceState& v, ApuSource& src, i32* samples, u32 count, bool wrap) {
+// Only this channel needs the full cursor at a turn or wrap, or in reverse.
+// Its final advance is still pending publication, including any change of direction.
+void readCursor(ApuVoiceState& v, ApuSource& src, i32* samples, u32 count, bool wrap, bool ping) {
 	const auto low = loopStart(v, src);
 	const auto high = loopEnd(v, src);
 	for (u32 n = 0; n < count; ++n) {
 		samples[n] = sampleVoice(v, src, low, high, wrap);
 		if (n + 1 == count) publishVoice(v);
-		advanceCursor(v, src, low, high, wrap, !wrap);
+		advanceCursor(v, src, low, high, wrap, ping);
 	}
 }
 
@@ -167,9 +167,10 @@ void ApuOutputMixer::mixBlock(AudioControllerState& s, u32 count) {
 		const auto* w = v.words.data() + v.bank;
 		const auto mode = (w[0] >> 27) & 3;
 		if (src.badp) readBadp(v, src, samples.data(), count);
+		else if (src.stepQ16 < 0 || src.stepRest < 0) readCursor(v, src, samples.data(), count, false, false);
 		else if (v.reflected || (!v.exitLoop && (mode == 1 || mode == 2)
 			&& count * (src.stepQ16 + (src.stepRest != 0)) >= loopEnd(v, src) - v.position - 65536)) {
-			readLoop(v, src, samples.data(), count, mode == 1);
+			readCursor(v, src, samples.data(), count, mode == 1, mode != 1);
 		} else switch (src.format) {
 			case 0: readSpan<0>(v, src, samples.data(), count); break;
 			case 1:

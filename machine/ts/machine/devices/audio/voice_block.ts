@@ -50,15 +50,15 @@ function readBadp(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count: 
 	v.nextCode = next;
 }
 
-// Only this channel needs the full cursor at a turn or wrap. Its final
-// advance is still pending publication, including any change of direction.
-function readLoop(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count: number, wrap: boolean): void {
+// Only this channel needs the full cursor at a turn or wrap, or in reverse.
+// Its final advance is still pending publication, including any change of direction.
+function readCursor(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count: number, wrap: boolean, ping: boolean): void {
 	const low = loopStart(v, src);
 	const high = loopEnd(v, src);
 	for (let n = 0; n < count; ++n) {
 		samples[n] = sampleVoice(v, src, low, high, wrap);
 		if (n + 1 === count) publishVoice(v);
-		advanceCursor(v, src, low, high, wrap, !wrap);
+		advanceCursor(v, src, low, high, wrap, ping);
 	}
 }
 
@@ -150,9 +150,10 @@ export function renderBlock(s: AudioControllerState, sources: ApuSource[], mix: 
 		const src = sources[slot];
 		const mode = (v.words[v.bank] >>> 27) & 3;
 		if (src.badp) readBadp(v, src, samples, count);
+		else if (src.stepQ16 < 0 || src.stepRest < 0) readCursor(v, src, samples, count, false, false);
 		else if (v.reflected || (!v.exitLoop && (mode === 1 || mode === 2)
 			&& count * (src.stepQ16 + (src.stepRest ? 1 : 0)) >= loopEnd(v, src) - v.position - 65536)) {
-			readLoop(v, src, samples, count, mode === 1);
+			readCursor(v, src, samples, count, mode === 1, mode !== 1);
 		} else readSpan(v, src, samples, count);
 		if (v.words[v.bank] & 0x40000000) filterVoice(v, samples, count);
 		mixChannel(v, mix, count, (v.words[v.bank] >>> 31) !== 0, v.words[v.bank + 11] !== 0);

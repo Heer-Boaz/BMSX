@@ -597,4 +597,80 @@ test('a reflected voice and a short wrap share a block up to the alarm without l
 	assert.deepEqual(block, render(1));
 });
 
+test('a reversed one-shot shares blocks with a forward voice down to its END', () => {
+	const systemRom = Uint8Array.from({ length: 256 }, (_, i) => i * 61 + (i >>> 3));
+	const memory = new Memory({ systemRom, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
+	function render(grant: number) {
+		const mixer = new ApuOutputMixer();
+		const s = new AudioControllerState();
+		s.active = 3;
+		for (let i = 0; i < 2; ++i) {
+			const v = s.voices[i];
+			const w = v.words;
+			w[0] = i ? 0x83000000 : 0x87000000;
+			w[1] = i ? 120 : 96;
+			w[10] = i ? 0x40000000 : 0x4000;
+			w[19] = i ? 32000 : 29761;
+			v.stage = 3;
+			v.level = 8388608;
+			v.gain = 4096;
+			v.position = i ? 16384 : 95 * 65536 + 16384;
+			v.step = i ? 0x13013 : -86144;
+		}
+		mixer.rebind(s, memory);
+		const counts: number[] = [];
+		const ends: number[] = [];
+		while (s.sampleSequence < 160) {
+			mixer.publish(s);
+			const count = mixer.render(s, memory, Math.min(160 - s.sampleSequence, grant));
+			counts.push(count);
+			if (s.ended) ends.push(s.ended, s.sampleSequence);
+			s.sampleSequence += count;
+		}
+		const pcm = Array.from({ length: mixer.outputRing.queuedFrames() }, () => mixer.outputRing.readFramePacked());
+		return { counts, result: { pcm, dac: s.dac, voices: s.voices.slice(0, 2), ends } };
+	}
+	const block = render(128);
+	const single = render(1);
+	// 95.25 frames at 86144 * 29761 / 44100 of a frame per sample.
+	assert.deepEqual(single.result.ends.slice(0, 2), [1, 107]);
+	assert.equal(block.counts[0], 107);
+	assert.deepEqual(block.result, single.result);
+});
+
+test('a reversed one-shot keeps its fractional phase while the CPU sleeps', () => {
+	const wave = Array.from({ length: 48 }, (_, i) => (i * 7919) % 2001 - 1000 || 1);
+	const pcm: number[] = [];
+	for (let n = 0; ; ++n) {
+		const position = 46 * 65536 + Number(BigInt(n) * -30000n * 32000n / 44100n);
+		if (position < 0) break;
+		const i = position >>> 16, f = position & 65535;
+		pcm.push((wave[i] * (65536 - f) + wave[i + 1] * f) >> 16);
+	}
+	const { outcome: ended, sounds } = soundOutcome('reverse', setup + `
+rodata wave: i16[48] = {${wave}}
+local ack<const>: *word = 0x08000004
+local mask<const>: *word = 0x08000008
+function irq(flags)
+	apu[9] = 16
+	*ack = flags
+end
+patch(0x83000000 | wave, 48)
+put(2, 46)
+put(6, -30000)
+put(19, 32000)
+put(0x8000, 1)
+apu[12] = apu[56] + ${pcm.length + 40}
+apu[10] = 16
+*mask = 0x20
+await interrupt
+return apu[13], apu[15]`);
+	assert.deepEqual(ended, { values: [0, 1] });
+	for (const sound of sounds) {
+		const first = sound.findIndex(sample => sample !== 0) & ~1;
+		assert.ok(first >= 0);
+		assert.deepEqual(Array.from(sound.subarray(first, first + 2 * pcm.length + 2)), [...pcm.flatMap(x => [x, x]), 0, 0]);
+	}
+});
+
 sameOnNativeMachine();
