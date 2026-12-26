@@ -56,8 +56,7 @@ function velocity_system.update_fixed_point()
 	local fixed_point_components<const> = fixed_point_component_view.components
 	for index = 1, #fixed_point_components do
 		local component<const> = fixed_point_components[index]
-		local x<const> = component.fraction_x + component.velocity_x
-		local y<const> = component.fraction_y + component.velocity_y
+		local x<const>, y<const> = component:travel(1)
 		local delta_x<const> = x // 0x100
 		local delta_y<const> = y // 0x100
 		local committed = true

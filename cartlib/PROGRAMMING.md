@@ -2150,6 +2150,27 @@ end
 The caller owns `found` and can use it again. An actor whose own collider is on one of the
 layers finds itself as well. Shapes that only touch at their edges do not overlap.
 
+## Where something will be
+
+The velocity components in `cartlib/physics` say where their owner comes with
+`position_after(updates)`: by the same steps and with the same rounding as when they move it.
+They take it that nothing else changes the speed or stands in the way. A gunner who aims
+ahead of a runner looks where the runner is by the time that the bullet gets there:
+
+```lua
+local updates<const> = distance // bullet_speed
+local x<const>, y<const> = runner.velocity:position_after(updates)
+```
+
+A jump that falls is as sure as that. A runner can turn, and what a runner is likely to do is
+for the cart to say: ask for another place, or for more than one.
+
+Where something is, which shape it has by then and whether two shapes touch are three
+questions. Something that ducks stays in its place but gets another shape. Take the shape from
+the same table as the move itself, and ask `collision_2d.overlap` for each update in which an
+attack can hit. The first one that answers says when it lands, and that is worth more than
+whether it does: a blow that lands sooner than that of the other comes first.
+
 ## Behaviour-tree work for a number of updates
 
 To repeat a task for a number of updates, run it beside a `wait`. The task needs no
