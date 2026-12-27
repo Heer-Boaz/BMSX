@@ -41,7 +41,6 @@ local sweep_x<const> = function(self, collision_world, start_x, start_y, delta_x
 	local tile_origin_y<const> = collision_world.tile_origin_y
 	local collision_flags_at_tile<const> = collision_world.collision_flags_at_tile
 	local collision_mask<const> = self.collision_mask
-	local include_elevators<const> = self.include_elevators
 	local first_tile_y<const> = ((start_y + self.footprint_top - tile_origin_y) // tile_size) + 1
 	local last_tile_y<const> = ((start_y + self.footprint_bottom - 1 - tile_origin_y) // tile_size) + 1
 
@@ -55,8 +54,7 @@ local sweep_x<const> = function(self, collision_world, start_x, start_y, delta_x
 		local last_tile_x<const> = ((target_x + footprint_right - 1 - tile_origin_x) // tile_size) + 1
 		for tile_x = first_tile_x, last_tile_x do
 			for tile_y = first_tile_y, last_tile_y do
-				if (collision_flags_at_tile(collision_world, tile_x, tile_y, include_elevators)
-					& collision_mask) ~= 0 then
+				if (collision_flags_at_tile(collision_world, tile_x, tile_y) & collision_mask) ~= 0 then
 					return tile_origin_x + ((tile_x - 1) * tile_size) - footprint_right, contact_right
 				end
 			end
@@ -71,8 +69,7 @@ local sweep_x<const> = function(self, collision_world, start_x, start_y, delta_x
 		local last_tile_x<const> = ((target_x + footprint_left - tile_origin_x) // tile_size) + 1
 		for tile_x = first_tile_x, last_tile_x, -1 do
 			for tile_y = first_tile_y, last_tile_y do
-				if (collision_flags_at_tile(collision_world, tile_x, tile_y, include_elevators)
-					& collision_mask) ~= 0 then
+				if (collision_flags_at_tile(collision_world, tile_x, tile_y) & collision_mask) ~= 0 then
 					return tile_origin_x + (tile_x * tile_size) - footprint_left, contact_left
 				end
 			end
@@ -96,7 +93,6 @@ local sweep_y<const> = function(self, collision_world, start_x, start_y, delta_y
 	local tile_origin_y<const> = collision_world.tile_origin_y
 	local collision_flags_at_tile<const> = collision_world.collision_flags_at_tile
 	local collision_mask<const> = self.collision_mask
-	local include_elevators<const> = self.include_elevators
 	local first_tile_x<const> = ((start_x + self.footprint_left - tile_origin_x) // tile_size) + 1
 	local last_tile_x<const> = ((start_x + self.footprint_right - 1 - tile_origin_x) // tile_size) + 1
 
@@ -110,8 +106,7 @@ local sweep_y<const> = function(self, collision_world, start_x, start_y, delta_y
 		local last_tile_y<const> = ((target_y + footprint_bottom - 1 - tile_origin_y) // tile_size) + 1
 		for tile_y = first_tile_y, last_tile_y do
 			for tile_x = first_tile_x, last_tile_x do
-				if (collision_flags_at_tile(collision_world, tile_x, tile_y, include_elevators)
-					& collision_mask) ~= 0 then
+				if (collision_flags_at_tile(collision_world, tile_x, tile_y) & collision_mask) ~= 0 then
 					return tile_origin_y + ((tile_y - 1) * tile_size) - footprint_bottom, contact_down
 				end
 			end
@@ -126,8 +121,7 @@ local sweep_y<const> = function(self, collision_world, start_x, start_y, delta_y
 		local last_tile_y<const> = ((target_y + footprint_top - tile_origin_y) // tile_size) + 1
 		for tile_y = first_tile_y, last_tile_y, -1 do
 			for tile_x = first_tile_x, last_tile_x do
-				if (collision_flags_at_tile(collision_world, tile_x, tile_y, include_elevators)
-					& collision_mask) ~= 0 then
+				if (collision_flags_at_tile(collision_world, tile_x, tile_y) & collision_mask) ~= 0 then
 					return tile_origin_y + (tile_y * tile_size) - footprint_top, contact_up
 				end
 			end
@@ -150,7 +144,6 @@ function kinematic_movement_component.new(owner, profile)
 	self.world_right = profile.world_right
 	self.world_bottom = profile.world_bottom
 	self.collision_mask = profile.collision_mask
-	self.include_elevators = profile.include_elevators
 	self.collision_world = profile.collision_world
 	self.contacts = 0
 	return self
@@ -255,12 +248,7 @@ function kinematic_movement_component:has_support_ahead(direction_x, ahead, belo
 	local tile_x<const> = ((world_x - collision_world.tile_origin_x) // tile_size) + 1
 	local tile_y<const> = ((spatial.woy + self.footprint_bottom + below - collision_world.tile_origin_y)
 		// tile_size) + 1
-	local flags<const> = collision_world.collision_flags_at_tile(
-		collision_world,
-		tile_x,
-		tile_y,
-		self.include_elevators
-	)
+	local flags<const> = collision_world.collision_flags_at_tile(collision_world, tile_x, tile_y)
 	return (flags & self.collision_mask) ~= 0
 end
 
