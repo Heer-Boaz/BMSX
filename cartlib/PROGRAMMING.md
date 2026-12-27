@@ -2448,6 +2448,28 @@ start of a move, decide when the actor acts on it. `observe` what the actor has 
 the moment that he noticed it. `expect` fills the same table each time, so keep a value
 elsewhere when it must last longer.
 
+The same model lets an actor learn from what it tries itself. Write down how the player met an
+attack, and make what gets past that come more often:
+
+```lua
+self.answers:observe({}, 'guards_low') -- one of { 'guards_low', 'guards_high', 'dodges' }
+```
+```lua
+{ type = 'weighted_random_selector', choices = {
+	{ weight = 2, child = sweep, consideration = function(self)
+		return 1 - self.answers:expect({}).guards_low
+	end },
+	{ weight = 2, child = overhead, consideration = function(self)
+		return 1 - self.answers:expect({}).guards_high
+	end },
+} }
+```
+
+Count what the player does and not which attack worked. A low guard says something about every low
+attack, so one sweep that was stopped is enough to think again about all of them. And leave the
+choice a matter of chance: who always takes what worked best is easy to see through, and never finds
+out that the player has changed.
+
 ## Dispatcher and clock integration
 
 These are library policies. A hardware-owning program can instead implement
