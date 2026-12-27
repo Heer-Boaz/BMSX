@@ -1,6 +1,7 @@
 -- GEO's translated instances consume retained binary32 geometry. This owner
 -- converts the admitted local shape through a basis only; instance origin is
--- staged separately. Bounds are reduced from the exact stored F32 vertices.
+-- staged separately. Bounds are reduced from the exact stored F32 vertices. A line has no width,
+-- so GEO finds no overlap with it; `trace_line` works it out here.
 local shape_geometry<const> = {}
 
 struct collider_geo_shape
@@ -26,6 +27,67 @@ function shape_geometry.bounds(descriptor_address)
 	local shape<const>: *collider_geo_shape = descriptor_address
 	local bounds<const>: *collider_geo_bounds = descriptor_address + shape->bounds_offset
 	return bounds->left, bounds->top, bounds->right, bounds->bottom
+end
+
+-- The part of the line inside a box, as the shares of its length where it comes in and goes out.
+-- Nothing if it only touches the box, or misses it.
+local cross_box<const> = function(box_address, x, y, dx, dy)
+	local box<const>: *collider_geo_bounds = box_address
+	local enter, leave = 0, 1
+	local left<const>, top<const>, right<const>, bottom<const> = box->left, box->top, box->right, box->bottom
+	if dx == 0 then
+		if x <= left or x >= right then return end
+	else
+		local to_left<const>, to_right<const> = (left - x) / dx, (right - x) / dx
+		enter, leave = math.max(enter, math.min(to_left, to_right)), math.min(leave, math.max(to_left, to_right))
+	end
+	if dy == 0 then
+		if y <= top or y >= bottom then return end
+	else
+		local to_top<const>, to_bottom<const> = (top - y) / dy, (bottom - y) / dy
+		enter, leave = math.max(enter, math.min(to_top, to_bottom)), math.min(leave, math.max(to_top, to_bottom))
+	end
+	if enter < leave then return enter, leave end
+end
+
+local trace_piece<const> = function(descriptor_address, x, y, dx, dy)
+	local shape<const>: *collider_geo_shape = descriptor_address
+	local enter, leave = cross_box(descriptor_address + shape->bounds_offset, x, y, dx, dy)
+	if enter == nil or shape->kind == 1 then return enter end
+	local vertices<const>: *collider_geo_vertex = descriptor_address + shape->data_offset
+	local last<const> = shape->count - 1
+	local from_x, from_y = vertices[last].x, vertices[last].y
+	for index = 0, last do
+		local to_x<const>, to_y<const> = vertices[index].x, vertices[index].y
+		local edge_x<const>, edge_y<const> = to_x - from_x, to_y - from_y
+		-- The inside is where this is positive; along the line it goes up or down by `change`.
+		local depth<const> = edge_x * (y - from_y) - edge_y * (x - from_x)
+		local change<const> = edge_x * dy - edge_y * dx
+		if change > 0 then
+			enter = math.max(enter, -depth / change)
+		elseif change < 0 then
+			leave = math.min(leave, -depth / change)
+		elseif depth <= 0 then
+			return
+		end
+		if enter >= leave then return end
+		from_x, from_y = to_x, to_y
+	end
+	return enter
+end
+
+-- The share of the line from (x, y) to (x + dx, y + dy) before it comes into the shape.
+function shape_geometry.trace_line(descriptor_address, x, y, dx, dy)
+	local shape<const>: *collider_geo_shape = descriptor_address
+	if shape->kind ~= 4 then return trace_piece(descriptor_address, x, y, dx, dy) end
+	if cross_box(descriptor_address + shape->bounds_offset, x, y, dx, dy) == nil then return end
+	local pieces<const> = descriptor_address + shape->data_offset
+	local nearest
+	for index = 0, shape->count - 1 do
+		local part<const> = trace_piece(pieces + index * 16, x, y, dx, dy)
+		if part and (nearest == nil or part < nearest) then nearest = part end
+	end
+	return nearest
 end
 
 local finish_piece<const> = function(descriptor_address, bounds_address, vertices_address, count)

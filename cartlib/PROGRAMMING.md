@@ -2151,6 +2151,41 @@ end
 The caller owns `found` and can use it again. An actor whose own collider is on one of the
 layers finds itself as well. Shapes that only touch at their edges do not overlap.
 
+## Asking what is in between
+
+`trace_line` follows a line and says what it comes across first. A guard who looks for the
+player asks it of the walls, a gun that hits at once asks it of all that can stop a bullet:
+
+```lua
+local can_see<const> = world_query_2d.trace_line(eye_x, eye_y, hero_x, hero_y, layer_wall) == nil
+
+local part<const>, hit<const> = world_query_2d.trace_line(x, y, aim_x, aim_y, layer_wall | layer_enemy)
+if part then
+	spark(x + (aim_x - x) * part, y + (aim_y - y) * part)
+	if hit.layer == layer_enemy then hit.owner:hurt() end
+end
+```
+
+`part` is the share of the line up to there: 0 when it begins inside something, and nil when
+nothing is in the way. The line ends where you say, so what stands further away does not count.
+Something that it only touches at the edge or at a corner does not stop it. An actor whose own
+collider is on one of the layers is in its own way.
+
+There are three of them, which answer in the same way:
+
+- `world_query_2d.trace_line` asks the active colliders, where they are now, and also gives the
+  collider;
+- `collision_2d.trace_line` asks one shape at a place of your choice, so also where something was
+  or will be;
+- `tile_query_2d.trace_line` asks a world of tiles, the same one that
+  `kinematic_movement_component` moves in: an object with `tile_size`, `tile_origin_x`,
+  `tile_origin_y` and `collision_flags_at_tile(self, tile_x, tile_y)`. It asks only for the tiles
+  on the line.
+
+A lift or a door that moves in a world of tiles can answer in either way: with flags of its own in
+`collision_flags_at_tile`, or as a collider. Whoever goes by the flags chooses with its mask what
+is in its way.
+
 ## Where something will be
 
 The velocity components in `cartlib/physics` say where their owner comes with

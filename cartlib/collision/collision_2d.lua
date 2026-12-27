@@ -1,11 +1,13 @@
 -- collision_2d.lua
--- What overlaps what, answered by GEO. `overlap` and `find_overlaps` take a shape and a
--- place, so they answer for any place: where something was, is or may come to stand. They
--- know nothing of the world; overlap_2d_system and world_query_2d ask for what is in it.
+-- What overlaps what, answered by GEO, and what a line comes across. The questions take a
+-- shape and a place, so they answer for any place: where something was, is or may come to
+-- stand. They know nothing of the world; overlap_2d_system and world_query_2d ask for what is
+-- in it.
 
 local collision_2d<const> = {}
 local irq<const> = require('cartlib/irq')
 local irq_source<const> = require('cartlib/irq/source')
+local shape_geometry<const> = require('cartlib/collision/shape_geometry')
 
 local geo_overlap_candidate_param0<const> = 0x00000001 | 0x00000000 | 0x00000000 | 0x00000000
 local geo_overlap_full_pass_param0<const> = 0x00000003 | 0x00000004 | 0x00000000 | 0x00000000
@@ -348,6 +350,12 @@ function collision_2d.find_overlaps(shape, x, y, colliders, layers, found)
 	end
 	for index = #found, found_count + 1, -1 do found[index] = nil end
 	return found_count
+end
+
+-- How far does a line come before it goes into `shape` at that place? Gives the share of its length,
+-- from 0 when it begins inside to nearly 1, or nil when it goes past or only touches the edge.
+function collision_2d.trace_line(x0, y0, x1, y1, shape, x, y)
+	return shape_geometry.trace_line(shape, x0 - x, y0 - y, x1 - x0, y1 - y0)
 end
 
 return collision_2d
