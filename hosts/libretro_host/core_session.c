@@ -266,6 +266,9 @@ bool core_session_environment(unsigned command, void* data) {
 		case RETRO_ENVIRONMENT_SET_MESSAGE:
 			video_presenter_post_message((const struct retro_message*)data);
 			return true;
+		case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE:
+			*(int*)data = RETRO_AV_ENABLE_AUDIO | (video_presenter_frame_enabled() ? RETRO_AV_ENABLE_VIDEO : 0);
+			return true;
 		case RETRO_ENVIRONMENT_GET_CAN_DUPE: {
 			bool* can_duplicate = (bool*)data;
 			*can_duplicate = true;

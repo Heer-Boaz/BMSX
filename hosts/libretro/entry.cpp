@@ -1354,6 +1354,9 @@ void retro_run(void) {
 			g_video_presenter->showResourceUsageGizmo = g_resource_usage_gizmo_enabled;
 		}
 	}
+	int avEnable;
+	g_video_presenter->presentToBackbuffer =
+		!environ_cb(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &avEnable) || (avEnable & RETRO_AV_ENABLE_VIDEO) != 0;
 	const bool hardware_frame = isHardwareBackendActive();
 #if BMSX_ENABLE_GLES2
 	if (hardware_frame) {

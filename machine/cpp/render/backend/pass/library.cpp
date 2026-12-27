@@ -194,11 +194,11 @@ void setDeviceQuantizeGraph(RenderPassDef& desc) {
 }
 
 bool shouldExecuteAutoPresentPass(VideoPresenter* presenter, void*) {
-	return !presenter->crtActive();
+	return presenter->presentToBackbuffer && !presenter->crtActive();
 }
 
 bool shouldExecuteAutoCRTPass(VideoPresenter* presenter, void*) {
-	return presenter->crtActive();
+	return presenter->presentToBackbuffer && presenter->crtActive();
 }
 
 bool shouldExecuteDeviceQuantizePass(VideoPresenter* presenter, void*) {

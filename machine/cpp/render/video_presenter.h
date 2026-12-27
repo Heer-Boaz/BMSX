@@ -102,6 +102,8 @@ public:
 	// ─────────────────────────────────────────────────────────────────────────
 	// Post-processing settings
 	// ─────────────────────────────────────────────────────────────────────────
+	// Hosts catching up can discard output while GX and presentation history advance.
+	bool presentToBackbuffer = true;
 	bool crt_postprocessing_enabled = true;
 	DeviceQuantizeMode deviceQuantizeMode() const { return m_deviceQuantizeMode; }
 	u64 deviceQuantizeConfigurationRevision() const { return m_deviceQuantizeConfigurationRevision; }

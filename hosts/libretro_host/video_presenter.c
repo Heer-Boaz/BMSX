@@ -1572,6 +1572,10 @@ void video_presenter_begin_frame(bool drop_presentation) {
 	presenter->frame_timing->current_swap_ran = false;
 }
 
+bool video_presenter_frame_enabled(void) {
+	return !g_presenter.drop_presentation;
+}
+
 bool video_presenter_end_frame(void) {
 	return g_presenter.presented_frame;
 }
