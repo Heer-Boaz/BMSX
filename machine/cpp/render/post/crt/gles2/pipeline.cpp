@@ -91,11 +91,11 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 		"#define u_enableNoise %s\n#define u_enableColorBleed %s\n"
 		"#define u_enableScanlines %s\n#define u_enableBlur %s\n"
 		"#define u_enableGlow %s\n#define u_enableFringing %s\n#define u_enableAperture %s\n"
-		"#define BMSX_CRT_NOISE_REPEAT %u\n#define BMSX_CRT_SCALE %u\n",
+		"#define BMSX_CRT_NOISE_SIZE vec2(%u.0, %u.0)\n#define BMSX_CRT_SCALE %u\n",
 		(effects & 1u) ? "true" : "false", (effects & 2u) ? "true" : "false",
 		(effects & 4u) ? "true" : "false", (effects & 8u) ? "true" : "false",
 		(effects & 16u) ? "true" : "false", (effects & 32u) ? "true" : "false",
-		(effects & 64u) ? "true" : "false", (effects >> 7u) & 1u, ((effects >> 8u) & 1u) + 1u);
+		(effects & 64u) ? "true" : "false", NOISE_WIDTH, NOISE_HEIGHT, (effects >> 7u) + 1u);
 	pipeline.program = backend.buildProgram(kCRTVertexShader, kCRTFragmentShader, "crt", defines);
 
 	pipeline.attrib_pos = glGetAttribLocation(pipeline.program, "a_position");
@@ -124,7 +124,7 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 	}
 }
 
-// One program per combination of effects, noise addressing and scale.
+// One program per combination of effects and scale.
 static CRTGLES2Program& crtProgram(OpenGLES2Backend& backend, CRTGLES2State& pipeline, const CRTPipelineState& state) {
 	const auto& options = state.options;
 	const u32 effects = static_cast<u32>(options.applyNoise)
@@ -134,12 +134,7 @@ static CRTGLES2Program& crtProgram(OpenGLES2Backend& backend, CRTGLES2State& pip
 		| (static_cast<u32>(options.applyGlow) << 4u)
 		| (static_cast<u32>(options.applyFringing) << 5u)
 		| (static_cast<u32>(options.applyAperture) << 6u);
-	// In this domain the unwrapped integer texel plus its half-texel center
-	// remains exact in mediump. Larger sources keep the integer address reduction.
-	const bool repeatNoise = options.applyNoise
-		&& state.srcWidth <= static_cast<i32>(NOISE_WIDTH)
-		&& state.srcHeight <= static_cast<i32>(NOISE_HEIGHT);
-	const u32 programKey = effects | (static_cast<u32>(repeatNoise) << 7u) | (static_cast<u32>(state.scale - 1) << 8u);
+	const u32 programKey = effects | (static_cast<u32>(state.scale - 1) << 7u);
 	auto& program = pipeline.programs[programKey];
 	if (program.program == 0) initializeCrtProgram(backend, program, programKey);
 	return program;

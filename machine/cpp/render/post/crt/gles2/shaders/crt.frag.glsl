@@ -5,7 +5,7 @@ uniform vec2 u_srcResolution;
 uniform vec2 u_srcTexel;
 
 uniform sampler2D u_noise;
-uniform vec2 u_noiseOffset;
+varying vec2 v_noiseUv;
 
 // The program owner supplies the seven effect switches and BMSX_CRT_SCALE, the
 // target pixels per source pixel, as compile-time definitions.
@@ -118,13 +118,8 @@ vec3 applyFringing(vec3 color, vec2 uv, float centerGreen, float contrast, float
 	return mix(color, fringed, mixAmount);
 }
 
-vec3 applyNoise(vec3 color, vec2 sourcePixel){
-	// One grain per target pixel.
-	ivec2 coord = ivec2(sourcePixel * TARGET_SCALE) + ivec2(u_noiseOffset);
-#if !BMSX_CRT_NOISE_REPEAT
-	coord -= (coord / ivec2(512, 256)) * ivec2(512, 256);
-#endif
-	vec2 grain = texture2D(u_noise, (vec2(coord) + vec2(0.5)) / vec2(512.0, 256.0)).rg - vec2(0.5);
+vec3 applyNoise(vec3 color){
+	vec2 grain = texture2D(u_noise, v_noiseUv).rg - vec2(0.5);
 	float lum      = dot(color, LUMA);
 	float n        = mix(grain.r, grain.g, 0.35);
 	float k        = smoothstep(BLACK_CUTOFF, BLACK_SOFT, lum);
@@ -174,7 +169,7 @@ void main(){
 		color += u_glowColor * b * k;
 	}
 
-	if (u_enableNoise) color += applyNoise(color, sourcePixel);
+	if (u_enableNoise) color += applyNoise(color);
 
 	float lumFinal = dot(color, LUMA);
 	float keep     = smoothstep(BLACK_CUTOFF, BLACK_SOFT, lumFinal);
