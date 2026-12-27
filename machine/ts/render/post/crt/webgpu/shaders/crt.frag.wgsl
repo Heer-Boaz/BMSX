@@ -12,6 +12,7 @@ struct CRTUniforms {
 @group(0) @binding(1) var u_texture: texture_2d<f32>;
 @group(0) @binding(2) var u_sampler: sampler;
 @group(0) @binding(3) var u_noise: texture_2d<f32>;
+@group(0) @binding(4) var u_noiseSampler: sampler;
 
 const LUMA = vec3<f32>(0.299, 0.587, 0.114);
 const APERTURE_STRENGTH = 0.08;
@@ -104,10 +105,8 @@ fn applyFringing(color: vec3<f32>, uv: vec2<f32>, centerGreen: f32, contrast: f3
 	return mix(color, fringed, mixAmount);
 }
 
-fn applyNoise(color: vec3<f32>, sourcePixel: vec2<f32>) -> vec3<f32> {
-	// One grain per target pixel.
-	let coord = (vec2<u32>(sourcePixel * u.params.w) + vec2<u32>(vec2<f32>(u.flags0.x, u.params.z))) % vec2<u32>(512, 256);
-	let grain = textureLoad(u_noise, vec2<i32>(coord), 0).rg - vec2<f32>(0.5);
+fn applyNoise(color: vec3<f32>, noiseUv: vec2<f32>) -> vec3<f32> {
+	let grain = textureSampleLevel(u_noise, u_noiseSampler, noiseUv, 0.0).rg - vec2<f32>(0.5);
 	let lum = dot(color, LUMA);
 	let n = mix(grain.r, grain.g, 0.35);
 	let k = smoothstep(BLACK_CUTOFF, BLACK_SOFT, lum);
@@ -116,7 +115,7 @@ fn applyNoise(color: vec3<f32>, sourcePixel: vec2<f32>) -> vec3<f32> {
 }
 
 @fragment
-fn main(@location(0) uv: vec2<f32>, @location(1) nearBefore: vec2<f32>, @location(2) nearAfter: vec2<f32>) -> @location(0) vec4<f32> {
+fn main(@location(0) uv: vec2<f32>, @location(1) nearBefore: vec2<f32>, @location(2) nearAfter: vec2<f32>, @location(3) noiseUv: vec2<f32>) -> @location(0) vec4<f32> {
 	let sourcePixel = uv * u.src.xy;
 	var bc: BlurContrast;
 	if (enabled(u.flags1.x) || enabled(u.flags1.z) || enabled(u.flags1.w) || enabled(u.flags0.w)) {
@@ -159,7 +158,7 @@ fn main(@location(0) uv: vec2<f32>, @location(1) nearBefore: vec2<f32>, @locatio
 	}
 
 	if (enabled(u.flags0.y)) {
-		color += applyNoise(color, sourcePixel);
+		color += applyNoise(color, noiseUv);
 	}
 
 	let keep = smoothstep(BLACK_CUTOFF, BLACK_SOFT, dot(color, LUMA));

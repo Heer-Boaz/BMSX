@@ -87,6 +87,7 @@ function createCrtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
 			{ binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
 			{ binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
 			{ binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+			{ binding: 4, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
 		],
 	});
 }
@@ -106,7 +107,7 @@ function presentBindGroupForTexture(device: GPUDevice, layout: GPUBindGroupLayou
 	return cache.bindGroup as GPUBindGroup;
 }
 
-function crtBindGroupForTexture(device: GPUDevice, layout: GPUBindGroupLayout, uniformBuffer: GPUBuffer, sampler: GPUSampler, cache: TextureBindCache, texture: GPUTexture, noiseView: GPUTextureView): GPUBindGroup {
+function crtBindGroupForTexture(device: GPUDevice, layout: GPUBindGroupLayout, uniformBuffer: GPUBuffer, sampler: GPUSampler, cache: TextureBindCache, texture: GPUTexture, noiseView: GPUTextureView, noiseSampler: GPUSampler): GPUBindGroup {
 	if (cache.texture !== texture) {
 		cache.texture = texture;
 		cache.view = texture.createView();
@@ -117,6 +118,7 @@ function crtBindGroupForTexture(device: GPUDevice, layout: GPUBindGroupLayout, u
 				{ binding: 1, resource: cache.view },
 				{ binding: 2, resource: sampler },
 				{ binding: 3, resource: noiseView },
+				{ binding: 4, resource: noiseSampler },
 			],
 		});
 	}
@@ -146,6 +148,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	let crtPipeline: GPURenderPipeline;
 	let sampler: GPUSampler;
 	let crtSampler: GPUSampler;
+	let noiseSampler: GPUSampler;
 	let uniformBuffer: GPUBuffer;
 	let noiseTexture: GPUTexture;
 	let noiseView: GPUTextureView;
@@ -177,6 +180,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 		sampler = wgpu.device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
 		// The blur tap magnifies linearly; the CRT shader biases its nearest taps into minification.
 		crtSampler = wgpu.device.createSampler({ magFilter: 'linear', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+		noiseSampler = wgpu.device.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat' });
 		uniformBuffer = wgpu.device.createBuffer({ size: CRT_UNIFORM_FLOATS * Float32Array.BYTES_PER_ELEMENT, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 		// The noise the CRT pass binds is built with the passes when the presenter's options ask
 		// for that pass, not in the first frame that draws with it.
@@ -257,7 +261,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 			}
 			writeCrtUniforms(crtUniformScratch, state, crtSourceTexelX, crtSourceTexelY);
 			wgpu.device.queue.writeBuffer(uniformBuffer, 0, crtUniformScratch);
-			const bindGroup = crtBindGroupForTexture(wgpu.device, crtLayout, uniformBuffer, crtSampler, crtCache, state.colorTex as GPUTexture, crtNoiseView(wgpu));
+			const bindGroup = crtBindGroupForTexture(wgpu.device, crtLayout, uniformBuffer, crtSampler, crtCache, state.colorTex as GPUTexture, crtNoiseView(wgpu), noiseSampler);
 			renderFullscreen(backend, crtPipeline, bindGroup, wgpu.context.getCurrentTexture());
 		},
 	});

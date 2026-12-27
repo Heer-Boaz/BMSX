@@ -1,5 +1,5 @@
 import { crtNoiseTextureBytes, CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT } from '../noise';
-import { RGBA8_LINEAR_TEXTURE_PARAMS } from '../../../backend/texture_params';
+import { RGBA8_LINEAR_TEXTURE_PARAMS, TEXTURE_WRAP_REPEAT } from '../../../backend/texture_params';
 import type { RenderPassLibrary } from '../../../backend/pass/library';
 import type { RenderPassStateRegistry } from '../../../backend/backend';
 import type { WebGLBackend } from '../../../backend/webgl/backend';
@@ -43,7 +43,11 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	const crtGlowColorScratch = new Float32Array(3);
 	function noiseTexture(backend: WebGLBackend): WebGLTexture {
 		if (crtNoiseTexture === undefined)
-			crtNoiseTexture = backend.createTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT, RGBA8_LINEAR_TEXTURE_PARAMS);
+			crtNoiseTexture = backend.createTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT, {
+				...RGBA8_LINEAR_TEXTURE_PARAMS,
+				wrapS: TEXTURE_WRAP_REPEAT,
+				wrapT: TEXTURE_WRAP_REPEAT,
+			});
 		return crtNoiseTexture;
 	}
 	function bindCRTUniforms(backend: WebGLBackend, state: RenderPassStateRegistry['crt']): void {

@@ -8,7 +8,7 @@ uniform vec2 u_srcTexel;
 uniform float u_targetScale;
 
 uniform sampler2D u_noise;
-uniform vec2 u_noiseOffset;
+in vec2 v_noiseUv;
 
 uniform bool u_enableNoise;
 uniform bool u_enableColorBleed;
@@ -120,11 +120,8 @@ vec3 applyFringing(vec3 color, vec2 uv, float centerGreen, float contrast, float
 	return mix(color, fringed, mixAmount);
 }
 
-vec3 applyNoise(vec3 color, vec2 sourcePixel){
-	// One grain per target pixel.
-	ivec2 coord = ivec2(sourcePixel * u_targetScale) + ivec2(u_noiseOffset);
-	coord -= (coord / ivec2(512, 256)) * ivec2(512, 256);
-	vec2 grain = texture(u_noise, (vec2(coord) + vec2(0.5)) / vec2(512.0, 256.0)).rg - vec2(0.5);
+vec3 applyNoise(vec3 color){
+	vec2 grain = texture(u_noise, v_noiseUv).rg - vec2(0.5);
 	float lum      = dot(color, LUMA);
 	float n        = mix(grain.r, grain.g, 0.35);
 	float k        = smoothstep(BLACK_CUTOFF, BLACK_SOFT, lum);
@@ -174,7 +171,7 @@ void main(){
 		color += u_glowColor * b * k;
 	}
 
-	if (u_enableNoise) color += applyNoise(color, sourcePixel);
+	if (u_enableNoise) color += applyNoise(color);
 
 	float lumFinal = dot(color, LUMA);
 	float keep     = smoothstep(BLACK_CUTOFF, BLACK_SOFT, lumFinal);
