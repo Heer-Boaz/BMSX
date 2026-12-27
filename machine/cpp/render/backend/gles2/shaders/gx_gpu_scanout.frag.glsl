@@ -71,14 +71,11 @@ vec4 outputPixel(int outputX, int outputY) {
 }
 
 void main() {
-#if defined(GX_GPU_INTERLACED_WEAVE)
+#if defined(GX_GPU_INTERLACED_FIELD_SHOW)
+	// u_interlace: stored row of the first field line, output height, width, field.
 	int outputY = u_interlace.y - 1 - int(gl_FragCoord.y);
-	int field = outputY - (outputY / 2) * 2;
-	int fieldLine = outputY / 2;
-	int fieldHeight = field == 0 ? u_interlace.x : u_interlace.w;
-	int fieldOffset = field == 0 ? 0 : u_interlace.x;
-	int storedY = fieldOffset + fieldHeight - 1 - fieldLine;
-	gl_FragColor = texture2D(u_vram, vec2(gl_FragCoord.x / float(u_interlace.z), (float(storedY) + 0.5) / float(u_interlace.y)));
+	int fieldLine = outputY < u_interlace.w ? 0 : (outputY - u_interlace.w) / 2;
+	gl_FragColor = texture2D(u_vram, vec2(gl_FragCoord.x / float(u_interlace.z), (float(u_interlace.x - fieldLine) + 0.5) / float(u_interlace.y)));
 #elif defined(GX_GPU_INTERLACED_FIELD)
 	int storageY = int(gl_FragCoord.y);
 	int localStorageY = storageY - u_interlace.w;

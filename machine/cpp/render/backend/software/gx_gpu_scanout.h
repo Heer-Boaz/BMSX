@@ -9,12 +9,11 @@ struct GxGpuPipelineState;
 struct GxGpuSoftwareState;
 
 void scanoutGxGpuSoftwareVram(
-	GxGpuSoftwareState& software,
+	const GxGpuSoftwareState& software,
 	u32* pixels,
 	i32 pixelsPerRow,
 	const GxGpuPipelineState& state,
-	const GxGpuPcrtcScanout& scanout,
-	u64 vramReplacementSerial
+	const GxGpuPcrtcScanout& scanout
 );
 
 } // namespace bmsx

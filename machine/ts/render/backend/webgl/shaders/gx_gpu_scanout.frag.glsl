@@ -5,10 +5,13 @@ precision highp int;
 out vec4 outputColor;
 
 uniform sampler2D u_vram;
+uniform uvec4 u_interlace;
+
+// The program that shows a stored field reads no circuit: a std140 block is in use even when nothing reads it.
+#if !defined(GX_GPU_INTERLACED_FIELD_SHOW)
 layout(std140) uniform GxGpuScanoutCircuit {
 	uvec4 u_circuit[4];
 };
-uniform uvec4 u_interlace;
 
 uint rawWordAtAddress(uint address) {
 	uint wrappedAddress = address & GX_GPU_VRAM_PHYSICAL_WORD_MASK;
@@ -52,16 +55,14 @@ vec4 outputPixel(uint outputX, uint outputY) {
 #endif
 	return vec4(pixel) / 255.0;
 }
+#endif
 
 void main() {
-#if defined(GX_GPU_INTERLACED_WEAVE)
+#if defined(GX_GPU_INTERLACED_FIELD_SHOW)
+	// u_interlace: stored row of the first field line, output height, width, field.
 	uint outputY = u_interlace.y - 1u - uint(gl_FragCoord.y);
-	uint field = outputY & 1u;
-	uint fieldLine = outputY >> 1u;
-	uint fieldHeight = field == 0u ? u_interlace.x : u_interlace.w;
-	uint fieldOffset = field == 0u ? 0u : u_interlace.x;
-	uint storedY = fieldOffset + fieldHeight - 1u - fieldLine;
-	outputColor = texelFetch(u_vram, ivec2(int(uint(gl_FragCoord.x)), int(storedY)), 0);
+	uint fieldLine = outputY < u_interlace.w ? 0u : (outputY - u_interlace.w) >> 1u;
+	outputColor = texelFetch(u_vram, ivec2(int(uint(gl_FragCoord.x)), int(u_interlace.x - fieldLine)), 0);
 #elif defined(GX_GPU_INTERLACED_FIELD)
 	uint storageY = uint(gl_FragCoord.y);
 	uint localStorageY = storageY - u_interlace.w;

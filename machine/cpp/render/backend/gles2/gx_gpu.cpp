@@ -72,8 +72,8 @@ constexpr i32 kGxGpuReadbackPackWidth = 512;
 constexpr u32 kGxGpuFullDrawingAreaTopLeftWord = 0u;
 constexpr u32 kGxGpuFullDrawingAreaBottomRightWord = (static_cast<u32>(kGxGpuVramXAddressPeriod) - 1u) | ((static_cast<u32>(kGxGpuVramYAddressPeriod) - 1u) << 10u);
 constexpr char kGxGpuFixedColorPlaneShaderDefine[] = "#define GX_GPU_FIXED_COLOR_PLANE 1\n";
-constexpr char kGxGpuScanoutWeaveShaderDefines[] =
-	"#define GX_GPU_INTERLACED_WEAVE 1\n#define GX_GPU_SCANOUT_STORAGE_PATH 6\n";
+constexpr char kGxGpuScanoutFieldShowShaderDefines[] =
+	"#define GX_GPU_INTERLACED_FIELD_SHOW 1\n#define GX_GPU_SCANOUT_STORAGE_PATH 6\n";
 constexpr char kGxGpuCpuUploadShaderDefine[] = "#define GX_GPU_CPU_UPLOAD_SOURCE 1\n";
 constexpr char kGxGpuInterlacedFieldShaderDefine[] = "#define GX_GPU_INTERLACED_FIELD 1\n";
 constexpr char kGxGpuFramebufferFetchArmShaderDefine[] = "#define GX_GPU_FRAMEBUFFER_FETCH_ARM 1\n";
@@ -322,7 +322,7 @@ struct OpenGLES2GxGpuState {
 	GxGpuTransferProgram cpuUploadProgram{};
 	std::array<GxGpuScanoutProgram, kGxGpuScanoutProgramCount> scanoutPrograms{};
 	std::array<GxGpuScanoutProgram, kGxGpuScanoutProgramCount> scanoutFieldPrograms{};
-	GLuint scanoutWeaveProgram = 0;
+	GLuint scanoutFieldShowProgram = 0;
 	GLuint readbackProgram = 0;
 	GLES2Texture vramTexture{};
 	GLES2Texture vramSampleTexture{};
@@ -341,7 +341,7 @@ struct OpenGLES2GxGpuState {
 	GLuint scanoutFieldsFramebuffer = 0;
 	GxGpuVertexStream vertexStream{};
 	GLuint scanoutVertexBuffer = 0;
-	GLint scanoutWeaveInterlaceUniform = -1;
+	GLint scanoutFieldShowInterlaceUniform = -1;
 	GLint readbackParamsUniform = -1;
 	GLint readbackVramYAddressExtensionUniform = -1;
 	std::array<std::array<GLint, 16u>, 2u> scanoutCircuitWords{};
@@ -354,8 +354,6 @@ struct OpenGLES2GxGpuState {
 	GLfloat scanoutBackgroundGreen = 0.0f;
 	GLfloat scanoutBackgroundBlue = 0.0f;
 	GLfloat scanoutBlendAlpha = 0.0f;
-	bool scanoutFieldsValid = false;
-	u64 scanoutFieldsVramReplacementSerial = 0u;
 	u32 processedCommandCount = 0;
 	u32 processedCommandSerial = 0;
 	u64 vramSnapshotSerial = 0u;
@@ -522,14 +520,14 @@ void initGxGpu(OpenGLES2Backend& backend) {
 			gx.scanoutFieldPrograms[program].id = gx.backend->buildProgramWithVertexShader(
 				scanoutVertexShader, kGxGpuScanoutFragmentShader, label, fieldDefines, kGxGpuScanoutAttributeBindings);
 		}
-		char scanoutWeaveDefines[sizeof(vramShaderDefines) + sizeof(kGxGpuScanoutWeaveShaderDefines) - 1u]{};
-		std::snprintf(scanoutWeaveDefines, sizeof(scanoutWeaveDefines), "%s%s",
-			vramShaderDefines, kGxGpuScanoutWeaveShaderDefines);
-		gx.scanoutWeaveProgram = gx.backend->buildProgramWithVertexShader(
+		char scanoutFieldShowDefines[sizeof(vramShaderDefines) + sizeof(kGxGpuScanoutFieldShowShaderDefines) - 1u]{};
+		std::snprintf(scanoutFieldShowDefines, sizeof(scanoutFieldShowDefines), "%s%s",
+			vramShaderDefines, kGxGpuScanoutFieldShowShaderDefines);
+		gx.scanoutFieldShowProgram = gx.backend->buildProgramWithVertexShader(
 			scanoutVertexShader,
 			kGxGpuScanoutFragmentShader,
-			"gx_gpu_scanout_weave",
-			scanoutWeaveDefines,
+			"gx_gpu_scanout_field_show",
+			scanoutFieldShowDefines,
 			kGxGpuScanoutAttributeBindings);
 		gx.readbackProgram = gx.backend->buildProgramWithVertexShader(
 			scanoutVertexShader,
@@ -611,11 +609,11 @@ void initGxGpu(OpenGLES2Backend& backend) {
 		}
 		scanoutFieldProgram.interlaceUniform = glGetUniformLocation(scanoutFieldProgram.id, "u_interlace");
 	}
-	gx.scanoutWeaveInterlaceUniform = glGetUniformLocation(gx.scanoutWeaveProgram, "u_interlace");
+	gx.scanoutFieldShowInterlaceUniform = glGetUniformLocation(gx.scanoutFieldShowProgram, "u_interlace");
 	gx.readbackParamsUniform = glGetUniformLocation(gx.readbackProgram, "u_readback");
 	gx.readbackVramYAddressExtensionUniform = glGetUniformLocation(gx.readbackProgram, "u_vramYAddressExtensionWord");
-	gx.backend->drawState.useProgram(gx.scanoutWeaveProgram);
-	glUniform1i(glGetUniformLocation(gx.scanoutWeaveProgram, "u_vram"), GLES2_TEXTURE_UNIT_GX_SCANOUT_FIELDS);
+	gx.backend->drawState.useProgram(gx.scanoutFieldShowProgram);
+	glUniform1i(glGetUniformLocation(gx.scanoutFieldShowProgram, "u_vram"), GLES2_TEXTURE_UNIT_GX_SCANOUT_FIELDS);
 	gx.backend->drawState.useProgram(gx.readbackProgram);
 	glUniform1i(glGetUniformLocation(gx.readbackProgram, "u_vram"), GLES2_TEXTURE_UNIT_GX_SCANOUT);
 	gx.backend->drawState.bindFramebuffer(0);
@@ -676,7 +674,7 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 			gx.fixedTexturedProgram.id,
 			gx.transferProgram.id,
 			gx.cpuUploadProgram.id,
-			gx.scanoutWeaveProgram,
+			gx.scanoutFieldShowProgram,
 			gx.readbackProgram,
 		};
 		for (GLuint program : programs) {
@@ -3693,18 +3691,13 @@ void scanoutInterlacedGxGpuVram(OpenGLES2GxGpuState& gx,
 	GLuint frameFbo,
 	const GxGpuPipelineState& state,
 	const GxGpuPcrtcScanout& scanout,
-	u64 vramReplacementSerial,
 	GLuint& boundProgram
 ) {
 	const i32 width = state.width;
 	const i32 height = state.height;
 	const i32 fieldHeight = static_cast<i32>(scanout.fieldHeight);
 	const i32 fieldOffset = static_cast<i32>(scanout.fieldOffset);
-	const bool sizeChanged = gx.scanoutFieldsTexture.width != width || gx.scanoutFieldsTexture.height != height;
-	const bool invalid = !gx.scanoutFieldsValid
-		|| sizeChanged
-		|| gx.scanoutFieldsVramReplacementSerial != vramReplacementSerial;
-	if (sizeChanged) {
+	if (gx.scanoutFieldsTexture.width != width || gx.scanoutFieldsTexture.height != height) {
 		gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SCANOUT_FIELDS);
 		gx.backend->bindTexture2D(&gx.scanoutFieldsTexture);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
@@ -3715,35 +3708,27 @@ void scanoutInterlacedGxGpuVram(OpenGLES2GxGpuState& gx,
 	gx.backend->setRenderTarget(gx.scanoutFieldsFramebuffer, width, height);
 	gx.backend->drawState.viewport(0, fieldOffset, width, fieldHeight);
 	prepareGxGpuScanoutDraw(gx);
-	if (invalid || scanout.backgroundRequired != 0u) {
-		glClearColor(gx.scanoutBackgroundRed, gx.scanoutBackgroundGreen, gx.scanoutBackgroundBlue, 0.0f);
-	}
-	if (invalid) {
-		glClear(GL_COLOR_BUFFER_BIT);
-	}
 	gx.backend->drawState.enable(GLES2Capability::ScissorTest);
-	if (scanout.backgroundRequired != 0u && !invalid) {
+	if (scanout.backgroundRequired != 0u) {
+		glClearColor(gx.scanoutBackgroundRed, gx.scanoutBackgroundGreen, gx.scanoutBackgroundBlue, 0.0f);
 		gx.backend->drawState.scissor(0, fieldOffset, width, fieldHeight);
 		glClear(GL_COLOR_BUFFER_BIT);
 	}
 	drawGxGpuScanoutCircuit(gx, scanout, 1u, scanout.circuit2OutputPath, true, boundProgram);
 	drawGxGpuScanoutCircuit(gx, scanout, 0u, scanout.circuit1OutputPath, true, boundProgram);
-	gx.scanoutFieldsValid = true;
-	gx.scanoutFieldsVramReplacementSerial = vramReplacementSerial;
 
+	// Every row of the field is shown twice: on its own output row and on the one under it.
 	gx.backend->setRenderTarget(frameFbo, width, height);
 	gx.backend->drawState.disable(GLES2Capability::ScissorTest);
 	gx.backend->drawState.disable(GLES2Capability::Blend);
 	gx.backend->drawState.colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-	gx.backend->drawState.useProgram(gx.scanoutWeaveProgram);
-	if (sizeChanged) {
-		glUniform4i(
-			gx.scanoutWeaveInterlaceUniform,
-			static_cast<GLint>(scanout.evenFieldHeight),
-			height,
-			width,
-			static_cast<GLint>(scanout.oddFieldHeight));
-	}
+	gx.backend->drawState.useProgram(gx.scanoutFieldShowProgram);
+	glUniform4i(
+		gx.scanoutFieldShowInterlaceUniform,
+		fieldOffset + fieldHeight - 1,
+		height,
+		width,
+		static_cast<GLint>(scanout.field));
 	gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SCANOUT_FIELDS);
 	gx.backend->bindTexture2D(&gx.scanoutFieldsTexture);
 	glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(kGxGpuScanoutVertexCount));
@@ -3758,15 +3743,9 @@ void scanoutGxGpuVram(OpenGLES2GxGpuState& gx,
 	prepareGxGpuScanoutState(gx, scanout);
 	GLuint boundProgram = 0u;
 	if (scanout.interlaced) {
-		scanoutInterlacedGxGpuVram(gx,
-			frameFbo,
-			state,
-			scanout,
-			output.vramReplacementSerial,
-			boundProgram);
+		scanoutInterlacedGxGpuVram(gx, frameFbo, state, scanout, boundProgram);
 		return;
 	}
-	gx.scanoutFieldsValid = false;
 	scanoutProgressiveGxGpuVram(gx, frameFbo, state, scanout, boundProgram);
 }
 
@@ -3900,7 +3879,6 @@ void OpenGLES2Backend::restoreGxGpuVramCheckpoint(size_t slot) {
 	gx.sampleDirtyRegions.mark(0, 0, kGxGpuVramXAddressPeriod, gx.vramTextureRows);
 	// The snapshot scratch no longer describes any of this VRAM.
 	gx.snapshotDirtyRect = {0, 0, kGxGpuVramXAddressPeriod, gx.vramTextureRows};
-	gx.scanoutFieldsValid = false;
 }
 
 void OpenGLES2Backend::releaseGxGpuVramCheckpoints() {

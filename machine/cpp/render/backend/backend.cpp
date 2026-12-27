@@ -148,11 +148,7 @@ SoftwareBackend::SoftwareBackend(
 	, m_framebuffer(nullptr)
 	, m_width(width)
 	, m_height(height)
-	, m_gx_gpu_software(
-		gxGpuVramByteCount,
-		static_cast<size_t>(width) * static_cast<size_t>(height)) {
-	m_gx_gpu_software.interlacedWidth = width;
-	m_gx_gpu_software.interlacedHeight = height;
+	, m_gx_gpu_software(gxGpuVramByteCount) {
 }
 
 SoftwareBackend::~SoftwareBackend() = default;

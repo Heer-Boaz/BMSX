@@ -88,11 +88,10 @@ struct GxGpuSoftwareTriangleEdgeSpan {
 };
 
 struct GxGpuSoftwareState {
-	explicit GxGpuSoftwareState(size_t vramByteCount, size_t interlacedPixelCount)
+	explicit GxGpuSoftwareState(size_t vramByteCount)
 		: vram(vramByteCount >> 1u)
 		, vramWordMask(vram.size() - 1u)
-		, textureLatchScratch(vramByteCount >> 1u)
-		, interlacedPixels(interlacedPixelCount) {
+		, textureLatchScratch(vramByteCount >> 1u) {
 	}
 
 	std::vector<u16> vram;
@@ -102,11 +101,6 @@ struct GxGpuSoftwareState {
 	size_t processedCommandCount = 0u;
 	u32 processedCommandSerial = 0u;
 	u64 vramSnapshotSerial = 0u;
-	std::vector<u32> interlacedPixels;
-	i32 interlacedWidth = 0;
-	i32 interlacedHeight = 0;
-	bool interlacedValid = false;
-	u64 interlacedVramReplacementSerial = 0u;
 	std::array<u32, GX_GPU_TRIANGLE_UV_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES> triangleUvPlaneScratch{};
 	std::array<u32, GX_GPU_TRIANGLE_COLOR_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES> triangleColorPlaneScratch{};
 	GxGpuSoftwareTriangleEdgeSpan triangleEdge0;

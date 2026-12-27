@@ -144,7 +144,7 @@ const GX_GPU_UNIFORM_SLOT_BYTES = 256;
 const GX_GPU_UNIFORM_BUFFER_BYTES = GX_GPU_COMMAND_CAPACITY * GX_GPU_UNIFORM_SLOT_BYTES;
 const GX_GPU_SCANOUT_UNIFORM_SLOT_COUNT = 3;
 const GX_GPU_SCANOUT_UNIFORM_BUFFER_BYTES = GX_GPU_SCANOUT_UNIFORM_SLOT_COUNT * GX_GPU_UNIFORM_SLOT_BYTES;
-const GX_GPU_SCANOUT_UNIFORM_WORD_COUNT = 24;
+const GX_GPU_SCANOUT_UNIFORM_WORD_COUNT = 20;
 const GX_GPU_SCANOUT_UNIFORM_BYTES = GX_GPU_SCANOUT_UNIFORM_WORD_COUNT * 4;
 // A scanout pipeline is selected by draw path and by linear sampling (bit 0).
 const GX_GPU_SCANOUT_LINEAR_PROGRAM = 1;
@@ -292,8 +292,7 @@ export type WebGpuGxGpuState = {
 	cpuUploadPipeline: GPURenderPipeline;
 	scanoutPipelines: GPURenderPipeline[];
 	scanoutFieldPipelines: GPURenderPipeline[];
-	scanoutBackgroundPipeline: GPURenderPipeline;
-	scanoutWeavePipeline: GPURenderPipeline;
+	scanoutFieldShowPipeline: GPURenderPipeline;
 	solidVertexBuffer: GPUBuffer;
 	lineVertexBuffer: GPUBuffer;
 	texturedVertexBuffer: GPUBuffer;
@@ -326,8 +325,6 @@ export type WebGpuGxGpuState = {
 	scanoutFixedStateValid: boolean;
 	scanoutFieldsWidth: number;
 	scanoutFieldsHeight: number;
-	scanoutFieldsValid: boolean;
-	scanoutFieldsVramReplacementSerial: bigint;
 	processedCommandCount: number;
 	processedCommandSerial: number;
 	vramSnapshotSerial: bigint;
@@ -647,9 +644,7 @@ function bootstrapGxGpuPass(backend: WebGPUBackend): void {
 			);
 		}
 	}
-	const scanoutBackgroundPipeline = createScanoutPipeline(
-		device, scanoutModule, scanoutPipelineLayout, 'gx_gpu_scanout_background', 'fs_background');
-	const scanoutWeavePipeline = createScanoutPipeline(device, scanoutModule, scanoutPipelineLayout, 'gx_gpu_scanout_weave', 'fs_interlaced_weave');
+	const scanoutFieldShowPipeline = createScanoutPipeline(device, scanoutModule, scanoutPipelineLayout, 'gx_gpu_scanout_field_show', 'fs_interlaced_field_show');
 	const gpureadPipeline = createReadbackPipeline(device, readbackLayout, readbackShaderConstants);
 	const solidVertexBuffer = device.createBuffer({ size: solidVertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
 	const lineVertexBuffer = device.createBuffer({ size: lineVertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
@@ -793,8 +788,7 @@ function bootstrapGxGpuPass(backend: WebGPUBackend): void {
 		cpuUploadPipeline,
 		scanoutPipelines,
 		scanoutFieldPipelines,
-		scanoutBackgroundPipeline,
-		scanoutWeavePipeline,
+		scanoutFieldShowPipeline,
 		solidVertexBuffer,
 		lineVertexBuffer,
 		texturedVertexBuffer,
@@ -824,8 +818,6 @@ function bootstrapGxGpuPass(backend: WebGPUBackend): void {
 		scanoutFixedStateValid: false,
 		scanoutFieldsWidth: 0,
 		scanoutFieldsHeight: 0,
-		scanoutFieldsValid: false,
-		scanoutFieldsVramReplacementSerial: 0n,
 		processedCommandCount: 0,
 		processedCommandSerial: 0,
 		vramSnapshotSerial: 0n,
@@ -2763,9 +2755,6 @@ function writeGxGpuScanoutGlobalUniforms(gx: WebGpuGxGpuState, scanout: GxGpuPcr
 	gx.scanoutUniformScratch[wordOffset + 17] = scanout.oddFieldHeight;
 	gx.scanoutUniformScratch[wordOffset + 18] = scanout.field;
 	gx.scanoutUniformScratch[wordOffset + 19] = scanout.fieldOffset;
-	gx.scanoutUniformScratch[wordOffset + 20] = scanout.backgroundColor & 0xff;
-	gx.scanoutUniformScratch[wordOffset + 21] = scanout.backgroundColor >>> 8 & 0xff;
-	gx.scanoutUniformScratch[wordOffset + 22] = scanout.backgroundColor >>> 16 & 0xff;
 }
 
 function writeGxGpuScanoutUniforms(gx: WebGpuGxGpuState, scanout: GxGpuPcrtcScanout, field: number): void {
@@ -2880,17 +2869,12 @@ function scanoutProgressiveGxGpuVram(gx: WebGpuGxGpuState,
 function scanoutInterlacedGxGpuVram(gx: WebGpuGxGpuState,
 	state: RenderPassStateRegistry['gx_gpu'],
 	scanout: GxGpuPcrtcScanout,
-	vramReplacementSerial: bigint,
 ): void {
 	const target = state.targetColorTex as GPUTexture;
 	const device = gx.backend.device;
 	const width = state.width;
 	const height = state.height;
-	const sizeChanged = gx.scanoutFieldsWidth !== width || gx.scanoutFieldsHeight !== height;
-	const invalid = !gx.scanoutFieldsValid
-		|| sizeChanged
-		|| gx.scanoutFieldsVramReplacementSerial !== vramReplacementSerial;
-	if (sizeChanged) {
+	if (gx.scanoutFieldsWidth !== width || gx.scanoutFieldsHeight !== height) {
 		if (gx.scanoutFieldsTexture) {
 			gx.scanoutFieldsTexture.destroy();
 		}
@@ -2930,30 +2914,22 @@ function scanoutInterlacedGxGpuVram(gx: WebGpuGxGpuState,
 	}
 
 	const encoder = device.createCommandEncoder();
-	gx.scanoutFieldsColorAttachment!.loadOp = invalid ? 'clear' : 'load';
+	// The pass starts from the background colour.
 	const fieldPass = encoder.beginRenderPass(gx.scanoutFieldsPassDescriptor!);
 	fieldPass.setViewport(0, scanout.fieldOffset, width, scanout.fieldHeight, 0, 1);
-	if (scanout.backgroundRequired !== 0 && !invalid) {
-		fieldPass.setPipeline(gx.scanoutBackgroundPipeline);
-		gx.dynamicUniformOffsets[0] = 0;
-		fieldPass.setBindGroup(0, gx.scanoutBindGroup, gx.dynamicUniformOffsets);
-		fieldPass.setScissorRect(0, scanout.fieldOffset, width, scanout.fieldHeight);
-		fieldPass.draw(3);
-	}
 	drawGxGpuScanoutCircuit(gx, fieldPass, scanout, 1, scanout.circuit2OutputPath, true, 1);
 	drawGxGpuScanoutCircuit(gx, fieldPass, scanout, 0, scanout.circuit1OutputPath, true, 2);
 	fieldPass.end();
-	gx.scanoutFieldsValid = true;
-	gx.scanoutFieldsVramReplacementSerial = vramReplacementSerial;
 
+	// Every row of the field is shown twice: on its own output row and on the one under it.
 	gx.scanoutColorAttachment.view = gx.scanoutTargetView;
 	gx.scanoutColorAttachment.loadOp = 'load';
-	const weavePass = encoder.beginRenderPass(gx.scanoutPassDescriptor);
-	weavePass.setPipeline(gx.scanoutWeavePipeline);
+	const showPass = encoder.beginRenderPass(gx.scanoutPassDescriptor);
+	showPass.setPipeline(gx.scanoutFieldShowPipeline);
 	gx.dynamicUniformOffsets[0] = 0;
-	weavePass.setBindGroup(0, gx.scanoutFieldsBindGroup!, gx.dynamicUniformOffsets);
-	weavePass.draw(3);
-	weavePass.end();
+	showPass.setBindGroup(0, gx.scanoutFieldsBindGroup!, gx.dynamicUniformOffsets);
+	showPass.draw(3);
+	showPass.end();
 	gx.submitCommandBuffers[0] = encoder.finish();
 	device.queue.submit(gx.submitCommandBuffers);
 }
@@ -2965,10 +2941,9 @@ function scanoutGxGpuVram(gx: WebGpuGxGpuState,
 	const scanout = output.pcrtcScanout;
 	prepareGxGpuScanoutState(gx, scanout);
 	if (scanout.interlaced) {
-		scanoutInterlacedGxGpuVram(gx, state, scanout, output.vramReplacementSerial);
+		scanoutInterlacedGxGpuVram(gx, state, scanout);
 		return;
 	}
-	gx.scanoutFieldsValid = false;
 	scanoutProgressiveGxGpuVram(gx, state, scanout);
 }
 
@@ -3072,7 +3047,6 @@ export function restoreGxGpuVramCheckpoint(gx: WebGpuGxGpuState, slot: number): 
 	gx.snapshotDirtyRect.top = 0;
 	gx.snapshotDirtyRect.right = GX_GPU_VRAM_X_ADDRESS_PERIOD;
 	gx.snapshotDirtyRect.bottom = gx.vramTextureRows;
-	gx.scanoutFieldsValid = false;
 }
 
 export function releaseGxGpuVramCheckpoints(gx: WebGpuGxGpuState): void {

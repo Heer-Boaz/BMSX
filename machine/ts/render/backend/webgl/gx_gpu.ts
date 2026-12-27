@@ -161,7 +161,7 @@ const GX_GPU_FULL_DRAWING_AREA_BOTTOM_RIGHT_WORD = (GX_GPU_VRAM_X_ADDRESS_PERIOD
 const GX_GPU_FIXED_COLOR_PLANE_SHADER_DEFINE = '#define GX_GPU_FIXED_COLOR_PLANE 1\n';
 const GX_GPU_CPU_UPLOAD_SHADER_DEFINE = '#define GX_GPU_CPU_UPLOAD_SOURCE 1\n';
 const GX_GPU_INTERLACED_FIELD_SHADER_DEFINE = '#define GX_GPU_INTERLACED_FIELD 1\n';
-const GX_GPU_INTERLACED_WEAVE_SHADER_DEFINE = '#define GX_GPU_INTERLACED_WEAVE 1\n';
+const GX_GPU_INTERLACED_FIELD_SHOW_SHADER_DEFINE = '#define GX_GPU_INTERLACED_FIELD_SHOW 1\n';
 
 const gxGpuScanoutVertices = new Float32Array([-1, -1, 3, -1, -1, 3]);
 type GxGpuVramCopyRect = {
@@ -243,7 +243,7 @@ export type WebGLGxGpuState = {
 	cpuUploadUniform: WebGLUniformLocation;
 	scanoutPrograms: WebGLProgram[];
 	scanoutFieldPrograms: WebGLProgram[];
-	scanoutWeaveProgram: WebGLProgram;
+	scanoutFieldShowProgram: WebGLProgram;
 	readbackProgram: WebGLProgram;
 	vramTexture: WebGLTexture;
 	vramSampleTexture: WebGLTexture;
@@ -342,7 +342,7 @@ export type WebGLGxGpuState = {
 	fixedTexturedRasterPhaseUniform: WebGLUniformLocation;
 	fixedTexturedDestinationYBaseUniform: WebGLUniformLocation;
 	scanoutFieldInterlaceUniforms: WebGLUniformLocation[];
-	scanoutWeaveInterlaceUniform: WebGLUniformLocation;
+	scanoutFieldShowInterlaceUniform: WebGLUniformLocation;
 	readbackParamsUniform: WebGLUniformLocation;
 	readbackVramYAddressExtensionUniform: WebGLUniformLocation;
 	scanoutCircuitUniforms: readonly [Uint32Array, Uint32Array];
@@ -362,8 +362,6 @@ export type WebGLGxGpuState = {
 	scanoutFieldUniformFields: Int8Array;
 	scanoutFieldsWidth: number;
 	scanoutFieldsHeight: number;
-	scanoutFieldsValid: boolean;
-	scanoutFieldsVramReplacementSerial: bigint;
 	processedCommandCount: number;
 	processedCommandSerial: number;
 	vramSnapshotSerial: bigint;
@@ -424,7 +422,7 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 	const scanoutVertex = backend.compileShader(
 		gl.VERTEX_SHADER, scanoutVertexShader, 'gx_gpu_scanout_shared', 'vs',
 	);
-	let scanoutWeaveProgram!: WebGLProgram;
+	let scanoutFieldShowProgram!: WebGLProgram;
 	let readbackProgram!: WebGLProgram;
 	try {
 		for (let program = 0; program < GX_GPU_SCANOUT_PROGRAM_COUNT; program += 1) {
@@ -440,11 +438,11 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 				GX_GPU_INTERLACED_FIELD_SHADER_DEFINE + defines,
 			));
 		}
-		scanoutWeaveProgram = backend.buildProgramWithVertexShader(
+		scanoutFieldShowProgram = backend.buildProgramWithVertexShader(
 			scanoutVertex,
 			scanoutFragmentShader,
-			'gx_gpu_scanout_weave',
-			vramShaderDefines + GX_GPU_INTERLACED_WEAVE_SHADER_DEFINE + '#define GX_GPU_SCANOUT_STORAGE_PATH 6\n',
+			'gx_gpu_scanout_field_show',
+			vramShaderDefines + GX_GPU_INTERLACED_FIELD_SHOW_SHADER_DEFINE + '#define GX_GPU_SCANOUT_STORAGE_PATH 6\n',
 		);
 		readbackProgram = backend.buildProgramWithVertexShader(
 			scanoutVertex, readbackFragmentShader, 'gx_gpu_readback', vramShaderDefines,
@@ -553,8 +551,8 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 		backend.setUniformBlockBinding('GxGpuScanoutCircuit', GX_GPU_SCANOUT_CIRCUIT_UNIFORM_BINDING);
 		gl.uniform1i(gl.getUniformLocation(scanoutFieldPrograms[program]!, 'u_vram'), GX_GPU_SCANOUT_TEXTURE_UNIT);
 	}
-	backend.useProgram(scanoutWeaveProgram);
-	gl.uniform1i(gl.getUniformLocation(scanoutWeaveProgram, 'u_vram'), GX_GPU_SCANOUT_FIELDS_TEXTURE_UNIT);
+	backend.useProgram(scanoutFieldShowProgram);
+	gl.uniform1i(gl.getUniformLocation(scanoutFieldShowProgram, 'u_vram'), GX_GPU_SCANOUT_FIELDS_TEXTURE_UNIT);
 	backend.useProgram(readbackProgram);
 	gl.uniform1i(gl.getUniformLocation(readbackProgram, 'u_vram'), GX_GPU_SCANOUT_TEXTURE_UNIT);
 	backend.gxGpuState = {
@@ -595,7 +593,7 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 		cpuUploadUniform,
 		scanoutPrograms,
 		scanoutFieldPrograms,
-		scanoutWeaveProgram,
+		scanoutFieldShowProgram,
 		readbackProgram,
 		vramTexture,
 		vramSampleTexture,
@@ -694,7 +692,7 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 		fixedTexturedRasterPhaseUniform: gl.getUniformLocation(fixedTexturedProgram, 'u_rasterPhase') as WebGLUniformLocation,
 		fixedTexturedDestinationYBaseUniform: gl.getUniformLocation(fixedTexturedProgram, 'u_destinationYBase') as WebGLUniformLocation,
 		scanoutFieldInterlaceUniforms,
-		scanoutWeaveInterlaceUniform: gl.getUniformLocation(scanoutWeaveProgram, 'u_interlace') as WebGLUniformLocation,
+		scanoutFieldShowInterlaceUniform: gl.getUniformLocation(scanoutFieldShowProgram, 'u_interlace') as WebGLUniformLocation,
 		readbackParamsUniform: gl.getUniformLocation(readbackProgram, 'u_readback') as WebGLUniformLocation,
 		readbackVramYAddressExtensionUniform: gl.getUniformLocation(readbackProgram, 'u_vramYAddressExtensionWord') as WebGLUniformLocation,
 		scanoutCircuitUniforms,
@@ -714,8 +712,6 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 		scanoutFieldUniformFields,
 		scanoutFieldsWidth: 0,
 		scanoutFieldsHeight: 0,
-		scanoutFieldsValid: false,
-		scanoutFieldsVramReplacementSerial: 0n,
 		processedCommandCount: 0,
 		processedCommandSerial: 0,
 		vramSnapshotSerial: 0n,
@@ -3038,7 +3034,6 @@ function scanoutInterlacedGxGpuVram(
 	fbo: WebGLFramebuffer,
 	state: RenderPassStateRegistry['gx_gpu'],
 	scanout: GxGpuPcrtcScanout,
-	vramReplacementSerial: bigint,
 ): void {
 	const backend = gx.backend;
 	const gl = gx.gl;
@@ -3046,59 +3041,45 @@ function scanoutInterlacedGxGpuVram(
 	const height = state.height;
 	const fieldHeight = scanout.fieldHeight;
 	const fieldOffset = scanout.fieldOffset;
-	const sizeChanged = gx.scanoutFieldsWidth !== width || gx.scanoutFieldsHeight !== height;
-	const invalid = !gx.scanoutFieldsValid
-		|| sizeChanged
-		|| gx.scanoutFieldsVramReplacementSerial !== vramReplacementSerial;
-	if (sizeChanged) {
+	if (gx.scanoutFieldsWidth !== width || gx.scanoutFieldsHeight !== height) {
 		backend.setActiveTexture(GX_GPU_SCANOUT_FIELDS_TEXTURE_UNIT);
 		backend.bindTexture2D(gx.scanoutFieldsTexture);
 		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+		gx.scanoutFieldsWidth = width;
+		gx.scanoutFieldsHeight = height;
 	}
 
 	gl.bindFramebuffer(gl.FRAMEBUFFER, gx.scanoutFieldsFramebuffer);
 	backend.setViewportRect(0, fieldOffset, width, fieldHeight);
 	prepareGxGpuScanoutDraw(gx);
-	if (invalid || scanout.backgroundRequired !== 0) {
+	gl.enable(gl.SCISSOR_TEST);
+	if (scanout.backgroundRequired !== 0) {
 		gl.clearColor(
 			gx.scanoutBackgroundRed,
 			gx.scanoutBackgroundGreen,
 			gx.scanoutBackgroundBlue,
 			0,
 		);
-	}
-	if (invalid) {
-		gl.clear(gl.COLOR_BUFFER_BIT);
-	}
-	if (scanout.backgroundRequired !== 0 && !invalid) {
-		gl.enable(gl.SCISSOR_TEST);
 		gl.scissor(0, fieldOffset, width, fieldHeight);
 		gl.clear(gl.COLOR_BUFFER_BIT);
-	} else {
-		gl.enable(gl.SCISSOR_TEST);
 	}
 	drawGxGpuScanoutCircuit(gx, scanout, 1, scanout.circuit2OutputPath, true);
 	drawGxGpuScanoutCircuit(gx, scanout, 0, scanout.circuit1OutputPath, true);
-	gx.scanoutFieldsWidth = width;
-	gx.scanoutFieldsHeight = height;
-	gx.scanoutFieldsValid = true;
-	gx.scanoutFieldsVramReplacementSerial = vramReplacementSerial;
 
+	// Every row of the field is shown twice: on its own output row and on the one under it.
 	gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
 	backend.setViewportRect(0, 0, width, height);
 	gl.disable(gl.SCISSOR_TEST);
 	backend.setBlendEnabled(false);
 	gl.colorMask(true, true, true, true);
-	backend.useProgram(gx.scanoutWeaveProgram);
-	if (sizeChanged) {
-		gl.uniform4ui(
-			gx.scanoutWeaveInterlaceUniform,
-			scanout.evenFieldHeight,
-			height,
-			width,
-			scanout.oddFieldHeight,
-		);
-	}
+	backend.useProgram(gx.scanoutFieldShowProgram);
+	gl.uniform4ui(
+		gx.scanoutFieldShowInterlaceUniform,
+		fieldOffset + fieldHeight - 1,
+		height,
+		width,
+		scanout.field,
+	);
 	backend.setActiveTexture(GX_GPU_SCANOUT_FIELDS_TEXTURE_UNIT);
 	backend.bindTexture2D(gx.scanoutFieldsTexture);
 	gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -3113,10 +3094,9 @@ function scanoutGxGpuVram(
 	const scanout = output.pcrtcScanout;
 	prepareGxGpuScanoutCircuitUniforms(gx, scanout);
 	if (scanout.interlaced) {
-		scanoutInterlacedGxGpuVram(gx, fbo, state, scanout, output.vramReplacementSerial);
+		scanoutInterlacedGxGpuVram(gx, fbo, state, scanout);
 		return;
 	}
-	gx.scanoutFieldsValid = false;
 	scanoutProgressiveGxGpuVram(gx, fbo, state, scanout);
 }
 
@@ -3228,7 +3208,6 @@ export function restoreGxGpuVramCheckpoint(gx: WebGLGxGpuState, slot: number): v
 	gx.snapshotDirtyRect.top = 0;
 	gx.snapshotDirtyRect.right = GX_GPU_VRAM_X_ADDRESS_PERIOD;
 	gx.snapshotDirtyRect.bottom = gx.vramTextureRows;
-	gx.scanoutFieldsValid = false;
 }
 
 export function releaseGxGpuVramCheckpoints(gx: WebGLGxGpuState): void {

@@ -92,11 +92,6 @@ export class GxGpuSoftwareState {
 	public processedCommandCount = 0;
 	public processedCommandSerial = 0;
 	public vramSnapshotSerial = 0n;
-	public interlacedPixels: Uint32Array;
-	public interlacedWidth = 0;
-	public interlacedHeight = 0;
-	public interlacedValid = false;
-	public interlacedVramReplacementSerial = 0n;
 	public readonly triangleUvPlaneScratch = new Uint32Array(GX_GPU_TRIANGLE_UV_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES);
 	public readonly triangleColorPlaneScratch = new Uint32Array(GX_GPU_TRIANGLE_COLOR_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES);
 	public readonly triangleEdge0 = new GxGpuSoftwareTriangleEdgeSpan();
@@ -104,11 +99,10 @@ export class GxGpuSoftwareState {
 	public readonly triangleEdge2 = new GxGpuSoftwareTriangleEdgeSpan();
 	public readonly triangleSpanBounds = new Int32Array(2);
 
-	constructor(vramByteCount: number, interlacedPixelCount: number) {
+	constructor(vramByteCount: number) {
 		this.vram = new Uint16Array(vramByteCount >>> 1);
 		this.vramWordMask = this.vram.length - 1;
 		this.vramSnapshotScratch = new Uint8Array(vramByteCount);
 		this.textureLatchScratch = new Uint16Array(this.vramSnapshotScratch.buffer);
-		this.interlacedPixels = new Uint32Array(interlacedPixelCount);
 	}
 }

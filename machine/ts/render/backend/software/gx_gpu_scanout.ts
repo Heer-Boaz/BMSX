@@ -44,41 +44,27 @@ function writeOutputRows(
 	writeCircuitRows(software, state, target, scanout, scanout.circuits[0], scanout.circuit1OutputPath);
 }
 
-function scanoutInterlacedVram(
-	software: GxGpuSoftwareState,
-	state: GxGpuPipelineState,
-	target: Uint32Array,
-	scanout: GxGpuPcrtcScanout,
-	vramReplacementSerial: bigint,
-): void {
-	if (state.width !== software.interlacedWidth || state.height !== software.interlacedHeight) {
-		software.interlacedPixels = new Uint32Array(state.width * state.height);
-		software.interlacedWidth = state.width;
-		software.interlacedHeight = state.height;
-		software.interlacedValid = false;
+// A field has every second row of the picture. Each of its rows is shown twice:
+// on its own row and on the one under it. The top row of field 1 has no row above it.
+function showFieldRowsTwice(state: GxGpuPipelineState, target: Uint32Array, field: number): void {
+	const width = state.width;
+	if (field === 1) target.copyWithin(0, width, width * 2);
+	for (let outputY = field; outputY < state.height - 1; outputY += 2) {
+		const rowStart = outputY * width;
+		target.copyWithin(rowStart + width, rowStart, rowStart + width);
 	}
-	const geometryChanged = !software.interlacedValid
-		|| software.interlacedVramReplacementSerial !== vramReplacementSerial;
-	if (geometryChanged) {
-		software.interlacedPixels.fill(scanout.backgroundColor);
-		software.interlacedValid = true;
-		software.interlacedVramReplacementSerial = vramReplacementSerial;
-	}
-	writeOutputRows(software, state, software.interlacedPixels, scanout, scanout.field, 2);
-	target.set(software.interlacedPixels);
 }
 
 export function scanoutGxGpuSoftwareVram(
 	software: GxGpuSoftwareState,
 	state: GxGpuPipelineState,
 	scanout: GxGpuPcrtcScanout,
-	vramReplacementSerial: bigint,
 	target: Uint32Array,
 ): void {
 	if (scanout.interlaced) {
-		scanoutInterlacedVram(software, state, target, scanout, vramReplacementSerial);
+		writeOutputRows(software, state, target, scanout, scanout.field, 2);
+		showFieldRowsTwice(state, target, scanout.field);
 		return;
 	}
-	software.interlacedValid = false;
 	writeOutputRows(software, state, target, scanout, 0, 1);
 }

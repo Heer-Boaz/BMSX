@@ -76,7 +76,6 @@ void captureGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, GxGpu& gxG
 
 void restoreGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, size_t slot) {
 	software.vram = software.vramCheckpoints[slot];
-	software.interlacedValid = false;
 }
 
 } // namespace bmsx

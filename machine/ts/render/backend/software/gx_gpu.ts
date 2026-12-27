@@ -53,7 +53,7 @@ export function renderGxGpuSoftwareFrame(
 	target: Uint32Array,
 ): void {
 	executeGxGpuSoftwareVramCommands(software, output, output.commandBuffer.presentCommandCount);
-	scanoutGxGpuSoftwareVram(software, state, output.pcrtcScanout, output.vramReplacementSerial, target);
+	scanoutGxGpuSoftwareVram(software, state, output.pcrtcScanout, target);
 }
 
 export function captureGxGpuVramSnapshot(software: GxGpuSoftwareState, gxGpu: GxGpu): void {
@@ -79,5 +79,4 @@ export function captureGxGpuVramCheckpoint(software: GxGpuSoftwareState, gxGpu: 
 
 export function restoreGxGpuVramCheckpoint(software: GxGpuSoftwareState, slot: number): void {
 	software.vram.set(software.vramCheckpoints[slot]);
-	software.interlacedValid = false;
 }

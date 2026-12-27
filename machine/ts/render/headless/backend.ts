@@ -163,9 +163,7 @@ export class HeadlessGPUBackend implements GPUBackend {
 		height: number,
 		gxGpuVramBytes: number,
 	) {
-		this.gxGpuSoftware = new GxGpuSoftwareState(gxGpuVramBytes, width * height);
-		this.gxGpuSoftware.interlacedWidth = width;
-		this.gxGpuSoftware.interlacedHeight = height;
+		this.gxGpuSoftware = new GxGpuSoftwareState(gxGpuVramBytes);
 	}
 
 	resizePresentationTarget(width: number, height: number): void {

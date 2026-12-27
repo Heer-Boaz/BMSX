@@ -33,8 +33,7 @@ void renderGxGpuSoftwareFrame(
 		backend.framebuffer(),
 		backend.pitch() / static_cast<i32>(sizeof(u32)),
 		state,
-		output.pcrtcScanout,
-		output.vramReplacementSerial);
+		output.pcrtcScanout);
 }
 
 void SoftwareBackend::executeGxGpuPresentation(const GxGpuDeviceOutput& output) {

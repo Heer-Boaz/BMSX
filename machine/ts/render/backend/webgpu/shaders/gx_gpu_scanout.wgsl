@@ -1,7 +1,6 @@
 struct ScanoutUniforms {
 	circuit: array<vec4<u32>, 4>,
 	interlace: vec4<u32>,
-	background: vec4<u32>,
 };
 
 override linearSampling: bool = false;
@@ -71,15 +70,7 @@ fn fs_interlaced_field(@builtin(position) position: vec4<f32>) -> @location(0) v
 }
 
 @fragment
-fn fs_background() -> @location(0) vec4<f32> {
-	return vec4<f32>(u.background) / 255.0;
-}
-
-@fragment
-fn fs_interlaced_weave(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-	let outputY = u32(position.y);
-	let field = outputY & 1u;
-	let fieldLine = outputY >> 1u;
-	let fieldOffset = select(0u, u.interlace.x, field != 0u);
-	return textureLoad(u_vram, vec2<i32>(i32(u32(position.x)), i32(fieldOffset + fieldLine)), 0);
+fn fs_interlaced_field_show(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+	let fieldLine = (max(u32(position.y), u.interlace.z) - u.interlace.z) >> 1u;
+	return textureLoad(u_vram, vec2<i32>(i32(u32(position.x)), i32(u.interlace.w + fieldLine)), 0);
 }

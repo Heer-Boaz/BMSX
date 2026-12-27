@@ -7,6 +7,7 @@
 #include "render/backend/software/gx_gpu_scanout_palette.h"
 
 #include <algorithm>
+#include <cstring>
 
 #if defined(__ARM_NEON)
 #include <arm_neon.h>
@@ -349,62 +350,32 @@ void writeOutputRows(
 	writeGenericOutputRows(software, pixels, pixelsPerRow, state, scanout, firstRow, rowStep);
 }
 
-void scanoutInterlacedVram(
-	GxGpuSoftwareState& software,
-	u32* pixels,
-	i32 pixelsPerRow,
-	const GxGpuPipelineState& state,
-	const GxGpuPcrtcScanout& scanout,
-	u64 vramReplacementSerial
-) {
-	if (state.width != software.interlacedWidth || state.height != software.interlacedHeight) {
-		software.interlacedPixels.resize(static_cast<size_t>(state.width) * static_cast<size_t>(state.height));
-		software.interlacedWidth = state.width;
-		software.interlacedHeight = state.height;
-		software.interlacedValid = false;
-	}
-	const bool geometryChanged = !software.interlacedValid
-		|| software.interlacedVramReplacementSerial != vramReplacementSerial;
-	const size_t pixelCount = static_cast<size_t>(state.width) * static_cast<size_t>(state.height);
-	if (geometryChanged) {
-		std::fill(
-			software.interlacedPixels.begin(),
-			software.interlacedPixels.begin() + pixelCount,
-			outputArgb(scanout.backgroundColor));
-		software.interlacedValid = true;
-		software.interlacedVramReplacementSerial = vramReplacementSerial;
-	}
-	writeOutputRows(
-		software,
-		software.interlacedPixels.data(),
-		state.width,
-		state,
-		scanout,
-		static_cast<i32>(scanout.field),
-		2);
-	for (i32 y = 0; y < state.height; y += 1) {
-		u32* target = pixels + static_cast<size_t>(y) * static_cast<size_t>(pixelsPerRow);
-		const u32* source = software.interlacedPixels.data()
-			+ static_cast<size_t>(y) * static_cast<size_t>(state.width);
-		std::copy(source, source + state.width, target);
+// A field has every second row of the picture. Each of its rows is shown twice:
+// on its own row and on the one under it. The top row of field 1 has no row above it.
+void showFieldRowsTwice(u32* pixels, i32 pixelsPerRow, const GxGpuPipelineState& state, i32 field) {
+	const size_t rowBytes = static_cast<size_t>(state.width) * sizeof(u32);
+	if (field == 1) std::memcpy(pixels, pixels + pixelsPerRow, rowBytes);
+	for (i32 outputY = field; outputY < state.height - 1; outputY += 2) {
+		u32* row = pixels + static_cast<size_t>(outputY) * static_cast<size_t>(pixelsPerRow);
+		std::memcpy(row + pixelsPerRow, row, rowBytes);
 	}
 }
 
 } // namespace
 
 void scanoutGxGpuSoftwareVram(
-	GxGpuSoftwareState& software,
+	const GxGpuSoftwareState& software,
 	u32* pixels,
 	i32 pixelsPerRow,
 	const GxGpuPipelineState& state,
-	const GxGpuPcrtcScanout& scanout,
-	u64 vramReplacementSerial
+	const GxGpuPcrtcScanout& scanout
 ) {
 	if (scanout.interlaced) {
-		scanoutInterlacedVram(software, pixels, pixelsPerRow, state, scanout, vramReplacementSerial);
+		const i32 field = static_cast<i32>(scanout.field);
+		writeOutputRows(software, pixels, pixelsPerRow, state, scanout, field, 2);
+		showFieldRowsTwice(pixels, pixelsPerRow, state, field);
 		return;
 	}
-	software.interlacedValid = false;
 	writeOutputRows(software, pixels, pixelsPerRow, state, scanout, 0, 1);
 }
 
