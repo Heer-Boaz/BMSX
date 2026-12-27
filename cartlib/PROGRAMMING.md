@@ -2294,6 +2294,52 @@ of the attack behind it:
 } }
 ```
 
+## Choosing a place, or a target
+
+Which place is the best to hide depends on all places together, and there may be many. The game
+knows which there are: spots in the level, the ledges in the neighbourhood, the enemies in the
+room. `cartlib/util/ranking` keeps a list of them with the best in front:
+
+```lua
+local choose_hide_out<const> = function(self, execution)
+	local places<const> = self.places -- ranking.new(), once
+	places:clear()
+	for index = 1, #self.room.crates do
+		local crate<const> = self.room.crates[index]
+		local distance<const> = distance_to(self, crate)
+		if distance < 120 then places:add(crate, -distance) end
+	end
+	for index = 1, places.count do
+		if is_out_of_sight(self, places[index]) then
+			execution.blackboard:set(hide_out, places[index])
+			return result.success
+		end
+	end
+	return result.failure
+end
+```
+
+First leave out what will not do, as far as that is easy to see. Then say what each of the others is
+worth; higher comes first, and of equals the one that was added first. What takes long to find out,
+such as whether somebody can see the place, comes last: it is asked from the best on, and only until
+one is good. The task fails when there is no such place, and the tree does something else.
+
+The whole list stays there until `clear`. To surprise the player, take one of the first three.
+To send a group, give each its own.
+
+A choice like this is good for as long as nothing changes, so do not make it again all the time. An
+actor with a new best place at every step never arrives. Keep the place on the blackboard, and let a
+condition with `observer_aborts = 'self'` break off the hiding when it no longer makes sense:
+
+```lua
+{ type = 'sequence', children = {
+	{ type = 'task', task = { execute = choose_hide_out } },
+	{ type = 'task', task = hide, decorators = {
+		{ type = 'condition', decorator = { evaluate = is_still_good }, observer_aborts = 'self' },
+	} },
+} }
+```
+
 ## A branch that breaks off another
 
 A decorator decides whether its branch may start. All decorators of a branch must agree.
