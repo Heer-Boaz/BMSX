@@ -241,7 +241,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 function renderFullscreenToFramebuffer(fullscreenQuad: FullscreenQuad, fbo: WebGLFramebuffer | null, width: number, height: number): void {
 	const gl = fullscreenQuad.backend.gl;
 	gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-	gl.viewport(0, 0, width, height);
+	fullscreenQuad.backend.setViewportRect(0, 0, width, height);
 	updateFullscreenQuad(fullscreenQuad, width, height);
 	bindFullscreenQuad(fullscreenQuad, fullscreenQuad.positionAttrib, fullscreenQuad.texcoordAttrib);
 	gl.drawArrays(gl.TRIANGLES, 0, 6);

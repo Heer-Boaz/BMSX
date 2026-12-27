@@ -81,7 +81,7 @@ export function registerDeviceQuantize(registry: RenderPassLibrary): void {
 function renderDeviceQuantize(fullscreenQuad: FullscreenQuad, fbo: WebGLFramebuffer, state: RenderPassStateRegistry['device_quantize']): void {
 	const gl = fullscreenQuad.backend.gl;
 	gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-	gl.viewport(0, 0, state.width, state.height);
+	fullscreenQuad.backend.setViewportRect(0, 0, state.width, state.height);
 	updateFullscreenQuad(fullscreenQuad, state.width, state.height);
 	bindFullscreenQuad(fullscreenQuad, fullscreenQuad.positionAttrib, fullscreenQuad.texcoordAttrib);
 	gl.drawArrays(gl.TRIANGLES, 0, 6);

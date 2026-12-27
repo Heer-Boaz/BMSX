@@ -42,7 +42,7 @@ export function createFullscreenQuad(quad: FullscreenQuad): void {
 	quad.texcoordBuffer = texcoordBuffer;
 	quad.positionAttrib = vsProg ? gl.getAttribLocation(vsProg, 'a_position') : -1;
 	quad.texcoordAttrib = vsProg ? gl.getAttribLocation(vsProg, 'a_texcoord') : -1;
-	gl.bindBuffer(gl.ARRAY_BUFFER, quad.texcoordBuffer);
+	quad.backend.bindArrayBuffer(quad.texcoordBuffer);
 	gl.bufferData(gl.ARRAY_BUFFER, quad.texcoords, gl.STATIC_DRAW);
 }
 
@@ -75,18 +75,18 @@ export function updateFullscreenQuad(quad: FullscreenQuad, width: number, height
 	positions[9] = height;
 	positions[10] = width;
 	positions[11] = height;
-	gl.bindBuffer(gl.ARRAY_BUFFER, quad.positionBuffer);
+	quad.backend.bindArrayBuffer(quad.positionBuffer);
 	gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW);
 }
 
 export function bindFullscreenQuad(quad: FullscreenQuad, positionAttrib: number, texcoordAttrib: number): void {
 	const gl = quad.backend.gl;
-	gl.bindBuffer(gl.ARRAY_BUFFER, quad.positionBuffer);
+	quad.backend.bindArrayBuffer(quad.positionBuffer);
 	if (positionAttrib !== -1) {
 		gl.enableVertexAttribArray(positionAttrib);
 		gl.vertexAttribPointer(positionAttrib, 2, gl.FLOAT, false, 0, 0);
 	}
-	gl.bindBuffer(gl.ARRAY_BUFFER, quad.texcoordBuffer);
+	quad.backend.bindArrayBuffer(quad.texcoordBuffer);
 	if (texcoordAttrib !== -1) {
 		gl.enableVertexAttribArray(texcoordAttrib);
 		gl.vertexAttribPointer(texcoordAttrib, 2, gl.FLOAT, false, 0, 0);
