@@ -915,7 +915,7 @@ leaves it unchanged:
 
 ```text
 P = (T × C) >> 4          T = texture component (0–31), C = colour (0–255)
-F = limit((P + d) >> 3, 0, 31)       d = dither value, or 0
+F = min((P + d) >> 3, 31)            d = dither value, or 0
 ```
 
 A texel `0000H` is not drawn.
@@ -933,16 +933,19 @@ Colour 255 nearly doubles the texture, not leaves it unchanged.
 Dithering is used, when E1 bit 9 is set, for modulated textured polygons,
 Gouraud polygons and all lines. It is not used for one-colour polygons, raw
 textured polygons or rectangles. Without a texture, d is added to each colour
-byte (limited to 0–255) before it is reduced to 5 bits.
+byte (limited to 255) before it is reduced to 5 bits.
 
 Dithering adds a value d from this table:
 
 | Row \ Column | 0 | 1 | 2 | 3 |
 |---|---|---|---|---|
-| 0 | −4 | 0 | −3 | +1 |
-| 1 | +2 | −2 | +3 | −1 |
-| 2 | −3 | +1 | −4 | 0 |
-| 3 | +3 | −1 | +2 | −2 |
+| 0 | 0 | 4 | 1 | 5 |
+| 1 | 6 | 2 | 7 | 3 |
+| 2 | 1 | 5 | 0 | 4 |
+| 3 | 7 | 3 | 6 | 2 |
+
+A value whose low three bits are 0 is not changed by dithering. A texture
+drawn with colour (128, 128, 128) therefore keeps its texels.
 
 The column and row follow from the pixel position (X, Y) and the **dither
 phase** P:
@@ -962,9 +965,9 @@ the start of each VBlank; 7 is followed by 0. GP1(00h) and a PCRTC RESET do
 not change P, and a program cannot read or write it. A command uses the phase
 in effect when it is executed.
 
-Over eight successive phases a pixel receives each of the values −4 to +3
+Over eight successive phases a pixel receives each of the values 0 to 7
 once. In a picture that is drawn again in every field, the 5-bit result of a
-pixel is therefore (v − 4) / 8 when averaged over eight fields, v being its
+pixel is therefore v / 8 when averaged over eight fields, v being its
 8-bit value before dithering, as long as no limit applies. A picture that is
 drawn once keeps the pattern of its phase. Commands of one picture that are
 executed in different fields use different phases.
@@ -976,8 +979,9 @@ Example, texel `3527H` (7, 9, 13), colour (124, 100, 160), P = 0:
 | Position | d | Result | Word |
 |---|---|---|---|
 | No dithering | 0 | (6, 7, 16) | `40E6H` |
-| (18, 21) | +3 | (7, 7, 16) | `40E7H` |
-| (16, 20) | −4 | (6, 6, 15) | `3CC6H` |
+| (16, 20) | 0 | (6, 7, 16) | `40E6H` |
+| (17, 20) | 4 | (7, 7, 16) | `40E7H` |
+| (18, 21) | 7 | (7, 7, 17) | `44E7H` |
 
 ### Example: dithering {#sec-gpu-compare-polygon-dither-with-a-rectangle-control}
 
@@ -995,13 +999,13 @@ dithered: rectangles are never dithered. With P = 0 its first pixels hold:
 
 | Y \ X | 144 | 145 | 146 | 147 |
 |---|---|---|---|---|
-| 24 | `3CC6H` | `40E6H` | `3CC6H` | `40E6H` |
-| 25 | `40E7H` | `40C6H` | `40E7H` | `40C6H` |
-| 26 | `3CC6H` | `40E6H` | `3CC6H` | `40E6H` |
-| 27 | `40E7H` | `40C6H` | `40E7H` | `40C6H` |
+| 24 | `40E6H` | `40E7H` | `40E6H` | `40E7H` |
+| 25 | `44E7H` | `40E7H` | `44E7H` | `40E7H` |
+| 26 | `40E6H` | `40E7H` | `40E6H` | `40E7H` |
+| 27 | `44E7H` | `40E7H` | `44E7H` | `40E7H` |
 
-In the other phases the same four words appear at other positions: with
-P = 1 the line at Y = 24 holds `40E6H`, `3CC6H`, `40E6H`, `3CC6H`. The picture
+In the other phases the same three words appear at other positions: with
+P = 1 the line at Y = 24 holds `40E7H`, `40E6H`, `40E7H`, `40E6H`. The picture
 is drawn once and keeps the pattern of the phase it was drawn in.
 
 With the drawing settings of the [programming example](#sec-gpu-program-a-complete-picture-in-blua):
@@ -1630,13 +1634,14 @@ Page X 960 + 125 = 1085 wraps to 61; palette X 1008 + 20 wraps to 4.
 
 | Y | X = 40 | X = 41 | X = 42 | X = 43 |
 |---|---|---|---|---|
-| 24 | `7DE3H` | `FE45H` | `0C41H` | `8C41H` |
-| 25 | `7E04H` | `FE24H` | `0C41H` | — |
-| 26 | `7DE3H` | `FE45H` | — | — |
+| 24 | `7E04H` | `FE45H` | `0C41H` | `8C41H` |
+| 25 | `7E04H` | `FE45H` | `0C41H` | — |
+| 26 | `7E04H` | `FE45H` | — | — |
 | 27 | `7E04H` | — | — | — |
 
 `6208H` (bit 15 = 0) is not blended; `E208H` is blended additively; `0000H` is
-not drawn; `8000H` blends black and sets bit 15. With command `27H` (raw),
+not drawn; `8000H` blends black and sets bit 15. Dithering changes nothing
+here: the products 32, 128 and 288 have no low three bits. With command `27H` (raw),
 (40, 24) becomes `6208H` and (41, 24) `EE49H`.
 
 ### Following rectangle {#sec-gpu-a-later-rectangle-inherits-the-changed-page-and-preserved-flips}
@@ -1716,12 +1721,12 @@ The drawing mode becomes `36A3H`.
 | V | `00492H` | `03000H` | `B2130H` |
 
 At (42, 26): colour (122, 131, 131), U, V = (9, 12); index `25H` from word
-(196, 12); palette colour `F194H`; dither −4; texture colour (18, 11, 28); blended
-additively with (5, 8, 9): `FE77H`. At (43, 26): `FE7AH`.
+(196, 12); palette colour `F194H`; dither 0; texture colour (19, 12, 28); blended
+additively with (5, 8, 9): `FE98H`. At (43, 26), with dither 4: `FE7BH`.
 
 | Change | Result at (42, 26) |
 |---|---|
-| Command `34H` (not blended) | `F172H` |
+| Command `34H` (not blended) | `F193H` |
 | Command `37H` (raw) | `FE99H` |
 | Palette colour `7194H` (bit 15 = 0) | `7172H` |
 
@@ -1762,10 +1767,10 @@ Only two pixels are written: (11, 10) = `4514H` and (12, 8) = `31EDH`.
 
 ### Dithering {#sec-gpu-flat-lines-also-dither}
 
-Lines of one colour are also dithered. `450F0807H`, `00140010H`, `00140013H`
-(colour (7, 8, 15), from (16, 20) to (19, 20)) with dithering on gives `0400H`,
-`0420H`, `0400H`, `0821H` in dither phase 0 and `0420H`, `0400H`, `0821H`,
-`0400H` in phase 1.
+Lines of one colour are also dithered. `45090B0FH`, `00140010H`, `00140013H`
+(colour (15, 11, 9), from (16, 20) to (19, 20)) with dithering on gives `0421H`,
+`0422H`, `0422H`, `0442H` in dither phase 0 and `0422H`, `0422H`, `0442H`,
+`0421H` in phase 1.
 
 ### Time {#sec-gpu-state-and-command-cost}
 

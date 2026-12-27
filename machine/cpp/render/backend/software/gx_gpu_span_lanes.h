@@ -77,7 +77,7 @@ inline int16x8_t ditherLanes(u32 shift, i32 x, i32 y) {
 	return vld1q_s16(DITHER_ROWS.offsets[(y + static_cast<i32>(shift >> 2u)) & 3] + ((x + static_cast<i32>(shift)) & 3));
 }
 
-// Untextured: dither clamps each byte to 0..255 before discarding three bits.
+// Untextured: the dithered byte is at most 255 before its low three bits are dropped.
 template<bool DitherEnabled>
 inline uint16x8_t colorChannel5(uint16x8_t bytes, int16x8_t dither) {
 	if constexpr (DitherEnabled) {
@@ -87,12 +87,12 @@ inline uint16x8_t colorChannel5(uint16x8_t bytes, int16x8_t dither) {
 	}
 }
 
-// Textured: (texel5 * vertex8) >> 4, plus dither, floored at zero, >> 3, at most 31.
+// Textured: (texel5 * vertex8) >> 4, plus dither, >> 3, at most 31.
 template<bool DitherEnabled>
 inline uint16x8_t modulatedChannel5(uint16x8_t texture5, uint16x8_t vertex8, int16x8_t dither) {
 	int16x8_t value = vreinterpretq_s16_u16(vshrq_n_u16(vmulq_u16(texture5, vertex8), 4));
 	if constexpr (DitherEnabled) {
-		value = vmaxq_s16(vaddq_s16(value, dither), vdupq_n_s16(0));
+		value = vaddq_s16(value, dither);
 	}
 	return vminq_u16(vshrq_n_u16(vreinterpretq_u16_s16(value), 3), vdupq_n_u16(31u));
 }
@@ -157,14 +157,14 @@ inline __m128i ditherLanes(u32 shift, i32 x, i32 y) {
 
 template<bool DitherEnabled>
 inline __m128i colorChannel5(__m128i bytes, __m128i dither) {
-	if constexpr (DitherEnabled) bytes = _mm_min_epi16(_mm_max_epi16(_mm_add_epi16(bytes, dither), _mm_setzero_si128()), _mm_set1_epi16(255));
+	if constexpr (DitherEnabled) bytes = _mm_min_epi16(_mm_add_epi16(bytes, dither), _mm_set1_epi16(255));
 	return _mm_srli_epi16(bytes, 3);
 }
 
 template<bool DitherEnabled>
 inline __m128i modulatedChannel5(__m128i texel, __m128i vertex, __m128i dither) {
 	auto product = _mm_srli_epi16(_mm_mullo_epi16(texel, vertex), 4);
-	if constexpr (DitherEnabled) product = _mm_max_epi16(_mm_add_epi16(product, dither), _mm_setzero_si128());
+	if constexpr (DitherEnabled) product = _mm_add_epi16(product, dither);
 	return _mm_min_epi16(_mm_srli_epi16(product, 3), _mm_set1_epi16(31));
 }
 

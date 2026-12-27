@@ -76,19 +76,21 @@ const row = (y: number, ...xs: number[]) => xs.map(x => [x, y] as const);
 const QUAD = [at(40, 24), at(46, 24), at(40, 26), at(46, 26)];
 
 /**
- * What four pixels of the colour (7, 8, 15) on a matrix row become in each dither phase: a negative
- * offset gives 0x0400, zero 0x0420, a positive one 0x0821. The ninth field is in phase 0 again.
+ * What four pixels of the colour (15, 11, 9) on a matrix row become in each dither phase. Its red
+ * goes up a level where the matrix holds 1 or more, its green from 5 and its blue at 7, so that
+ * 0 gives 0x0421, 1 to 4 give 0x0422, 5 and 6 give 0x0442 and 7 gives 0x0842, and no two of the
+ * eight phases give the same four words. The ninth field is in phase 0 again.
  */
 const DITHER_FIELDS = [
-	0x0400, 0x0420, 0x0400, 0x0821,
-	0x0420, 0x0400, 0x0821, 0x0400,
-	0x0400, 0x0821, 0x0400, 0x0821,
-	0x0821, 0x0400, 0x0821, 0x0400,
-	0x0400, 0x0821, 0x0400, 0x0420,
-	0x0821, 0x0400, 0x0420, 0x0400,
-	0x0400, 0x0821, 0x0400, 0x0821,
-	0x0821, 0x0400, 0x0821, 0x0400,
-	0x0400, 0x0420, 0x0400, 0x0821,
+	0x0421, 0x0422, 0x0422, 0x0442,
+	0x0422, 0x0422, 0x0442, 0x0421,
+	0x0422, 0x0842, 0x0422, 0x0442,
+	0x0442, 0x0422, 0x0842, 0x0422,
+	0x0422, 0x0442, 0x0421, 0x0422,
+	0x0442, 0x0421, 0x0422, 0x0422,
+	0x0422, 0x0442, 0x0422, 0x0842,
+	0x0842, 0x0422, 0x0442, 0x0422,
+	0x0421, 0x0422, 0x0422, 0x0442,
 ];
 /** Draws the same dithered pixels in nine successive fields and reads them after each. */
 const ditherFields = (s: Stream, y: number, ...command: number[]) => {
@@ -126,7 +128,7 @@ check('polygons', [
 		.peek(...row(24, 40, 41, 42, 43), ...row(25, 40, 41, 42), ...row(26, 40, 41), [40, 27]).status(0x87ff)
 		// A textured rectangle sent next uses the page the triangle selected, and the flips of E1.
 		.gp0(0x66c08040, at(48, 24), 0x7d3f05fb, at(2, 2)).peek([48, 24], [49, 24], [48, 25], [49, 25]),
-		[0x7de3, 0xfe45, 0x0c41, 0x8c41, 0x7e04, 0xfe24, 0x0c41, 0x7de3, 0xfe45, 0x7e04, 0x86bf, 0xfe45, 0x7e04, 0x7e04, 0xfe45]],
+		[0x7e04, 0xfe45, 0x0c41, 0x8c41, 0x7e04, 0xfe45, 0x0c41, 0x7e04, 0xfe45, 0x7e04, 0x86bf, 0xfe45, 0x7e04, 0x7e04, 0xfe45]],
 	['a raw texture is not modulated by the command colour', s => texturedTriangle(s, 0x27).peek([40, 24], [41, 24]), [0x6208, 0xee49]],
 	['an opaque raw texture writes its texels unchanged, and sets bit 15 when asked', s => texturedTriangle(s, 0x25).peek([40, 24], [41, 24], [42, 24], [40, 26])
 		.gp0(0xe6000001, 0x25c08040, at(40, 24), 0x7d3f05fa, at(44, 24), 0x08bf05fe, at(40, 28), 0xe10009fa).peek([40, 24], [42, 24]), [0x6208, 0xe208, 0x0c41, 0x6208, 0xe208, 0x0c41]],
@@ -142,9 +144,9 @@ check('polygons', [
 		.poke(42, 26, 0xa505).gp0(0x34c08040, ...SHADED).peek([42, 26])
 		.poke(42, 26, 0xa505).gp0(0x37c08040, ...SHADED).peek([42, 26])
 		.poke(42, 26, 0xa505).poke(229, 100, 0x7194).gp0(0x36c08040, ...SHADED).peek([42, 26]),
-		[0xfe77, 0xfe7a, 0x06a3, 0xf172, 0xfe99, 0x7172]],
+		[0xfe98, 0xfe7b, 0x06a3, 0xf193, 0xfe99, 0x7193]],
 	['a Gouraud triangle reads the dither matrix at a place that moves at every VBlank, and returns after eight', s =>
-		ditherFields(s, 24, 0x300f0807, at(16, 24), 0x000f0807, at(20, 24), 0x000f0807, at(16, 28)), DITHER_FIELDS],
+		ditherFields(s, 24, 0x30090b0f, at(16, 24), 0x00090b0f, at(20, 24), 0x00090b0f, at(16, 28)), DITHER_FIELDS],
 	['a triangle wider than 1024 pixels is not drawn', s => s
 		.fill(0, 0, 0, 0, 0, 16, 16).gp0(0xe1000400).area(0, 0, 1023, 511).gp0(0x20ffffff, 0x000007ff & -1024, at(1023, 0), at(0, 10)).peek([0, 3])
 		.gp0(0x20ffffff, at(0, 0), at(8, 0), at(0, 10)).peek([0, 3]),
@@ -153,10 +155,10 @@ check('polygons', [
 
 check('lines and rectangles', [
 	['a line of one colour is dithered when dithering is on', s => s
-		.gp0(0xe1000600).area(0, 0, 63, 31).gp0(0x450f0807, at(16, 20), at(19, 20)).peek(...row(20, 16, 17, 18, 19)),
-		[0x0400, 0x0420, 0x0400, 0x0821]],
+		.gp0(0xe1000600).area(0, 0, 63, 31).gp0(0x45090b0f, at(16, 20), at(19, 20)).peek(...row(20, 16, 17, 18, 19)),
+		[0x0421, 0x0422, 0x0422, 0x0442]],
 	['a dithered line reads the dither matrix at a place that moves at every VBlank, and returns after eight', s =>
-		ditherFields(s, 20, 0x450f0807, at(16, 20), at(19, 20)), DITHER_FIELDS],
+		ditherFields(s, 20, 0x45090b0f, at(16, 20), at(19, 20)), DITHER_FIELDS],
 	['a polyline draws the point two lines share twice', s => s
 		.fill(0, 0, 0, 32, 16, 16, 16).gp0(0xe1000420).area(0, 0, 63, 31).gp0(0x4a000020, at(40, 30), at(43, 30), at(46, 30), 0x5abc5def)
 		.peek(...row(30, 40, 41, 42, 43, 44, 45, 46)),

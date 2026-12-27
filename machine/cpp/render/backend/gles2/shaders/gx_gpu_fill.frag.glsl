@@ -33,8 +33,8 @@ varying vec4 v_colorPlane[5];
 varying vec4 v_color;
 #endif
 
-int clampByte(int value) {
-	return value < 0 ? 0 : (value > 255 ? 255 : value);
+int capByte(int value) {
+	return value > 255 ? 255 : value;
 }
 
 int clampColor5(int value) {
@@ -73,27 +73,27 @@ int ditherOffset(ivec2 coord) {
 	int x = coord.x - (coord.x / 4) * 4;
 	int y = coord.y - (coord.y / 4) * 4;
 	if (y == 0) {
-		if (x == 0) return -4;
-		if (x == 1) return 0;
-		if (x == 2) return -3;
-		return 1;
+		if (x == 0) return 0;
+		if (x == 1) return 4;
+		if (x == 2) return 1;
+		return 5;
 	}
 	if (y == 1) {
-		if (x == 0) return 2;
-		if (x == 1) return -2;
-		if (x == 2) return 3;
-		return -1;
+		if (x == 0) return 6;
+		if (x == 1) return 2;
+		if (x == 2) return 7;
+		return 3;
 	}
 	if (y == 2) {
-		if (x == 0) return -3;
-		if (x == 1) return 1;
-		if (x == 2) return -4;
-		return 0;
+		if (x == 0) return 1;
+		if (x == 1) return 5;
+		if (x == 2) return 0;
+		return 4;
 	}
-	if (x == 0) return 3;
-	if (x == 1) return -1;
-	if (x == 2) return 2;
-	return -2;
+	if (x == 0) return 7;
+	if (x == 1) return 3;
+	if (x == 2) return 6;
+	return 2;
 }
 
 #if GX_GPU_FIXED_COLOR_PLANE
@@ -106,7 +106,7 @@ ivec3 fixedColor8(ivec2 logicalCoord) {
 ivec3 rgb8ToRgb5(ivec3 rgb8, ivec2 logicalCoord) {
 	if (u_dither < 8) {
 		int dither = ditherOffset(logicalCoord);
-		rgb8 = ivec3(clampByte(rgb8.x + dither), clampByte(rgb8.y + dither), clampByte(rgb8.z + dither));
+		rgb8 = ivec3(capByte(rgb8.x + dither), capByte(rgb8.y + dither), capByte(rgb8.z + dither));
 	}
 	return ivec3(rgb8.x / 8, rgb8.y / 8, rgb8.z / 8);
 }

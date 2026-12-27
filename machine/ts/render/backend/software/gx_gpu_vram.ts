@@ -27,11 +27,7 @@ export function gxGpuSoftwareTextureModulationPreDither(texture5: number, vertex
 }
 
 export function gxGpuSoftwareTextureModulationChannel5(texture5: number, vertex8: number, ditherOffset: number): number {
-	const dithered = gxGpuSoftwareTextureModulationPreDither(texture5, vertex8) + ditherOffset;
-	if (dithered < 0) {
-		return 0;
-	}
-	const channel5 = dithered >> 3;
+	const channel5 = (gxGpuSoftwareTextureModulationPreDither(texture5, vertex8) + ditherOffset) >> 3;
 	return channel5 < 31 ? channel5 : 31;
 }
 
@@ -80,37 +76,33 @@ export function gxGpuSoftwareBlendRgb555(sourceWord: number, destinationWord: nu
 	return color & 0x7fff;
 }
 
-/** shift is gxGpuDitherShift of the command's dither phase. */
+/** The dither matrix: what is added to an 8-bit colour before its low three bits are dropped. A colour
+ * whose low three bits are 0 keeps its level at every position. shift is gxGpuDitherShift of the command's
+ * dither phase. */
 export function gxGpuSoftwareDitherOffset(shift: number, x: number, y: number): number {
 	switch ((((y + (shift >> 2)) & 3) << 2) | ((x + shift) & 3)) {
-		case 0: return -4;
-		case 1: return 0;
-		case 2: return -3;
-		case 3: return 1;
-		case 4: return 2;
-		case 5: return -2;
-		case 6: return 3;
-		case 7: return -1;
-		case 8: return -3;
-		case 9: return 1;
-		case 10: return -4;
-		case 11: return 0;
-		case 12: return 3;
-		case 13: return -1;
-		case 14: return 2;
-		default: return -2;
+		case 0: return 0;
+		case 1: return 4;
+		case 2: return 1;
+		case 3: return 5;
+		case 4: return 6;
+		case 5: return 2;
+		case 6: return 7;
+		case 7: return 3;
+		case 8: return 1;
+		case 9: return 5;
+		case 10: return 0;
+		case 11: return 4;
+		case 12: return 7;
+		case 13: return 3;
+		case 14: return 6;
+		default: return 2;
 	}
 }
 
 function ditheredByte(byte: number, offset: number): number {
 	const value = byte + offset;
-	if (value < 0) {
-		return 0;
-	}
-	if (value > 255) {
-		return 255;
-	}
-	return value;
+	return value > 255 ? 255 : value;
 }
 
 export function gxGpuSoftwareWriteRenderVramPixel5(software: GxGpuSoftwareState, x: number, y: number, r5: number, g5: number, b5: number, blendEnabled: boolean, blendMode: number, checkMaskBit: boolean, setMaskBit: boolean, outputMaskBit: number): void {

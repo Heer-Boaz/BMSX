@@ -17,7 +17,7 @@ inline void writeColorScalar(GxGpuSoftwareState& software, i32 x, i32 y, i32 cou
 	for (i32 end = x + count; x < end; x += 1) {
 		gxGpuSoftwareWriteRenderVramPixel(software, x, y,
 			colorByte(span.rFixed), colorByte(span.gFixed), colorByte(span.bFixed),
-			DitherEnabled ? gxGpuSoftwareDitherOffset(span.ditherShift, x, y) : 0,
+			DitherEnabled ? gxGpuSoftwareDitherOffset(span.ditherShift, x, y) : 0u,
 			BlendEnabled, span.blendMode, span.checkMaskBit, span.setMaskBit);
 		advanceColors<InterpolatesColor>(span, 1u);
 	}
@@ -28,7 +28,7 @@ inline void writeTexturedScalar(GxGpuSoftwareState& software, i32 x, i32 y, i32 
 	for (i32 end = x + count; x < end; x += 1) {
 		gxGpuSoftwareWriteTexturedVramPixel<RawTextureEnabled, SemiTransparencyEnabled>(software, x, y,
 			colorByte(span.rFixed), colorByte(span.gFixed), colorByte(span.bFixed), sampler(),
-			DitherEnabled ? gxGpuSoftwareDitherOffset(span.ditherShift, x, y) : 0,
+			DitherEnabled ? gxGpuSoftwareDitherOffset(span.ditherShift, x, y) : 0u,
 			span.blendMode, span.checkMaskBit, span.setMaskBit);
 		advanceColors<InterpolatesColor>(span, 1u);
 	}

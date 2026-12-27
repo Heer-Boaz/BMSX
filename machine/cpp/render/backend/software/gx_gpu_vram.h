@@ -38,12 +38,8 @@ inline u32 gxGpuSoftwareTextureModulationPreDither(u32 texture5, u32 vertex8) {
 	return (texture5 * vertex8) >> 4u;
 }
 
-inline u32 gxGpuSoftwareTextureModulationChannel5(u32 texture5, u32 vertex8, i32 ditherOffset) {
-	const i32 dithered = static_cast<i32>(gxGpuSoftwareTextureModulationPreDither(texture5, vertex8)) + ditherOffset;
-	if (dithered < 0) {
-		return 0u;
-	}
-	const u32 channel5 = static_cast<u32>(dithered) >> 3u;
+inline u32 gxGpuSoftwareTextureModulationChannel5(u32 texture5, u32 vertex8, u32 ditherOffset) {
+	const u32 channel5 = (gxGpuSoftwareTextureModulationPreDither(texture5, vertex8) + ditherOffset) >> 3u;
 	return channel5 < 31u ? channel5 : 31u;
 }
 
@@ -122,41 +118,43 @@ inline void gxGpuSoftwareWriteRenderVramPixel5(
 	software.vram[index] = static_cast<u16>(color | maskBit);
 }
 
-// shift is gxGpuDitherShift of the command's dither phase.
-constexpr i32 gxGpuSoftwareDitherOffset(u32 shift, i32 x, i32 y) {
+// The dither matrix: what is added to an 8-bit colour before its low three bits are dropped. A colour
+// whose low three bits are 0 keeps its level at every position. shift is gxGpuDitherShift of the
+// command's dither phase.
+constexpr u32 gxGpuSoftwareDitherOffset(u32 shift, i32 x, i32 y) {
 	switch ((((y + static_cast<i32>(shift >> 2u)) & 3) << 2) | ((x + static_cast<i32>(shift)) & 3)) {
 		case 0:
-			return -4;
+			return 0u;
 		case 1:
-			return 0;
+			return 4u;
 		case 2:
-			return -3;
+			return 1u;
 		case 3:
-			return 1;
+			return 5u;
 		case 4:
-			return 2;
+			return 6u;
 		case 5:
-			return -2;
+			return 2u;
 		case 6:
-			return 3;
+			return 7u;
 		case 7:
-			return -1;
+			return 3u;
 		case 8:
-			return -3;
+			return 1u;
 		case 9:
-			return 1;
+			return 5u;
 		case 10:
-			return -4;
+			return 0u;
 		case 11:
-			return 0;
+			return 4u;
 		case 12:
-			return 3;
+			return 7u;
 		case 13:
-			return -1;
+			return 3u;
 		case 14:
-			return 2;
+			return 6u;
 		default:
-			return -2;
+			return 2u;
 	}
 }
 
@@ -167,7 +165,7 @@ inline void gxGpuSoftwareWriteRenderVramPixel(
 	u32 r8,
 	u32 g8,
 	u32 b8,
-	i32 ditherOffset,
+	u32 ditherOffset,
 	bool blendEnabled,
 	u32 blendMode,
 	bool checkMaskBit,
@@ -175,13 +173,13 @@ inline void gxGpuSoftwareWriteRenderVramPixel(
 	u32 r = r8;
 	u32 g = g8;
 	u32 b = b8;
-	if (ditherOffset != 0) {
-		const i32 ditheredR = static_cast<i32>(r) + ditherOffset;
-		const i32 ditheredG = static_cast<i32>(g) + ditherOffset;
-		const i32 ditheredB = static_cast<i32>(b) + ditherOffset;
-		r = ditheredR < 0 ? 0u : (ditheredR > 255 ? 255u : static_cast<u32>(ditheredR));
-		g = ditheredG < 0 ? 0u : (ditheredG > 255 ? 255u : static_cast<u32>(ditheredG));
-		b = ditheredB < 0 ? 0u : (ditheredB > 255 ? 255u : static_cast<u32>(ditheredB));
+	if (ditherOffset != 0u) {
+		r += ditherOffset;
+		g += ditherOffset;
+		b += ditherOffset;
+		r = r > 255u ? 255u : r;
+		g = g > 255u ? 255u : g;
+		b = b > 255u ? 255u : b;
 	}
 	gxGpuSoftwareWriteRenderVramPixel5(
 		software,
@@ -206,7 +204,7 @@ inline void gxGpuSoftwareWriteTexturedVramPixel(
 	u32 colorG,
 	u32 colorB,
 	u32 sampleWord,
-	i32 ditherOffset,
+	u32 ditherOffset,
 	u32 blendMode,
 	bool checkMaskBit,
 	bool setMaskBit) {

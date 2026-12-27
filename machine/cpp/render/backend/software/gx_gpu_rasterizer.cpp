@@ -912,7 +912,7 @@ void drawGxGpuSoftwareLineSegment(
 						lineFixedRgbToByte(currentR),
 						lineFixedRgbToByte(currentG),
 						lineFixedRgbToByte(currentB),
-						ditherEnabled ? gxGpuSoftwareDitherOffset(ditherShift, pixelX, pixelY) : 0,
+						ditherEnabled ? gxGpuSoftwareDitherOffset(ditherShift, pixelX, pixelY) : 0u,
 						blendEnabled,
 						blendMode,
 						checkMaskBit,

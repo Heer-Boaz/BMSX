@@ -3222,8 +3222,8 @@ void renderTexturedVertices(OpenGLES2GxGpuState& gx,
 		&& commandBuffer.commandTextureWindowWord[commandIndex] == 0u;
 	const u32 gainRgb = commandBuffer.words[commandBuffer.commandWordStart[commandIndex]] & 0x00ffffffu;
 	const bool zeroGain = opaqueWordEligible && !rawTexture && uniformGain && gainRgb == 0u;
-	const bool neutralGain = opaqueWordEligible && !rawTexture && uniformGain && gainRgb == 0x00808080u
-		&& (commandBuffer.commandKind[commandIndex] != GX_GPU_COMMAND_DRAW_POLYGON || !gxGpuDitheredPolygon(drawModeWord, opcode));
+	// Neutral gain leaves every texel as it is, with dither too: its product has no low three bits.
+	const bool neutralGain = opaqueWordEligible && !rawTexture && uniformGain && gainRgb == 0x00808080u;
 	GxGpuTexturedProgram& program = hardware
 		? (fixedColor ? gx.hardwareFixedTexturedProgram : (integerUv ? gx.hardwareIntegerTexturedProgram : gx.hardwareTexturedProgram))
 		: fixedColor ? gx.fixedTexturedProgram

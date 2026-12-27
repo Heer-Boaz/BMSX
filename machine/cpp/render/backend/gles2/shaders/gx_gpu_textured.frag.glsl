@@ -54,10 +54,6 @@ varying vec4 v_colorPlane[5];
 varying vec3 v_color;
 #endif
 
-int floorDiv8(int value) {
-	return value < 0 ? -((-value + 7) / 8) : value / 8;
-}
-
 int wrapPeriod(int value, int period) {
 	int wrapped = value - (value / period) * period;
 	return wrapped < 0 ? wrapped + period : wrapped;
@@ -181,27 +177,27 @@ int ditherOffset(ivec2 coord) {
 	int x = coord.x - (coord.x / 4) * 4;
 	int y = coord.y - (coord.y / 4) * 4;
 	if (y == 0) {
-		if (x == 0) return -4;
-		if (x == 1) return 0;
-		if (x == 2) return -3;
-		return 1;
+		if (x == 0) return 0;
+		if (x == 1) return 4;
+		if (x == 2) return 1;
+		return 5;
 	}
 	if (y == 1) {
-		if (x == 0) return 2;
-		if (x == 1) return -2;
-		if (x == 2) return 3;
-		return -1;
+		if (x == 0) return 6;
+		if (x == 1) return 2;
+		if (x == 2) return 7;
+		return 3;
 	}
 	if (y == 2) {
-		if (x == 0) return -3;
-		if (x == 1) return 1;
-		if (x == 2) return -4;
-		return 0;
+		if (x == 0) return 1;
+		if (x == 1) return 5;
+		if (x == 2) return 0;
+		return 4;
 	}
-	if (x == 0) return 3;
-	if (x == 1) return -1;
-	if (x == 2) return 2;
-	return -2;
+	if (x == 0) return 7;
+	if (x == 1) return 3;
+	if (x == 2) return 6;
+	return 2;
 }
 
 #if GX_GPU_FIXED_COLOR_PLANE
@@ -217,9 +213,9 @@ ivec3 modulatedTextureRgb5(ivec3 texture5, ivec3 vertex8, ivec2 logicalCoord) {
 		preDither += ivec3(ditherOffset(logicalCoord));
 	}
 	return ivec3(
-		clampColor5(floorDiv8(preDither.x)),
-		clampColor5(floorDiv8(preDither.y)),
-		clampColor5(floorDiv8(preDither.z))
+		clampColor5(preDither.x / 8),
+		clampColor5(preDither.y / 8),
+		clampColor5(preDither.z / 8)
 	);
 }
 
@@ -256,7 +252,7 @@ void main() {
 	if (all(equal(raw, vec4(0.0)))) discard;
 #ifdef GX_GPU_ZERO_GAIN_OPAQUE_TEXTURE
 	// Zero gain still writes opaque black for nonzero source words. Source
-	// transparency and bit 15 survive; eligible dither also saturates to zero.
+	// transparency and bit 15 survive; eligible dither adds less than one level.
 	gl_FragColor = gxEncodeTargetRgb555(ivec3(0), u_setMaskBit != 0 || raw.r >= 0.5 ? 1 : 0);
 #else
 	if (u_setMaskBit != 0 && raw.r < 0.5) raw.r += (8.0 / 15.0);

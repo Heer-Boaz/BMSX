@@ -144,29 +144,29 @@ fn blendRgb5(src5: vec3<u32>, dst5: vec3<u32>) -> vec3<u32> {
 // params1.z is the dither matrix shift: X in bits 1:0, Y in bit 2. 8 draws without dither.
 fn ditherOffset(coord: vec2<u32>) -> i32 {
 	switch (((coord.y + (u.params1.z >> 2u)) & 3u) << 2u) | ((coord.x + u.params1.z) & 3u) {
-		case 0u: { return -4; }
-		case 1u: { return 0; }
-		case 2u: { return -3; }
-		case 3u: { return 1; }
-		case 4u: { return 2; }
-		case 5u: { return -2; }
-		case 6u: { return 3; }
-		case 7u: { return -1; }
-		case 8u: { return -3; }
-		case 9u: { return 1; }
-		case 10u: { return -4; }
-		case 11u: { return 0; }
-		case 12u: { return 3; }
-		case 13u: { return -1; }
-		case 14u: { return 2; }
-		default: { return -2; }
+		case 0u: { return 0; }
+		case 1u: { return 4; }
+		case 2u: { return 1; }
+		case 3u: { return 5; }
+		case 4u: { return 6; }
+		case 5u: { return 2; }
+		case 6u: { return 7; }
+		case 7u: { return 3; }
+		case 8u: { return 1; }
+		case 9u: { return 5; }
+		case 10u: { return 0; }
+		case 11u: { return 4; }
+		case 12u: { return 7; }
+		case 13u: { return 3; }
+		case 14u: { return 6; }
+		default: { return 2; }
 	}
 }
 
 fn modulatedTextureRgb5(texture5: vec3<u32>, vertex8: vec3<u32>, fragCoord: vec2<u32>) -> vec3<u32> {
 	let preDither = vec3<i32>((texture5 * vertex8) >> vec3<u32>(4u));
 	let dither = select(0, ditherOffset(fragCoord), u.params1.z < 8u);
-	return vec3<u32>(clamp((preDither + vec3<i32>(dither)) >> vec3<u32>(3u), vec3<i32>(0), vec3<i32>(31)));
+	return vec3<u32>(min((preDither + vec3<i32>(dither)) >> vec3<u32>(3u), vec3<i32>(31)));
 }
 
 fn encodeRgb555(color5: vec3<u32>, outputMaskBit: u32) -> vec4<f32> {

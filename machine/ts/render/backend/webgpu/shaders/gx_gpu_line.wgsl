@@ -76,22 +76,22 @@ fn blendRgb5(src5: vec3<u32>, dst5: vec3<u32>) -> vec3<u32> {
 
 fn ditherOffset(coord: vec2<u32>) -> i32 {
 	switch (((coord.y + (u.dither >> 2u)) & 3u) << 2u) | ((coord.x + u.dither) & 3u) {
-		case 0u: { return -4; }
-		case 1u: { return 0; }
-		case 2u: { return -3; }
-		case 3u: { return 1; }
-		case 4u: { return 2; }
-		case 5u: { return -2; }
-		case 6u: { return 3; }
-		case 7u: { return -1; }
-		case 8u: { return -3; }
-		case 9u: { return 1; }
-		case 10u: { return -4; }
-		case 11u: { return 0; }
-		case 12u: { return 3; }
-		case 13u: { return -1; }
-		case 14u: { return 2; }
-		default: { return -2; }
+		case 0u: { return 0; }
+		case 1u: { return 4; }
+		case 2u: { return 1; }
+		case 3u: { return 5; }
+		case 4u: { return 6; }
+		case 5u: { return 2; }
+		case 6u: { return 7; }
+		case 7u: { return 3; }
+		case 8u: { return 1; }
+		case 9u: { return 5; }
+		case 10u: { return 0; }
+		case 11u: { return 4; }
+		case 12u: { return 7; }
+		case 13u: { return 3; }
+		case 14u: { return 6; }
+		default: { return 2; }
 	}
 }
 
@@ -99,7 +99,7 @@ fn rgb8ToRgb5(color8: vec3<u32>, fragCoord: vec2<u32>) -> vec3<u32> {
 	if (u.dither >= 8u) {
 		return color8 >> vec3<u32>(3u);
 	}
-	let dithered = clamp(vec3<i32>(color8) + vec3<i32>(ditherOffset(fragCoord)), vec3<i32>(0), vec3<i32>(255));
+	let dithered = min(vec3<i32>(color8) + vec3<i32>(ditherOffset(fragCoord)), vec3<i32>(255));
 	return vec3<u32>(dithered) >> vec3<u32>(3u);
 }
 

@@ -39,28 +39,28 @@ uvec3 blendRgb5(uvec3 src5, uvec3 dst5) {
 int ditherOffset(ivec2 coord) {
 	int shift = int(u_dither);
 	switch ((((coord.y + (shift >> 2)) & 3) << 2) | ((coord.x + shift) & 3)) {
-		case 0: return -4;
-		case 1: return 0;
-		case 2: return -3;
-		case 3: return 1;
-		case 4: return 2;
-		case 5: return -2;
-		case 6: return 3;
-		case 7: return -1;
-		case 8: return -3;
-		case 9: return 1;
-		case 10: return -4;
-		case 11: return 0;
-		case 12: return 3;
-		case 13: return -1;
-		case 14: return 2;
-		default: return -2;
+		case 0: return 0;
+		case 1: return 4;
+		case 2: return 1;
+		case 3: return 5;
+		case 4: return 6;
+		case 5: return 2;
+		case 6: return 7;
+		case 7: return 3;
+		case 8: return 1;
+		case 9: return 5;
+		case 10: return 0;
+		case 11: return 4;
+		case 12: return 7;
+		case 13: return 3;
+		case 14: return 6;
+		default: return 2;
 	}
 }
 
 uvec3 rgb8ToRgb5(uvec3 rgb8, ivec2 logicalCoord) {
 	if (u_dither < 8u) {
-		rgb8 = uvec3(clamp(ivec3(rgb8) + ivec3(ditherOffset(logicalCoord)), ivec3(0), ivec3(255)));
+		rgb8 = uvec3(min(ivec3(rgb8) + ivec3(ditherOffset(logicalCoord)), ivec3(255)));
 	}
 	return rgb8 >> uvec3(3u);
 }

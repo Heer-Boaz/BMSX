@@ -88,22 +88,22 @@ uvec3 blendRgb5(uvec3 src5, uvec3 dst5) {
 int ditherOffset(ivec2 coord) {
 	int shift = int(u_dither);
 	switch ((((coord.y + (shift >> 2)) & 3) << 2) | ((coord.x + shift) & 3)) {
-		case 0: return -4;
-		case 1: return 0;
-		case 2: return -3;
-		case 3: return 1;
-		case 4: return 2;
-		case 5: return -2;
-		case 6: return 3;
-		case 7: return -1;
-		case 8: return -3;
-		case 9: return 1;
-		case 10: return -4;
-		case 11: return 0;
-		case 12: return 3;
-		case 13: return -1;
-		case 14: return 2;
-		default: return -2;
+		case 0: return 0;
+		case 1: return 4;
+		case 2: return 1;
+		case 3: return 5;
+		case 4: return 6;
+		case 5: return 2;
+		case 6: return 7;
+		case 7: return 3;
+		case 8: return 1;
+		case 9: return 5;
+		case 10: return 0;
+		case 11: return 4;
+		case 12: return 7;
+		case 13: return 3;
+		case 14: return 6;
+		default: return 2;
 	}
 }
 
@@ -112,7 +112,7 @@ uvec3 modulatedTextureRgb5(uvec3 texture5, uvec3 vertex8, ivec2 logicalCoord) {
 	if (u_dither < 8u) {
 		preDither += ivec3(ditherOffset(logicalCoord));
 	}
-	return uvec3(clamp(preDither >> ivec3(3), ivec3(0), ivec3(31)));
+	return uvec3(min(preDither >> ivec3(3), ivec3(31)));
 }
 
 vec4 encodeRgb555(uvec3 color5, uint outputMaskBit) {
