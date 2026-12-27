@@ -47,7 +47,6 @@ struct GxGpuCommandStorage {
 	std::array<u32, GX_GPU_COMMAND_CAPACITY> commandDrawingOffsetWord{};
 	std::array<u32, GX_GPU_COMMAND_CAPACITY> commandMaskBitModeWord{};
 	std::array<u8, GX_GPU_COMMAND_CAPACITY> commandSkippedLineParity{};
-	std::array<u8, GX_GPU_COMMAND_CAPACITY> commandDitherPhase{};
 	// Draw records describe the existing raw word span, never a second copy of
 	// the packet. commandDrawIndex is the draw prefix count before this command.
 	std::array<u16, GX_GPU_COMMAND_CAPACITY> commandDrawIndex{};
@@ -101,7 +100,6 @@ struct GxGpuCommandStorage {
 		std::copy_n(source.commandDrawingOffsetWord.begin(), count, commandDrawingOffsetWord.begin());
 		std::copy_n(source.commandMaskBitModeWord.begin(), count, commandMaskBitModeWord.begin());
 		std::copy_n(source.commandSkippedLineParity.begin(), count, commandSkippedLineParity.begin());
-		std::copy_n(source.commandDitherPhase.begin(), count, commandDitherPhase.begin());
 		std::copy_n(source.commandDrawIndex.begin(), count, commandDrawIndex.begin());
 		std::copy_n(source.drawVertexCount.begin(), drawCount, drawVertexCount.begin());
 		std::copy_n(source.drawPositionStride.begin(), drawCount, drawPositionStride.begin());

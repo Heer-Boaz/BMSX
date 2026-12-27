@@ -25,7 +25,6 @@ export type GxGpuDrawState = {
 	maskBitModeWord: number;
 	/** Projected state carries beam parity, independent of E1 draw-to-field. */
 	skippedLineParity: number;
-	ditherPhase: number;
 };
 
 export class GxGpuPacket {
@@ -44,6 +43,6 @@ export class GxGpuPacket {
 	public readonly drawState: GxGpuDrawState = {
 		drawModeWord: 0, vramYAddressExtensionWord: 0, textureWindowWord: 0,
 		drawingAreaTopLeftWord: 0, drawingAreaBottomRightWord: 0,
-		drawingOffsetWord: 0, maskBitModeWord: 0, skippedLineParity: GX_GPU_SKIPPED_LINE_NONE, ditherPhase: 0,
+		drawingOffsetWord: 0, maskBitModeWord: 0, skippedLineParity: GX_GPU_SKIPPED_LINE_NONE,
 	};
 }

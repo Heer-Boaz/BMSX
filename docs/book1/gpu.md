@@ -242,9 +242,7 @@ pass through the command FIFO and do not wait for drawing to finish.
 
 Clears the command FIFO as GP1(01h) and sets the GPU settings to their reset
 values (see [reset](#sec-gpu-reset-and-display-visibility)); the display is
-switched off. GPUREAD, the VRAM Y extension, the
-[dither phase](#sec-gpu-choose-texture-gain-and-dither-deliberately), VRAM and
-the PCRTC are not changed.
+switched off. GPUREAD, the VRAM Y extension, VRAM and the PCRTC are not changed.
 The GPU bit in the interrupt controller is not cleared.
 
 ### GP1(01h) — clear command FIFO {#sec-gpu-gp101h-clear-the-gp0-stream}
@@ -930,14 +928,9 @@ Example, texel `6208H` (8, 16, 24), no dithering:
 
 Colour 255 nearly doubles the texture, not leaves it unchanged.
 
-Dithering is used, when E1 bit 9 is set, for modulated textured polygons,
-Gouraud polygons and all lines. It is not used for one-colour polygons, raw
-textured polygons or rectangles. Without a texture, d is added to each colour
-byte (limited to 255) before it is reduced to 5 bits.
+Dithering adds a value d that depends on the screen position:
 
-Dithering adds a value d from this table:
-
-| Row \ Column | 0 | 1 | 2 | 3 |
+| Y AND 3 \ X AND 3 | 0 | 1 | 2 | 3 |
 |---|---|---|---|---|
 | 0 | 0 | 4 | 1 | 5 |
 | 1 | 6 | 2 | 7 | 3 |
@@ -947,34 +940,12 @@ Dithering adds a value d from this table:
 A value whose low three bits are 0 is not changed by dithering. A texture
 drawn with colour (128, 128, 128) therefore keeps its texels.
 
-The column and row follow from the pixel position (X, Y) and the **dither
-phase** P:
+Dithering is used, when E1 bit 9 is set, for modulated textured polygons,
+Gouraud polygons and all lines. It is not used for one-colour polygons, raw
+textured polygons or rectangles. Without a texture, d is added to each colour
+byte (limited to 255) before it is reduced to 5 bits.
 
-```text
-Column = (X + SX) AND 3
-Row    = (Y + SY) AND 3
-```
-
-| P | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
-|---|---|---|---|---|---|---|---|---|
-| SX | 0 | 1 | 1 | 0 | 2 | 3 | 3 | 2 |
-| SY | 0 | 0 | 1 | 1 | 0 | 0 | 1 | 1 |
-
-The GPU keeps P itself: it is 0 after a machine reset and goes up by one at
-the start of each VBlank; 7 is followed by 0. GP1(00h) and a PCRTC RESET do
-not change P, and a program cannot read or write it. A command uses the phase
-in effect when it is executed.
-
-Over eight successive phases a pixel receives each of the values 0 to 7
-once. In a picture that is drawn again in every field, the 5-bit result of a
-pixel is therefore v / 8 when averaged over eight fields, v being its
-8-bit value before dithering, as long as no limit applies. A picture that is
-drawn once keeps the pattern of its phase. Commands of one picture that are
-executed in different fields use different phases.
-
-The dithered values in the examples of this chapter are those of P = 0.
-
-Example, texel `3527H` (7, 9, 13), colour (124, 100, 160), P = 0:
+Example, texel `3527H` (7, 9, 13), colour (124, 100, 160):
 
 | Position | d | Result | Word |
 |---|---|---|---|
@@ -987,7 +958,7 @@ Example, texel `3527H` (7, 9, 13), colour (124, 100, 160), P = 0:
 
 ![Textured quadrilaterals and rectangles with dithering off and on](figures/gpu-dither-controls.png){#fig-gpu-dither-controls}
 
-| Position | Shape | E1 bit 9 |
+| Position | Shape | Dithering |
 |---|---|---|
 | Top left | Modulated textured quadrilateral | Off |
 | Top right | Modulated textured quadrilateral | On |
@@ -995,7 +966,7 @@ Example, texel `3527H` (7, 9, 13), colour (124, 100, 160), P = 0:
 | Bottom right | Modulated textured rectangle | On |
 
 All four use texel `3527H` and colour (124, 100, 160). Only the top right is
-dithered: rectangles are never dithered. With P = 0 its first pixels hold:
+dithered: rectangles are never dithered. Its first pixels hold:
 
 | Y \ X | 144 | 145 | 146 | 147 |
 |---|---|---|---|---|
@@ -1003,10 +974,6 @@ dithered: rectangles are never dithered. With P = 0 its first pixels hold:
 | 25 | `44E7H` | `40E7H` | `44E7H` | `40E7H` |
 | 26 | `40E6H` | `40E7H` | `40E6H` | `40E7H` |
 | 27 | `44E7H` | `40E7H` | `44E7H` | `40E7H` |
-
-In the other phases the same three words appear at other positions: with
-P = 1 the line at Y = 24 holds `40E7H`, `40E6H`, `40E7H`, `40E6H`. The picture
-is drawn once and keeps the pattern of the phase it was drawn in.
 
 With the drawing settings of the [programming example](#sec-gpu-program-a-complete-picture-in-blua):
 
@@ -1598,8 +1565,8 @@ Dithering, drawing to the displayed field and the rectangle flips (E1 bits 9,
 
 ### Example {#sec-gpu-worked-seven-word-triangle}
 
-Drawing mode `3742H` (dithering, flips on), dither phase 0, VRAM Y extension
-on, drawing area (0, 0)–(63, 31), background `0C41H`. VRAM holds:
+Drawing mode `3742H` (dithering, flips on), VRAM Y extension on, drawing area
+(0, 0)–(63, 31), background `0C41H`. VRAM holds:
 
 | Position | Word |
 |---|---|
@@ -1695,7 +1662,7 @@ Blending follows [transparency](#sec-gpu-separate-texture-transparency-blending-
 ### Example {#sec-gpu-worked-nonconstant-nine-word-triangle}
 
 Offset 0, drawing area (0, 0)–(255, 191), VRAM Y extension off, drawing mode
-`3709H` (dithering on), dither phase 0. VRAM: texture words at X = 192…200, Y = 5…23 all `2525H`;
+`3709H` (dithering on). VRAM: texture words at X = 192…200, Y = 5…23 all `2525H`;
 palette word (229, 100) = `F194H` (20, 12, 28, bit 15 set); background `A505H`.
 
 | Word | Value | Meaning |
@@ -1769,8 +1736,7 @@ Only two pixels are written: (11, 10) = `4514H` and (12, 8) = `31EDH`.
 
 Lines of one colour are also dithered. `45090B0FH`, `00140010H`, `00140013H`
 (colour (15, 11, 9), from (16, 20) to (19, 20)) with dithering on gives `0421H`,
-`0422H`, `0422H`, `0442H` in dither phase 0 and `0422H`, `0422H`, `0442H`,
-`0421H` in phase 1.
+`0422H`, `0422H`, `0442H`.
 
 ### Time {#sec-gpu-state-and-command-cost}
 

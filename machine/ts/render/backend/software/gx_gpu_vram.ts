@@ -76,28 +76,11 @@ export function gxGpuSoftwareBlendRgb555(sourceWord: number, destinationWord: nu
 	return color & 0x7fff;
 }
 
-/** The dither matrix: what is added to an 8-bit colour before its low three bits are dropped. A colour
- * whose low three bits are 0 keeps its level at every position. shift is gxGpuDitherShift of the command's
- * dither phase. */
-export function gxGpuSoftwareDitherOffset(shift: number, x: number, y: number): number {
-	switch ((((y + (shift >> 2)) & 3) << 2) | ((x + shift) & 3)) {
-		case 0: return 0;
-		case 1: return 4;
-		case 2: return 1;
-		case 3: return 5;
-		case 4: return 6;
-		case 5: return 2;
-		case 6: return 7;
-		case 7: return 3;
-		case 8: return 1;
-		case 9: return 5;
-		case 10: return 0;
-		case 11: return 4;
-		case 12: return 7;
-		case 13: return 3;
-		case 14: return 6;
-		default: return 2;
-	}
+/** The dither matrix: 0 to 7 in a 4 x 4 pattern, added to a colour before its low three bits are dropped.
+ * A colour whose low three bits are 0 keeps its level at every position. */
+export function gxGpuSoftwareDitherOffset(x: number, y: number): number {
+	const both = x ^ y;
+	return ((both & 1) << 2) | ((y & 1) << 1) | ((both >> 1) & 1);
 }
 
 function ditheredByte(byte: number, offset: number): number {
@@ -119,14 +102,15 @@ export function gxGpuSoftwareWriteRenderVramPixel5(software: GxGpuSoftwareState,
 	software.vram[index] = color | maskBit;
 }
 
-export function gxGpuSoftwareWriteRenderVramPixel(software: GxGpuSoftwareState, x: number, y: number, r8: number, g8: number, b8: number, ditherOffset: number, blendEnabled: boolean, blendMode: number, checkMaskBit: boolean, setMaskBit: boolean): void {
+export function gxGpuSoftwareWriteRenderVramPixel(software: GxGpuSoftwareState, x: number, y: number, r8: number, g8: number, b8: number, ditherEnabled: boolean, blendEnabled: boolean, blendMode: number, checkMaskBit: boolean, setMaskBit: boolean): void {
 	let r = r8;
 	let g = g8;
 	let b = b8;
-	if (ditherOffset !== 0) {
-		r = ditheredByte(r, ditherOffset);
-		g = ditheredByte(g, ditherOffset);
-		b = ditheredByte(b, ditherOffset);
+	if (ditherEnabled) {
+		const offset = gxGpuSoftwareDitherOffset(x, y);
+		r = ditheredByte(r, offset);
+		g = ditheredByte(g, offset);
+		b = ditheredByte(b, offset);
 	}
 	gxGpuSoftwareWriteRenderVramPixel5(software, x, y, r >>> 3, g >>> 3, b >>> 3, blendEnabled, blendMode, checkMaskBit, setMaskBit, 0);
 }

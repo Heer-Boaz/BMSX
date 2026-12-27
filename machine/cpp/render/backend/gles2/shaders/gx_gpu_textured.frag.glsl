@@ -31,8 +31,7 @@ uniform int u_blendClass;
 #endif
 uniform int u_checkMaskBit;
 uniform int u_setMaskBit;
-// The dither matrix shift: X in bits 1:0, Y in bit 2. 8 draws without dither.
-uniform int u_dither;
+uniform int u_ditherEnable;
 uniform int u_skippedLineParity;
 #ifdef GX_GPU_VRAM_ALIAS
 uniform int u_logicalYBase;
@@ -171,33 +170,13 @@ ivec3 blendRgb5(ivec3 src5, ivec3 dst5) {
 	return ivec3(clampColor5(dst5.x + src5.x / 4), clampColor5(dst5.y + src5.y / 4), clampColor5(dst5.z + src5.z / 4));
 }
 
+// The dither matrix: 0 to 7 in a 4 x 4 pattern, added to a colour before its low three bits are dropped.
+// Bit 2 is x XOR y, bit 1 is y, bit 0 is x / 2 XOR y / 2, each taken at its lowest bit.
 int ditherOffset(ivec2 coord) {
-	int shiftY = u_dither / 4;
-	coord += ivec2(u_dither - shiftY * 4, shiftY);
-	int x = coord.x - (coord.x / 4) * 4;
-	int y = coord.y - (coord.y / 4) * 4;
-	if (y == 0) {
-		if (x == 0) return 0;
-		if (x == 1) return 4;
-		if (x == 2) return 1;
-		return 5;
-	}
-	if (y == 1) {
-		if (x == 0) return 6;
-		if (x == 1) return 2;
-		if (x == 2) return 7;
-		return 3;
-	}
-	if (y == 2) {
-		if (x == 0) return 1;
-		if (x == 1) return 5;
-		if (x == 2) return 0;
-		return 4;
-	}
-	if (x == 0) return 7;
-	if (x == 1) return 3;
-	if (x == 2) return 6;
-	return 2;
+	ivec2 upper = coord / 2;
+	ivec2 low = coord - upper * 2;
+	int sum = upper.x + upper.y;
+	return (low.x == low.y ? 0 : 4) + low.y * 2 + sum - (sum / 2) * 2;
 }
 
 #if GX_GPU_FIXED_COLOR_PLANE
@@ -209,7 +188,7 @@ ivec3 fixedColor8(ivec2 logicalCoord) {
 
 ivec3 modulatedTextureRgb5(ivec3 texture5, ivec3 vertex8, ivec2 logicalCoord) {
 	ivec3 preDither = ivec3(texture5.x * (vertex8.x / 16) + texture5.x * (vertex8.x - (vertex8.x / 16) * 16) / 16, texture5.y * (vertex8.y / 16) + texture5.y * (vertex8.y - (vertex8.y / 16) * 16) / 16, texture5.z * (vertex8.z / 16) + texture5.z * (vertex8.z - (vertex8.z / 16) * 16) / 16);
-	if (u_dither < 8) {
+	if (u_ditherEnable != 0) {
 		preDither += ivec3(ditherOffset(logicalCoord));
 	}
 	return ivec3(

@@ -118,44 +118,11 @@ inline void gxGpuSoftwareWriteRenderVramPixel5(
 	software.vram[index] = static_cast<u16>(color | maskBit);
 }
 
-// The dither matrix: what is added to an 8-bit colour before its low three bits are dropped. A colour
-// whose low three bits are 0 keeps its level at every position. shift is gxGpuDitherShift of the
-// command's dither phase.
-constexpr u32 gxGpuSoftwareDitherOffset(u32 shift, i32 x, i32 y) {
-	switch ((((y + static_cast<i32>(shift >> 2u)) & 3) << 2) | ((x + static_cast<i32>(shift)) & 3)) {
-		case 0:
-			return 0u;
-		case 1:
-			return 4u;
-		case 2:
-			return 1u;
-		case 3:
-			return 5u;
-		case 4:
-			return 6u;
-		case 5:
-			return 2u;
-		case 6:
-			return 7u;
-		case 7:
-			return 3u;
-		case 8:
-			return 1u;
-		case 9:
-			return 5u;
-		case 10:
-			return 0u;
-		case 11:
-			return 4u;
-		case 12:
-			return 7u;
-		case 13:
-			return 3u;
-		case 14:
-			return 6u;
-		default:
-			return 2u;
-	}
+// The dither matrix: 0 to 7 in a 4 x 4 pattern, added to a colour before its low three bits are dropped.
+// A colour whose low three bits are 0 keeps its level at every position.
+constexpr u32 gxGpuSoftwareDitherOffset(i32 x, i32 y) {
+	const u32 both = static_cast<u32>(x ^ y);
+	return ((both & 1u) << 2u) | ((static_cast<u32>(y) & 1u) << 1u) | ((both >> 1u) & 1u);
 }
 
 inline void gxGpuSoftwareWriteRenderVramPixel(
@@ -165,7 +132,7 @@ inline void gxGpuSoftwareWriteRenderVramPixel(
 	u32 r8,
 	u32 g8,
 	u32 b8,
-	u32 ditherOffset,
+	bool ditherEnabled,
 	bool blendEnabled,
 	u32 blendMode,
 	bool checkMaskBit,
@@ -173,10 +140,11 @@ inline void gxGpuSoftwareWriteRenderVramPixel(
 	u32 r = r8;
 	u32 g = g8;
 	u32 b = b8;
-	if (ditherOffset != 0u) {
-		r += ditherOffset;
-		g += ditherOffset;
-		b += ditherOffset;
+	if (ditherEnabled) {
+		const u32 offset = gxGpuSoftwareDitherOffset(x, y);
+		r += offset;
+		g += offset;
+		b += offset;
 		r = r > 255u ? 255u : r;
 		g = g > 255u ? 255u : g;
 		b = b > 255u ? 255u : b;
@@ -204,7 +172,7 @@ inline void gxGpuSoftwareWriteTexturedVramPixel(
 	u32 colorG,
 	u32 colorB,
 	u32 sampleWord,
-	u32 ditherOffset,
+	bool ditherEnabled,
 	u32 blendMode,
 	bool checkMaskBit,
 	bool setMaskBit) {
@@ -215,6 +183,7 @@ inline void gxGpuSoftwareWriteTexturedVramPixel(
 	u32 g5 = (sampleWord >> 5u) & 0x1fu;
 	u32 b5 = (sampleWord >> 10u) & 0x1fu;
 	if constexpr (!RawTextureEnabled) {
+		const u32 ditherOffset = ditherEnabled ? gxGpuSoftwareDitherOffset(x, y) : 0u;
 		r5 = gxGpuSoftwareTextureModulationChannel5(r5, colorR, ditherOffset);
 		g5 = gxGpuSoftwareTextureModulationChannel5(g5, colorG, ditherOffset);
 		b5 = gxGpuSoftwareTextureModulationChannel5(b5, colorB, ditherOffset);

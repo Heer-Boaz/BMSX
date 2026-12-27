@@ -52,9 +52,9 @@ import {
 	gxGpuCommandRectangleWidth,
 	gxGpuCommandSemiTransparencyEnabled,
 	gxGpuCommandTextureEnabled,
-	GX_GPU_DITHER_NONE,
-	gxGpuCommandDither,
+	gxGpuDitheredPolygon,
 	gxGpuDrawingOffsetY,
+	gxGpuDrawModeDitherEnabled,
 	gxGpuDrawModeTextureMode,
 	gxGpuDrawModeTexturePageBaseX,
 	gxGpuDrawModeTexturePageBaseY,
@@ -184,7 +184,7 @@ type GxGpuLineBatchState = {
 	topLeftWord: number;
 	bottomRightWord: number;
 	maskBitModeWord: number;
-	dither: number;
+	ditherEnabled: boolean;
 	skippedLineParity: number;
 	blendEnabled: boolean;
 	blendMode: number;
@@ -271,7 +271,7 @@ export type WebGLGxGpuState = {
 	solidBlendModeUniform: WebGLUniformLocation;
 	solidCheckMaskBitUniform: WebGLUniformLocation;
 	solidSetMaskBitUniform: WebGLUniformLocation;
-	solidDitherUniform: WebGLUniformLocation;
+	solidDitherEnableUniform: WebGLUniformLocation;
 	solidSkippedLineParityUniform: WebGLUniformLocation;
 	solidRasterPhaseUniform: WebGLUniformLocation;
 	solidDestinationYBaseUniform: WebGLUniformLocation;
@@ -284,7 +284,7 @@ export type WebGLGxGpuState = {
 	fixedSolidBlendModeUniform: WebGLUniformLocation;
 	fixedSolidCheckMaskBitUniform: WebGLUniformLocation;
 	fixedSolidSetMaskBitUniform: WebGLUniformLocation;
-	fixedSolidDitherUniform: WebGLUniformLocation;
+	fixedSolidDitherEnableUniform: WebGLUniformLocation;
 	fixedSolidSkippedLineParityUniform: WebGLUniformLocation;
 	fixedSolidRasterPhaseUniform: WebGLUniformLocation;
 	fixedSolidDestinationYBaseUniform: WebGLUniformLocation;
@@ -298,7 +298,7 @@ export type WebGLGxGpuState = {
 	lineBlendModeUniform: WebGLUniformLocation;
 	lineCheckMaskBitUniform: WebGLUniformLocation;
 	lineSetMaskBitUniform: WebGLUniformLocation;
-	lineDitherUniform: WebGLUniformLocation;
+	lineDitherEnableUniform: WebGLUniformLocation;
 	lineSkippedLineParityUniform: WebGLUniformLocation;
 	lineDestinationYBaseUniform: WebGLUniformLocation;
 	texturedPositionAttrib: number;
@@ -316,7 +316,7 @@ export type WebGLGxGpuState = {
 	texturedBlendModeUniform: WebGLUniformLocation;
 	texturedCheckMaskBitUniform: WebGLUniformLocation;
 	texturedSetMaskBitUniform: WebGLUniformLocation;
-	texturedDitherUniform: WebGLUniformLocation;
+	texturedDitherEnableUniform: WebGLUniformLocation;
 	texturedSkippedLineParityUniform: WebGLUniformLocation;
 	texturedRasterPhaseUniform: WebGLUniformLocation;
 	texturedDestinationYBaseUniform: WebGLUniformLocation;
@@ -337,7 +337,7 @@ export type WebGLGxGpuState = {
 	fixedTexturedBlendModeUniform: WebGLUniformLocation;
 	fixedTexturedCheckMaskBitUniform: WebGLUniformLocation;
 	fixedTexturedSetMaskBitUniform: WebGLUniformLocation;
-	fixedTexturedDitherUniform: WebGLUniformLocation;
+	fixedTexturedDitherEnableUniform: WebGLUniformLocation;
 	fixedTexturedSkippedLineParityUniform: WebGLUniformLocation;
 	fixedTexturedRasterPhaseUniform: WebGLUniformLocation;
 	fixedTexturedDestinationYBaseUniform: WebGLUniformLocation;
@@ -404,7 +404,7 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 		topLeftWord: 0,
 		bottomRightWord: 0,
 		maskBitModeWord: 0,
-		dither: GX_GPU_DITHER_NONE,
+		ditherEnabled: false,
 		skippedLineParity: GX_GPU_SKIPPED_LINE_NONE,
 		blendEnabled: false,
 		blendMode: 0,
@@ -623,7 +623,7 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 		solidBlendModeUniform: gl.getUniformLocation(solidProgram, 'u_blendMode') as WebGLUniformLocation,
 		solidCheckMaskBitUniform: gl.getUniformLocation(solidProgram, 'u_checkMaskBit') as WebGLUniformLocation,
 		solidSetMaskBitUniform: gl.getUniformLocation(solidProgram, 'u_setMaskBit') as WebGLUniformLocation,
-		solidDitherUniform: gl.getUniformLocation(solidProgram, 'u_dither') as WebGLUniformLocation,
+		solidDitherEnableUniform: gl.getUniformLocation(solidProgram, 'u_ditherEnable') as WebGLUniformLocation,
 		solidSkippedLineParityUniform: gl.getUniformLocation(solidProgram, 'u_skippedLineParity') as WebGLUniformLocation,
 		solidRasterPhaseUniform: gl.getUniformLocation(solidProgram, 'u_rasterPhase') as WebGLUniformLocation,
 		solidDestinationYBaseUniform: gl.getUniformLocation(solidProgram, 'u_destinationYBase') as WebGLUniformLocation,
@@ -636,7 +636,7 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 		fixedSolidBlendModeUniform: gl.getUniformLocation(fixedSolidProgram, 'u_blendMode') as WebGLUniformLocation,
 		fixedSolidCheckMaskBitUniform: gl.getUniformLocation(fixedSolidProgram, 'u_checkMaskBit') as WebGLUniformLocation,
 		fixedSolidSetMaskBitUniform: gl.getUniformLocation(fixedSolidProgram, 'u_setMaskBit') as WebGLUniformLocation,
-		fixedSolidDitherUniform: gl.getUniformLocation(fixedSolidProgram, 'u_dither') as WebGLUniformLocation,
+		fixedSolidDitherEnableUniform: gl.getUniformLocation(fixedSolidProgram, 'u_ditherEnable') as WebGLUniformLocation,
 		fixedSolidSkippedLineParityUniform: gl.getUniformLocation(fixedSolidProgram, 'u_skippedLineParity') as WebGLUniformLocation,
 		fixedSolidRasterPhaseUniform: gl.getUniformLocation(fixedSolidProgram, 'u_rasterPhase') as WebGLUniformLocation,
 		fixedSolidDestinationYBaseUniform: gl.getUniformLocation(fixedSolidProgram, 'u_destinationYBase') as WebGLUniformLocation,
@@ -650,7 +650,7 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 		lineBlendModeUniform: gl.getUniformLocation(lineProgram, 'u_blendMode') as WebGLUniformLocation,
 		lineCheckMaskBitUniform: gl.getUniformLocation(lineProgram, 'u_checkMaskBit') as WebGLUniformLocation,
 		lineSetMaskBitUniform: gl.getUniformLocation(lineProgram, 'u_setMaskBit') as WebGLUniformLocation,
-		lineDitherUniform: gl.getUniformLocation(lineProgram, 'u_dither') as WebGLUniformLocation,
+		lineDitherEnableUniform: gl.getUniformLocation(lineProgram, 'u_ditherEnable') as WebGLUniformLocation,
 		lineSkippedLineParityUniform: gl.getUniformLocation(lineProgram, 'u_skippedLineParity') as WebGLUniformLocation,
 		lineDestinationYBaseUniform: gl.getUniformLocation(lineProgram, 'u_destinationYBase') as WebGLUniformLocation,
 		texturedPositionAttrib: gl.getAttribLocation(texturedProgram, 'a_position'),
@@ -668,7 +668,7 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 		texturedBlendModeUniform: gl.getUniformLocation(texturedProgram, 'u_blendMode') as WebGLUniformLocation,
 		texturedCheckMaskBitUniform: gl.getUniformLocation(texturedProgram, 'u_checkMaskBit') as WebGLUniformLocation,
 		texturedSetMaskBitUniform: gl.getUniformLocation(texturedProgram, 'u_setMaskBit') as WebGLUniformLocation,
-		texturedDitherUniform: gl.getUniformLocation(texturedProgram, 'u_dither') as WebGLUniformLocation,
+		texturedDitherEnableUniform: gl.getUniformLocation(texturedProgram, 'u_ditherEnable') as WebGLUniformLocation,
 		texturedSkippedLineParityUniform: gl.getUniformLocation(texturedProgram, 'u_skippedLineParity') as WebGLUniformLocation,
 		texturedRasterPhaseUniform: gl.getUniformLocation(texturedProgram, 'u_rasterPhase') as WebGLUniformLocation,
 		texturedDestinationYBaseUniform: gl.getUniformLocation(texturedProgram, 'u_destinationYBase') as WebGLUniformLocation,
@@ -689,7 +689,7 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 		fixedTexturedBlendModeUniform: gl.getUniformLocation(fixedTexturedProgram, 'u_blendMode') as WebGLUniformLocation,
 		fixedTexturedCheckMaskBitUniform: gl.getUniformLocation(fixedTexturedProgram, 'u_checkMaskBit') as WebGLUniformLocation,
 		fixedTexturedSetMaskBitUniform: gl.getUniformLocation(fixedTexturedProgram, 'u_setMaskBit') as WebGLUniformLocation,
-		fixedTexturedDitherUniform: gl.getUniformLocation(fixedTexturedProgram, 'u_dither') as WebGLUniformLocation,
+		fixedTexturedDitherEnableUniform: gl.getUniformLocation(fixedTexturedProgram, 'u_ditherEnable') as WebGLUniformLocation,
 		fixedTexturedSkippedLineParityUniform: gl.getUniformLocation(fixedTexturedProgram, 'u_skippedLineParity') as WebGLUniformLocation,
 		fixedTexturedRasterPhaseUniform: gl.getUniformLocation(fixedTexturedProgram, 'u_rasterPhase') as WebGLUniformLocation,
 		fixedTexturedDestinationYBaseUniform: gl.getUniformLocation(fixedTexturedProgram, 'u_destinationYBase') as WebGLUniformLocation,
@@ -1903,12 +1903,12 @@ function writePrimitiveUniforms(
 	blendModeUniform: WebGLUniformLocation,
 	checkMaskBitUniform: WebGLUniformLocation,
 	setMaskBitUniform: WebGLUniformLocation,
-	ditherUniform: WebGLUniformLocation,
+	ditherEnableUniform: WebGLUniformLocation,
 	skippedLineParityUniform: WebGLUniformLocation,
 	blendEnabled: boolean,
 	blendMode: number,
 	maskBitModeWord: number,
-	dither: number,
+	ditherEnabled: boolean,
 	skippedLineParity: number,
 ): void {
 	const gl = gx.gl;
@@ -1917,7 +1917,7 @@ function writePrimitiveUniforms(
 	gl.uniform1ui(blendModeUniform, blendMode);
 	gl.uniform1ui(checkMaskBitUniform, gxGpuMaskBitCheckBeforeDraw(maskBitModeWord) ? 1 : 0);
 	gl.uniform1ui(setMaskBitUniform, gxGpuMaskBitSetWhileDrawing(maskBitModeWord) ? 1 : 0);
-	gl.uniform1ui(ditherUniform, dither);
+	gl.uniform1ui(ditherEnableUniform, ditherEnabled ? 1 : 0);
 	gl.uniform1ui(skippedLineParityUniform, skippedLineParity);
 }
 
@@ -1936,7 +1936,7 @@ function writeTexturedUniforms(gx: WebGLGxGpuState, commandBuffer: GxGpuCommandB
 	gl.uniform1ui(fixedColor ? gx.fixedTexturedBlendModeUniform : gx.texturedBlendModeUniform, gxGpuDrawModeTransparencyMode(drawModeWord));
 	gl.uniform1ui(fixedColor ? gx.fixedTexturedCheckMaskBitUniform : gx.texturedCheckMaskBitUniform, gxGpuMaskBitCheckBeforeDraw(maskBitModeWord) ? 1 : 0);
 	gl.uniform1ui(fixedColor ? gx.fixedTexturedSetMaskBitUniform : gx.texturedSetMaskBitUniform, gxGpuMaskBitSetWhileDrawing(maskBitModeWord) ? 1 : 0);
-	gl.uniform1ui(fixedColor ? gx.fixedTexturedDitherUniform : gx.texturedDitherUniform, gxGpuCommandDither(commandBuffer, commandIndex));
+	gl.uniform1ui(fixedColor ? gx.fixedTexturedDitherEnableUniform : gx.texturedDitherEnableUniform, commandBuffer.commandKind[commandIndex] === GX_GPU_COMMAND_DRAW_POLYGON && gxGpuDitheredPolygon(drawModeWord, opcode) ? 1 : 0);
 	gl.uniform1ui(fixedColor ? gx.fixedTexturedSkippedLineParityUniform : gx.texturedSkippedLineParityUniform, commandBuffer.commandSkippedLineParity[commandIndex]);
 	gl.uniform1f(
 		fixedColor ? gx.fixedTexturedRasterPhaseUniform : gx.texturedRasterPhaseUniform,
@@ -1960,7 +1960,7 @@ function flushSolidCommands(
 	blendEnabled: boolean,
 	blendMode: number,
 	maskBitModeWord: number,
-	dither: number,
+	ditherEnabled: boolean,
 	skippedLineParity: number,
 	readsVram: boolean,
 	rasterKind: GxGpuRasterKind,
@@ -1976,7 +1976,7 @@ function flushSolidCommands(
 		const vertexFloatStride = fixedColor ? GX_GPU_FIXED_SOLID_VERTEX_FLOATS : GX_GPU_SOLID_VERTEX_FLOATS;
 		backend.bindArrayBuffer(gx.solidVertexBuffer);
 		gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices, 0, vertexFloatCount);
-		renderNewSolidCommands(gx, fixedColor, 0, vertexFloatCount / vertexFloatStride, batchRect, vramYAddressExtensionWord, blendEnabled, blendMode, maskBitModeWord, dither, skippedLineParity, rasterKind, gx.solidPrimitiveBounds);
+		renderNewSolidCommands(gx, fixedColor, 0, vertexFloatCount / vertexFloatStride, batchRect, vramYAddressExtensionWord, blendEnabled, blendMode, maskBitModeWord, ditherEnabled, skippedLineParity, rasterKind, gx.solidPrimitiveBounds);
 	}
 	return 0;
 }
@@ -1989,12 +1989,12 @@ function finishSolidBatch(
 	blendEnabled: boolean,
 	blendMode: number,
 	maskBitModeWord: number,
-	dither: number,
+	ditherEnabled: boolean,
 	skippedLineParity: number,
 	readsVram: boolean,
 	rasterKind: GxGpuRasterKind,
 ): number {
-	flushSolidCommands(gx, vertexFloatCount, fixedColor, vramYAddressExtensionWord, blendEnabled, blendMode, maskBitModeWord, dither, skippedLineParity, readsVram, rasterKind, gx.solidBatchRect);
+	flushSolidCommands(gx, vertexFloatCount, fixedColor, vramYAddressExtensionWord, blendEnabled, blendMode, maskBitModeWord, ditherEnabled, skippedLineParity, readsVram, rasterKind, gx.solidBatchRect);
 	gx.solidPrimitiveCount = 0;
 	resetGxGpuVramCopyRect(gx.solidBatchRect);
 	return 0;
@@ -2030,7 +2030,7 @@ function renderNewLineCommands(
 	blendEnabled: boolean,
 	blendMode: number,
 	maskBitModeWord: number,
-	dither: number,
+	ditherEnabled: boolean,
 	skippedLineParity: number,
 ): void {
 	const backend = gx.backend;
@@ -2046,12 +2046,12 @@ function renderNewLineCommands(
 		gx.lineBlendModeUniform,
 		gx.lineCheckMaskBitUniform,
 		gx.lineSetMaskBitUniform,
-		gx.lineDitherUniform,
+		gx.lineDitherEnableUniform,
 		gx.lineSkippedLineParityUniform,
 		blendEnabled,
 		blendMode,
 		maskBitModeWord,
-		dither,
+		ditherEnabled,
 		skippedLineParity,
 	);
 	backend.setActiveTexture(GX_GPU_TEXTURE_SAMPLE_UNIT);
@@ -2111,7 +2111,7 @@ function flushLineCommands(gx: WebGLGxGpuState, vertexFloatCount: number): numbe
 				gx.lineBatchState.vramYAddressExtensionWord,
 			);
 		}
-		renderNewLineCommands(gx, vertexFloatCount, gx.lineBatchRect, gx.lineBatchState.vramYAddressExtensionWord, gx.lineBatchState.blendEnabled, gx.lineBatchState.blendMode, gx.lineBatchState.maskBitModeWord, gx.lineBatchState.dither, gx.lineBatchState.skippedLineParity);
+		renderNewLineCommands(gx, vertexFloatCount, gx.lineBatchRect, gx.lineBatchState.vramYAddressExtensionWord, gx.lineBatchState.blendEnabled, gx.lineBatchState.blendMode, gx.lineBatchState.maskBitModeWord, gx.lineBatchState.ditherEnabled, gx.lineBatchState.skippedLineParity);
 	}
 	resetGxGpuVramCopyRect(gx.lineBatchRect);
 	return 0;
@@ -2199,7 +2199,7 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 	let solidBatchBottomRightWord = GX_GPU_FULL_DRAWING_AREA_BOTTOM_RIGHT_WORD;
 	let solidBatchVramYAddressExtensionWord = 0;
 	let solidBatchMaskBitModeWord = 0;
-	let solidBatchDither = GX_GPU_DITHER_NONE;
+	let solidBatchDitherEnabled = false;
 	let solidBatchSkippedLineParity = GX_GPU_SKIPPED_LINE_NONE;
 	let solidBatchBlendEnabled = false;
 	let solidBatchBlendMode = 0;
@@ -2215,7 +2215,7 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 	gx.texturedSourceReads.clear();
 	for (; commandIndex < commandLimit; commandIndex += 1) {
 		if (gx.vramTextureRows !== GX_GPU_VRAM_Y_ADDRESS_PERIOD) {
-			vertexFloatCount = finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+			vertexFloatCount = finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 			if (texturedVertexFloatCount !== 0) texturedVertexFloatCount = flushTexturedCommands(gx, commandBuffer, texturedVertexFloatCount, texturedBatchCommandIndex);
 			if (lineVertexFloatCount !== 0) lineVertexFloatCount = flushLineCommands(gx, lineVertexFloatCount);
 		}
@@ -2238,7 +2238,7 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 				const vramYAddressExtensionWord = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
 				const maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
 				const drawsTexture = commandDrawsTexture;
-				const dither = gxGpuCommandDither(commandBuffer, commandIndex);
+				const ditherEnabled = commandKindWords[commandIndex] === GX_GPU_COMMAND_DRAW_POLYGON && gxGpuDitheredPolygon(drawModeWord, opcode);
 				const skippedLineParity = commandSkippedLineParities[commandIndex];
 				const blendEnabled = gxGpuCommandSemiTransparencyEnabled(opcode);
 				const blendMode = blendEnabled ? gxGpuDrawModeTransparencyMode(drawModeWord) : 0;
@@ -2255,7 +2255,7 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 					|| bottomRightWord !== solidBatchBottomRightWord
 					|| vramYAddressExtensionWord !== solidBatchVramYAddressExtensionWord
 					|| batchMaskChange
-					|| solidBatchDither !== dither
+					|| solidBatchDitherEnabled !== ditherEnabled
 					|| solidBatchSkippedLineParity !== skippedLineParity
 					|| solidBatchBlendEnabled !== blendEnabled
 					|| solidBatchBlendMode !== blendMode
@@ -2263,13 +2263,13 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 					|| solidBatchFixedColor !== fixedColor
 					|| solidBatchRasterKind !== rasterKind;
 				if (vertexFloatCount !== 0 && (batchStateChanged || drawsTexture || splitReadVramQuad)) {
-					vertexFloatCount = finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+					vertexFloatCount = finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 				}
 				solidBatchTopLeftWord = topLeftWord;
 				solidBatchBottomRightWord = bottomRightWord;
 				solidBatchVramYAddressExtensionWord = vramYAddressExtensionWord;
 				solidBatchMaskBitModeWord = maskBitModeWord;
-				solidBatchDither = dither;
+				solidBatchDitherEnabled = ditherEnabled;
 				solidBatchSkippedLineParity = skippedLineParity;
 				solidBatchBlendEnabled = blendEnabled;
 				solidBatchBlendMode = blendMode;
@@ -2282,7 +2282,7 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 						const batchDrawModeWord = commandBuffer.commandDrawModeWord[texturedBatchCommandIndex];
 						const batchOpcode = commandBuffer.commandOpcode[texturedBatchCommandIndex];
 						const batchBlendEnabled = gxGpuCommandSemiTransparencyEnabled(batchOpcode);
-						const batchDither = gxGpuCommandDither(commandBuffer, texturedBatchCommandIndex);
+						const batchDitherEnabled = commandKindWords[texturedBatchCommandIndex] === GX_GPU_COMMAND_DRAW_POLYGON && gxGpuDitheredPolygon(batchDrawModeWord, batchOpcode);
 						const batchFixedColor = commandKindWords[texturedBatchCommandIndex] === GX_GPU_COMMAND_DRAW_POLYGON
 							&& commandBuffer.drawColorStride[commandBuffer.commandDrawIndex[texturedBatchCommandIndex]] !== 0
 							&& !gxGpuCommandRawTextureEnabled(batchOpcode);
@@ -2297,7 +2297,7 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 							|| gxGpuCommandRawTextureEnabled(opcode) !== gxGpuCommandRawTextureEnabled(batchOpcode)
 							|| texturedFixedColor !== batchFixedColor
 							|| blendEnabled !== batchBlendEnabled
-							|| dither !== batchDither;
+							|| ditherEnabled !== batchDitherEnabled;
 						if (batchStateChanged) texturedVertexFloatCount = flushTexturedCommands(gx, commandBuffer, texturedVertexFloatCount, texturedBatchCommandIndex);
 					}
 					if (texturedVertexFloatCount === 0) texturedBatchCommandIndex = commandIndex;
@@ -2334,11 +2334,11 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 					if (vertexFloatCount !== commandVertexStart) {
 						setGxGpuVertexBoundsRect(rasterKind, gx.solidCommandRect, solidVertices, commandVertexStart, vertexFloatCount, solidVertexFloatStride, topLeftWord, bottomRightWord, vramYAddressExtensionWord);
 						if (splitReadVramQuad && vertexFloatCount === solidTriangleFloatCount * 2) {
-							renderReadVramSolidQuad(gx, fixedColor, topLeftWord, bottomRightWord, vramYAddressExtensionWord, blendEnabled, blendMode, maskBitModeWord, dither, skippedLineParity);
+							renderReadVramSolidQuad(gx, fixedColor, topLeftWord, bottomRightWord, vramYAddressExtensionWord, blendEnabled, blendMode, maskBitModeWord, ditherEnabled, skippedLineParity);
 							vertexFloatCount = 0;
 						} else {
 							if (readsVram && commandVertexStart !== 0 && gxGpuVramCopyRectsOverlap(gx, gx.solidBatchRect, gx.solidCommandRect, vramYAddressExtensionWord)) {
-								vertexFloatCount = finishSolidBatch(gx, commandVertexStart, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+								vertexFloatCount = finishSolidBatch(gx, commandVertexStart, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 								commandVertexStart = 0;
 								vertexFloatCount = appendSolidCommandVertices(gx, commandBuffer, commandIndex, vertexFloatCount);
 								setGxGpuVertexBoundsRect(rasterKind, gx.solidCommandRect, solidVertices, 0, vertexFloatCount, solidVertexFloatStride, topLeftWord, bottomRightWord, vramYAddressExtensionWord);
@@ -2356,14 +2356,14 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 				const bottomRightWord = GX_GPU_FULL_DRAWING_AREA_BOTTOM_RIGHT_WORD;
 				const skippedLineParity = commandSkippedLineParities[commandIndex];
 				const batchMaskChange = gxGpuMaskBitSetWhileDrawing(solidBatchMaskBitModeWord);
-				if (vertexFloatCount !== 0 && (solidBatchTopLeftWord !== topLeftWord || solidBatchBottomRightWord !== bottomRightWord || solidBatchVramYAddressExtensionWord !== vramYAddressExtensionWord || batchMaskChange || solidBatchDither !== GX_GPU_DITHER_NONE || solidBatchSkippedLineParity !== skippedLineParity || solidBatchBlendEnabled || solidBatchReadsVram || solidBatchFixedColor || solidBatchRasterKind !== GxGpuRasterKind.Rectangle)) {
-					vertexFloatCount = finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+				if (vertexFloatCount !== 0 && (solidBatchTopLeftWord !== topLeftWord || solidBatchBottomRightWord !== bottomRightWord || solidBatchVramYAddressExtensionWord !== vramYAddressExtensionWord || batchMaskChange || solidBatchDitherEnabled || solidBatchSkippedLineParity !== skippedLineParity || solidBatchBlendEnabled || solidBatchReadsVram || solidBatchFixedColor || solidBatchRasterKind !== GxGpuRasterKind.Rectangle)) {
+					vertexFloatCount = finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 				}
 				solidBatchTopLeftWord = topLeftWord;
 				solidBatchBottomRightWord = bottomRightWord;
 				solidBatchVramYAddressExtensionWord = vramYAddressExtensionWord;
 				solidBatchMaskBitModeWord = 0;
-				solidBatchDither = GX_GPU_DITHER_NONE;
+				solidBatchDitherEnabled = false;
 				solidBatchSkippedLineParity = skippedLineParity;
 				solidBatchBlendEnabled = false;
 				solidBatchBlendMode = 0;
@@ -2381,7 +2381,7 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 			}
 			case GX_GPU_COMMAND_DRAW_LINE:
 			case GX_GPU_COMMAND_DRAW_POLYLINE: {
-				vertexFloatCount = finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+				vertexFloatCount = finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 				const opcode = commandBuffer.commandOpcode[commandIndex];
 				const drawModeWord = commandBuffer.commandDrawModeWord[commandIndex];
 				const topLeftWord = commandDrawingAreaTopLeftWords[commandIndex];
@@ -2390,14 +2390,14 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 				const maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
 				const blendEnabled = gxGpuCommandSemiTransparencyEnabled(opcode);
 				const blendMode = blendEnabled ? gxGpuDrawModeTransparencyMode(drawModeWord) : 0;
-				const dither = gxGpuCommandDither(commandBuffer, commandIndex);
+				const ditherEnabled = gxGpuDrawModeDitherEnabled(drawModeWord);
 				const skippedLineParity = commandSkippedLineParities[commandIndex];
 				const readsVram = blendEnabled || gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
 				if (lineVertexFloatCount !== 0 && (topLeftWord !== gx.lineBatchState.topLeftWord
 					|| bottomRightWord !== gx.lineBatchState.bottomRightWord
 					|| vramYAddressExtensionWord !== gx.lineBatchState.vramYAddressExtensionWord
 					|| maskBitModeWord !== gx.lineBatchState.maskBitModeWord
-					|| dither !== gx.lineBatchState.dither
+					|| ditherEnabled !== gx.lineBatchState.ditherEnabled
 					|| skippedLineParity !== gx.lineBatchState.skippedLineParity
 					|| blendEnabled !== gx.lineBatchState.blendEnabled
 					|| blendMode !== gx.lineBatchState.blendMode
@@ -2408,7 +2408,7 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 				gx.lineBatchState.bottomRightWord = bottomRightWord;
 				gx.lineBatchState.vramYAddressExtensionWord = vramYAddressExtensionWord;
 				gx.lineBatchState.maskBitModeWord = maskBitModeWord;
-				gx.lineBatchState.dither = dither;
+				gx.lineBatchState.ditherEnabled = ditherEnabled;
 				gx.lineBatchState.skippedLineParity = skippedLineParity;
 				gx.lineBatchState.blendEnabled = blendEnabled;
 				gx.lineBatchState.blendMode = blendMode;
@@ -2417,11 +2417,11 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 				break;
 			}
 			case GX_GPU_COMMAND_COPY_VRAM_TO_VRAM:
-				vertexFloatCount = finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+				vertexFloatCount = finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 				copyVramToVram(gx, commandBuffer, commandIndex);
 				break;
 			case GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM:
-				vertexFloatCount = finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+				vertexFloatCount = finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 				uploadCpuToVram(gx, commandBuffer, commandIndex);
 				break;
 		}
@@ -2429,7 +2429,7 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commandBuffer: GxGpuComman
 	if (gx.processedCommandCount < commandLimit) {
 		gx.processedCommandCount = commandLimit;
 	}
-	finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDither, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
+	finishSolidBatch(gx, vertexFloatCount, solidBatchFixedColor, solidBatchVramYAddressExtensionWord, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
 	flushTexturedCommands(gx, commandBuffer, texturedVertexFloatCount, texturedBatchCommandIndex);
 	flushLineCommands(gx, lineVertexFloatCount);
 }
@@ -2444,7 +2444,7 @@ function renderNewSolidCommands(
 	blendEnabled: boolean,
 	blendMode: number,
 	maskBitModeWord: number,
-	dither: number,
+	ditherEnabled: boolean,
 	skippedLineParity: number,
 	rasterKind: GxGpuRasterKind,
 	primitiveBounds?: Int16Array,
@@ -2461,12 +2461,12 @@ function renderNewSolidCommands(
 		fixedColor ? gx.fixedSolidBlendModeUniform : gx.solidBlendModeUniform,
 		fixedColor ? gx.fixedSolidCheckMaskBitUniform : gx.solidCheckMaskBitUniform,
 		fixedColor ? gx.fixedSolidSetMaskBitUniform : gx.solidSetMaskBitUniform,
-		fixedColor ? gx.fixedSolidDitherUniform : gx.solidDitherUniform,
+		fixedColor ? gx.fixedSolidDitherEnableUniform : gx.solidDitherEnableUniform,
 		fixedColor ? gx.fixedSolidSkippedLineParityUniform : gx.solidSkippedLineParityUniform,
 		blendEnabled,
 		blendMode,
 		maskBitModeWord,
-		dither,
+		ditherEnabled,
 		skippedLineParity,
 	);
 	backend.setActiveTexture(GX_GPU_TEXTURE_SAMPLE_UNIT);
@@ -2527,7 +2527,7 @@ function renderNewSolidCommands(
 	gl.disable(gl.SCISSOR_TEST);
 }
 
-function renderReadVramSolidQuad(gx: WebGLGxGpuState, fixedColor: boolean, topLeftWord: number, bottomRightWord: number, vramYAddressExtensionWord: number, blendEnabled: boolean, blendMode: number, maskBitModeWord: number, dither: number, skippedLineParity: number): void {
+function renderReadVramSolidQuad(gx: WebGLGxGpuState, fixedColor: boolean, topLeftWord: number, bottomRightWord: number, vramYAddressExtensionWord: number, blendEnabled: boolean, blendMode: number, maskBitModeWord: number, ditherEnabled: boolean, skippedLineParity: number): void {
 	const backend = gx.backend;
 	const gl = gx.gl;
 	const vertices = gx.solidVertices;
@@ -2537,10 +2537,10 @@ function renderReadVramSolidQuad(gx: WebGLGxGpuState, fixedColor: boolean, topLe
 	gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices, 0, triangleFloatCount * 2);
 	setGxGpuVertexBoundsRect(GxGpuRasterKind.Polygon, gx.solidCommandRect, vertices, 0, triangleFloatCount, vertexFloatStride, topLeftWord, bottomRightWord, vramYAddressExtensionWord);
 	syncGxGpuSampleTextureLogicalArea(gx, gx.solidCommandRect.left, gx.solidCommandRect.top, gx.solidCommandRect.right - gx.solidCommandRect.left, gx.solidCommandRect.bottom - gx.solidCommandRect.top, vramYAddressExtensionWord);
-	renderNewSolidCommands(gx, fixedColor, 0, 3, gx.solidCommandRect, vramYAddressExtensionWord, blendEnabled, blendMode, maskBitModeWord, dither, skippedLineParity, GxGpuRasterKind.Polygon);
+	renderNewSolidCommands(gx, fixedColor, 0, 3, gx.solidCommandRect, vramYAddressExtensionWord, blendEnabled, blendMode, maskBitModeWord, ditherEnabled, skippedLineParity, GxGpuRasterKind.Polygon);
 	setGxGpuVertexBoundsRect(GxGpuRasterKind.Polygon, gx.solidCommandRect, vertices, triangleFloatCount, triangleFloatCount * 2, vertexFloatStride, topLeftWord, bottomRightWord, vramYAddressExtensionWord);
 	syncGxGpuSampleTextureLogicalArea(gx, gx.solidCommandRect.left, gx.solidCommandRect.top, gx.solidCommandRect.right - gx.solidCommandRect.left, gx.solidCommandRect.bottom - gx.solidCommandRect.top, vramYAddressExtensionWord);
-	renderNewSolidCommands(gx, fixedColor, 3, 3, gx.solidCommandRect, vramYAddressExtensionWord, blendEnabled, blendMode, maskBitModeWord, dither, skippedLineParity, GxGpuRasterKind.Polygon);
+	renderNewSolidCommands(gx, fixedColor, 3, 3, gx.solidCommandRect, vramYAddressExtensionWord, blendEnabled, blendMode, maskBitModeWord, ditherEnabled, skippedLineParity, GxGpuRasterKind.Polygon);
 }
 
 function renderTransferCommands(

@@ -17,7 +17,6 @@ import {
 	GX_GPU_TRIANGLE_UV_COMPONENTS,
 	gxGpuCommandRawTextureEnabled,
 	gxGpuCommandSemiTransparencyEnabled,
-	gxGpuDitherShift,
 	gxGpuDrawModeDitherEnabled,
 	gxGpuDrawModeTextureMode,
 	gxGpuDrawModeTexturePageBaseX,
@@ -161,7 +160,7 @@ function writeGxGpuSoftwareTexturedPixel(
 	colorG: number,
 	colorB: number,
 	sampleWord: number,
-	ditherOffset: number,
+	ditherEnabled: boolean,
 	rawTextureEnabled: boolean,
 	semiTransparencyEnabled: boolean,
 	blendMode: number,
@@ -175,6 +174,7 @@ function writeGxGpuSoftwareTexturedPixel(
 	let g5 = (sampleWord >>> 5) & 0x1f;
 	let b5 = (sampleWord >>> 10) & 0x1f;
 	if (!rawTextureEnabled) {
+		const ditherOffset = ditherEnabled ? gxGpuSoftwareDitherOffset(x, y) : 0;
 		r5 = gxGpuSoftwareTextureModulationChannel5(r5, colorR, ditherOffset);
 		g5 = gxGpuSoftwareTextureModulationChannel5(g5, colorG, ditherOffset);
 		b5 = gxGpuSoftwareTextureModulationChannel5(b5, colorB, ditherOffset);
@@ -226,7 +226,7 @@ export function drawGxGpuSoftwareRectangle(software: GxGpuSoftwareState, command
 			continue;
 		}
 		for (let x = left; x < right; x += 1) {
-			gxGpuSoftwareWriteRenderVramPixel(software, x, y, r8, g8, b8, 0, blendEnabled, blendMode, checkMaskBit, setMaskBit);
+			gxGpuSoftwareWriteRenderVramPixel(software, x, y, r8, g8, b8, false, blendEnabled, blendMode, checkMaskBit, setMaskBit);
 		}
 	}
 }
@@ -301,7 +301,6 @@ export function drawGxGpuSoftwareTriangle(software: GxGpuSoftwareState,
 	const checkMaskBit = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
 	const setMaskBit = gxGpuMaskBitSetWhileDrawing(maskBitModeWord);
 	const skippedLineParity = commandBuffer.commandSkippedLineParity[commandIndex];
-	const ditherShift = gxGpuDitherShift(commandBuffer.commandDitherPhase[commandIndex]);
 	const edgeSign = flip ? -1 : 1;
 	const edge0StepX = (y2 - y1) * edgeSign;
 	const edge1StepX = (y0 - y2) * edgeSign;
@@ -376,7 +375,7 @@ export function drawGxGpuSoftwareTriangle(software: GxGpuSoftwareState,
 						const r8 = sameColor ? r0 : (rFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff;
 						const g8 = sameColor ? g0 : (gFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff;
 						const b8 = sameColor ? b0 : (bFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff;
-						gxGpuSoftwareWriteRenderVramPixel(software, x, y, r8, g8, b8, ditherEnabled ? gxGpuSoftwareDitherOffset(ditherShift, x, y) : 0, blendEnabled, blendMode, checkMaskBit, setMaskBit);
+						gxGpuSoftwareWriteRenderVramPixel(software, x, y, r8, g8, b8, ditherEnabled, blendEnabled, blendMode, checkMaskBit, setMaskBit);
 						if (!sameColor) {
 							rFixed += rStepX;
 							gFixed += gStepX;
@@ -499,7 +498,6 @@ export function drawGxGpuSoftwareTexturedTriangle(software: GxGpuSoftwareState,
 	const checkMaskBit = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
 	const setMaskBit = gxGpuMaskBitSetWhileDrawing(maskBitModeWord);
 	const skippedLineParity = commandBuffer.commandSkippedLineParity[commandIndex];
-	const ditherShift = gxGpuDitherShift(commandBuffer.commandDitherPhase[commandIndex]);
 	const edgeSign = flip ? -1 : 1;
 	const edge0StepX = (y2 - y1) * edgeSign;
 	const edge1StepX = (y0 - y2) * edgeSign;
@@ -615,7 +613,7 @@ export function drawGxGpuSoftwareTexturedTriangle(software: GxGpuSoftwareState,
 							g8,
 							b8,
 							sampleWord,
-							ditherEnabled ? gxGpuSoftwareDitherOffset(ditherShift, x, y) : 0,
+							ditherEnabled,
 							rawTextureEnabled,
 							semiTransparencyEnabled,
 							blendMode,
@@ -752,7 +750,7 @@ export function drawGxGpuSoftwareTexturedRectangle(software: GxGpuSoftwareState,
 				g8,
 				b8,
 				sampleWord,
-				0,
+				false,
 				rawTextureEnabled,
 				semiTransparencyEnabled,
 				blendMode,
@@ -790,7 +788,6 @@ export function drawGxGpuSoftwareLineSegment(software: GxGpuSoftwareState, comma
 	const blendEnabled = gxGpuCommandSemiTransparencyEnabled(opcode);
 	const blendMode = gxGpuDrawModeTransparencyMode(drawModeWord);
 	const ditherEnabled = gxGpuDrawModeDitherEnabled(drawModeWord);
-	const ditherShift = gxGpuDitherShift(commandBuffer.commandDitherPhase[commandIndex]);
 	const maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
 	const checkMaskBit = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
 	const setMaskBit = gxGpuMaskBitSetWhileDrawing(maskBitModeWord);
@@ -872,7 +869,7 @@ export function drawGxGpuSoftwareLineSegment(software: GxGpuSoftwareState, comma
 					lineFixedRgbToByte(currentR),
 					lineFixedRgbToByte(currentG),
 					lineFixedRgbToByte(currentB),
-					ditherEnabled ? gxGpuSoftwareDitherOffset(ditherShift, pixelX, pixelY) : 0,
+					ditherEnabled,
 					blendEnabled,
 					blendMode,
 					checkMaskBit,

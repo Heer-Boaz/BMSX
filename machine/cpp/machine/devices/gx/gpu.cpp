@@ -68,7 +68,6 @@ void GxGpu::reset() {
 	publishVramSnapshotRevision();
 	publishVramReplacementRevision();
 	clearGp0CommandState();
-	m_ditherPhase = 0u;
 	m_scanoutInterlacedField = 0u;
 	m_scanoutInterlacedDisplayField = 0u;
 	m_scanoutActiveLineLsb = 0u;
@@ -377,7 +376,6 @@ GxGpuState GxGpu::captureState() {
 	state.presentHorizontalDisplayRangeWord = m_presentHorizontalDisplayRangeWord;
 	state.presentVerticalDisplayRangeWord = m_presentVerticalDisplayRangeWord;
 	state.pcrtc = m_pcrtc.captureState(nowCycles);
-	state.ditherPhase = m_ditherPhase;
 	state.pcrtcPresentationPending = m_pcrtcPresentationPending;
 	state.vramPresentationPending = m_vramPresentationPending;
 	state.supervisorQuiesceRequested = m_supervisorQuiesceRequested;
@@ -434,7 +432,6 @@ void GxGpu::restoreState(const GxGpuState& state) {
 	m_presentHorizontalDisplayRangeWord = state.presentHorizontalDisplayRangeWord;
 	m_presentVerticalDisplayRangeWord = state.presentVerticalDisplayRangeWord;
 	m_pcrtc.restoreState(state.pcrtc, m_scheduler.currentNowCycles());
-	m_ditherPhase = state.ditherPhase;
 	m_pcrtcPresentationPending = state.pcrtcPresentationPending;
 	m_vramPresentationPending = state.vramPresentationPending;
 	m_supervisorQuiesceRequested = state.supervisorQuiesceRequested;
@@ -697,10 +694,7 @@ u32 GxGpu::onService(i64 nowCycles) {
 	}
 	rescheduleDeviceService();
 	notifySupervisorBoundary();
-	if (runtimeEdge == GX_GPU_PCRTC_RUNTIME_EDGE_VBLANK_BEGIN) {
-		timingPublished = true;
-		m_ditherPhase = (m_ditherPhase + 1u) & GX_GPU_DITHER_PHASE_MASK;
-	}
+	if (runtimeEdge == GX_GPU_PCRTC_RUNTIME_EDGE_VBLANK_BEGIN) timingPublished = true;
 	return runtimeEdge | (timingPublished ? GX_GPU_SERVICE_TIMING_PUBLISHED : 0u);
 }
 
@@ -724,7 +718,6 @@ void GxGpu::copyDrawState(GxGpuDrawState& state) const {
 	const u32 interlace = GX_GPU_STATUS_VERTICAL_RESOLUTION | GX_GPU_STATUS_VERTICAL_INTERLACE;
 	state.skippedLineParity = (m_statusWord & interlace) == interlace
 		? static_cast<u8>(m_scanoutActiveLineLsb) : GX_GPU_SKIPPED_LINE_NONE;
-	state.ditherPhase = m_ditherPhase;
 }
 
 void GxGpu::rescheduleDeviceService() {
@@ -1187,8 +1180,7 @@ void GxGpu::pushImageLoadCommand(u32 commandWordCount, i64 commandStartCycle) {
 		m_drawingAreaBottomRightWord,
 		m_drawingOffsetWord,
 		m_maskBitModeWord,
-		m_skippedLineParity,
-		m_ditherPhase);
+		m_skippedLineParity);
 	if (m_operationObserver.emitted != nullptr) {
 		m_operationObserver.emitted(m_operationObserver.context, m_commandBuffer, m_commandBuffer.commandCount - 1u, commandStartCycle,
 			std::span<const u32>(m_commandBuffer.words.data() + wordStart, commandWordCount));

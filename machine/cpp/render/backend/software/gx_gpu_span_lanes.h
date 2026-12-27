@@ -16,14 +16,14 @@ inline constexpr i32 SPAN_PIXELS = 8;
 // Each dither matrix row repeated to twelve offsets, so every X phase reads
 // eight consecutive ones.
 struct DitherRows {
-	alignas(16) i16 offsets[4][12];
+	alignas(16) u16 offsets[4][12];
 };
 
 inline constexpr DitherRows DITHER_ROWS = [] {
 	DitherRows rows{};
 	for (i32 y = 0; y < 4; y += 1) {
 		for (i32 x = 0; x < 12; x += 1) {
-			rows.offsets[y][x] = static_cast<i16>(gxGpuSoftwareDitherOffset(0u, x, y));
+			rows.offsets[y][x] = static_cast<u16>(gxGpuSoftwareDitherOffset(x, y));
 		}
 	}
 	return rows;
@@ -73,15 +73,15 @@ struct ColorLanes {
 };
 
 // The dither offset has period four in X, so one vector serves a whole run.
-inline int16x8_t ditherLanes(u32 shift, i32 x, i32 y) {
-	return vld1q_s16(DITHER_ROWS.offsets[(y + static_cast<i32>(shift >> 2u)) & 3] + ((x + static_cast<i32>(shift)) & 3));
+inline uint16x8_t ditherLanes(i32 x, i32 y) {
+	return vld1q_u16(DITHER_ROWS.offsets[y & 3] + (x & 3));
 }
 
-// Untextured: the dithered byte is at most 255 before its low three bits are dropped.
+// Untextured: byte plus dither, >> 3, at most 31.
 template<bool DitherEnabled>
-inline uint16x8_t colorChannel5(uint16x8_t bytes, int16x8_t dither) {
+inline uint16x8_t colorChannel5(uint16x8_t bytes, uint16x8_t dither) {
 	if constexpr (DitherEnabled) {
-		return vmovl_u8(vshr_n_u8(vqmovun_s16(vaddq_s16(vreinterpretq_s16_u16(bytes), dither)), 3));
+		return vminq_u16(vshrq_n_u16(vaddq_u16(bytes, dither), 3), vdupq_n_u16(31u));
 	} else {
 		return vshrq_n_u16(bytes, 3);
 	}
@@ -89,12 +89,12 @@ inline uint16x8_t colorChannel5(uint16x8_t bytes, int16x8_t dither) {
 
 // Textured: (texel5 * vertex8) >> 4, plus dither, >> 3, at most 31.
 template<bool DitherEnabled>
-inline uint16x8_t modulatedChannel5(uint16x8_t texture5, uint16x8_t vertex8, int16x8_t dither) {
-	int16x8_t value = vreinterpretq_s16_u16(vshrq_n_u16(vmulq_u16(texture5, vertex8), 4));
+inline uint16x8_t modulatedChannel5(uint16x8_t texture5, uint16x8_t vertex8, uint16x8_t dither) {
+	uint16x8_t value = vshrq_n_u16(vmulq_u16(texture5, vertex8), 4);
 	if constexpr (DitherEnabled) {
-		value = vaddq_s16(value, dither);
+		value = vaddq_u16(value, dither);
 	}
-	return vminq_u16(vshrq_n_u16(vreinterpretq_u16_s16(value), 3), vdupq_n_u16(31u));
+	return vminq_u16(vshrq_n_u16(value, 3), vdupq_n_u16(31u));
 }
 
 template<u32 BlendMode>
@@ -151,8 +151,8 @@ struct ColorLanes {
 	}
 };
 
-inline __m128i ditherLanes(u32 shift, i32 x, i32 y) {
-	return _mm_loadu_si128(reinterpret_cast<const __m128i*>(DITHER_ROWS.offsets[(y + static_cast<i32>(shift >> 2u)) & 3] + ((x + static_cast<i32>(shift)) & 3)));
+inline __m128i ditherLanes(i32 x, i32 y) {
+	return _mm_loadu_si128(reinterpret_cast<const __m128i*>(DITHER_ROWS.offsets[y & 3] + (x & 3)));
 }
 
 template<bool DitherEnabled>

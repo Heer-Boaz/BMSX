@@ -21,7 +21,7 @@ void GxGpuPrimitiveProgram::initialize(OpenGLES2Backend& backend, const char* ve
 	blendModeUniform = glGetUniformLocation(id, "u_blendMode");
 	checkMaskBitUniform = glGetUniformLocation(id, "u_checkMaskBit");
 	setMaskBitUniform = glGetUniformLocation(id, "u_setMaskBit");
-	ditherUniform = glGetUniformLocation(id, "u_dither");
+	ditherEnableUniform = glGetUniformLocation(id, "u_ditherEnable");
 	skippedLineParityUniform = glGetUniformLocation(id, "u_skippedLineParity");
 	rasterPhaseUniform = glGetUniformLocation(id, "u_rasterPhase");
 	logicalYBaseUniform = glGetUniformLocation(id, "u_logicalYBase");

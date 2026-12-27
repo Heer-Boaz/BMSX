@@ -46,7 +46,6 @@ export type GxGpuCommandBufferState = {
 	commandDrawingOffsetWord: number[];
 	commandMaskBitModeWord: number[];
 	commandSkippedLineParity: number[];
-	commandDitherPhase: number[];
 	words: number[];
 	readbackPhase: number;
 	readbackFenceCommandCount: number;
@@ -75,7 +74,6 @@ export type GxGpuCommandBufferView = {
 	readonly commandDrawingOffsetWord: ArrayLike<number>;
 	readonly commandMaskBitModeWord: ArrayLike<number>;
 	readonly commandSkippedLineParity: ArrayLike<number>;
-	readonly commandDitherPhase: ArrayLike<number>;
 	readonly commandDrawIndex: ArrayLike<number>;
 	readonly drawVertexCount: ArrayLike<number>;
 	readonly drawPositionStride: ArrayLike<number>;
@@ -290,7 +288,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 	public readonly commandDrawingOffsetWord = new Uint32Array(GX_GPU_COMMAND_CAPACITY);
 	public readonly commandMaskBitModeWord = new Uint32Array(GX_GPU_COMMAND_CAPACITY);
 	public readonly commandSkippedLineParity = new Uint8Array(GX_GPU_COMMAND_CAPACITY);
-	public readonly commandDitherPhase = new Uint8Array(GX_GPU_COMMAND_CAPACITY);
 	// A dense layout record refers to the raw command span, not another packet.
 	public readonly commandDrawIndex = new Uint16Array(GX_GPU_COMMAND_CAPACITY);
 	public readonly drawVertexCount = new Uint32Array(GX_GPU_COMMAND_CAPACITY);
@@ -348,7 +345,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 			commandDrawingOffsetWord: Array.from(this.commandDrawingOffsetWord.subarray(0, commandCount)),
 			commandMaskBitModeWord: Array.from(this.commandMaskBitModeWord.subarray(0, commandCount)),
 			commandSkippedLineParity: Array.from(this.commandSkippedLineParity.subarray(0, commandCount)),
-			commandDitherPhase: Array.from(this.commandDitherPhase.subarray(0, commandCount)),
 			words: Array.from(this.words.subarray(this.wordHead, this.wordEnd)),
 			// The image is VRAM, not state: a restored read-back fetches it again.
 			readbackPhase: this.readback.phase === GX_GPU_READBACK_IDLE ? GX_GPU_READBACK_IDLE : GX_GPU_READBACK_PENDING,
@@ -380,7 +376,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		this.commandDrawingOffsetWord.set(state.commandDrawingOffsetWord, 0);
 		this.commandMaskBitModeWord.set(state.commandMaskBitModeWord, 0);
 		this.commandSkippedLineParity.set(state.commandSkippedLineParity, 0);
-		this.commandDitherPhase.set(state.commandDitherPhase, 0);
 		this.drawCount = 0;
 		for (let index = 0; index < this.commandCount; index += 1) this.appendDrawLayout(index);
 		this.words.set(state.words, 0);
@@ -418,7 +413,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		this.commandDrawingOffsetWord.copyWithin(0, retiredCommands, oldCommandCount);
 		this.commandMaskBitModeWord.copyWithin(0, retiredCommands, oldCommandCount);
 		this.commandSkippedLineParity.copyWithin(0, retiredCommands, oldCommandCount);
-		this.commandDitherPhase.copyWithin(0, retiredCommands, oldCommandCount);
 		this.commandDrawIndex.copyWithin(0, retiredCommands, oldCommandCount);
 		for (let commandIndex = 0; commandIndex < remainingCommands; commandIndex += 1) {
 			this.commandDrawIndex[commandIndex] -= retiredDraws;
@@ -486,7 +480,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		drawingOffsetWord: number,
 		maskBitModeWord: number,
 		skippedLineParity: number,
-		ditherPhase: number,
 	): void {
 		const commandIndex = this.commandCount;
 		this.commandKind[commandIndex] = kind;
@@ -501,7 +494,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		this.commandDrawingOffsetWord[commandIndex] = drawingOffsetWord >>> 0;
 		this.commandMaskBitModeWord[commandIndex] = maskBitModeWord >>> 0;
 		this.commandSkippedLineParity[commandIndex] = skippedLineParity;
-		this.commandDitherPhase[commandIndex] = ditherPhase;
 		this.appendDrawLayout(commandIndex);
 		this.commandCount = commandIndex + 1;
 	}
@@ -520,7 +512,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		this.commandDrawingOffsetWord[index] = state.drawingOffsetWord;
 		this.commandMaskBitModeWord[index] = state.maskBitModeWord;
 		this.commandSkippedLineParity[index] = state.skippedLineParity;
-		this.commandDitherPhase[index] = state.ditherPhase;
 		this.commandDrawIndex[index] = this.drawCount;
 		if (packet.kind >= GX_GPU_COMMAND_DRAW_POLYGON && packet.kind <= GX_GPU_COMMAND_DRAW_RECTANGLE) {
 			const draw = this.drawCount++;

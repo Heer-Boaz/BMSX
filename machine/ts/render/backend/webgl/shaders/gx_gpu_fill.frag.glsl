@@ -11,8 +11,7 @@ uniform uint u_blendEnable;
 uniform uint u_blendMode;
 uniform uint u_checkMaskBit;
 uniform uint u_setMaskBit;
-// The dither matrix shift: X in bits 1:0, Y in bit 2. 8 draws without dither.
-uniform uint u_dither;
+uniform uint u_ditherEnable;
 uniform uint u_skippedLineParity;
 uniform uint u_destinationYBase;
 #if GX_GPU_FIXED_COLOR_PLANE
@@ -43,31 +42,15 @@ uvec3 blendRgb5(uvec3 src5, uvec3 dst5) {
 	}
 }
 
-int ditherOffset(ivec2 coord) {
-	int shift = int(u_dither);
-	switch ((((coord.y + (shift >> 2)) & 3) << 2) | ((coord.x + shift) & 3)) {
-		case 0: return 0;
-		case 1: return 4;
-		case 2: return 1;
-		case 3: return 5;
-		case 4: return 6;
-		case 5: return 2;
-		case 6: return 7;
-		case 7: return 3;
-		case 8: return 1;
-		case 9: return 5;
-		case 10: return 0;
-		case 11: return 4;
-		case 12: return 7;
-		case 13: return 3;
-		case 14: return 6;
-		default: return 2;
-	}
+// The dither matrix: 0 to 7 in a 4 x 4 pattern, added to a colour before its low three bits are dropped.
+uint ditherOffset(ivec2 coord) {
+	uint both = uint(coord.x ^ coord.y);
+	return ((both & 1u) << 2u) | ((uint(coord.y) & 1u) << 1u) | ((both >> 1u) & 1u);
 }
 
 uvec3 rgb8ToRgb5(uvec3 rgb8, ivec2 logicalCoord) {
-	if (u_dither < 8u) {
-		rgb8 = uvec3(min(ivec3(rgb8) + ivec3(ditherOffset(logicalCoord)), ivec3(255)));
+	if (u_ditherEnable != 0u) {
+		rgb8 = min(rgb8 + uvec3(ditherOffset(logicalCoord)), uvec3(255u));
 	}
 	return rgb8 >> uvec3(3u);
 }
