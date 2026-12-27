@@ -2,10 +2,11 @@
 -- door that a thief takes, whether a trick works on somebody. It says what is likely to come,
 -- not when, and leaves to the asker what to do about it.
 --
--- A `situation` is a list from general to specific, such as `{ 'night', 'raining' }`. The model
--- counts what happened in general, at night, and on a rainy night. Each of these starts from the
--- answer of the one before it and moves away from it as it has more to go by. So a chance is
--- never surer than the observations allow, and a new situation is no blank page.
+-- The arguments at the end say in which situation, from general to specific, such as
+-- `'night', 'raining'`. The model counts what happened in general, at night, and on a rainy night.
+-- Each of these starts from the answer of the one before it and moves away from it as it has more
+-- to go by. So a chance is never surer than the observations allow, and a new situation is no
+-- blank page.
 
 local prediction<const> = {}
 prediction.__index = prediction
@@ -24,7 +25,7 @@ end
 -- situation the older ones there count for `retention` of what they did: with 0.9 for half
 -- after 6.6 observations, and with 1 nothing is ever forgotten.
 function prediction.new(events, retention)
-	return setmetatable({ events = events, retention = retention, chances = {} }, prediction)
+	return setmetatable({ events = events, retention = retention }, prediction)
 end
 
 local count<const> = function(self, situation, event)
@@ -36,15 +37,15 @@ local count<const> = function(self, situation, event)
 	counts[event] = counts[event] + 1
 end
 
-function prediction:observe(situation, event)
+function prediction:observe(event, ...)
 	local known = self.everything
 	if known == nil then
 		known = new_counts(self.events)
 		self.everything = known
 	end
 	count(self, known, event)
-	for index = 1, #situation do
-		local narrower<const>, part<const> = known.narrower, situation[index]
+	for index = 1, select('#', ...) do
+		local narrower<const>, part<const> = known.narrower, select(index, ...)
 		known = narrower[part]
 		if known == nil then
 			known = new_counts(self.events)
@@ -54,11 +55,11 @@ function prediction:observe(situation, event)
 	end
 end
 
--- Gives the chance of each event, together 1. The next call fills the same table again.
-function prediction:expect(situation)
-	local events<const>, chances<const> = self.events, self.chances
+-- Fills `chances` with the chance of each event, together 1, and gives it back.
+function prediction:expect(chances, ...)
+	local events<const> = self.events
 	for index = 1, #events do chances[events[index]] = 1 / #events end
-	local known, depth = self.everything, 0
+	local known, depth<const>, level = self.everything, select('#', ...), 0
 	while known do
 		local counts<const> = known.counts
 		local total, kinds = 0, 0
@@ -71,8 +72,8 @@ function prediction:expect(situation)
 			local event<const> = events[index]
 			chances[event] = (counts[event] + borrowed * chances[event]) / (total + borrowed)
 		end
-		depth = depth + 1
-		known = depth <= #situation and known.narrower[situation[depth]]
+		level = level + 1
+		known = level <= depth and known.narrower[select(level, ...)]
 	end
 	return chances
 end
