@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <linux/fb.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -133,8 +134,24 @@ void snesmini_scanout_restore_display(void) {
 	display_layer_configure(g_scanout.display, g_scanout.console);
 }
 
+// The replaced page is still live until the display latches the new address.
+static void display_wait_for_latch(int framebuffer) {
+	unsigned crtc = 0;
+	if (ioctl(framebuffer, FBIO_WAITFORVSYNC, &crtc) < 0) {
+		host_fatal("SNES Mini scanout FBIO_WAITFORVSYNC failed: %s", strerror(errno));
+	}
+}
+
 static void* present_main(void* argument) {
 	(void)argument;
+	// sunxi reports an interrupted vsync wait as success. Leave shutdown
+	// signals to the host, including during the final handoff to the console.
+	sigset_t shutdown_signals;
+	sigemptyset(&shutdown_signals);
+	sigaddset(&shutdown_signals, SIGINT);
+	sigaddset(&shutdown_signals, SIGTERM);
+	pthread_sigmask(SIG_BLOCK, &shutdown_signals, NULL);
+
 	Scanout* scanout = &g_scanout;
 	pthread_mutex_lock(&scanout->lock);
 	for (;;) {
@@ -148,7 +165,9 @@ static void* present_main(void* argument) {
 		pthread_mutex_unlock(&scanout->lock);
 
 		const uint64_t wait_start_ns = monotonic_ns();
-		scanout->client_wait_sync(scanout->egl, fence, 0, EGL_FOREVER_KHR);
+		if (scanout->client_wait_sync(scanout->egl, fence, 0, EGL_FOREVER_KHR) != EGL_CONDITION_SATISFIED_KHR) {
+			host_fatal("Mali scanout fence wait failed");
+		}
 		const uint64_t fence_wait_ns = monotonic_ns() - wait_start_ns;
 		scanout->destroy_sync(scanout->egl, fence);
 		unsigned* layer = scanout->layer;
@@ -163,9 +182,7 @@ static void* present_main(void* argument) {
 			display_layer_configure(scanout->display, layer);
 			scanout->scaling = true;
 		}
-		// The replaced buffer is read until the display latches the new address.
-		unsigned crtc = 0;
-		ioctl(scanout->framebuffer, FBIO_WAITFORVSYNC, &crtc);
+		display_wait_for_latch(scanout->framebuffer);
 		const uint64_t vblank_ns = monotonic_ns();
 		atomic_store_explicit(&scanout->last_vblank_ns, vblank_ns, memory_order_relaxed);
 
@@ -189,6 +206,8 @@ static void* present_main(void* argument) {
 		pthread_cond_signal(&scanout->changed);
 	}
 	pthread_mutex_unlock(&scanout->lock);
+	snesmini_scanout_restore_display();
+	display_wait_for_latch(scanout->framebuffer);
 	return NULL;
 }
 
@@ -249,10 +268,6 @@ void snesmini_scanout_close(SnesminiScanoutStatistics* statistics) {
 	pthread_join(scanout->thread, NULL);
 	pthread_cond_destroy(&scanout->changed);
 	pthread_mutex_destroy(&scanout->lock);
-	snesmini_scanout_restore_display();
-	// The last front page remains live up to the console's first scan.
-	unsigned crtc = 0;
-	ioctl(scanout->framebuffer, FBIO_WAITFORVSYNC, &crtc);
 	atomic_store_explicit(&scanout->last_vblank_ns, 0, memory_order_relaxed);
 	*statistics = scanout->statistics;
 	for (unsigned index = 0; index < SNESMINI_SCANOUT_BUFFERS; ++index) {
