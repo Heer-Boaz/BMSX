@@ -2158,6 +2158,30 @@ void finishLineBatch(OpenGLES2GxGpuState& gx, size_t vertexFloatEnd) {
 	resetGxGpuVramCopyRect(gx.lineBatchRect);
 }
 
+// A GLES2 tile pass ends when the read surface becomes the draw target.
+// Gather all independent destination reads at that boundary, even across
+// material changes. A true read-after-write starts the next pass; writes
+// themselves remain in GP0 order.
+size_t synchronizePrimitiveInputs(OpenGLES2GxGpuState& gx, size_t first) {
+	const auto& submission = gx.primitiveSubmission;
+	GxGpuVramCopyRect writes{};
+	size_t next = first;
+	for (; next < submission.batchCount; ++next) {
+		const auto& batch = submission.batches[next];
+		if (batch.sampleSyncBefore) {
+			if (gxGpuVramCopyRectsOverlap(gx, writes, batch.drawBounds, batch.vramYAddressExtensionWord)) break;
+			if (batch.rasterKind == GxGpuRasterKind::Line || batch.solidBoundsCount == 1u) {
+				gx.drawTargets.synchronizeDestination(batch.drawBounds);
+			} else {
+				for (const auto& bounds : std::span{submission.solidBounds}.subspan(batch.solidBoundsStart, batch.solidBoundsCount))
+					gx.drawTargets.synchronizeDestination(bounds);
+			}
+		}
+		includeGxGpuVramCopyRect(writes, batch.drawBounds);
+	}
+	return next;
+}
+
 void submitGxGpuPrimitiveBatches(OpenGLES2GxGpuState& gx) {
 	if (gx.primitiveSubmission.batchCount == 0u) {
 		return;
@@ -2177,16 +2201,11 @@ void submitGxGpuPrimitiveBatches(OpenGLES2GxGpuState& gx) {
 	// Vertices stay append-only until this ordered drain. Every operation that
 	// observes or mutates VRAM must drain first; otherwise its texture copy would
 	// observe commands that still exist only in the retained CPU arenas.
+	size_t preparedEnd = 0u;
 	for (size_t batchIndex = 0u; batchIndex < gx.primitiveSubmission.batchCount; batchIndex += 1u) {
 		const GxGpuPrimitiveBatch& batch = gx.primitiveSubmission.batches[batchIndex];
-		if (batch.sampleSyncBefore) {
-			gx.drawTargets.synchronizeSourceLogical(
-				static_cast<u32>(batch.drawBounds.left),
-				static_cast<u32>(batch.drawBounds.top),
-				static_cast<u32>(batch.drawBounds.right - batch.drawBounds.left),
-				static_cast<u32>(batch.drawBounds.bottom - batch.drawBounds.top),
-				batch.vramYAddressExtensionWord);
-		}
+		if (batch.sampleSyncBefore && batchIndex >= preparedEnd)
+			preparedEnd = synchronizePrimitiveInputs(gx, batchIndex);
 		if (batch.rasterKind != GxGpuRasterKind::Line) {
 			renderNewSolidCommands(gx,
 				batch.fixedColor,
@@ -2724,12 +2743,6 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 			uploadCpuToVram(gx, commandBuffer, commandIndex);
 			break;
 		}
-		if (gx.vramTextureRows != kGxGpuVramYAddressPeriod) {
-			finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
-			texturedVertexFloatCount = flushTexturedCommands(gx, commandBuffer, texturedVertexFloatCount, texturedBatchCommandIndex);
-			finishLineBatch(gx, gx.primitiveSubmission.lineFloatCount);
-			submitGxGpuPrimitiveBatches(gx);
-		}
 	}
 	gx.processedCommandCount = commandIndex;
 	finishSolidBatch(gx, gx.primitiveSubmission.solidFloatCount, solidBatchFixedColor, solidBatchBlendEnabled, solidBatchBlendMode, solidBatchMaskBitModeWord, solidBatchVramYAddressExtensionWord, solidBatchDitherEnabled, solidBatchSkippedLineParity, solidBatchReadsVram, solidBatchRasterKind);
@@ -2834,22 +2847,12 @@ void renderReadVramSolidQuad(OpenGLES2GxGpuState& gx, bool fixedColor, u32 topLe
 	const GLintptr vertexBufferOffset = gx.vertexStream.append(gx.solidVertices.data(), vertexByteCount);
 	setGxGpuVertexBoundsRect(GxGpuRasterKind::Polygon, gx.solidCommandRect, gx.solidVertices.data(), 0u, triangleFloatCount, vertexFloatStride, topLeftWord, bottomRightWord, vramYAddressExtensionWord);
 	if (!gx.framebufferFetch && !gx.textureBarrier) {
-		gx.drawTargets.synchronizeSourceLogical(
-			static_cast<u32>(gx.solidCommandRect.left),
-			static_cast<u32>(gx.solidCommandRect.top),
-			static_cast<u32>(gx.solidCommandRect.right - gx.solidCommandRect.left),
-			static_cast<u32>(gx.solidCommandRect.bottom - gx.solidCommandRect.top),
-			vramYAddressExtensionWord);
+		gx.drawTargets.synchronizeDestination(gx.solidCommandRect);
 	}
 	renderNewSolidCommands(gx, fixedColor, triangleFloatCount, vertexBufferOffset, gx.solidCommandRect, blendEnabled, blendMode, maskBitModeWord, ditherEnabled, skippedLineParity, GxGpuRasterKind::Polygon);
 	setGxGpuVertexBoundsRect(GxGpuRasterKind::Polygon, gx.solidCommandRect, gx.solidVertices.data(), triangleFloatCount, triangleFloatCount * 2u, vertexFloatStride, topLeftWord, bottomRightWord, vramYAddressExtensionWord);
 	if (!gx.framebufferFetch && !gx.textureBarrier) {
-		gx.drawTargets.synchronizeSourceLogical(
-			static_cast<u32>(gx.solidCommandRect.left),
-			static_cast<u32>(gx.solidCommandRect.top),
-			static_cast<u32>(gx.solidCommandRect.right - gx.solidCommandRect.left),
-			static_cast<u32>(gx.solidCommandRect.bottom - gx.solidCommandRect.top),
-			vramYAddressExtensionWord);
+		gx.drawTargets.synchronizeDestination(gx.solidCommandRect);
 	}
 	renderNewSolidCommands(gx, fixedColor, triangleFloatCount, vertexBufferOffset + static_cast<GLintptr>(triangleFloatCount * sizeof(f32)), gx.solidCommandRect, blendEnabled, blendMode, maskBitModeWord, ditherEnabled, skippedLineParity, GxGpuRasterKind::Polygon);
 }
@@ -3026,10 +3029,6 @@ void renderTexturedVertices(OpenGLES2GxGpuState& gx,
 			prepareGxGpuTexturedSourceReads(gx, commandBuffer, commandIndex, generationFloatStart,
 				generationFloatStart + vertexFloatCount, gx.texturedCommandRect, gx.texturedBatchRect, fixedColor);
 		}
-		if (samplesDestination) {
-			gx.drawTargets.synchronizeSourceLogical(bounds.left, bounds.top, bounds.right - bounds.left,
-				bounds.bottom - bounds.top, vramYAddressExtensionWord);
-		}
 		drawGxGpuLogicalVramArea(gx, bounds, static_cast<GLint>(start / vertexFloatStride),
 			static_cast<GLsizei>((end - start) / vertexFloatStride), textureBarrier,
 			program, gxGpuDrawModeTransparencyMode(drawModeWord), logicalYBaseUniform, bindDrawState);
@@ -3041,6 +3040,7 @@ void renderTexturedVertices(OpenGLES2GxGpuState& gx,
 	const size_t primitiveFloats = (polygon ? 3u : 6u) * vertexFloatStride;
 	const bool aliases = gx.texturedCommandRect.bottom - gx.texturedCommandRect.top > gx.vramTextureRows;
 	if (vertexFloatCount == primitiveFloats || (!syncSourceBetweenTriangles && !readsVram && !aliases)) {
+		if (samplesDestination) gx.drawTargets.synchronizeDestination(gx.texturedCommandRect);
 		draw(gx.texturedCommandRect, 0, vertexFloatCount);
 	} else {
 		size_t start = 0u;
@@ -3056,6 +3056,7 @@ void renderTexturedVertices(OpenGLES2GxGpuState& gx,
 				start = first;
 				batch = {};
 			}
+			if (samplesDestination) gx.drawTargets.synchronizeDestination(bounds);
 			includeGxGpuVramCopyRect(batch, bounds);
 		}
 		draw(batch, start, vertexFloatCount);

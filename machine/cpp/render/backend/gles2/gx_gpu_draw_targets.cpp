@@ -222,6 +222,18 @@ void GxGpuDrawTargets::synchronizeSource(const GxGpuVramCopyRect& bounds) {
 		});
 }
 
+void GxGpuDrawTargets::synchronizeDestination(const GxGpuVramCopyRect& draw) {
+	// Drawing-area clipping already applied the guest Y gate. Only the
+	// installed physical row count can split this footprint.
+	const i32 rows = m_base->height;
+	if (draw.bottom <= rows) {
+		synchronizeSource(draw);
+		return;
+	}
+	if (draw.top < rows) synchronizeSource({draw.left, draw.top, draw.right, rows});
+	synchronizeSource({draw.left, std::max(0, draw.top - rows), draw.right, draw.bottom - rows});
+}
+
 void GxGpuDrawTargets::synchronizeSourceLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord) {
 	visitVramRects(x, y, width, height, yAddressWord, m_base->height,
 		[&](const GxGpuVramCopyRect& region) { synchronizeSource(region); });

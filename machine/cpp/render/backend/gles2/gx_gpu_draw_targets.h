@@ -29,6 +29,7 @@ public:
 	void drawTransfer(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord,
 		GLint targetOrigin, GLsizei vertexCount);
 	void synchronizeSource(const GxGpuVramCopyRect& bounds);
+	void synchronizeDestination(const GxGpuVramCopyRect& draw);
 	void synchronizeSourceLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
 	void resolveAll();
 	void replace(bool fromSnapshot);
