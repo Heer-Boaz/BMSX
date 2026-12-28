@@ -62,7 +62,9 @@ export function browserOptions(debug: boolean, debugBoot: boolean): BuildOptions
 			'BMSX_BROWSER_DEBUG': debugBoot ? 'true' : 'false',
 		},
 		plugins: [
-			glsl({ minify: !debug }),
+			// GX assembles its shared shader sources, including cross-directory
+			// display fragments. These includes are not relative file paths.
+			glsl({ minify: !debug, resolveIncludes: false }),
 		],
 		loader: {
 			'.rgba': 'binary',
