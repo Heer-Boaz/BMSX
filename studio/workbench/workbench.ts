@@ -150,7 +150,7 @@ export class StudioWorkbench {
 		this.frameNavigation = this.console.navigation;
 		this.luaEvaluation = new RuntimeLuaEvaluation(runtime, sources, this.guest, this.debugger, runtimeTasks, execution, this.console);
 		this.actorExecution = new ActorExecutionService(runtime, sources, this.guest, this.debugger, runtimeTasks, execution, this.console);
-		this.debuggerExecution = new RuntimeDebuggerExecution(runtime, this.debugger, execution, rewind, runtimeTasks, this.fault, this.guest, this.console);
+		this.debuggerExecution = new RuntimeDebuggerExecution(runtime, this.debugger, execution, rewind, this.fault, this.guest, this.console);
 		this.transport = new RuntimeTransport(runtime, execution, rewind, this.frameNavigation, this.console, () => !this.scenarioRuns.active);
 		this.runTargets = new RunTargetSelection(this);
 		audioOutput.device.select(audioOutput);

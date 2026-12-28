@@ -1,7 +1,6 @@
 import { SOURCE_EXECUTION_MODES, type SourceExecutionMode } from './source_debugger';
 import { HostExecutionIntent, HostPauseReason, type HostExecutionControl } from 'bmsx-hosts/common/execution_control';
 import type { HostRewind } from 'bmsx-hosts/common/rewind';
-import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
 import { interruptRuntimeDebuggerExecution, resumeRuntimeDebugger, RuntimeDebuggerStopReason, type SourceExecutionState, type RuntimeDebuggerState } from './debugger_state';
@@ -44,7 +43,6 @@ export class RuntimeDebuggerExecution<TState extends SourceExecutionState = Runt
 		public readonly state: TState,
 		private readonly execution: HostExecutionControl,
 		private readonly rewind: HostRewind,
-		private readonly tasks: RuntimeTaskQueue,
 		private readonly fault: RuntimeFaultState,
 		private readonly guest: SuspendedGuestSession,
 		private readonly console: RuntimeConsole,

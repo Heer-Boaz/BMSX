@@ -29,7 +29,7 @@ export class RuntimeConsole {
 		private readonly rewind: HostRewind,
 		guest: SuspendedGuestSession,
 	) {
-		this.navigation = new RuntimeFrameNavigation(runtime, execution, rewind, tasks, debuggerState, fault, guest, this);
+		this.navigation = new RuntimeFrameNavigation(runtime, execution, rewind, debuggerState, fault, guest, this);
 	}
 
 	public get state(): ConsoleState {

@@ -2,7 +2,6 @@ import { HostPauseReason, type HostExecutionControl } from 'bmsx-hosts/common/ex
 import { InputControllerPlayback } from 'bmsx-hosts/common/input/controller_playback';
 import type { Input } from 'bmsx-hosts/common/input/manager';
 import type { HostRewind } from 'bmsx-hosts/common/rewind';
-import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import { RuntimeRestoreOrigin } from 'bmsx-machine/machine/runtime/save_state';
 import type { RuntimeConsole } from './console';
@@ -61,7 +60,6 @@ export class RuntimeFrameNavigation {
 		private readonly runtime: Runtime,
 		private readonly execution: HostExecutionControl,
 		private readonly rewind: HostRewind,
-		private readonly tasks: RuntimeTaskQueue,
 		private readonly debuggerState: SourceExecutionState,
 		private readonly fault: RuntimeFaultState,
 		private readonly guest: SuspendedGuestSession,

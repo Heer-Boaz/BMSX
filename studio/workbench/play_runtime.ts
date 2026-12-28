@@ -76,7 +76,7 @@ export class PlayRuntimeSession implements PlaySession {
 		const console = new RuntimeConsole(runtime, this.debugger, this.fault, this.tasks, this.execution, this.rewind, this.guest);
 		this.navigation = console.navigation;
 		this.debuggerExecution = new RuntimeDebuggerExecution(runtime, this.debugger, this.execution, this.rewind,
-			this.tasks, this.fault, this.guest, console);
+			this.fault, this.guest, console);
 		this.actorExecution = new ActorExecutionService(runtime, this, this.guest, this.debugger, this.tasks, this.execution, console);
 		this.transport = new RuntimeTransport(runtime, this.execution, this.rewind, this.navigation, console, () => this.ready);
 		this.evidence = new PlayEvidence(runtime, () => this.fixture.readContext());
