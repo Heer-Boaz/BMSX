@@ -170,10 +170,15 @@ struct OpenGLES2Pipelines {
 	debug mode.
 */
 
-void OpenGLES2Backend::initializePresentation(VideoPresenter& presenter) {
+ScanoutBuffering OpenGLES2Backend::initializePresentation(VideoPresenter& presenter) {
 	initGxGpu(*this);
 	CRTPipeline::prepareCRTGLES2(*this, m_pipelines->crt, presenter);
 	bootstrapHostOverlayGLES2(*this, m_pipelines->hostOverlay);
+#if BMSX_GLES2_SOFTWARE_GX
+	return ScanoutBuffering::Double;
+#else
+	return ScanoutBuffering::Single;
+#endif
 }
 
 void OpenGLES2Backend::releasePresentation() {
@@ -183,26 +188,14 @@ void OpenGLES2Backend::releasePresentation() {
 
 void OpenGLES2Backend::renderDeviceQuantize(const DeviceQuantizePipelineState& state) {
 #if BMSX_GLES2_SOFTWARE_GX
-	// A slot that previously received the field by upload now needs
-	// full-resolution color storage for the quantizer.
-	auto& history = *asTexture(state.targetColorTex);
-#if BMSX_GLES2_MALI_SCANOUT
-	const bool needsTarget = history.upload != nullptr || history.height == 0;
-#else
-	const bool needsTarget = history.height != state.height || history.pixelType != GL_UNSIGNED_BYTE;
-#endif
-	if (needsTarget) {
-#if BMSX_GLES2_MALI_SCANOUT
-		history.upload.reset();
-#endif
+	// Color textures in this backend have no storage until first written.
+	auto& target = *asTexture(state.targetColorTex);
+	if (target.height == 0) {
 		setActiveTextureUnit(GLES2_TEXTURE_UNIT_UPLOAD);
-		bindTexture2D(&history);
+		bindTexture2D(&target);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, state.width, state.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-		history.height = state.height;
-		history.pixelType = GL_UNSIGNED_BYTE;
+		target.height = state.height;
 	}
-	history.field = 0;
-	history.sourceTransform = {1.0f, 1.0f, 0.0f};
 #endif
 	setRenderTarget(framebufferName(state.targetColorTex), state.width, state.height);
 	DeviceQuantizePipeline::GLES2::renderDeviceQuantizeGLES2(*this, m_pipelines->deviceQuantize, state);

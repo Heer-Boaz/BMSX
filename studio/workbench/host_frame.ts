@@ -48,14 +48,12 @@ function runWorkbenchOverlay(
 }
 
 function presentWorkbenchFrame(
-	session: HostFrameSession,
 	runtime: Runtime,
 	presenter: VideoPresenter,
 	audioOutput: HostAudioOutput,
 	ide: RuntimeIdeState,
 	action: HostFramePresentation,
 	screen: RenderPresentationState,
-	hostDeltaMs: number,
 ): void {
 	if (
 		action === HostFrameAction.PresentPending
@@ -67,18 +65,15 @@ function presentWorkbenchFrame(
 		workbenchMode.tickIDEDraw(ide);
 	}
 	presentHostPresentation(
-		session,
 		runtime,
 		presenter,
 		audioOutput,
 		action,
 		screen,
-		hostDeltaMs,
 	);
 }
 
 function presentWorkbenchError(
-	session: HostFrameSession,
 	runtime: Runtime,
 	presenter: VideoPresenter,
 	audioOutput: HostAudioOutput,
@@ -91,14 +86,12 @@ function presentWorkbenchError(
 	}
 	runWorkbenchOverlay(ide, screen, hostDeltaMs);
 	presentWorkbenchFrame(
-		session,
 		runtime,
 		presenter,
 		audioOutput,
 		ide,
 		HostFrameAction.PresentPending,
 		screen,
-		hostDeltaMs,
 	);
 }
 
@@ -164,14 +157,12 @@ export function runWorkbenchHostFrame(
 		if (hostOverlayMenu.queueFrameOverlayCommands(session.hostFps)
 			|| session.rewind.active || !ide.runtimeTasks.ready) screen.requestHeldPresentation();
 		presentWorkbenchFrame(
-			session,
 			runtime,
 			presenter,
 			audioOutput,
 			ide,
 			action,
 			screen,
-			hostDeltaMs,
 		);
 
 		presented = true;
@@ -179,7 +170,6 @@ export function runWorkbenchHostFrame(
 		session.execution.finishFrameStep();
 		ide.failHostFrame(error);
 		presentWorkbenchError(
-			session,
 			runtime,
 			presenter,
 			audioOutput,

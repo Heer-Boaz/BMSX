@@ -1,10 +1,8 @@
+import { PresentationChain } from './presentation_chain';
 import { BFont } from './shared/bitmap_font';
 import type { vec2 } from 'bmsx-common/vector';
-import type { BackendContext, GPUBackend, PresentationMode, TextureHandle } from './backend/backend';
-import { RGBA8_LINEAR_TEXTURE_PARAMS, RGBA8_SRGB_TEXTURE_PARAMS } from './backend/texture_params';
-import { RenderPassLibrary } from './backend/pass/library';
+import type { BackendContext, GPUBackend } from './backend/backend';
 import { DeviceQuantizeMode } from './post/device_quantize/mode';
-import { RenderGraphRuntime, type FrameData } from './graph/graph';
 import {
 	DisplayPointMappingResult,
 	mapDisplayPointToViewport,
@@ -32,7 +30,6 @@ export class VideoPresenter {
 	public readonly backend: GPUBackend;
 	/** Native PCRTC source size, independent of the host presentation surface. */
 	public offscreenCanvasSize: vec2;
-	public textures: { [k: string]: TextureHandle } = {};
 	public readonly hostOverlayQueue = new HostOverlayQueue();
 
 	public enable_noise = true;
@@ -49,13 +46,8 @@ export class VideoPresenter {
 	public glowColor: [number, number, number] = [0.12, 0.10, 0.09];
 	public crt_postprocessing_enabled = true;
 
-	public presentationMode: PresentationMode = 'completed';
-	public commitPresentationFrame = false;
-	public presentationHistorySourceIndex: 0 | 1 = 0;
-
-	private renderGraph!: RenderGraphRuntime;
-	private pipelineRegistry!: RenderPassLibrary;
-	private readonly frame: FrameData = { frameIndex: 0, time: 0, delta: 0 };
+	private chain: PresentationChain;
+	private frameIndex = 0;
 	private _deviceQuantizeMode = DeviceQuantizeMode.None;
 	private _deviceQuantizeConfigurationRevision = 0;
 	private fixedRenderTargetSize = false;
@@ -86,12 +78,8 @@ export class VideoPresenter {
 		return this._deviceQuantizeConfigurationRevision;
 	}
 
-	public get presentationHistoryDestinationIndex(): 0 | 1 {
-		return this.presentationHistorySourceIndex === 0 ? 1 : 0;
-	}
-
 	public get presentationSequence(): number {
-		return this.frame.frameIndex;
+		return this.frameIndex;
 	}
 
 	public setGameFrameObserver(observer: GameFrameObserver | null): void { this.gameFrameObserver = observer; }
@@ -100,20 +88,15 @@ export class VideoPresenter {
 
 	public captureGameFrame(): Promise<RgbaImage> {
 		if (this.committedSequence === undefined) throw new Error('No completed game frame is available.');
-		return this.renderGraph.captureColorTexture(this.pipelineRegistry.frameHistoryHandles[this.presentationHistorySourceIndex]);
+		return this.chain.capture();
 	}
 
-	public initialize(pipelineRegistry: RenderPassLibrary): void {
-		this.pipelineRegistry = pipelineRegistry;
-		this.resetPresentationHistory();
-		this._deviceQuantizeConfigurationRevision += 1;
-		this.renderGraph = this.pipelineRegistry.buildRenderGraph();
+	public initialize(): void {
+		this.chain = new PresentationChain(this);
 	}
 
 	public dispose(): void {
-		this.renderGraph.dispose();
-		this.pipelineRegistry.dispose();
-		this.clearTextures();
+		this.chain.dispose();
 	}
 
 	/** Machine output can change while a host surface owns the presentation size. */
@@ -125,7 +108,9 @@ export class VideoPresenter {
 		if (this.offscreenCanvasSize.x === width && this.offscreenCanvasSize.y === height) return;
 		this.offscreenCanvasSize.x = width;
 		this.offscreenCanvasSize.y = height;
-		this.rebuildGraph();
+		this.chain.releaseTargets();
+		this.committedSequence = undefined;
+		this._deviceQuantizeConfigurationRevision += 1;
 	}
 
 	/** Select raster allocation independently of the logical host composition. */
@@ -158,7 +143,7 @@ export class VideoPresenter {
 	/** Target pixels per scanout pixel: only the CRT draws inside a source pixel, and the
 	 * software backend has none. */
 	public get presentationScale(): number {
-		return this.crtActive && this.pipelineRegistry.has('crt') ? this.output.presentationScale : 1;
+		return this.crtActive && this.backend.renderCRT !== undefined ? this.output.presentationScale : 1;
 	}
 
 	public mapDisplayPointToViewport(screenX: number, screenY: number, target: vec2): boolean {
@@ -172,7 +157,7 @@ export class VideoPresenter {
 		) === DisplayPointMappingResult.Inside;
 	}
 
-	public present(output: GxGpuDeviceOutput, timeSeconds: number, deltaSeconds: number): void {
+	public present(output: GxGpuDeviceOutput, commit: boolean): void {
 		// Size requests may arrive between frames. Allocate only when the new
 		// target will actually be drawn, retaining the old image in the meantime.
 		const scale = this.presentationScale;
@@ -190,56 +175,10 @@ export class VideoPresenter {
 			this.output.setDisplaySize(width, height, this.displayedViewportSize.x, this.displayedViewportSize.y);
 		}
 		this.backend.beginFrame();
-		try {
-			this.frame.time = timeSeconds;
-			this.frame.delta = deltaSeconds;
-			this.renderGraph.execute(this.frame, output);
-			this.frame.frameIndex = (this.frame.frameIndex + 1) >>> 0;
-			this.finalizePresentation();
-		} finally {
-			this.backend.endFrame();
-		}
-	}
-
-	public clearTextures(): void {
-		for (const name in this.textures) {
-			this.backend.destroyTexture(this.textures[name]);
-		}
-		this.textures = {};
-	}
-
-	public initializeDefaultTextures(): void {
-		this.clearTextures();
-		this.textures['_default_albedo'] = this.backend.createSolidTexture2D(1, 1, 0xffffffff, RGBA8_SRGB_TEXTURE_PARAMS);
-		this.textures['_default_normal'] = this.backend.createSolidTexture2D(1, 1, 0xff7f7fff, RGBA8_LINEAR_TEXTURE_PARAMS);
-		this.textures['_default_mr'] = this.backend.createSolidTexture2D(1, 1, 0xffffffff, RGBA8_LINEAR_TEXTURE_PARAMS);
-	}
-
-	public configurePresentation(mode: PresentationMode, commitFrame: boolean): void {
-		this.presentationMode = mode;
-		this.commitPresentationFrame = commitFrame;
-	}
-
-	public rebuildGraph(): void {
-		this.renderGraph.dispose();
-		this.resetPresentationHistory();
-		this._deviceQuantizeConfigurationRevision += 1;
-		this.renderGraph = this.pipelineRegistry.buildRenderGraph();
-	}
-
-	private resetPresentationHistory(): void {
-		this.committedSequence = undefined;
-		this.presentationMode = 'completed';
-		this.commitPresentationFrame = false;
-		this.presentationHistorySourceIndex = 0;
-	}
-
-	private finalizePresentation(): void {
-		if (!this.commitPresentationFrame) {
-			return;
-		}
-		this.presentationHistorySourceIndex = this.presentationHistoryDestinationIndex;
-		this.committedSequence = this.frame.frameIndex;
-		this.gameFrameObserver?.committed(this.committedSequence);
+		this.chain.execute(output, commit, this.frameIndex);
+		this.frameIndex = (this.frameIndex + 1) >>> 0;
+		if (commit) this.committedSequence = this.frameIndex;
+		this.backend.endFrame();
+		if (commit) this.gameFrameObserver?.committed(this.frameIndex);
 	}
 }

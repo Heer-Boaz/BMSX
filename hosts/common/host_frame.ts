@@ -137,31 +137,19 @@ export function prepareHostUpdate(
 }
 
 export function presentHostPresentation(
-	session: HostFrameSession,
 	runtime: Runtime,
 	presenter: VideoPresenter,
 	audioOutput: HostAudioOutput,
 	action: HostFramePresentation,
 	screen: RenderPresentationState,
-	hostDeltaMs: number,
 ): void {
 	audioOutput.device.sink.pumpRuntimeAudio();
 	switch (action) {
 		case HostFrameAction.PresentPending:
-			screen.presentPending(
-				presenter,
-				runtime,
-				session.currentTimeMs,
-				hostDeltaMs,
-			);
+			screen.presentPending(presenter, runtime);
 			return;
 		case HostFrameAction.PresentPaused:
-			screen.presentPausedFrame(
-				presenter,
-				runtime,
-				session.currentTimeMs,
-				hostDeltaMs,
-			);
+			screen.presentPausedFrame(presenter, runtime);
 			return;
 	}
 }
@@ -232,13 +220,11 @@ export function runHostFrame(
 	if (hostOverlayMenu.queueFrameOverlayCommands(session.hostFps)
 		|| session.rewind.active || !session.rewind.tasks.ready) screen.requestHeldPresentation();
 	presentHostPresentation(
-		session,
 		runtime,
 		presenter,
 		audioOutput,
 		action,
 		screen,
-		hostDeltaMs,
 	);
 	input.setFrameDurationMs(runtime.timing.frameDurationMs);
 	systemOutput.flush(runtime, logOutput);

@@ -35,7 +35,7 @@ export class GxGpuDrawStream {
 		view: null, loadOp: 'load', storeOp: 'store', clearValue: this.clearColor,
 	};
 	private readonly passDescriptor: GPURenderPassDescriptor = { colorAttachments: [this.attachment] };
-	private readonly retired: GPUTexture[] = [];
+	private readonly retired: (GPUTexture | GPUBuffer)[] = [];
 	private encoder: GPUCommandEncoder = null;
 	private pass: GPURenderPassEncoder = null;
 	private target: GPUTexture = null;
@@ -66,8 +66,6 @@ export class GxGpuDrawStream {
 		const indexBytes = (geometry.indexCount * 2 + 3) & ~3;
 		queue.writeBuffer(this.vertexBuffer, 0, geometry.vertices.buffer, 0, geometry.vertexBytes);
 		queue.writeBuffer(this.indexBuffer, 0, geometry.indices.buffer, 0, indexBytes);
-		this.backend.accountUpload('vertex', geometry.vertexBytes);
-		this.backend.accountUpload('index', indexBytes);
 	}
 
 	// Texture copies, compute and scanout must be outside any VRAM render pass.
@@ -81,9 +79,9 @@ export class GxGpuDrawStream {
 	}
 
 	// Resources referenced by encoded commands must stay alive until submit.
-	retire(texture: GPUTexture): void {
-		if (this.encoder) this.retired.push(texture);
-		else texture.destroy();
+	retire(resource: GPUTexture | GPUBuffer): void {
+		if (this.encoder) this.retired.push(resource);
+		else resource.destroy();
 	}
 
 	beginPass(texture: GPUTexture, clearWord: number): void {
@@ -189,13 +187,11 @@ export class GxGpuDrawStream {
 		if (transfer.baseQuad) {
 			const bytes = transfer.baseQuad * 32;
 			queue.writeBuffer(this.transferBuffer, 0, transfer.vertices.buffer, 0, bytes);
-			this.backend.accountUpload('vertex', bytes);
 			transfer.baseQuad = 0;
 		}
 		if (this.drawCount) {
 			const bytes = this.drawCount * GX_GPU_DRAW_LAYOUT.arrayStride;
 			queue.writeBuffer(this.instanceBuffer, 0, this.instances.buffer, 0, bytes);
-			this.backend.accountUpload('vertex', bytes);
 			this.drawCount = 0;
 		}
 		this.buffers[0] = this.outsidePass().finish();

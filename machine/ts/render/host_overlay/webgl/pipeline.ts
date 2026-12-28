@@ -1,16 +1,8 @@
 import { HostBitmapTextures, type HostBitmap } from '../bitmap';
 import type { HostMeshScene } from '../mesh';
 import { WebGLHostMeshScenes } from './mesh';
-import type { RenderPassLibrary } from '../../backend/pass/library';
-import type {
-	Host2DPipelineState,
-	HostMenuPipelineState,
-	HostOverlayPipelineState,
-	PassEncoder,
-	RenderPassDesc,
-	RenderPassStateRegistry,
-} from '../../backend/backend';
-import { FRAME_UNIFORM_BINDING, updateAndBindFrameUniforms, type FrameUniformState } from '../../backend/frame_uniforms';
+import type { HostOverlayFrame } from '../overlay_queue';
+import type { Host2DPipelineState } from '../../presentation_chain';
 import { RGBA8_LINEAR_TEXTURE_PARAMS, RGBA8_SRGB_TEXTURE_PARAMS } from '../../backend/texture_params';
 import type { WebGLBackend } from '../../backend/webgl/backend';
 import {
@@ -18,13 +10,12 @@ import {
 	HOST_OVERLAY_INSTANCE_FLOATS,
 	HostOverlayQuadStream,
 } from '../quad_stream';
-import { createHostMenuState, createHostOverlayState, writeHostMenuState, writeHostOverlayState } from '../pipeline';
 import { HostAtlasTextures, type HostAtlas } from '../atlas';
 import { HostOverlayClipState } from '../clip';
 import vertexShaderCode from './shaders/host_overlay.vert.glsl';
 import fragmentShaderCode from './shaders/host_overlay.frag.glsl';
 
-type HostOverlayRuntime = {
+export type HostOverlayRuntime = {
 	gl: WebGL2RenderingContext;
 	bitmaps: HostBitmapTextures<WebGLTexture>;
 	meshScenes: WebGLHostMeshScenes;
@@ -38,7 +29,8 @@ type HostOverlayRuntime = {
 	glyphSampler: WebGLSampler;
 	stream: HostOverlayQuadStream;
 	instanceCapacity: number;
-	frameUniforms: FrameUniformState<WebGLBuffer>;
+	offscreenSize: WebGLUniformLocation;
+	logicalSize: WebGLUniformLocation;
 	clip: HostOverlayClipState;
 	floatAttributeLocations: number[];
 	textureKindLocation: number;
@@ -46,7 +38,6 @@ type HostOverlayRuntime = {
 };
 
 const HOST_OVERLAY_TEXTURE_UNIT = 0;
-const HOST_OVERLAY_DRAW_PASS: PassEncoder = { fbo: null, desc: { label: 'host_overlay' } as RenderPassDesc };
 const UNIT_QUAD_CORNERS = new Float32Array([
 	0, 0,
 	0, 1,
@@ -82,13 +73,14 @@ function bindInstanceStart(backend: WebGLBackend, state: HostOverlayRuntime, sta
 	state.instanceStart = start;
 }
 
-function createRuntime(backend: WebGLBackend, program: WebGLProgram, frameUniforms: FrameUniformState<WebGLBuffer>): HostOverlayRuntime {
-	const gl = backend.gl as WebGL2RenderingContext;
+export function createHostOverlay(backend: WebGLBackend): HostOverlayRuntime {
+	const gl = backend.gl;
+	const program = backend.buildProgram(vertexShaderCode, fragmentShaderCode, 'HostOverlay');
 	const stream = new HostOverlayQuadStream();
-	const vao = backend.createVertexArray() as WebGLVertexArrayObject;
-	const cornerBuffer = backend.createVertexBuffer(UNIT_QUAD_CORNERS, 'static') as WebGLBuffer;
-	const instanceFloatBuffer = backend.createVertexBuffer(stream.floatData, 'dynamic') as WebGLBuffer;
-	const instanceTextureKindBuffer = backend.createVertexBuffer(stream.textureKinds, 'dynamic') as WebGLBuffer;
+	const vao = backend.createVertexArray();
+	const cornerBuffer = backend.createVertexBuffer(UNIT_QUAD_CORNERS, 'static');
+	const instanceFloatBuffer = backend.createVertexBuffer(stream.floatData, 'dynamic');
+	const instanceTextureKindBuffer = backend.createVertexBuffer(stream.textureKinds, 'dynamic');
 	const atlases = new HostAtlasTextures(atlas => backend.createTexture(atlas.pixels, atlas.width, atlas.height,
 		atlas.srgb ? RGBA8_SRGB_TEXTURE_PARAMS : RGBA8_LINEAR_TEXTURE_PARAMS) as WebGLTexture, texture => backend.destroyTexture(texture));
 	const glyphSampler = gl.createSampler()!;
@@ -125,7 +117,7 @@ function createRuntime(backend: WebGLBackend, program: WebGLProgram, frameUnifor
 
 	const bitmaps = new HostBitmapTextures(
 			image => backend.createTexture(image.pixels, image.width, image.height, RGBA8_LINEAR_TEXTURE_PARAMS) as WebGLTexture,
-			(texture, image) => backend.updateTexture(texture, image.pixels, image.width, image.height, RGBA8_LINEAR_TEXTURE_PARAMS),
+			(texture, image) => backend.updateTexture(texture, image.pixels, image.width, image.height),
 			texture => backend.destroyTexture(texture),
 		);
 	return {
@@ -141,7 +133,8 @@ function createRuntime(backend: WebGLBackend, program: WebGLProgram, frameUnifor
 		glyphSampler,
 		stream,
 		instanceCapacity: stream.capacity,
-		frameUniforms,
+		offscreenSize: gl.getUniformLocation(program, 'u_offscreenSize'),
+		logicalSize: gl.getUniformLocation(program, 'u_logicalSize'),
 		clip: new HostOverlayClipState(),
 		floatAttributeLocations,
 		textureKindLocation,
@@ -149,23 +142,24 @@ function createRuntime(backend: WebGLBackend, program: WebGLProgram, frameUnifor
 	};
 }
 
-function destroyRuntime(backend: WebGLBackend, runtimeToDestroy: HostOverlayRuntime): void {
-	runtimeToDestroy.bitmaps.dispose();
-	runtimeToDestroy.meshScenes.dispose();
-	backend.destroyBuffer(runtimeToDestroy.cornerBuffer);
-	backend.destroyBuffer(runtimeToDestroy.instanceFloatBuffer);
-	backend.destroyBuffer(runtimeToDestroy.instanceTextureKindBuffer);
-	backend.deleteVertexArray(runtimeToDestroy.vao);
-	runtimeToDestroy.atlases.dispose();
-	runtimeToDestroy.gl.deleteSampler(runtimeToDestroy.glyphSampler);
+export function destroyHostOverlay(backend: WebGLBackend, state: HostOverlayRuntime): void {
+	state.bitmaps.dispose();
+	state.meshScenes.dispose();
+	backend.destroyBuffer(state.cornerBuffer);
+	backend.destroyBuffer(state.instanceFloatBuffer);
+	backend.destroyBuffer(state.instanceTextureKindBuffer);
+	backend.deleteVertexArray(state.vao);
+	state.atlases.dispose();
+	state.gl.deleteSampler(state.glyphSampler);
+	state.gl.deleteProgram(state.program);
 }
 
 function bindPassState(backend: WebGLBackend, state: HostOverlayRuntime, passState: Host2DPipelineState): void {
-	const gl = backend.gl as WebGL2RenderingContext;
+	const gl = backend.gl;
 	gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 	backend.useProgram(state.program);
-	updateAndBindFrameUniforms(state.frameUniforms, backend, passState.width, passState.height, passState.overlayWidth, passState.overlayHeight, passState.time, passState.delta);
-	backend.setUniformBlockBinding('FrameUniforms', FRAME_UNIFORM_BINDING);
+	gl.uniform2f(state.offscreenSize, passState.width, passState.height);
+	gl.uniform2f(state.logicalSize, passState.overlayWidth, passState.overlayHeight);
 	backend.setViewportRect(0, 0, passState.width, passState.height);
 	backend.setCullEnabled(false);
 	backend.setDepthTestEnabled(false);
@@ -193,15 +187,16 @@ function renderStream(backend: WebGLBackend, state: HostOverlayRuntime, passStat
 			: state.meshScenes.targets.get(scene, densityX * batch.meshScale, densityY * batch.meshScale).color;
 	}
 	bindPassState(backend, state, passState);
-	if (state.instanceCapacity !== stream.capacity) {
-		backend.updateVertexBuffer(state.instanceFloatBuffer, stream.floatData);
-		backend.updateVertexBuffer(state.instanceTextureKindBuffer, stream.textureKinds);
-		state.instanceCapacity = stream.capacity;
-	} else {
-		backend.updateVertexBuffer(state.instanceFloatBuffer, stream.floatData, 0, 0, count * HOST_OVERLAY_INSTANCE_FLOATS);
-		backend.updateVertexBuffer(state.instanceTextureKindBuffer, stream.textureKinds, 0, 0, count);
-	}
 	const gl = state.gl;
+	backend.bindArrayBuffer(state.instanceFloatBuffer);
+	if (state.instanceCapacity !== stream.capacity) gl.bufferData(gl.ARRAY_BUFFER, stream.floatData.byteLength, gl.DYNAMIC_DRAW);
+	gl.bufferSubData(gl.ARRAY_BUFFER, 0, stream.floatData, 0, count * HOST_OVERLAY_INSTANCE_FLOATS);
+	backend.bindArrayBuffer(state.instanceTextureKindBuffer);
+	if (state.instanceCapacity !== stream.capacity) {
+		gl.bufferData(gl.ARRAY_BUFFER, stream.textureKinds.byteLength, gl.DYNAMIC_DRAW);
+		state.instanceCapacity = stream.capacity;
+	}
+	gl.bufferSubData(gl.ARRAY_BUFFER, 0, stream.textureKinds, 0, count);
 	const clip = state.clip;
 	clip.reset(passState.overlayWidth, passState.overlayHeight, passState.width, passState.height);
 	gl.enable(gl.SCISSOR_TEST);
@@ -232,7 +227,7 @@ function renderStream(backend: WebGLBackend, state: HostOverlayRuntime, passStat
 		}
 		gl.scissor(clip.left, passState.height - clip.bottom, clip.right - clip.left, clip.bottom - clip.top);
 		bindInstanceStart(backend, state, batch.start);
-		backend.drawInstanced(HOST_OVERLAY_DRAW_PASS, 6, end - batch.start, 0, 0);
+		gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, end - batch.start);
 	}
 	gl.disable(gl.SCISSOR_TEST);
 	gl.bindSampler(HOST_OVERLAY_TEXTURE_UNIT + 2, null);
@@ -241,56 +236,9 @@ function renderStream(backend: WebGLBackend, state: HostOverlayRuntime, passStat
 	backend.setDepthMask(true);
 }
 
-function renderOverlay(backend: WebGLBackend, state: HostOverlayRuntime, passState: HostOverlayPipelineState): void {
+export function renderHost2D(backend: WebGLBackend, state: HostOverlayRuntime, pass: Host2DPipelineState, frame: HostOverlayFrame): void {
 	const stream = state.stream;
-	stream.reset(passState.overlayWidth, passState.overlayHeight);
-	for (let index = 0; index < passState.commandCount; index += 1) {
-		stream.appendEntry(passState.commandKinds[index], passState.commandRefs[index]);
-	}
-	renderStream(backend, state, passState);
-}
-
-function renderHostMenu(backend: WebGLBackend, state: HostOverlayRuntime, passState: HostMenuPipelineState): void {
-	const stream = state.stream;
-	stream.reset(passState.overlayWidth, passState.overlayHeight);
-	for (let index = 0; index < passState.commandCount; index += 1) {
-		stream.appendEntry(passState.commandKinds[index], passState.commandRefs[index]);
-	}
-	renderStream(backend, state, passState);
-}
-
-export function registerHostOverlayPassesWebGL(registry: RenderPassLibrary, frameUniforms: FrameUniformState<WebGLBuffer>): void {
-	let runtime: HostOverlayRuntime;
-	registry.register({
-		id: 'host_overlay',
-		name: 'HostOverlay',
-		vsCode: vertexShaderCode,
-		fsCode: fragmentShaderCode,
-		present: true,
-		initialState: createHostOverlayState(),
-		graph: { writeState: writeHostOverlayState },
-		bootstrap: (backend) => {
-			const webgl = backend as WebGLBackend;
-			runtime = createRuntime(webgl, webgl.gl.getParameter(webgl.gl.CURRENT_PROGRAM) as WebGLProgram, frameUniforms);
-		},
-		teardown: (backend) => {
-			destroyRuntime(backend as WebGLBackend, runtime);
-		},
-		shouldExecute: presenter => presenter.hostOverlayQueue.hasPendingOverlayFrame(),
-		exec: (backend: WebGLBackend, _fbo, state: RenderPassStateRegistry['host_overlay']) => {
-			renderOverlay(backend, runtime, state);
-		},
-	});
-	registry.register({
-		id: 'host_menu',
-		name: 'HostMenu',
-		sharedPipelineWith: 'host_overlay',
-		present: true,
-		initialState: createHostMenuState(),
-		graph: { writeState: writeHostMenuState },
-		shouldExecute: presenter => presenter.hostOverlayQueue.hasPendingHostMenuFrame(),
-		exec: (backend: WebGLBackend, _fbo, state: RenderPassStateRegistry['host_menu']) => {
-			renderHostMenu(backend, runtime, state);
-		},
-	});
+	stream.reset(pass.overlayWidth, pass.overlayHeight);
+	for (let i = 0; i < frame.commandCount; ++i) stream.appendEntry(frame.commandKinds[i], frame.commandRefs[i]);
+	renderStream(backend, state, pass);
 }

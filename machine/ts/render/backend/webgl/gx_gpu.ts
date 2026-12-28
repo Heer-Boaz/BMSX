@@ -2,8 +2,6 @@ import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import type { GxGpu } from '../../../machine/devices/gx/gpu';
 import type { GxGpuDeviceOutput } from '../../../machine/devices/gx/device_output';
 import type { GxGpuCommandBufferView } from '../../../machine/devices/gx/gpu_command_buffer';
-import type { RenderPassLibrary } from '../pass/library';
-import type { RenderGraphPassContext, RenderPassStateRegistry } from '../backend';
 import { GxGpuDirtyRegions } from '../gx_gpu_dirty_regions';
 import { GxGpuGeometry, GxGpuMaterial } from '../gx_gpu_geometry';
 import type { WebGLBackend } from './backend';
@@ -41,6 +39,14 @@ export class WebGLGxGpuState {
 		this.readback = new GxGpuReadback(this.targets, vertex);
 		this.scanout = new GxGpuScanout(this.targets, vertex, defines);
 		gl.deleteShader(vertex);
+	}
+
+	dispose(): void {
+		this.scanout.destroy();
+		this.readback.destroy();
+		this.transfer.destroy();
+		this.raster.destroy();
+		this.targets.destroy();
 	}
 }
 
@@ -101,53 +107,4 @@ export function captureGxGpuVramCheckpoint(gx: WebGLGxGpuState, gxGpu: GxGpu, ou
 	executeGxGpuVramCommands(gx, output, count);
 	if (count) gxGpu.retireExecutedCommands();
 	gx.readback.captureCheckpoint(slot);
-}
-
-function renderGxGpuPass(
-	gx: WebGLGxGpuState,
-	fbo: WebGLFramebuffer,
-	state: RenderPassStateRegistry['gx_gpu'],
-	output: GxGpuDeviceOutput,
-): void {
-	executeGxGpuVramCommands(gx, output, output.commandBuffer.presentCommandCount);
-	gx.scanout.draw(fbo, state.width, state.height, output.pcrtcScanout);
-}
-
-function writeGxGpuState(ctx: RenderGraphPassContext, state: RenderPassStateRegistry['gx_gpu']): void {
-	state.width = ctx.presenter.offscreenCanvasSize.x;
-	state.height = ctx.presenter.offscreenCanvasSize.y;
-}
-
-export function registerGxGpuPass(registry: RenderPassLibrary): void {
-	const gx: RenderPassStateRegistry['gx_gpu'] = {
-		width: 0,
-		height: 0,
-	};
-	registry.register({
-		id: 'gx_gpu',
-		name: 'GXGPU',
-		initialState: gx,
-		graph: {
-			writes: ['frame_color'],
-			writeState: writeGxGpuState,
-		},
-		bootstrap: (backend) => {
-			const webgl = backend as WebGLBackend;
-			webgl.gxGpuState = new WebGLGxGpuState(webgl);
-		},
-		teardown: (backend) => {
-			const webgl = backend as WebGLBackend, gx = webgl.gxGpuState;
-			webgl.bindVertexArray(null);
-			webgl.useProgram(null);
-			gx.scanout.destroy();
-			gx.readback.destroy();
-			gx.transfer.destroy();
-			gx.raster.destroy();
-			gx.targets.destroy();
-			webgl.gxGpuState = null;
-		},
-		exec: (backend: WebGLBackend, fbo, state: RenderPassStateRegistry['gx_gpu'], _pipelineHandle, output) => {
-			renderGxGpuPass(backend.gxGpuState, fbo as WebGLFramebuffer, state, output);
-		},
-	});
 }

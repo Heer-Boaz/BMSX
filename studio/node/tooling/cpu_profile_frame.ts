@@ -93,13 +93,11 @@ export function runCpuProfileHostFrame(
 	}
 	if (hostOverlayMenu.queueFrameOverlayCommands(frameSession.hostFps)) screen.requestHeldPresentation();
 	presentHostPresentation(
-		frameSession,
 		runtime,
 		presenter,
 		audioOutput,
 		action,
 		screen,
-		hostDeltaMs,
 	);
 	input.setFrameDurationMs(runtime.timing.frameDurationMs);
 	systemOutput.flush(runtime, logOutput);

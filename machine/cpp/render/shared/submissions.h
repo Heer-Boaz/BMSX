@@ -74,7 +74,7 @@ struct HostImageRenderSubmission {
 	Layer2D layer = Layer2D::World;
 };
 
-// The completed native frame, resolved by the render graph at execution time.
+// The completed native frame retained by the presentation chain.
 struct HostFrameRenderSubmission {
 	RenderRectBounds area;
 };

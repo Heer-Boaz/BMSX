@@ -59,7 +59,7 @@ export type HostImageRenderSubmission = ImageRenderSubmissionBase & {
 	imgid: string;
 };
 
-/** The completed native frame, resolved by the render graph at execution time. */
+/** The completed native frame retained by the presentation chain. */
 export type HostFrameRenderSubmission = {
 	area: RenderRectBounds;
 };

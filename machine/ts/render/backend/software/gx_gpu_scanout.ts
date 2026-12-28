@@ -3,7 +3,7 @@ import {
 	GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1,
 	type GxGpuPcrtcScanout,
 } from '../../../machine/devices/gx/gpu_pcrtc';
-import type { GxGpuPipelineState } from '../backend';
+import type { GxGpuPipelineState } from '../../presentation_chain';
 import {
 	writeGenericCircuitRows,
 	writeLinearCircuitRows,

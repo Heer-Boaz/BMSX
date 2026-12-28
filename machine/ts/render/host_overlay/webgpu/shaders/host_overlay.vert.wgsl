@@ -3,7 +3,7 @@ struct OverlayUniforms {
 	pixel_scale: vec2<f32>,
 };
 
-@group(0) @binding(0) var<uniform> overlay: OverlayUniforms;
+@group(2) @binding(0) var<uniform> overlay: OverlayUniforms;
 
 struct VertexInput {
 	@location(0) origin: vec2<f32>,

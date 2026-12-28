@@ -142,8 +142,6 @@ export class GxGpuRasterPrograms {
 		backend.bindArrayBuffer(this.vertexBuffer);
 		gl.bufferData(gl.ARRAY_BUFFER, geometry.vertices, gl.STREAM_DRAW, 0, geometry.vertexBytes);
 		gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geometry.indices, gl.STREAM_DRAW, 0, geometry.indexCount);
-		backend.accountUpload('vertex', geometry.vertexBytes);
-		backend.accountUpload('index', geometry.indexCount * 2);
 	}
 
 	readonly draw = (batch: GxGpuPrimitiveBatch, target: number, band: number, physical: GxGpuVramCopyRect, skip: number): void => {

@@ -1,61 +1,8 @@
 import { CRT_NOISE_PHASE_MASK } from './noise';
-import type { CRTPipelineState, PresentPipelineState, RenderGraphPassContext } from '../../backend/backend';
+import type { CRTPipelineState } from '../../presentation_chain';
+import type { TextureHandle } from '../../backend/backend';
 import type { VideoPresenter } from '../../video_presenter';
 import { fmix32 } from 'bmsx-common/hash';
-import { DeviceQuantizeMode } from '../device_quantize/mode';
-
-export function shouldExecuteAutoPresentPass(presenter: VideoPresenter): boolean {
-	return !presenter.crtActive;
-}
-
-export function shouldExecuteAutoCrtPass(presenter: VideoPresenter): boolean {
-	return presenter.crtActive;
-}
-
-function currentFrameSourceTexture(ctx: RenderGraphPassContext, presenter: VideoPresenter) {
-	return ctx.deviceColorEnabled && presenter.deviceQuantizeMode !== DeviceQuantizeMode.None ? ctx.getTex('device_color') : ctx.getTex('frame_color');
-}
-
-function presentationHistorySlot(index: 0 | 1): 'frame_history_a' | 'frame_history_b' {
-	return index === 0 ? 'frame_history_a' : 'frame_history_b';
-}
-
-export function presentedHistoryTexture(ctx: RenderGraphPassContext) {
-	const presenter = ctx.presenter;
-	const historyIndex = presenter.commitPresentationFrame ? presenter.presentationHistoryDestinationIndex : presenter.presentationHistorySourceIndex;
-	return ctx.getTex(presentationHistorySlot(historyIndex));
-}
-
-export function shouldUpdatePresentationHistoryA(presenter: VideoPresenter): boolean {
-	return presenter.commitPresentationFrame && presenter.presentationHistoryDestinationIndex === 0;
-}
-
-export function shouldUpdatePresentationHistoryB(presenter: VideoPresenter): boolean {
-	return presenter.commitPresentationFrame && presenter.presentationHistoryDestinationIndex === 1;
-}
-
-export function writePresentationHistoryPassState(ctx: RenderGraphPassContext, state: PresentPipelineState): void {
-	const presenter = ctx.presenter;
-	state.width = presenter.offscreenCanvasSize.x;
-	state.height = presenter.offscreenCanvasSize.y;
-	state.colorTex = currentFrameSourceTexture(ctx, presenter);
-}
-
-export function createPresentPassState(): PresentPipelineState {
-	return {
-		width: 0,
-		height: 0,
-		colorTex: null,
-	};
-}
-
-export function writePresentPassState(ctx: RenderGraphPassContext, state: PresentPipelineState): void {
-	const presenter = ctx.presenter;
-	state.width = presenter.canvasSize.x;
-	state.height = presenter.canvasSize.y;
-	state.colorTex = presentedHistoryTexture(ctx);
-}
-
 export function createCrtPassState(): CRTPipelineState {
 	return {
 		width: 0,
@@ -79,17 +26,16 @@ export function createCrtPassState(): CRTPipelineState {
 	};
 }
 
-export function writeCrtPassState(ctx: RenderGraphPassContext, state: CRTPipelineState): void {
-	const presenter = ctx.presenter;
+export function writeCrtPassState(presenter: VideoPresenter, state: CRTPipelineState, frameIndex: number, history: TextureHandle): void {
 	const applyCrt = presenter.crt_postprocessing_enabled;
 	state.width = presenter.canvasSize.x;
 	state.height = presenter.canvasSize.y;
 	state.srcWidth = presenter.offscreenCanvasSize.x;
-	state.colorTex = presentedHistoryTexture(ctx);
+	state.colorTex = history;
 	const options = state.options;
 	options.applyNoise = applyCrt && presenter.enable_noise;
 	if (options.applyNoise) {
-		state.noisePhase = fmix32(ctx.frameIndex) & CRT_NOISE_PHASE_MASK;
+		state.noisePhase = fmix32(frameIndex) & CRT_NOISE_PHASE_MASK;
 	}
 	options.applyColorBleed = applyCrt && presenter.enable_colorbleed;
 	options.applyScanlines = applyCrt && presenter.enable_scanlines;

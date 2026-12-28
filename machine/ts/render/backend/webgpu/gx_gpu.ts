@@ -1,8 +1,6 @@
 import type { GxGpu } from '../../../machine/devices/gx/gpu';
 import type { GxGpuDeviceOutput } from '../../../machine/devices/gx/device_output';
 import { GX_GPU_READBACK_SUBMITTED, type GxGpuCommandBufferView } from '../../../machine/devices/gx/gpu_command_buffer';
-import type { RenderPassLibrary } from '../pass/library';
-import type { RenderGraphPassContext, RenderPassStateRegistry } from '../backend';
 import { GxGpuDirtyRegions } from '../gx_gpu_dirty_regions';
 import { GxGpuMaterial } from '../gx_gpu_geometry';
 import type { WebGPUBackend } from './backend';
@@ -81,7 +79,7 @@ function executeNewGxGpuCommands(gx: WebGpuGxGpuState, commands: GxGpuCommandBuf
 	gx.processedCommandCount = limit;
 }
 
-function recordGxGpuVramCommands(gx: WebGpuGxGpuState, source: GxGpuVramSource,
+export function recordGxGpuVramCommands(gx: WebGpuGxGpuState, source: GxGpuVramSource,
 	commandLimit: number, readbackClaimed: boolean): void {
 	const commands = source.commandBuffer;
 	const replace = gx.vramSnapshotSerial !== source.vramSnapshotSerial;
@@ -90,8 +88,7 @@ function recordGxGpuVramCommands(gx: WebGpuGxGpuState, source: GxGpuVramSource,
 		gx.processedCommandSerial = commands.serial;
 	}
 	if (replace) {
-		gx.readback.snapshot.set(source.vramSnapshotBytes);
-		gx.transfer.replace(source.vramSnapshotBytes);
+		gx.readback.replace(source.vramSnapshotBytes);
 		gx.vramSnapshotSerial = source.vramSnapshotSerial;
 	}
 	const limit = commands.commandHead + commandLimit;
@@ -134,33 +131,4 @@ export function captureGxGpuVramCheckpoint(gx: WebGpuGxGpuState, gxGpu: GxGpu, o
 	recordGxGpuVramCommands(gx, output, count, false);
 	if (count) gxGpu.retireExecutedCommands();
 	gx.readback.captureCheckpoint(slot);
-}
-
-function renderGxGpuPass(gx: WebGpuGxGpuState, state: RenderPassStateRegistry['gx_gpu'], output: GxGpuDeviceOutput): void {
-	recordGxGpuVramCommands(gx, output, output.commandBuffer.presentCommandCount, false);
-	gx.scanout.draw(state.targetColorTex as GPUTexture, output.pcrtcScanout);
-	gx.targets.stream.submit();
-}
-
-function writeGxGpuState(ctx: RenderGraphPassContext, state: RenderPassStateRegistry['gx_gpu']): void {
-	state.width = ctx.presenter.offscreenCanvasSize.x;
-	state.height = ctx.presenter.offscreenCanvasSize.y;
-	state.targetColorTex = ctx.getTex('frame_color');
-}
-
-export function registerGxGpuPass(registry: RenderPassLibrary): void {
-	const gx: RenderPassStateRegistry['gx_gpu'] = { width: 0, height: 0 };
-	registry.register({
-		id: 'gx_gpu',
-		name: 'GXGPU (WebGPU)',
-		stateOnly: true,
-		initialState: gx,
-		graph: { writes: ['frame_color'], writeState: writeGxGpuState },
-		bootstrap: (backend) => {
-			(backend as WebGPUBackend).gxGpuState = new WebGpuGxGpuState(backend as WebGPUBackend);
-		},
-		teardown: (backend) => (backend as WebGPUBackend).gxGpuState.dispose(),
-		exec: (backend: WebGPUBackend, _fbo, state: RenderPassStateRegistry['gx_gpu'], _pipelineHandle, output) =>
-			renderGxGpuPass(backend.gxGpuState, state, output),
-	});
 }

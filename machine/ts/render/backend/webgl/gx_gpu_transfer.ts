@@ -60,7 +60,6 @@ export class WebGLGxGpuTransfer {
 		this.indexBuffer = gl.createBuffer();
 		backend.bindElementArrayBuffer(this.indexBuffer);
 		gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
-		backend.accountUpload('index', indices.byteLength);
 		backend.bindVertexArray(null);
 	}
 
@@ -93,7 +92,6 @@ export class WebGLGxGpuTransfer {
 			gl.RED_INTEGER, gl.UNSIGNED_SHORT, pixels, start);
 		if (tail) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, rows, tail, 1,
 			gl.RED_INTEGER, gl.UNSIGNED_SHORT, pixels, start + rows * GX_GPU_VRAM_X_ADDRESS_PERIOD);
-		backend.accountUpload('texture', count * 2);
 	}
 
 	replace(snapshot: Uint16Array): void {
@@ -141,7 +139,6 @@ export class WebGLGxGpuTransfer {
 		backend.bindVertexArray(this.vao);
 		backend.bindArrayBuffer(this.vertexBuffer);
 		gl.bufferData(gl.ARRAY_BUFFER, transfer.vertices, gl.STREAM_DRAW, 0, transfer.quadCount * 16);
-		backend.accountUpload('vertex', transfer.quadCount * 32);
 		backend.useProgram(program.id);
 		const set = gxGpuMaskBitSetWhileDrawing(mask);
 		if (program.mask !== set) {

@@ -49,17 +49,6 @@ export type HeadlessHost2DContext = {
 	affineQuad: HostAffineQuadCoverage;
 };
 
-export function beginHeadlessHost2D(context: HeadlessHost2DContext, target: Uint8Array, width: number, height: number,
-	logicalWidth: number, logicalHeight: number): void {
-	if (context.target !== target) {
-		context.target = target;
-		context.targetWords = new Uint32Array(target.buffer, target.byteOffset, target.byteLength >>> 2);
-	}
-	context.width = width;
-	context.transform.reset(logicalWidth, logicalHeight, width, height);
-	context.clip.reset(logicalWidth, logicalHeight, width, height);
-}
-
 export function renderHeadlessHost2DEntry(context: HeadlessHost2DContext, kind: Host2DKind, item: Host2DRef): void {
 	switch (kind) {
 		case Host2DKind.Transform:

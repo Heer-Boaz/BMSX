@@ -27,9 +27,7 @@ void writeCRTPresenterState(const VideoPresenter& presenter, CRTPipelineState& c
 }
 
 PresentationChain::PresentationChain(VideoPresenter& presenter)
-	: m_presenter(presenter), m_backend(presenter.backend()) {
-	m_backend.initializePresentation(presenter);
-}
+	: m_presenter(presenter), m_backend(presenter.backend()), m_buffering(m_backend.initializePresentation(presenter)) {}
 
 PresentationChain::~PresentationChain() {
 	releaseTargets();
@@ -37,19 +35,16 @@ PresentationChain::~PresentationChain() {
 }
 
 void PresentationChain::releaseTargets() {
-	for (auto& texture : m_history) {
-		if (texture) m_backend.destroyTexture(texture);
-		texture = nullptr;
-	}
-	if (m_quantize.colorTex) m_backend.destroyTexture(m_quantize.colorTex);
-	m_quantize = {};
-	m_current = 0;
+	if (m_scanout) m_backend.destroyTexture(m_scanout);
+	if (m_previousUpload) m_backend.destroyTexture(m_previousUpload);
+	if (m_quantized) m_backend.destroyTexture(m_quantized);
+	m_scanout = m_previousUpload = m_quantized = m_retained = nullptr;
 }
 
 RgbaImage PresentationChain::capture() const {
 	const i32 width = static_cast<i32>(m_presenter.offscreenCanvasSize.x);
 	const i32 height = static_cast<i32>(m_presenter.offscreenCanvasSize.y);
-	return {width, height, m_backend.readColorTexture(m_history[m_current], width, height)};
+	return {width, height, m_backend.readColorTexture(m_retained, width, height)};
 }
 
 void PresentationChain::execute(const GxGpuPcrtcScanout& scanout, bool commit, u32 frameIndex) {
@@ -62,22 +57,19 @@ void PresentationChain::execute(const GxGpuPcrtcScanout& scanout, bool commit, u
 
 	const i32 width = static_cast<i32>(presenter.offscreenCanvasSize.x);
 	const i32 height = static_cast<i32>(presenter.offscreenCanvasSize.y);
-	if (commit) m_current ^= 1u;
-	auto& history = m_history[m_current];
-	if (!history) history = m_backend.createColorTexture(width, height, !commit);
-
+	if (commit && m_buffering == ScanoutBuffering::Double) std::swap(m_scanout, m_previousUpload);
+	if (!m_scanout) m_scanout = m_retained = m_backend.createColorTexture(width, height, !commit);
 	if (commit) {
 		const auto mode = presenter.deviceQuantizeMode();
 		const bool quantize = mode != DeviceQuantizeMode::None;
-		if (quantize && !m_quantize.colorTex) m_quantize.colorTex = m_backend.createColorTexture(width, height, false);
-		m_backend.renderGxGpuScanout({width, height}, scanout, quantize ? m_quantize.colorTex : history, quantize);
+		m_backend.renderGxGpuScanout({width, height}, scanout, m_scanout, quantize);
+		m_retained = m_scanout;
 		if (quantize) {
-			m_quantize.targetColorTex = history;
-			m_quantize.width = width;
-			m_quantize.height = height;
-			m_quantize.luts = &DEVICE_QUANTIZE_LUTS[static_cast<u32>(mode) - static_cast<u32>(DeviceQuantizeMode::Rgb565)];
-			m_quantize.configurationRevision = presenter.deviceQuantizeConfigurationRevision();
-			m_backend.renderDeviceQuantize(m_quantize);
+			if (!m_quantized) m_quantized = m_backend.createColorTexture(width, height, false);
+			m_backend.renderDeviceQuantize({m_quantized, width, height, m_scanout,
+				&DEVICE_QUANTIZE_LUTS[static_cast<u32>(mode) - static_cast<u32>(DeviceQuantizeMode::Rgb565)],
+				presenter.deviceQuantizeConfigurationRevision()});
+			m_retained = m_quantized;
 		}
 	}
 
@@ -87,18 +79,18 @@ void PresentationChain::execute(const GxGpuPcrtcScanout& scanout, bool commit, u
 		if (presenter.crtActive()) {
 			CRTPipelineState crt;
 			writeCRTPresenterState(presenter, crt);
-			crt.colorTex = history;
+			crt.colorTex = m_retained;
 			if (crt.options.applyNoise) crt.noisePhase = fmix32(frameIndex) & CRTPipeline::NOISE_PHASE_MASK;
 			m_backend.renderCRT(crt);
 		} else {
-			m_backend.presentTexture(history);
+			m_backend.presentTexture(m_retained);
 		}
 	}
 	if (overlay || menu) {
 		const auto draw = [&](const HostOverlayFrame& frame) {
 			m_backend.renderHost2D({
 				static_cast<i32>(presenter.canvasSize.x), static_cast<i32>(presenter.canvasSize.y),
-				frame.logicalWidth, frame.logicalHeight, history, width, height}, frame);
+				frame.logicalWidth, frame.logicalHeight, m_retained, width, height}, frame);
 		};
 		if (overlay) draw(queue.consumeOverlayFrame());
 		if (menu) draw(queue.consumeHostMenuFrame());

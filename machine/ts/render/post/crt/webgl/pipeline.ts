@@ -1,242 +1,100 @@
 import { crtNoiseTextureBytes, CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT } from '../noise';
 import { RGBA8_LINEAR_TEXTURE_PARAMS, TEXTURE_WRAP_REPEAT } from '../../../backend/texture_params';
-import type { RenderPassLibrary } from '../../../backend/pass/library';
-import type { RenderPassStateRegistry } from '../../../backend/backend';
+import type { CRTPipelineState } from '../../../presentation_chain';
 import type { WebGLBackend } from '../../../backend/webgl/backend';
-import { createCrtPassState, createPresentPassState, shouldExecuteAutoCrtPass, shouldExecuteAutoPresentPass, shouldUpdatePresentationHistoryA, shouldUpdatePresentationHistoryB, writeCrtPassState, writePresentationHistoryPassState, writePresentPassState } from '../state';
+import type { VideoPresenter } from '../../../video_presenter';
 import { TEXTURE_UNIT_POST_PROCESSING_SOURCE, TEXTURE_UNIT_CRT_NOISE } from '../../../backend/webgl/constants';
-import fragmentShaderCRTCode from './shaders/crt.frag.glsl';
-import fragmentShaderPresentCode from './shaders/present.frag.glsl';
-import vertexShaderCRTCode from './shaders/crt.vert.glsl';
-import vertexShaderFullscreenCode from '../../webgl/shaders/fullscreen.vert.glsl';
-import {
-	bindFullscreenQuad,
-	createFullscreenQuad,
-	destroyFullscreenQuad,
-	updateFullscreenQuad,
-	POST_PROCESS_TEXCOORDS,
-	type FullscreenQuad,
-} from '../../../backend/webgl/fullscreen_quad';
+import crtFragment from './shaders/crt.frag.glsl';
+import presentFragment from './shaders/present.frag.glsl';
+import crtVertex from './shaders/crt.vert.glsl';
+import fullscreenVertex from '../../webgl/shaders/fullscreen.vert.glsl';
 
-function writeCrtVec3(out: Float32Array, src: readonly number[]): Float32Array {
-	out[0] = src[0];
-	out[1] = src[1];
-	out[2] = src[2];
-	return out;
-}
+export class WebGLDisplay {
+	private readonly present: WebGLProgram;
+	private readonly crt: WebGLProgram;
+	private readonly resolution: WebGLUniformLocation;
+	private readonly srcTexel: WebGLUniformLocation;
+	private readonly noiseOffset: WebGLUniformLocation;
+	private readonly enableNoise: WebGLUniformLocation;
+	private readonly enableColorBleed: WebGLUniformLocation;
+	private readonly enableScanlines: WebGLUniformLocation;
+	private readonly enableBlur: WebGLUniformLocation;
+	private readonly enableGlow: WebGLUniformLocation;
+	private readonly enableFringing: WebGLUniformLocation;
+	private readonly enableAperture: WebGLUniformLocation;
+	private readonly noiseIntensity: WebGLUniformLocation;
+	private readonly colorBleed: WebGLUniformLocation;
+	private readonly blurIntensity: WebGLUniformLocation;
+	private readonly glowColor: WebGLUniformLocation;
+	private noise: WebGLTexture;
+	private sourceWidth = 0;
 
-function bindPresentShaderInputs(backend: WebGLBackend, state: RenderPassStateRegistry['present'] | RenderPassStateRegistry['presentation_history_a'] | RenderPassStateRegistry['presentation_history_b']): void {
-	backend.setUniform2f('u_resolution', state.width, state.height);
-	backend.setActiveTexture(TEXTURE_UNIT_POST_PROCESSING_SOURCE);
-	backend.bindTexture2D(state.colorTex as WebGLTexture);
-}
-
-export function registerCRT(registry: RenderPassLibrary): void {
-	let historyQuadA: FullscreenQuad;
-	let historyQuadB: FullscreenQuad;
-	let presentQuad: FullscreenQuad;
-	let crtNoiseTexture: WebGLTexture;
-	let crtBackend: WebGLBackend;
-	let crtSourceWidth = 0;
-	const crtColorBleedScratch = new Float32Array(3);
-	const crtGlowColorScratch = new Float32Array(3);
-	function noiseTexture(backend: WebGLBackend): WebGLTexture {
-		if (crtNoiseTexture === undefined)
-			crtNoiseTexture = backend.createTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT, {
-				...RGBA8_LINEAR_TEXTURE_PARAMS,
-				wrapS: TEXTURE_WRAP_REPEAT,
-				wrapT: TEXTURE_WRAP_REPEAT,
-			});
-		return crtNoiseTexture;
-	}
-	function bindCRTUniforms(backend: WebGLBackend, state: RenderPassStateRegistry['crt']): void {
-		backend.setUniform2f('u_resolution', state.width, state.height);
-		if (crtSourceWidth !== state.srcWidth) {
-			crtSourceWidth = state.srcWidth;
-			backend.setUniform1f('u_srcTexelX', 1 / state.srcWidth);
-		}
-		const opts = state.options;
-		if (opts.applyNoise) {
-			const texture = noiseTexture(backend);
-			backend.setUniform2f('u_noiseOffset', state.noisePhase & (CRT_NOISE_WIDTH - 1), state.noisePhase >>> 9);
-			backend.setActiveTexture(TEXTURE_UNIT_CRT_NOISE);
-			backend.bindTexture2D(texture);
-		}
-		backend.setUniform1i('u_enableNoise', opts.applyNoise ? 1 : 0);
-		backend.setUniform1i('u_enableColorBleed', opts.applyColorBleed ? 1 : 0);
-		backend.setUniform1i('u_enableScanlines', opts.applyScanlines ? 1 : 0);
-		backend.setUniform1i('u_enableBlur', opts.applyBlur ? 1 : 0);
-		backend.setUniform1i('u_enableGlow', opts.applyGlow ? 1 : 0);
-		backend.setUniform1i('u_enableFringing', opts.applyFringing ? 1 : 0);
-		backend.setUniform1i('u_enableAperture', opts.applyAperture ? 1 : 0);
-		backend.setUniform1f('u_noiseIntensity', opts.noiseIntensity);
-		backend.setUniform3fv('u_colorBleed', writeCrtVec3(crtColorBleedScratch, opts.colorBleed));
-		backend.setUniform1f('u_blurIntensity', opts.blurIntensity);
-		backend.setUniform3fv('u_glowColor', writeCrtVec3(crtGlowColorScratch, opts.glowColor));
+	constructor(private readonly backend: WebGLBackend, private readonly presenter: VideoPresenter) {
+		const gl = backend.gl;
+		this.present = backend.buildProgram(fullscreenVertex, presentFragment, 'Present');
+		backend.useProgram(this.present);
+		gl.uniform1i(gl.getUniformLocation(this.present, 'u_texture'), TEXTURE_UNIT_POST_PROCESSING_SOURCE);
+		const crt = this.crt = backend.buildProgram(crtVertex, crtFragment, 'CRT');
+		backend.useProgram(crt);
+		gl.uniform1i(gl.getUniformLocation(crt, 'u_texture'), TEXTURE_UNIT_POST_PROCESSING_SOURCE);
+		gl.uniform1i(gl.getUniformLocation(crt, 'u_noise'), TEXTURE_UNIT_CRT_NOISE);
+		this.resolution = gl.getUniformLocation(crt, 'u_resolution');
+		this.srcTexel = gl.getUniformLocation(crt, 'u_srcTexelX');
+		this.noiseOffset = gl.getUniformLocation(crt, 'u_noiseOffset');
+		this.enableNoise = gl.getUniformLocation(crt, 'u_enableNoise');
+		this.enableColorBleed = gl.getUniformLocation(crt, 'u_enableColorBleed');
+		this.enableScanlines = gl.getUniformLocation(crt, 'u_enableScanlines');
+		this.enableBlur = gl.getUniformLocation(crt, 'u_enableBlur');
+		this.enableGlow = gl.getUniformLocation(crt, 'u_enableGlow');
+		this.enableFringing = gl.getUniformLocation(crt, 'u_enableFringing');
+		this.enableAperture = gl.getUniformLocation(crt, 'u_enableAperture');
+		this.noiseIntensity = gl.getUniformLocation(crt, 'u_noiseIntensity');
+		this.colorBleed = gl.getUniformLocation(crt, 'u_colorBleed');
+		this.blurIntensity = gl.getUniformLocation(crt, 'u_blurIntensity');
+		this.glowColor = gl.getUniformLocation(crt, 'u_glowColor');
+		if (presenter.crtActive && presenter.enable_noise) this.createNoise();
 	}
 
-	registry.register({
-		id: 'presentation_history_a',
-		name: 'PresentationHistoryA',
-		vsCode: vertexShaderFullscreenCode,
-		fsCode: fragmentShaderPresentCode,
-		initialState: createPresentPassState(),
-		graph: { reads: ['frame_color', 'device_color'], writes: ['frame_history_a'], writeState: writePresentationHistoryPassState },
-		shouldExecute: shouldUpdatePresentationHistoryA,
-		bootstrap: (backend) => {
-			const webgl = backend as WebGLBackend;
-			historyQuadA = {
-				backend: webgl,
-				positionBuffer: null,
-				texcoordBuffer: null,
-				positionAttrib: -1,
-				texcoordAttrib: -1,
-				width: -1,
-				height: -1,
-				texcoords: POST_PROCESS_TEXCOORDS,
-				positions: new Float32Array(12),
-				label: 'PresentationHistoryA',
-			};
-			createFullscreenQuad(historyQuadA);
-			webgl.setUniform1i('u_texture', TEXTURE_UNIT_POST_PROCESSING_SOURCE);
-		},
-		teardown: () => {
-			destroyFullscreenQuad(historyQuadA);
-		},
-		exec: (_be: WebGLBackend, fbo, state: RenderPassStateRegistry['presentation_history_a']) => {
-			renderFullscreenToFramebuffer(historyQuadA, fbo as WebGLFramebuffer, state.width, state.height);
-		},
-		prepare: (be: WebGLBackend, state: RenderPassStateRegistry['presentation_history_a']) => {
-			bindPresentShaderInputs(be, state);
-		}
-	});
+	private createNoise(): void {
+		this.noise = this.backend.createTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT, {
+			...RGBA8_LINEAR_TEXTURE_PARAMS, wrapS: TEXTURE_WRAP_REPEAT, wrapT: TEXTURE_WRAP_REPEAT,
+		});
+	}
 
-	registry.register({
-		id: 'presentation_history_b',
-		name: 'PresentationHistoryB',
-		vsCode: vertexShaderFullscreenCode,
-		fsCode: fragmentShaderPresentCode,
-		initialState: createPresentPassState(),
-		graph: { reads: ['frame_color', 'device_color'], writes: ['frame_history_b'], writeState: writePresentationHistoryPassState },
-		shouldExecute: shouldUpdatePresentationHistoryB,
-		bootstrap: (backend) => {
-			const webgl = backend as WebGLBackend;
-			historyQuadB = {
-				backend: webgl,
-				positionBuffer: null,
-				texcoordBuffer: null,
-				positionAttrib: -1,
-				texcoordAttrib: -1,
-				width: -1,
-				height: -1,
-				texcoords: POST_PROCESS_TEXCOORDS,
-				positions: new Float32Array(12),
-				label: 'PresentationHistoryB',
-			};
-			createFullscreenQuad(historyQuadB);
-			webgl.setUniform1i('u_texture', TEXTURE_UNIT_POST_PROCESSING_SOURCE);
-		},
-		teardown: () => {
-			destroyFullscreenQuad(historyQuadB);
-		},
-		exec: (_be: WebGLBackend, fbo, state: RenderPassStateRegistry['presentation_history_b']) => {
-			renderFullscreenToFramebuffer(historyQuadB, fbo as WebGLFramebuffer, state.width, state.height);
-		},
-		prepare: (be: WebGLBackend, state: RenderPassStateRegistry['presentation_history_b']) => {
-			bindPresentShaderInputs(be, state);
+	public draw(source: WebGLTexture, state?: CRTPipelineState): void {
+		const backend = this.backend, gl = backend.gl;
+		backend.useProgram(state === undefined ? this.present : this.crt);
+		if (state !== undefined) {
+			gl.uniform2f(this.resolution, state.width, state.height);
+			if (this.sourceWidth !== state.srcWidth) {
+				this.sourceWidth = state.srcWidth;
+				gl.uniform1f(this.srcTexel, 1 / state.srcWidth);
+			}
+			const opts = state.options;
+			if (opts.applyNoise) {
+				if (this.noise === undefined) this.createNoise();
+				gl.uniform2f(this.noiseOffset, state.noisePhase & (CRT_NOISE_WIDTH - 1), state.noisePhase >>> 9);
+				backend.setActiveTexture(TEXTURE_UNIT_CRT_NOISE);
+				backend.bindTexture2D(this.noise);
+			}
+			gl.uniform1i(this.enableNoise, +opts.applyNoise);
+			gl.uniform1i(this.enableColorBleed, +opts.applyColorBleed);
+			gl.uniform1i(this.enableScanlines, +opts.applyScanlines);
+			gl.uniform1i(this.enableBlur, +opts.applyBlur);
+			gl.uniform1i(this.enableGlow, +opts.applyGlow);
+			gl.uniform1i(this.enableFringing, +opts.applyFringing);
+			gl.uniform1i(this.enableAperture, +opts.applyAperture);
+			gl.uniform1f(this.noiseIntensity, opts.noiseIntensity);
+			gl.uniform3f(this.colorBleed, opts.colorBleed[0], opts.colorBleed[1], opts.colorBleed[2]);
+			gl.uniform1f(this.blurIntensity, opts.blurIntensity);
+			gl.uniform3f(this.glowColor, opts.glowColor[0], opts.glowColor[1], opts.glowColor[2]);
 		}
-	});
+		backend.drawFullscreen(source, null, this.presenter.canvasSize.x, this.presenter.canvasSize.y);
+	}
 
-	registry.register({
-		id: 'present',
-		name: 'Present',
-		vsCode: vertexShaderFullscreenCode,
-		fsCode: fragmentShaderPresentCode,
-		present: true,
-		initialState: createPresentPassState(),
-		graph: { presentInput: 'auto', writeState: writePresentPassState },
-		shouldExecute: shouldExecuteAutoPresentPass,
-		bootstrap: (backend) => {
-			const webgl = backend as WebGLBackend;
-			presentQuad = {
-				backend: webgl,
-				positionBuffer: null,
-				texcoordBuffer: null,
-				positionAttrib: -1,
-				texcoordAttrib: -1,
-				width: -1,
-				height: -1,
-				texcoords: POST_PROCESS_TEXCOORDS,
-				positions: new Float32Array(12),
-				label: 'Present',
-			};
-			createFullscreenQuad(presentQuad);
-			webgl.setUniform1i('u_texture', TEXTURE_UNIT_POST_PROCESSING_SOURCE);
-		},
-		teardown: () => {
-			destroyFullscreenQuad(presentQuad);
-		},
-		exec: (_be: WebGLBackend, _fbo, state: RenderPassStateRegistry['present']) => {
-			renderFullscreenToFramebuffer(presentQuad, null, state.width, state.height);
-		},
-		prepare: (be: WebGLBackend, state: RenderPassStateRegistry['present']) => {
-			bindPresentShaderInputs(be, state);
-		}
-	});
-
-	let crtQuad: FullscreenQuad;
-	registry.register({
-		id: 'crt',
-		name: 'Present/CRT',
-		vsCode: vertexShaderCRTCode,
-		fsCode: fragmentShaderCRTCode,
-		present: true,
-		initialState: createCrtPassState(),
-		graph: { presentInput: 'auto', writeState: writeCrtPassState },
-		shouldExecute: shouldExecuteAutoCrtPass,
-		bootstrap: (backend) => {
-			const webgl = backend as WebGLBackend;
-			crtBackend = webgl;
-			crtQuad = {
-				backend: webgl,
-				positionBuffer: null,
-				texcoordBuffer: null,
-				positionAttrib: -1,
-				texcoordAttrib: -1,
-				width: -1,
-				height: -1,
-				texcoords: POST_PROCESS_TEXCOORDS,
-				positions: new Float32Array(12),
-				label: 'CRT',
-			};
-			createFullscreenQuad(crtQuad);
-			webgl.setUniform1i('u_texture', TEXTURE_UNIT_POST_PROCESSING_SOURCE);
-			webgl.setUniform1i('u_noise', TEXTURE_UNIT_CRT_NOISE);
-			// The noise the presenter's options ask for is built with the pass, not in the first
-			// frame that draws with it. A later change of options builds it on use.
-			const presenter = registry.presenter;
-			if (presenter.crtActive && presenter.enable_noise) noiseTexture(webgl);
-		},
-		teardown: () => {
-			destroyFullscreenQuad(crtQuad);
-			if (crtNoiseTexture !== undefined) crtBackend.destroyTexture(crtNoiseTexture);
-		},
-		exec: (_be: WebGLBackend, _fbo, state: RenderPassStateRegistry['crt']) => {
-			renderFullscreenToFramebuffer(crtQuad, null, state.width, state.height);
-		},
-		prepare: (be: WebGLBackend, state: RenderPassStateRegistry['crt']) => {
-			bindCRTUniforms(be, state);
-			be.setActiveTexture(TEXTURE_UNIT_POST_PROCESSING_SOURCE);
-			be.bindTexture2D(state.colorTex as WebGLTexture);
-		}
-	});
-}
-
-function renderFullscreenToFramebuffer(fullscreenQuad: FullscreenQuad, fbo: WebGLFramebuffer | null, width: number, height: number): void {
-	const gl = fullscreenQuad.backend.gl;
-	gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-	fullscreenQuad.backend.setViewportRect(0, 0, width, height);
-	updateFullscreenQuad(fullscreenQuad, width, height);
-	bindFullscreenQuad(fullscreenQuad, fullscreenQuad.positionAttrib, fullscreenQuad.texcoordAttrib);
-	gl.drawArrays(gl.TRIANGLES, 0, 6);
+	public dispose(): void {
+		if (this.noise !== undefined) this.backend.destroyTexture(this.noise);
+		this.backend.gl.deleteProgram(this.present);
+		this.backend.gl.deleteProgram(this.crt);
+	}
 }

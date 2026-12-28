@@ -31,7 +31,8 @@ export class GxGpuScanout {
 		for (let i = 0; i < 4; ++i) {
 			this.programs.push(new GxGpuVramReadProgram(backend, vertex, fragment, `gx_gpu_scanout_${i}`,
 				defines + `#define GX_GPU_SCANOUT_LINEAR ${i & 1}\n#define GX_GPU_INTERLACED_FIELD ${i >> 1}\n`));
-			backend.setUniformBlockBinding('GxGpuScanoutCircuit', CIRCUIT_BINDING);
+			const id = this.programs[i].id;
+			gl.uniformBlockBinding(id, gl.getUniformBlockIndex(id, 'GxGpuScanoutCircuit'), CIRCUIT_BINDING);
 		}
 	}
 

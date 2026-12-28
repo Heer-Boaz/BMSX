@@ -23,14 +23,14 @@ export class GxGpuReadback {
 		this.snapshot = new Uint8Array(this.snapshotWords.buffer);
 		this.program = new GxGpuVramReadProgram(backend, vertex, fragment, 'gx_gpu_readback', '');
 		this.params = gl.getUniformLocation(this.program.id, 'u_readback');
-		this.texture = backend.createColorTexture({ width: GX_GPU_VRAM_X_ADDRESS_PERIOD >> 1, height: backend.gxGpuVramTextureRows });
-		this.framebuffer = backend.createRenderTarget(this.texture) as WebGLFramebuffer;
+		this.texture = backend.createTexture(null, GX_GPU_VRAM_X_ADDRESS_PERIOD >> 1, backend.gxGpuVramTextureRows, RGBA8_LINEAR_TEXTURE_PARAMS);
+		this.framebuffer = backend.createRenderTarget(this.texture);
 	}
 
 	destroy(): void {
 		const backend = this.targets.backend;
 		this.releaseCheckpoints();
-		backend.destroyRenderTarget(this.framebuffer);
+		backend.gl.deleteFramebuffer(this.framebuffer);
 		backend.destroyTexture(this.texture);
 		backend.gl.deleteProgram(this.program.id);
 	}
@@ -121,7 +121,7 @@ export class GxGpuReadback {
 		const backend = this.targets.backend;
 		for (const texture of this.checkpoints) if (texture) backend.destroyTexture(texture);
 		this.checkpoints.length = 0;
-		backend.destroyRenderTarget(this.checkpointFramebuffer);
+		backend.gl.deleteFramebuffer(this.checkpointFramebuffer);
 		this.checkpointFramebuffer = null;
 	}
 }

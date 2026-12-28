@@ -35,8 +35,9 @@ std::vector<u8> SoftwareBackend::readColorTexture(TextureHandle handle, i32 widt
 SoftwareBackend::SoftwareBackend(size_t gxGpuVramByteCount)
 	: m_gx_gpu_software(gxGpuVramByteCount) {}
 
-void SoftwareBackend::initializePresentation(VideoPresenter& presenter) {
+ScanoutBuffering SoftwareBackend::initializePresentation(VideoPresenter& presenter) {
 	if (presenter.crtActive() && presenter.applyNoise) CRTPipeline::noiseTextureBytes();
+	return ScanoutBuffering::Single;
 }
 
 void SoftwareBackend::releasePresentation() {}

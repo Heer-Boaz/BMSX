@@ -24,7 +24,7 @@ export class WebGLGxGpuDrawTargets {
 			backend.bindTexture2D(texture);
 			glSetTexture2DParams(gl, RGBA8_LINEAR_TEXTURE_PARAMS);
 			this.colors.push(texture);
-			this.framebuffers.push(backend.createRenderTarget(texture) as WebGLFramebuffer);
+			this.framebuffers.push(backend.createRenderTarget(texture));
 		}
 		gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB5_A1, GX_GPU_VRAM_X_ADDRESS_PERIOD, backend.gxGpuVramTextureRows);
 		this.regions = new GxGpuDrawTargets(backend.gxGpuVramTextureRows,
@@ -32,7 +32,7 @@ export class WebGLGxGpuDrawTargets {
 	}
 
 	destroy(): void {
-		for (const framebuffer of this.framebuffers) this.backend.destroyRenderTarget(framebuffer);
+		for (const framebuffer of this.framebuffers) this.backend.gl.deleteFramebuffer(framebuffer);
 		for (const texture of this.colors) this.backend.destroyTexture(texture);
 	}
 
@@ -104,7 +104,7 @@ export class WebGLGxGpuDrawTargets {
 		// four channels. This works for transfers as well as primitives.
 		backend.setBlendEnabled(true);
 		backend.setBlendEquationSeparate(gl.FUNC_ADD, gl.FUNC_ADD);
-		backend.setBlendFunc(gl.ONE_MINUS_DST_ALPHA, gl.DST_ALPHA);
+		backend.setBlendFuncSeparate(gl.ONE_MINUS_DST_ALPHA, gl.DST_ALPHA, gl.ONE_MINUS_DST_ALPHA, gl.DST_ALPHA);
 	}
 
 	bindHardwareBlend(state: GxGpuBatchState): void {

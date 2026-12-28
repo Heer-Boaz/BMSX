@@ -62,16 +62,6 @@ export class WebGpuGxGpuTransfer {
 		});
 	}
 
-	replace(snapshot: Uint8Array): void {
-		const targets = this.targets, backend = targets.backend;
-		backend.device.queue.writeBuffer(this.page, 0, snapshot);
-		backend.accountUpload('texture', snapshot.byteLength);
-		targets.regions.replace(true);
-		this.writeVram(this.pageGroup);
-		// The first command interval can reuse this page immediately.
-		targets.stream.submit();
-	}
-
 	writeVram(source: GPUBindGroup): void {
 		const targets = this.targets, transfer = targets.stream.transfer;
 		transfer.begin(0, 0, this.extent.right, 1, this.extent.bottom);
@@ -84,9 +74,7 @@ export class WebGpuGxGpuTransfer {
 		const uploads = this.uploads;
 		uploads.prepare(commands, first, limit);
 		if (!uploads.count) return;
-		const backend = this.targets.backend;
-		backend.device.queue.writeBuffer(this.page, 0, uploads.pixels.buffer, uploads.start * 2, uploads.count * 2);
-		backend.accountUpload('texture', uploads.count * 2);
+		this.targets.backend.device.queue.writeBuffer(this.page, 0, uploads.pixels.buffer, uploads.start * 2, uploads.count * 2);
 	}
 
 	execute(commands: GxGpuCommandBufferView, index: number): void {

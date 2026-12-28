@@ -34,6 +34,9 @@ struct SoftwareTexture {
 	i32 height = 0;
 };
 
+// Only CPU-written textures need to overlap the previous GPU read.
+enum class ScanoutBuffering { Single, Double };
+
 class GPUBackend {
 public:
 	virtual ~GPUBackend() = default;
@@ -46,7 +49,7 @@ public:
 	virtual std::vector<u8> readColorTexture(TextureHandle handle, i32 width, i32 height) = 0;
 
 	virtual void resizePresentationTarget(i32 width, i32 height) = 0;
-	virtual void initializePresentation(VideoPresenter& presenter) = 0;
+	virtual ScanoutBuffering initializePresentation(VideoPresenter& presenter) = 0;
 	virtual void releasePresentation() = 0;
 	virtual void renderGxGpuScanout(const GxGpuPipelineState& state, const GxGpuPcrtcScanout& scanout, TextureHandle target, bool quantize) = 0;
 	virtual void renderDeviceQuantize(const DeviceQuantizePipelineState& state) = 0;
@@ -101,7 +104,7 @@ public:
 	std::vector<u8> readColorTexture(TextureHandle handle, i32 width, i32 height) override;
 
 	void resizePresentationTarget(i32 width, i32 height) override;
-	void initializePresentation(VideoPresenter& presenter) override;
+	ScanoutBuffering initializePresentation(VideoPresenter& presenter) override;
 	void releasePresentation() override;
 	void renderGxGpuScanout(const GxGpuPipelineState& state, const GxGpuPcrtcScanout& scanout, TextureHandle target, bool quantize) override;
 	void renderDeviceQuantize(const DeviceQuantizePipelineState& state) override;

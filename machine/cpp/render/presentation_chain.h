@@ -70,9 +70,11 @@ public:
 private:
 	VideoPresenter& m_presenter;
 	GPUBackend& m_backend;
-	std::array<TextureHandle, 2> m_history{};
-	u8 m_current = 0;
-	DeviceQuantizePipelineState m_quantize;
+	const ScanoutBuffering m_buffering;
+	TextureHandle m_scanout = nullptr;
+	TextureHandle m_previousUpload = nullptr;
+	TextureHandle m_quantized = nullptr;
+	TextureHandle m_retained = nullptr;
 };
 
 } // namespace bmsx

@@ -31,8 +31,10 @@ export class GxGpuScanout {
 	private readonly rect = new GxGpuScanoutRect();
 	private readonly color = { r: 0, g: 0, b: 0, a: 1 };
 	private readonly blendConstant = { r: 0, g: 0, b: 0, a: 0 };
+	// BGCOLOR or a covering circuit defines every pixel. A load would
+	// ask a tiler to import the old frame even for an opaque scanout.
 	private readonly attachment: GPURenderPassColorAttachment = {
-		view: null, clearValue: this.color, loadOp: 'load', storeOp: 'store',
+		view: null, clearValue: this.color, loadOp: 'clear', storeOp: 'store',
 	};
 	private readonly passDescriptor: GPURenderPassDescriptor = { colorAttachments: [this.attachment] };
 	private revision = -1;
@@ -69,7 +71,7 @@ export class GxGpuScanout {
 						linearSampling: +circuit.linearSampling, interlaced: +scanout.interlaced,
 						pitch: GX_GPU_VRAM_X_ADDRESS_PERIOD, addressMask: backend.gxGpuVramPhysicalWordMask,
 					},
-					targets: [{ format: 'bgra8unorm', blend: source ? SOURCE_BLEND : constant ? CONSTANT_BLEND : undefined }],
+					targets: [{ format: 'rgba8unorm', blend: source ? SOURCE_BLEND : constant ? CONSTANT_BLEND : undefined }],
 				},
 			});
 		}
@@ -97,7 +99,6 @@ export class GxGpuScanout {
 			this.field = field;
 		}
 		this.attachment.view = backend.textureView(texture);
-		this.attachment.loadOp = scanout.backgroundRequired ? 'clear' : 'load';
 		const pass = targets.stream.outsidePass().beginRenderPass(this.passDescriptor);
 		pass.setBindGroup(0, targets.read());
 		pass.setBindGroup(1, this.group);

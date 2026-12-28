@@ -1,6 +1,6 @@
 import { HostMeshBuffers, HostMeshPositionBuffers, HostMeshSceneTargets, hostMeshReflected, writeHostMeshClipMatrix,
 	type HostMesh, type HostMeshScene, type HostMeshTarget } from '../mesh';
-import type { RenderPassDesc } from '../../backend/backend';
+import { RGBA8_LINEAR_TEXTURE_PARAMS } from '../../backend/texture_params';
 import type { WebGLBackend } from '../../backend/webgl/backend';
 import type { HostBitmapTextures } from '../bitmap';
 
@@ -10,7 +10,9 @@ import texturedFragment from './shaders/host_mesh_textured.frag.glsl';
 import gxTexturedFragment from './shaders/host_mesh_gx_textured.frag.glsl';
 
 type MeshBuffers = { vao: WebGLVertexArrayObject; indices: WebGLBuffer | undefined; uvs: WebGLBuffer | undefined; positions: Float32Array; count: number; indexType: number };
-export type WebGLHostMeshTarget = HostMeshTarget & { color: WebGLTexture; depth: WebGLTexture; pass: RenderPassDesc };
+const DISCARD_DEPTH = [0x8d00]; // DEPTH_ATTACHMENT, never sampled.
+
+export type WebGLHostMeshTarget = HostMeshTarget & { color: WebGLTexture; depth: WebGLRenderbuffer; framebuffer: WebGLFramebuffer };
 
 /** Owned host geometry uploads and a private reversed-depth target for each viewport. */
 export class WebGLHostMeshScenes {
@@ -36,11 +38,15 @@ export class WebGLHostMeshScenes {
 			this.positionBuffers.release(mesh.positions);
 		});
 		this.targets = new HostMeshSceneTargets((width, height) => {
-			const color = backend.createColorTexture({ width, height, format: gl.RGBA8 }) as WebGLTexture;
-			const depth = backend.createDepthTexture({ width, height, format: 'depth32float' });
-			return { width, height, color, depth, pass: { label: 'host_mesh', color: { tex: color, clear: [0, 0, 0, 0] }, depth: { tex: depth, clearDepth: 0 } } };
+			const color = backend.createTexture(null, width, height, RGBA8_LINEAR_TEXTURE_PARAMS);
+			const framebuffer = backend.createRenderTarget(color);
+			const depth = gl.createRenderbuffer();
+			gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+			gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT32F, width, height);
+			gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+			return { width, height, color, depth, framebuffer };
 		}, (target, scene) => this.render(target, scene), target => {
-			backend.destroyTexture(target.color); backend.destroyTexture(target.depth);
+			gl.deleteFramebuffer(target.framebuffer); gl.deleteRenderbuffer(target.depth); backend.destroyTexture(target.color);
 		});
 	}
 	private createMesh(mesh: HostMesh): MeshBuffers {
@@ -58,7 +64,6 @@ export class WebGLHostMeshScenes {
 		if (mesh.indices !== undefined) {
 			indices = gl.createBuffer()!;
 			backend.bindElementArrayBuffer(indices); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
-			backend.accountUpload('index', mesh.indices.byteLength);
 		}
 		backend.bindVertexArray(null);
 		return { vao, indices, uvs, positions: mesh.positions, count: mesh.drawCount,
@@ -69,7 +74,10 @@ export class WebGLHostMeshScenes {
 		gl.disable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true);
 		backend.setDepthMask(true); backend.setDepthTestEnabled(true);
 		backend.setBlendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		const pass = backend.beginRenderPass(target.pass);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+		gl.clearColor(0, 0, 0, 0);
+		gl.clearDepth(0);
+		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 		backend.setViewportRect(0, 0, target.width, target.height);
 		for (const instance of scene.instances) {
 			const mesh = instance.mesh, geometry = this.meshes.get(mesh);
@@ -85,11 +93,11 @@ export class WebGLHostMeshScenes {
 			}
 			backend.setCullEnabled(!mesh.doubleSided); gl.frontFace(hostMeshReflected(instance) ? gl.CW : gl.CCW);
 			backend.bindVertexArray(geometry.vao);
-			if (geometry.indices === undefined) backend.draw(pass, 0, geometry.count);
-			else backend.drawIndexed(pass, geometry.count, 0, geometry.indexType);
+			if (geometry.indices === undefined) gl.drawArrays(gl.TRIANGLES, 0, geometry.count);
+			else gl.drawElements(gl.TRIANGLES, geometry.count, geometry.indexType, 0);
 		}
 		backend.bindVertexArray(null); gl.frontFace(gl.CCW);
-		backend.endRenderPass(pass);
+		gl.invalidateFramebuffer(gl.FRAMEBUFFER, DISCARD_DEPTH);
 	}
 	public dispose(): void {
 		this.targets.dispose(); this.meshes.dispose(); for (const { program } of this.programs) this.backend.gl.deleteProgram(program);

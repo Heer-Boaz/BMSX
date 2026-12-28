@@ -12,15 +12,8 @@ in uint i_texture_kind;
 in vec4 i_color;
 in float i_distance_range;
 
-layout(std140) uniform FrameUniforms {
-	vec2 u_offscreenSize;
-	vec2 u_logicalSize;
-	vec4 u_timeDelta;
-	mat4 u_view;
-	mat4 u_proj;
-	vec4 u_cameraPos;
-	vec4 u_ambient_frame;
-};
+uniform vec2 u_offscreenSize;
+uniform vec2 u_logicalSize;
 
 out vec2 v_texcoord;
 out vec4 v_color_override;

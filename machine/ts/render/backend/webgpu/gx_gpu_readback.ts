@@ -7,7 +7,7 @@ import readback from './shaders/gx_gpu_readback.wgsl';
 import vramRead from './shaders/gx_gpu_vram_read.wgsl';
 import words from './shaders/gx_gpu_words.wgsl';
 
-type Checkpoint = { words: GPUBuffer; read: GPUBindGroup; write: GPUBindGroup };
+type VramStorage = { words: GPUBuffer; read: GPUBindGroup; write: GPUBindGroup };
 
 export class GxGpuReadback {
 	readonly snapshot: Uint8Array;
@@ -16,11 +16,10 @@ export class GxGpuReadback {
 	private readonly params = new Uint32Array(8);
 	private readonly uniform: GPUBuffer;
 	private readonly pipeline: GPUComputePipeline;
-	private readonly destination: GPUBuffer;
 	private readonly destinationLayout: GPUBindGroupLayout;
-	private readonly host: GPUBindGroup;
+	private readonly host: VramStorage;
 	private readonly mapped: GPUBuffer;
-	private readonly checkpoints: Checkpoint[] = [];
+	private readonly checkpoints: VramStorage[] = [];
 
 	constructor(private readonly targets: WebGpuGxGpuDrawTargets, private readonly transfer: WebGpuGxGpuTransfer) {
 		const backend = targets.backend, device = backend.device;
@@ -28,13 +27,12 @@ export class GxGpuReadback {
 		this.snapshot = new Uint8Array(size);
 		this.snapshotWords = new Uint32Array(this.snapshot.buffer);
 		this.uniform = device.createBuffer({ size: this.params.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-		this.destination = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
 		this.mapped = device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
 		this.destinationLayout = device.createBindGroupLayout({ entries: [
 			{ binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: {} },
 			{ binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
 		] });
-		this.host = this.bindDestination(this.destination);
+		this.host = this.createStorage(GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
 		const module = device.createShaderModule({ label: 'gx_gpu_readback', code: words + vramRead + readback });
 		this.pipeline = device.createComputePipeline({
 			layout: device.createPipelineLayout({ bindGroupLayouts: [targets.readLayout, this.destinationLayout] }),
@@ -42,11 +40,23 @@ export class GxGpuReadback {
 		});
 	}
 
-	private bindDestination(buffer: GPUBuffer): GPUBindGroup {
-		return this.targets.backend.device.createBindGroup({ layout: this.destinationLayout, entries: [
+	private createStorage(usage: GPUBufferUsageFlags): VramStorage {
+		const device = this.targets.backend.device;
+		const words = device.createBuffer({ size: this.snapshot.byteLength, usage: GPUBufferUsage.STORAGE | usage });
+		const write = device.createBindGroup({ layout: this.destinationLayout, entries: [
 			{ binding: 0, resource: { buffer: this.uniform } },
-			{ binding: 1, resource: { buffer } },
+			{ binding: 1, resource: { buffer: words } },
 		] });
+		return { words, read: this.transfer.bindWords(words), write };
+	}
+
+	// GPUREAD maps a separate staging buffer. Restoring from the same
+	// packed exchange storage leaves the GP0 upload page free for this frame.
+	replace(snapshot: Uint8Array): void {
+		this.snapshot.set(snapshot);
+		this.targets.backend.device.queue.writeBuffer(this.host.words, 0, snapshot);
+		this.targets.regions.replace(true);
+		this.transfer.writeVram(this.host.read);
 	}
 
 	private pack(destination: GPUBindGroup, x: number, y: number, width: number, height: number, yMask: number): void {
@@ -68,9 +78,9 @@ export class GxGpuReadback {
 
 	private async read(x: number, y: number, width: number, height: number, yMask: number): Promise<ArrayBuffer> {
 		const stream = this.targets.stream;
-		this.pack(this.host, x, y, width, height, yMask);
+		this.pack(this.host.write, x, y, width, height, yMask);
 		const bytes = (width * height * 2 + 3) & ~3;
-		stream.outsidePass().copyBufferToBuffer(this.destination, 0, this.mapped, 0, bytes);
+		stream.outsidePass().copyBufferToBuffer(this.host.words, 0, this.mapped, 0, bytes);
 		stream.submit();
 		await this.mapped.mapAsync(GPUMapMode.READ, 0, bytes);
 		return this.mapped.getMappedRange(0, bytes);
@@ -90,7 +100,12 @@ export class GxGpuReadback {
 
 	async captureSnapshot(): Promise<void> {
 		const dirty = this.targets.regions.takeSnapshotDamage(this.damage);
-		if (dirty.left >= dirty.right || dirty.top >= dirty.bottom) return;
+		if (dirty.left >= dirty.right || dirty.top >= dirty.bottom) {
+			// A replacement already supplied the host bytes; only its upload
+			// can still be pending in the frame stream.
+			this.targets.stream.submit();
+			return;
+		}
 		const left = dirty.left & ~1, right = (dirty.right + 1) & ~1;
 		const width = right - left, height = dirty.bottom - dirty.top;
 		const contents = new Uint32Array(await this.read(left, dirty.top, width, height, this.targets.backend.gxGpuVramTextureRowMask));
@@ -112,13 +127,7 @@ export class GxGpuReadback {
 	// needs a host map or materialization of the resident drawing targets.
 	captureCheckpoint(slot: number): void {
 		const backend = this.targets.backend;
-		let checkpoint = this.checkpoints[slot];
-		if (!checkpoint) {
-			const words = backend.device.createBuffer({ size: this.snapshot.byteLength, usage: GPUBufferUsage.STORAGE });
-			checkpoint = this.checkpoints[slot] = {
-				words, read: this.transfer.bindWords(words), write: this.bindDestination(words),
-			};
-		}
+		const checkpoint = this.checkpoints[slot] ??= this.createStorage(0);
 		this.pack(checkpoint.write, 0, 0, GX_GPU_VRAM_X_ADDRESS_PERIOD, backend.gxGpuVramTextureRows, backend.gxGpuVramTextureRowMask);
 		this.targets.stream.submit();
 	}
@@ -136,7 +145,7 @@ export class GxGpuReadback {
 
 	dispose(): void {
 		this.releaseCheckpoints();
-		this.destination.destroy();
+		this.host.words.destroy();
 		this.mapped.destroy();
 		this.uniform.destroy();
 	}

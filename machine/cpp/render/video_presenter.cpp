@@ -93,11 +93,11 @@ void VideoPresenter::present(const GxGpuPcrtcScanout& scanout, bool commit) {
 
 	m_chain->execute(scanout, commit, m_renderFrameIndex);
 	m_renderFrameIndex += 1u;
-	if (commit) {
-		m_committedSequence = m_renderFrameIndex;
-		if (m_gameFrameObserver.committed != nullptr) m_gameFrameObserver.committed(m_gameFrameObserver.context, m_renderFrameIndex);
-	}
+	if (commit) m_committedSequence = m_renderFrameIndex;
 	m_backend->endFrame();
+	if (commit && m_gameFrameObserver.committed != nullptr) {
+		m_gameFrameObserver.committed(m_gameFrameObserver.context, m_renderFrameIndex);
+	}
 }
 
 void VideoPresenter::installRenderPipeline() {

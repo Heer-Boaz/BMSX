@@ -1,10 +1,7 @@
-import type { GxGpuPipelineState } from '../backend';
 import type { GxGpu } from '../../../machine/devices/gx/gpu';
-import type { GxGpuDeviceOutput } from '../../../machine/devices/gx/device_output';
 import type { GxGpuCommandBufferView, GxGpuReadbackPortView } from '../../../machine/devices/gx/gpu_command_buffer';
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddress } from 'bmsx-spec/gx/vram';
 import { executeGxGpuSoftwareCommands } from './gx_gpu_commands';
-import { scanoutGxGpuSoftwareVram } from './gx_gpu_scanout';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 import { loadGxGpuSoftwareVramBytes } from './gx_gpu_vram';
 
@@ -44,16 +41,6 @@ export function executeGxGpuSoftwareVramCommands(software: GxGpuSoftwareState, s
 		}
 		readback.completeReadback(readbackToken);
 	}
-}
-
-export function renderGxGpuSoftwareFrame(
-	software: GxGpuSoftwareState,
-	state: GxGpuPipelineState,
-	output: GxGpuDeviceOutput,
-	target: Uint32Array,
-): void {
-	executeGxGpuSoftwareVramCommands(software, output, output.commandBuffer.presentCommandCount);
-	scanoutGxGpuSoftwareVram(software, state, output.pcrtcScanout, target);
 }
 
 export function captureGxGpuVramSnapshot(software: GxGpuSoftwareState, gxGpu: GxGpu): void {

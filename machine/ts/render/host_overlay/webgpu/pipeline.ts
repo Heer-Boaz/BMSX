@@ -1,300 +1,188 @@
-import { HostBitmapTextures, type HostBitmap } from '../bitmap';
-import type { HostMeshScene } from '../mesh';
-import { WebGPUHostMeshScenes } from './mesh';
-import type {
-	ColorAttachmentSpec,
-	Host2DPipelineState,
-	HostMenuPipelineState,
-	HostOverlayPipelineState,
-	RenderPassDesc,
-	RenderPassStateRegistry,
-	TextureHandle,
-} from '../../backend/backend';
-import type { RenderPassLibrary } from '../../backend/pass/library';
-import type { WebGPUBackend, WebGPUPassEncoder } from '../../backend/webgpu/backend';
-import { RGBA8_LINEAR_TEXTURE_PARAMS, RGBA8_SRGB_TEXTURE_PARAMS } from '../../backend/texture_params';
-import {
-	HOST_OVERLAY_INSTANCE_FLOAT_BYTES,
-	HOST_OVERLAY_INSTANCE_FLOATS,
-	HostOverlayQuadStream,
-} from '../quad_stream';
-import { createHostMenuState, createHostOverlayState, writeHostMenuState, writeHostOverlayState } from '../pipeline';
+import type { WebGPUBackend } from '../../backend/webgpu/backend';
+import type { GxGpuDrawStream } from '../../backend/webgpu/gx_gpu_stream';
+import type { Host2DPipelineState } from '../../presentation_chain';
 import { HostAtlasTextures, type HostAtlas } from '../atlas';
+import { HostBitmapTextures } from '../bitmap';
 import { HostOverlayClipState } from '../clip';
-import vertexShaderCode from './shaders/host_overlay.vert.wgsl';
-import fragmentShaderCode from './shaders/host_overlay.frag.wgsl';
+import type { HostOverlayFrame } from '../overlay_queue';
+import { HOST_OVERLAY_INSTANCE_FLOAT_BYTES, HostOverlayQuadStream } from '../quad_stream';
+import { WebGPUHostMeshScenes } from './mesh';
+import vertex from './shaders/host_overlay.vert.wgsl';
+import fragment from './shaders/host_overlay.frag.wgsl';
 
-type HostOverlayRuntime = {
-	pipeline: GPURenderPipeline;
-	bitmaps: HostBitmapTextures<{ texture: GPUTexture; bindGroup: GPUBindGroup }>;
-	meshScenes: WebGPUHostMeshScenes;
-	meshBindGroups: (GPUBindGroup | undefined)[];
-	atlases: HostAtlasTextures<{ texture: GPUTexture; bindGroup: GPUBindGroup }>;
-	frameBindGroups: WeakMap<GPUTexture, GPUBindGroup>;
-	uniformBuffer: GPUBuffer;
-	instanceFloatBuffer: GPUBuffer;
-	instanceTextureKindBuffer: GPUBuffer;
-	instanceCapacity: number;
-	colorAttachment: ColorAttachmentSpec;
-	passDesc: RenderPassDesc;
-	stream: HostOverlayQuadStream;
-	clip: HostOverlayClipState;
-	uniformScratch: Float32Array;
-};
+type Image = { texture: GPUTexture; group: GPUBindGroup };
 
-const OVERLAY_UNIFORM_FLOATS = 4;
-
-function createInstanceFloatBuffer(device: GPUDevice, stream: HostOverlayQuadStream): GPUBuffer {
-	return device.createBuffer({
-		label: 'host_overlay_instances',
-		size: stream.floatData.byteLength,
-		usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
-	});
+// The overlay and menu share pipelines and images. Their vertex data and
+// logical sizes stay in separate slots until the frame is submitted.
+class Layer {
+	readonly stream = new HostOverlayQuadStream();
+	readonly clip = new HostOverlayClipState();
+	readonly images: GPUBindGroup[] = [];
+	buffer: GPUBuffer;
+	uniforms: GPUBindGroup;
 }
 
-function createInstanceTextureKindBuffer(device: GPUDevice, stream: HostOverlayQuadStream): GPUBuffer {
-	return device.createBuffer({
-		label: 'host_overlay_texture_kinds',
-		size: stream.textureKinds.byteLength,
-		usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
-	});
-}
+export class WebGPUHostOverlay {
+	private readonly pipeline: GPURenderPipeline;
+	private readonly imageLayout: GPUBindGroupLayout;
+	private readonly uniformLayout: GPUBindGroupLayout;
+	private readonly atlases: HostAtlasTextures<Image>;
+	private readonly bitmaps: HostBitmapTextures<Image>;
+	private readonly sources = new WeakMap<GPUTexture, GPUBindGroup>();
+	private readonly layers: Layer[] = [];
+	private readonly viewport = new Float32Array(4);
+	private meshes: WebGPUHostMeshScenes;
 
-function createRuntime(backend: WebGPUBackend): HostOverlayRuntime {
-	const device = backend.device;
-	const stream = new HostOverlayQuadStream();
-	const bindGroupLayout = device.createBindGroupLayout({
-		entries: [
-			{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
-			{ binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-			{ binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
-			{ binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
-		],
-	});
-	const pipeline = device.createRenderPipeline({
-		label: 'webgpu_host_overlay',
-		layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout, device.createBindGroupLayout({
-			entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } }],
-		})] }),
-		vertex: {
-			module: device.createShaderModule({ code: vertexShaderCode, label: 'webgpu_host_overlay_vs' }),
-			entryPoint: 'main',
-			buffers: [
-				{
-					arrayStride: HOST_OVERLAY_INSTANCE_FLOAT_BYTES,
-					stepMode: 'instance',
-					attributes: [
-						{ shaderLocation: 0, offset: 0, format: 'float32x2' },
-						{ shaderLocation: 1, offset: 2 * Float32Array.BYTES_PER_ELEMENT, format: 'float32x2' },
-						{ shaderLocation: 2, offset: 4 * Float32Array.BYTES_PER_ELEMENT, format: 'float32x2' },
-						{ shaderLocation: 3, offset: 6 * Float32Array.BYTES_PER_ELEMENT, format: 'float32x2' },
-						{ shaderLocation: 4, offset: 8 * Float32Array.BYTES_PER_ELEMENT, format: 'float32x2' },
-						{ shaderLocation: 6, offset: 10 * Float32Array.BYTES_PER_ELEMENT, format: 'float32x4' },
-						{ shaderLocation: 7, offset: 14 * Float32Array.BYTES_PER_ELEMENT, format: 'float32' },
-					],
-				},
-				{
-					arrayStride: Uint32Array.BYTES_PER_ELEMENT,
-					stepMode: 'instance',
-					attributes: [{ shaderLocation: 5, offset: 0, format: 'uint32' }],
-				},
-			],
-		},
-		fragment: {
-			module: device.createShaderModule({ code: fragmentShaderCode, label: 'webgpu_host_overlay_fs' }),
-			entryPoint: 'main',
-			targets: [{
-				format: backend.canvasFormat,
-				blend: {
-					color: { operation: 'add', srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
-					alpha: { operation: 'add', srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
-				},
-			}],
-		},
-		primitive: { topology: 'triangle-list' },
-	});
-	const uniformBuffer = device.createBuffer({
-		label: 'host_overlay_uniforms',
-		size: OVERLAY_UNIFORM_FLOATS * Float32Array.BYTES_PER_ELEMENT,
-		usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-	});
-	const hostSampler = device.createSampler({
-		magFilter: 'nearest',
-		minFilter: 'nearest',
-		addressModeU: 'clamp-to-edge',
-		addressModeV: 'clamp-to-edge',
-	});
-	const glyphSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear',
-		addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-	const atlases = new HostAtlasTextures(atlas => {
-		const texture = backend.createTexture(atlas.pixels, atlas.width, atlas.height,
-			atlas.srgb ? RGBA8_SRGB_TEXTURE_PARAMS : RGBA8_LINEAR_TEXTURE_PARAMS) as GPUTexture;
-		const bindGroup = device.createBindGroup({
-			layout: bindGroupLayout,
-			entries: [
-				{ binding: 0, resource: { buffer: uniformBuffer } },
-				{ binding: 1, resource: texture.createView() },
-				{ binding: 2, resource: hostSampler },
-				{ binding: 3, resource: glyphSampler },
-			],
+	constructor(private readonly backend: WebGPUBackend, private readonly commands: GxGpuDrawStream) {
+		const device = backend.device, visibility = GPUShaderStage.FRAGMENT;
+		const atlasLayout = device.createBindGroupLayout({ entries: [
+			{ binding: 0, visibility, texture: {} },
+			{ binding: 1, visibility, sampler: {} },
+			{ binding: 2, visibility, sampler: {} },
+		] });
+		this.imageLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility, texture: {} }] });
+		this.uniformLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: {} }] });
+		this.pipeline = device.createRenderPipeline({
+			label: 'webgpu_host_overlay',
+			layout: device.createPipelineLayout({ bindGroupLayouts: [atlasLayout, this.imageLayout, this.uniformLayout] }),
+			vertex: {
+				module: device.createShaderModule({ code: vertex }),
+				buffers: [
+					{
+						arrayStride: HOST_OVERLAY_INSTANCE_FLOAT_BYTES, stepMode: 'instance',
+						attributes: [
+							{ shaderLocation: 0, offset: 0, format: 'float32x2' },
+							{ shaderLocation: 1, offset: 8, format: 'float32x2' },
+							{ shaderLocation: 2, offset: 16, format: 'float32x2' },
+							{ shaderLocation: 3, offset: 24, format: 'float32x2' },
+							{ shaderLocation: 4, offset: 32, format: 'float32x2' },
+							{ shaderLocation: 6, offset: 40, format: 'float32x4' },
+							{ shaderLocation: 7, offset: 56, format: 'float32' },
+						],
+					},
+					{
+						arrayStride: 4, stepMode: 'instance',
+						attributes: [{ shaderLocation: 5, offset: 0, format: 'uint32' }],
+					},
+				],
+			},
+			fragment: {
+				module: device.createShaderModule({ code: fragment }),
+				targets: [{ format: backend.canvasFormat, blend: {
+					color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+					alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
+				} }],
+			},
 		});
-		return { texture, bindGroup };
-	}, entry => entry.texture.destroy());
-	const colorAttachment: ColorAttachmentSpec = { tex: null as TextureHandle };
-	const bitmaps = new HostBitmapTextures(image => {
-		const texture = backend.createTexture(image.pixels, image.width, image.height, RGBA8_LINEAR_TEXTURE_PARAMS) as GPUTexture;
-		return { texture, bindGroup: device.createBindGroup({ layout: pipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: texture.createView() }] }) };
-	}, (entry, image) => backend.updateTexture(entry.texture, image.pixels, image.width, image.height, RGBA8_LINEAR_TEXTURE_PARAMS),
-	entry => entry.texture.destroy());
-	return {
-		pipeline,
-		meshScenes: new WebGPUHostMeshScenes(backend, bitmaps),
-		meshBindGroups: [], bitmaps,
-		atlases,
-		frameBindGroups: new WeakMap(),
-		uniformBuffer,
-		instanceFloatBuffer: createInstanceFloatBuffer(device, stream),
-		instanceTextureKindBuffer: createInstanceTextureKindBuffer(device, stream),
-		instanceCapacity: stream.capacity,
-		colorAttachment,
-		passDesc: { label: 'HostOverlay (WebGPU)', color: colorAttachment },
-		stream,
-		clip: new HostOverlayClipState(),
-		uniformScratch: new Float32Array(OVERLAY_UNIFORM_FLOATS),
-	};
-}
+		const nearest = device.createSampler();
+		const glyph = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+		this.atlases = new HostAtlasTextures(atlas => {
+			const texture = backend.createSampledTexture(atlas.pixels, atlas.width, atlas.height, atlas.srgb);
+			const group = device.createBindGroup({ layout: atlasLayout, entries: [
+				{ binding: 0, resource: texture.createView() },
+				{ binding: 1, resource: nearest },
+				{ binding: 2, resource: glyph },
+			] });
+			return { texture, group };
+		}, image => image.texture.destroy());
+		this.bitmaps = new HostBitmapTextures(image => {
+			const texture = backend.createSampledTexture(image.pixels, image.width, image.height);
+			return { texture, group: this.source(texture) };
+		}, (entry, image) => device.queue.writeTexture({ texture: entry.texture }, image.pixels,
+			{ bytesPerRow: image.width * 4 }, { width: image.width, height: image.height }),
+		entry => commands.retire(entry.texture));
+	}
 
-function prepareInstanceBuffers(device: GPUDevice, runtime: HostOverlayRuntime): void {
-	const stream = runtime.stream;
-	if (runtime.instanceCapacity === stream.capacity) {
-		return;
+	private source(texture: GPUTexture): GPUBindGroup {
+		let group = this.sources.get(texture);
+		if (!group) {
+			group = this.backend.device.createBindGroup({ layout: this.imageLayout,
+				entries: [{ binding: 0, resource: this.backend.textureView(texture) }] });
+			this.sources.set(texture, group);
+		}
+		return group;
 	}
-	runtime.instanceFloatBuffer.destroy();
-	runtime.instanceTextureKindBuffer.destroy();
-	runtime.instanceFloatBuffer = createInstanceFloatBuffer(device, stream);
-	runtime.instanceTextureKindBuffer = createInstanceTextureKindBuffer(device, stream);
-	runtime.instanceCapacity = stream.capacity;
-}
 
-function renderStream(backend: WebGPUBackend, runtime: HostOverlayRuntime, state: Host2DPipelineState): void {
-	const stream = runtime.stream;
-	const count = stream.count;
-	if (count === 0) {
-		return;
-	}
-	const device = backend.device;
-	prepareInstanceBuffers(device, runtime);
-	const frameTexture = state.frameTexture as GPUTexture;
-	let frameBindGroup = runtime.frameBindGroups.get(frameTexture);
-	if (frameBindGroup === undefined) {
-		frameBindGroup = device.createBindGroup({
-			layout: runtime.pipeline.getBindGroupLayout(1),
-			entries: [{ binding: 0, resource: frameTexture.createView() }],
-		});
-		runtime.frameBindGroups.set(frameTexture, frameBindGroup);
-	}
-	const uniformScratch = runtime.uniformScratch;
-	uniformScratch[0] = state.overlayWidth;
-	uniformScratch[1] = state.overlayHeight;
-	uniformScratch[2] = state.width / state.overlayWidth;
-	uniformScratch[3] = state.height / state.overlayHeight;
-	device.queue.writeBuffer(runtime.uniformBuffer, 0, uniformScratch);
-	const floatBytes = count * HOST_OVERLAY_INSTANCE_FLOATS * Float32Array.BYTES_PER_ELEMENT;
-	device.queue.writeBuffer(runtime.instanceFloatBuffer, 0, stream.floatData.buffer, stream.floatData.byteOffset, floatBytes);
-	const textureKindBytes = count * Uint32Array.BYTES_PER_ELEMENT;
-	device.queue.writeBuffer(runtime.instanceTextureKindBuffer, 0, stream.textureKinds.buffer, stream.textureKinds.byteOffset, textureKindBytes);
-	backend.accountUpload('uniform', uniformScratch.byteLength);
-	backend.accountUpload('vertex', floatBytes + textureKindBytes);
-	// Nested render passes cannot share the backend's encoder. Finish dirty
-	// mesh targets first; their cached textures then compose at command order.
-	runtime.meshBindGroups.length = stream.batchCount;
-	const densityX = state.width / state.overlayWidth, densityY = state.height / state.overlayHeight;
-	for (let index = 0; index < stream.batchCount; index++) {
-		const batch = stream.batches[index], scene = batch.scene;
-		if (scene === undefined) { runtime.meshBindGroups[index] = undefined; continue; }
-		const texture = runtime.meshScenes.targets.get(scene, densityX * batch.meshScale, densityY * batch.meshScale).color;
-		let group = runtime.frameBindGroups.get(texture);
-		if (group === undefined) {
-			group = device.createBindGroup({ layout: runtime.pipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: texture.createView() }] });
-			runtime.frameBindGroups.set(texture, group);
-		}
-		runtime.meshBindGroups[index] = group;
-	}
-	runtime.colorAttachment.tex = backend.context.getCurrentTexture() as TextureHandle;
-	const pass = backend.beginRenderPass(runtime.passDesc) as WebGPUPassEncoder;
-	pass.encoder.setPipeline(runtime.pipeline);
-	pass.encoder.setBindGroup(1, frameBindGroup);
-	pass.encoder.setVertexBuffer(0, runtime.instanceFloatBuffer);
-	pass.encoder.setVertexBuffer(1, runtime.instanceTextureKindBuffer);
-	const clip = runtime.clip;
-	clip.reset(state.overlayWidth, state.overlayHeight, state.width, state.height);
-	let bitmap: HostBitmap | undefined;
-	let scene: HostMeshScene | undefined;
-	let atlas: HostAtlas | undefined;
-	for (let index = 0; index < stream.batchCount; index += 1) {
-		const batch = stream.batches[index];
-		const end = index + 1 < stream.batchCount ? stream.batches[index + 1].start : count;
-		clip.set(batch.clip);
-		if (end === batch.start || clip.left === clip.right || clip.top === clip.bottom) continue;
-		if (atlas !== batch.atlas) {
-			atlas = batch.atlas;
-			pass.encoder.setBindGroup(0, runtime.atlases.get(atlas).bindGroup);
-		}
-		if (bitmap !== batch.bitmap || scene !== batch.scene) {
-			bitmap = batch.bitmap;
-			scene = batch.scene;
-			pass.encoder.setBindGroup(1, scene !== undefined ? runtime.meshBindGroups[index]!
-				: bitmap === undefined ? frameBindGroup : runtime.bitmaps.get(bitmap).bindGroup);
-		}
-		pass.encoder.setScissorRect(clip.left, clip.top, clip.right - clip.left, clip.bottom - clip.top);
-		pass.encoder.draw(6, end - batch.start, 0, batch.start);
-	}
-	backend.endRenderPass(pass);
-}
+	prepare(index: number, state: Host2DPipelineState, frame: HostOverlayFrame): void {
+		const layer = this.layers[index] ??= new Layer();
+		const stream = layer.stream;
+		stream.reset(state.overlayWidth, state.overlayHeight);
+		for (let i = 0; i < frame.commandCount; ++i) stream.appendEntry(frame.commandKinds[i], frame.commandRefs[i]);
+		layer.images.length = stream.batchCount;
+		if (!stream.count) return;
 
-export function registerHostOverlayPassesWebGPU(registry: RenderPassLibrary): void {
-	let runtime: HostOverlayRuntime;
-	registry.register({
-		id: 'host_overlay',
-		name: 'HostOverlay (WebGPU)',
-		present: true,
-		initialState: createHostOverlayState(),
-		graph: { writeState: writeHostOverlayState },
-		bootstrap: (backend) => {
-			runtime = createRuntime(backend as WebGPUBackend);
-		},
-		teardown: () => {
-			runtime.bitmaps.dispose();
-			runtime.meshScenes.dispose();
-			runtime.uniformBuffer.destroy();
-			runtime.instanceFloatBuffer.destroy();
-			runtime.instanceTextureKindBuffer.destroy();
-			runtime.atlases.dispose();
-		},
-		shouldExecute: presenter => presenter.hostOverlayQueue.hasPendingOverlayFrame(),
-		exec: (backend, _fbo, state: RenderPassStateRegistry['host_overlay']) => {
-			const stream = runtime.stream;
-			stream.reset(state.overlayWidth, state.overlayHeight);
-			for (let index = 0; index < state.commandCount; index += 1) {
-				stream.appendEntry(state.commandKinds[index], state.commandRefs[index]);
+		// One buffer per slot: viewport uniform, float instances, texture kinds.
+		const device = this.backend.device, viewport = this.viewport;
+		const floatBytes = stream.count * HOST_OVERLAY_INSTANCE_FLOAT_BYTES;
+		const kindBytes = stream.count * Uint32Array.BYTES_PER_ELEMENT;
+		if (!layer.buffer || layer.buffer.size < viewport.byteLength + floatBytes + kindBytes) {
+			let capacity = 1;
+			while (capacity < stream.count) capacity *= 2;
+			layer.buffer?.destroy();
+			layer.buffer = device.createBuffer({
+				label: 'host_overlay_instances',
+				size: viewport.byteLength + capacity * (HOST_OVERLAY_INSTANCE_FLOAT_BYTES + Uint32Array.BYTES_PER_ELEMENT),
+				usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+			});
+			layer.uniforms = device.createBindGroup({ layout: this.uniformLayout,
+				entries: [{ binding: 0, resource: { buffer: layer.buffer, size: viewport.byteLength } }] });
+		}
+		const scaleX = state.width / state.overlayWidth, scaleY = state.height / state.overlayHeight;
+		viewport[0] = state.overlayWidth;
+		viewport[1] = state.overlayHeight;
+		viewport[2] = scaleX;
+		viewport[3] = scaleY;
+		device.queue.writeBuffer(layer.buffer, 0, viewport);
+		device.queue.writeBuffer(layer.buffer, viewport.byteLength, stream.floatData.buffer, 0, floatBytes);
+		device.queue.writeBuffer(layer.buffer, viewport.byteLength + floatBytes, stream.textureKinds.buffer, 0, kindBytes);
+		layer.clip.reset(state.overlayWidth, state.overlayHeight, state.width, state.height);
+
+		// Even on a hold, cached mesh targets are live from here until submit.
+		// A later batch can request the same scene at another density.
+		this.commands.outsidePass();
+		const source = this.source(state.frameTexture as GPUTexture);
+		for (let i = 0; i < stream.batchCount; ++i) {
+			const batch = stream.batches[i];
+			if (batch.scene !== undefined) {
+				this.meshes ??= new WebGPUHostMeshScenes(this.backend, this.commands, this.imageLayout, this.bitmaps);
+				const scale = batch.meshScale;
+				layer.images[i] = this.source(this.meshes.targets.get(batch.scene, scaleX * scale, scaleY * scale).color);
+			} else {
+				layer.images[i] = batch.bitmap === undefined ? source : this.bitmaps.get(batch.bitmap).group;
 			}
-			renderStream(backend as WebGPUBackend, runtime, state as HostOverlayPipelineState);
-		},
-	});
-	registry.register({
-		id: 'host_menu',
-		name: 'HostMenu (WebGPU)',
-		present: true,
-		initialState: createHostMenuState(),
-		graph: { writeState: writeHostMenuState },
-		shouldExecute: presenter => presenter.hostOverlayQueue.hasPendingHostMenuFrame(),
-		exec: (backend, _fbo, state: RenderPassStateRegistry['host_menu']) => {
-			const stream = runtime.stream;
-			stream.reset(state.overlayWidth, state.overlayHeight);
-			for (let index = 0; index < state.commandCount; index += 1) {
-				stream.appendEntry(state.commandKinds[index], state.commandRefs[index]);
+		}
+	}
+
+	draw(pass: GPURenderPassEncoder, index: number): void {
+		const layer = this.layers[index], stream = layer.stream, clip = layer.clip;
+		if (!stream.count) return;
+		pass.setPipeline(this.pipeline);
+		pass.setBindGroup(2, layer.uniforms);
+		pass.setVertexBuffer(0, layer.buffer, this.viewport.byteLength);
+		pass.setVertexBuffer(1, layer.buffer, this.viewport.byteLength + stream.count * HOST_OVERLAY_INSTANCE_FLOAT_BYTES);
+		let image: GPUBindGroup, atlas: HostAtlas;
+		for (let i = 0; i < stream.batchCount; ++i) {
+			const batch = stream.batches[i];
+			const end = i + 1 < stream.batchCount ? stream.batches[i + 1].start : stream.count;
+			clip.set(batch.clip);
+			if (end === batch.start || clip.left === clip.right || clip.top === clip.bottom) continue;
+			if (atlas !== batch.atlas) {
+				atlas = batch.atlas;
+				pass.setBindGroup(0, this.atlases.get(atlas).group);
 			}
-			renderStream(backend as WebGPUBackend, runtime, state as HostMenuPipelineState);
-		},
-	});
+			if (image !== layer.images[i]) {
+				image = layer.images[i];
+				pass.setBindGroup(1, image);
+			}
+			pass.setScissorRect(clip.left, clip.top, clip.right - clip.left, clip.bottom - clip.top);
+			pass.draw(6, end - batch.start, 0, batch.start);
+		}
+	}
+
+	dispose(): void {
+		this.meshes?.dispose();
+		this.bitmaps.dispose();
+		this.atlases.dispose();
+		for (const layer of this.layers) layer.buffer?.destroy();
+	}
 }

@@ -7,23 +7,12 @@ import type { TickCompletion } from 'bmsx-machine/machine/scheduler/frame';
 import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { PublishedGameFrame } from './image';
 
-export type RenderPresentationMode = 'partial' | 'completed';
-
-type RenderPresentation = {
-	mode: RenderPresentationMode;
-	commitFrame: boolean;
-};
-
 const enum PresentationIntent { None, Held, Partial, Commit }
 
 export class RenderPresentationState {
 	/** Machine position when a completed image was published, not each held UI repaint. */
 	public readonly gameFrame: PublishedGameFrame = { presentationSequence: undefined, cycles: 0, videoTick: 0 };
 	private presentationIntent = PresentationIntent.None;
-	private readonly presentationScratch: RenderPresentation = {
-		mode: 'completed',
-		commitFrame: false,
-	};
 	private readonly tickCompletionScratch: TickCompletion = {
 		sequence: 0,
 		remaining: 0,
@@ -38,9 +27,6 @@ export class RenderPresentationState {
 	private presentFrame(
 		presenter: VideoPresenter,
 		runtime: Runtime,
-		currentTimeMs: number,
-		hostDeltaMs: number,
-		mode: RenderPresentationMode,
 		commitFrame: boolean,
 	): void {
 		const output = runtime.machine.gxGpu.readDeviceOutput();
@@ -51,8 +37,7 @@ export class RenderPresentationState {
 		if (displayConfigurationChanged && output.pcrtcScanout.outputActive) {
 			presenter.setScanoutSize(width, height);
 		}
-		presenter.configurePresentation(mode, commitFrame);
-		presenter.present(output, currentTimeMs / 1000, hostDeltaMs / 1000);
+		presenter.present(output, commitFrame);
 		if (commitFrame) {
 			this.gameFrame.presentationSequence = presenter.gameFrameSequence;
 			this.gameFrame.cycles = runtime.machine.scheduler.currentNowCycles();
@@ -72,16 +57,6 @@ export class RenderPresentationState {
 	public requestRestoredPresentation(): void {
 		this.pcrtcScanoutRevision = 0;
 		this.markPresentation(PresentationIntent.Commit);
-	}
-
-	private consumePresentation(out: RenderPresentation): boolean {
-		if (this.presentationIntent === PresentationIntent.None) {
-			return false;
-		}
-		out.mode = this.presentationIntent === PresentationIntent.Partial ? 'partial' : 'completed';
-		out.commitFrame = this.presentationIntent === PresentationIntent.Commit;
-		this.clearPresentation();
-		return true;
 	}
 
 	public beginHostFrame(): void {
@@ -123,35 +98,16 @@ export class RenderPresentationState {
 		}
 	}
 
-	public presentPausedFrame(
-		presenter: VideoPresenter,
-		runtime: Runtime,
-		currentTimeMs: number,
-		hostDeltaMs: number,
-	): void {
+	public presentPausedFrame(presenter: VideoPresenter, runtime: Runtime): void {
 		runtime.frameScheduler.clearQueuedTime();
-		if (!this.presentPending(presenter, runtime, currentTimeMs, hostDeltaMs)) {
-			this.presentFrame(presenter, runtime, currentTimeMs, hostDeltaMs, 'completed', false);
-		}
+		if (!this.presentPending(presenter, runtime)) this.presentFrame(presenter, runtime, false);
 	}
 
-	public presentPending(
-		presenter: VideoPresenter,
-		runtime: Runtime,
-		currentTimeMs: number,
-		hostDeltaMs: number,
-	): boolean {
-		if (!this.consumePresentation(this.presentationScratch)) {
-			return false;
-		}
-		this.presentFrame(
-			presenter,
-			runtime,
-			currentTimeMs,
-			hostDeltaMs,
-			this.presentationScratch.mode,
-			this.presentationScratch.commitFrame,
-		);
+	public presentPending(presenter: VideoPresenter, runtime: Runtime): boolean {
+		if (!this.pending) return false;
+		const commit = this.presentationIntent === PresentationIntent.Commit;
+		this.clearPresentation();
+		this.presentFrame(presenter, runtime, commit);
 		return true;
 	}
 }

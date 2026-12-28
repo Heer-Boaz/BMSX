@@ -8,7 +8,6 @@ import test from 'node:test';
 import { nativeConformanceRunner } from './native_conformance.mjs';
 import { asFloat, asInteger, asStringId } from 'bmsx-machine/machine/cpu/values/value';
 import { Runtime } from 'bmsx-machine/machine/runtime/runtime';
-import { renderGxGpuSoftwareFrame } from 'bmsx-machine/render/backend/software/gx_gpu';
 import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
 import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
@@ -207,8 +206,9 @@ export function runProgram(program: Program, frames = 200): { outcome: ProgramOu
 	if (program.picture) {
 		// What the headless host's video pass does with the output the PCRTC latched at VBlank.
 		const output = gxGpu.readDeviceOutput(), { outputWidth: width, outputHeight: height } = output.pcrtcScanout;
-		picture = { width, height, pixels: new Uint32Array(width * height) };
-		renderGxGpuSoftwareFrame(video.gxGpuSoftware, { width, height }, output, picture.pixels);
+		const texture = video.createColorTexture(width, height, false);
+		video.executeGxGpuPresentation(output, { width, height }, texture);
+		picture = { width, height, pixels: texture.words };
 		// FNV-1a over the pixel words, low byte first.
 		let hash = 0x811c9dc5;
 		for (const pixel of picture.pixels) for (let shift = 0; shift < 32; shift += 8) hash = Math.imul(hash ^ (pixel >>> shift & 0xff), 0x01000193);

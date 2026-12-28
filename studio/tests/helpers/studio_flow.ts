@@ -17,7 +17,6 @@ import { pointerCapture } from '../../input/pointer/capture';
 import { NodeGraphLayoutEngine } from '../../node/graph_layout';
 import { MemoryStorage } from '../../workspace/memory_storage';
 import type { WorkspaceRecord } from '../../workspace/record_provider';
-import type { RenderPassLibrary } from 'bmsx-machine/render/backend/pass/library';
 import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import type { ScriptedAssistant } from './scripted_assistant';
@@ -51,10 +50,7 @@ function authoredSources(directory: string): readonly [string, WorkspaceRecord][
 
 /** The headless backend with the Studio overlay pass off: its frames are published and never drawn. */
 class PictureFreeBackend extends HeadlessGPUBackend {
-	public override registerBuiltinPasses(registry: RenderPassLibrary): void {
-		super.registerBuiltinPasses(registry);
-		registry.setPassEnabled('host_overlay', false);
-	}
+	public override renderHost2D(): void {}
 }
 
 type StudioFlowOptions = {

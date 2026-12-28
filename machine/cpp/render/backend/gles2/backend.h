@@ -77,7 +77,7 @@ public:
 	TextureHandle createColorTexture(i32 width, i32 height, bool clear) override;
 
 	void resizePresentationTarget(i32 width, i32 height) override;
-	void initializePresentation(VideoPresenter& presenter) override;
+	ScanoutBuffering initializePresentation(VideoPresenter& presenter) override;
 	void releasePresentation() override;
 	void renderGxGpuScanout(const GxGpuPipelineState& state, const GxGpuPcrtcScanout& scanout, TextureHandle target, bool quantize) override;
 	void renderDeviceQuantize(const DeviceQuantizePipelineState& state) override;

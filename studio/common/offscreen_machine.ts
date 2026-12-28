@@ -66,7 +66,7 @@ export class OffscreenMachine<TInput extends InputControllerInputSource> {
 		const runtime = this.runtime;
 		this.serviceBackend();
 		const before = this.presentation.gameFrame.presentationSequence;
-		const presented = this.presentation.presentPending(this.presenter, runtime, runtime.machine.scheduler.nowCycles / runtime.timing.cpuCyclesPerMillisecond, 0);
+		const presented = this.presentation.presentPending(this.presenter, runtime);
 		if (this.frames !== undefined && this.presentation.gameFrame.presentationSequence !== before) {
 			const frame = this.backend.latestPresentedFrame!;
 			this.frames.publish(this.backend.borrowPresentedPixels(), frame.width, frame.height, this.presentation.gameFrame);

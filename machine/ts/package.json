@@ -66,8 +66,6 @@
 		"./machine/scheduler/frame": "./machine/scheduler/frame.ts",
 		"./render/backend/backend": "./render/backend/backend.ts",
 		"./render/backend/gx_gpu_render_rules": "./render/backend/gx_gpu_render_rules.ts",
-		"./render/backend/pass/library": "./render/backend/pass/library.ts",
-		"./render/backend/software/gx_gpu": "./render/backend/software/gx_gpu.ts",
 		"./render/backend/software/gx_gpu_scanout_specialized.generated": "./render/backend/software/gx_gpu_scanout_specialized.generated.ts",
 		"./render/backend/webgl/backend": "./render/backend/webgl/backend.ts",
 		"./render/backend/webgpu/backend": "./render/backend/webgpu/backend.ts",

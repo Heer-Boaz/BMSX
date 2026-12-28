@@ -14,7 +14,7 @@ import {
 	type GxGpuPcrtcScanout,
 } from '../../../machine/devices/gx/gpu_pcrtc';
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
-import type { GxGpuPipelineState } from '../backend';
+import type { GxGpuPipelineState } from '../../presentation_chain';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 import { GX_GPU_SOFTWARE_RGB555_RGBA } from './gx_gpu_scanout_palette';
 

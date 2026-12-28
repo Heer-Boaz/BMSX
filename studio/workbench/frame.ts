@@ -121,7 +121,7 @@ export function runStudioHostFrame(
 		workbench.play.advance(hostDeltaMs);
 		const action = advanceStudioFrame(session, runtime, presenter, audioOutput, systemOutput, workbench, screen, hostDeltaMs);
 		if (session.rewind.active || !workbench.runtimeTasks.ready) screen.requestHeldPresentation();
-		presentHostPresentation(session, runtime, presenter, audioOutput, action, screen, hostDeltaMs);
+		presentHostPresentation(runtime, presenter, audioOutput, action, screen);
 		presented = true;
 	} catch (error) {
 		session.execution.finishFrameStep();
