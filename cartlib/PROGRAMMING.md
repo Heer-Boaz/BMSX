@@ -69,44 +69,6 @@ world schedules; it does not return a begun World to its initial construction
 phase. A clear before the first start likewise leaves the World unstarted.
 There is no preparation timer, loading renderer or host readiness signal.
 
-<a id="package-convention"></a>
-
-## Resource-package convention
-
-Our current packaging tools emit the full header below. Only its consumed boot
-prefix belongs to the machine/BIOS contract; directory, metadata and diagnostic
-extensions are tooling conventions. They are not prerequisites for a cartridge
-that uses a different content pipeline.
-
-#### ROM header fields
-
-The current ROM package header is **64 bytes**, containing 16 unsigned 32-bit little-endian words. The table gives hexadecimal byte offsets from the beginning of the ROM, not word indices. Field values described as ROM-relative offsets are likewise measured in bytes from the beginning of the ROM.
-
-| Byte offset | Field | Meaning |
-| --- | --- | --- |
-| `0x00` | Magic | `0x58534d42`; bytes `42 4d 53 58` spell `BMSX`. |
-| `0x04` | Header size | Current header size: 64 bytes. |
-| `0x08` | Manifest offset | ROM-relative manifest offset. |
-| `0x0c` | Manifest length | Manifest byte count; zero when absent. |
-| `0x10` | TOC offset | ROM-relative table-of-contents offset. |
-| `0x14` | TOC length | Table-of-contents byte count. |
-| `0x18` | DATA offset | ROM-relative physical-payload offset. |
-| `0x1c` | DATA length | Physical-payload byte count. |
-| `0x20` | BLua32 image offset | ROM-relative executable-image offset; zero means no image. |
-| `0x24` | BLua32 image length | Linked executable-image byte count. |
-| `0x28` | Startup function | Absolute function-record address. |
-| `0x2c` | IRQ function | Absolute function-record address. |
-| `0x30` | Exception function | Absolute function-record address. |
-| `0x34` | Diagnostic directory offset | ROM-relative offset; initialized to zero without emitted diagnostics. |
-| `0x38` | Metadata offset | ROM-relative metadata offset. |
-| `0x3c` | Metadata length | Metadata byte count; zero when absent. |
-
-The **52-byte boot prefix** occupies `0x00` through `0x33`. It is distinct from the full current header: boot resolution requires this prefix to be backed by installed ROM bytes, not the entire 64-byte header. BIOS selection is described below.
-
-Function-record addresses are absolute machine addresses, not image offsets or instruction PCs. The exception-address field alone does not specify cartridge fault routing. Package DATA is the physical payload, not writable program DATA; its length is not the program DATA section size.
-
-The ROM builder and linker emit the header. An embedded BLua32 image has a separate 100-byte header; that header is not part of these 64 bytes. See the separate [BIOS program handoff](../docs/book1/program-images.md#sec-memory-cartridge-entry) for the startup sequence.
-
 <a id="resource-integration"></a>
 
 ## Resource lookup, atlas uploads and collision data
@@ -118,47 +80,6 @@ where particular data and metadata reside within those bytes; it does not
 create another device, allocate a destination or configure a hardware unit.
 Keep the package base distinct from the embedded executable-image base and
 from the destination of a transfer.
-
-#### Package offsets and source spans
-
-The [ROM package header](#rom-header-fields) gives the
-table-of-contents offset at byte `10H` and its byte count at `14H`.
-For cartridge ROM, let `B = 10000000H` and `T = B + toc_offset`.
-Directory words are unsigned, 32-bit and little-endian. All offsets below
-are **byte offsets**, not word indices.
-
-| Base | Byte offset | Field and unit |
-|---|---|---|
-| `T` | `00H` | Magic: `434F5442H` |
-| `T` | `04H` | Header size: 48 bytes |
-| `T` | `08H` | Entry size: 84 bytes |
-| `T` | `0CH` | Entry count |
-| `T` | `10H` | Entry-table offset from `T`; emitted as 48 |
-| `T` | `14H` | String-table offset from `T`; emitted as `48 + entry_count × 84` |
-| `T` | `18H` | String-table byte count |
-
-Entry `i`, counting from zero, begins at `E = T + 48 + i × 84`.
-The following fields locate its identity and source spans.
-
-| Base | Byte offset | Field and unit |
-|---|---|---|
-| `E` | `00H`, `04H` | Resource token, low and high words |
-| `E` | `08H` | Resource kind |
-| `E` | `10H`, `14H` | Resource-ID offset from the **string table**, and UTF-8 byte count |
-| `E` | `28H`, `2CH` | Main-data start and exclusive end, both from `B` |
-| `E` | `34H`, `38H` | Metadata start and exclusive end, both from `B` |
-| `E` | `44H`, `48H` | Collision-data start and exclusive end, both from `B` |
-
-For a present span, its source address is `B + start` and its byte count is
-`end − start`. Do not add the package DATA offset, TOC offset,
-metadata-section offset or executable-image offset again. An absent span has
-both endpoint words set to `FFFFFFFFH`; a present empty span instead has equal
-start and end offsets. Finding an entry does not establish that it has a
-nonempty main-data span.
-
-Primary and collision-data starts are four-byte aligned. Metadata records are
-packed without a separate alignment requirement for each record; do not assume
-that a metadata address is suitable for an ordinary word load.
 
 #### Data format determines the next operation
 
