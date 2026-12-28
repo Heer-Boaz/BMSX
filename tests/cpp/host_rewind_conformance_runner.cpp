@@ -60,13 +60,7 @@ bool RETRO_CALLCONV supervisorRequest() { return false; }
 // holds the completed picture. A skipped backbuffer still commits that picture.
 void checkHeldScanout(Machine& machine, VideoPresenter& presenter) {
 	auto& gpu = machine.gxGpu;
-	gpu.reset();
 	presenter.setScanoutSize(2, 1);
-	machine.memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_PMODE_LOW), 0xff21);
-	machine.memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPLAY1_LOW), 0x01800000);
-	machine.memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPLAY1_HIGH), 7);
-	// Show pixels (21,15) and (22,15) of the 64x64 picture.
-	machine.memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPFB1_LOW), 21 | (15 << 11));
 	const auto submit = [&](std::initializer_list<u32> words, bool commit) {
 		for (u32 word : words) gpu.writeGp0(word);
 		machine.scheduler.advanceTo(machine.scheduler.nowCycles() + gpu.readPcrtcTiming().nextVblankCycleBudget);
@@ -83,8 +77,15 @@ void checkHeldScanout(Machine& machine, VideoPresenter& presenter) {
 			"completed picture must show the pixels of the last commit");
 	};
 	for (bool visible : {true, false}) {
+		gpu.reset();
+		// Show pixels (21,15) and (22,15), first uploaded alone, then
+		// as part of a 64x64 picture drawn at the same VRAM location.
+		machine.memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_PMODE_LOW), 0xff21);
+		machine.memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPLAY1_LOW), 0x01800000);
+		machine.memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPLAY1_HIGH), 7);
+		machine.memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPFB1_LOW), 21 | (15 << 11));
 		presenter.presentToBackbuffer = visible;
-		submit({0x020000ff, 0, 0x00400040}, true);
+		submit({0xa0000000, 0x000f0015, 0x00010002, 0x03e0001f}, true);
 		const auto hold = [&](std::initializer_list<u32> words, std::initializer_list<u8> expected) {
 			const auto sequence = presenter.gameFrameSequence();
 			presenter.presentToBackbuffer = true;
@@ -95,6 +96,8 @@ void checkHeldScanout(Machine& machine, VideoPresenter& presenter) {
 			presenter.presentToBackbuffer = visible;
 			presenter.present(gpu.readDeviceOutput().pcrtcScanout, true);
 		};
+		hold({0xa0000000, 0x000f0015, 0x00010002, 0x7fff7c00}, {255, 0, 0, 255, 0, 255, 0, 255});
+		hold({0x020000ff, 0, 0x00400040}, {0, 0, 255, 255, 255, 255, 255, 255});
 		hold({0x02ff0000, 0, 0x00400040}, {255, 0, 0, 255, 255, 0, 0, 255});
 		hold({0xa0000000, 0x000f0016, 0x00010001, 0x03e0}, {0, 0, 255, 255, 0, 0, 255, 255});
 		hold({0x80000000, 0x000f0016, 0x000f0015, 0x00010001}, {0, 0, 255, 255, 0, 255, 0, 255});
