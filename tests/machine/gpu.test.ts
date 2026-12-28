@@ -144,6 +144,11 @@ check('polygons', [
 	['a Gouraud triangle interpolates its corner colours; a colour word is not a command', s => s
 		.gp0(0xe1000400).area(40, 24, 44, 28).gp0(0x30c8280a, at(40, 24), 0xe12878fa, at(44, 24), 0xe250c832, at(40, 28)).peek([41, 25]).status(0x7ff),
 		[0x418a, 0x400]],
+	['E6 protects both sides of a block boundary in a clipped opaque Gouraud span', s => s
+		.fill(0, 8, 0, 16, 20, 16, 1).poke(23, 20, 0x8421).poke(24, 20, 0x8000)
+		.area(19, 20, 28, 20).gp0(0xe1000600, 0xe6000003, 0x30000000, at(16, 20), 128, at(32, 20), 0, at(16, 36))
+		.peek(...row(20, 18, 19, 22, 23, 24, 25, 28, 29)),
+		[0x20, 0x8003, 0x8006, 0x8421, 0x8000, 0x8009, 0x800c, 0x20]],
 	['Gouraud RGB and texel addresses use the same truncated plane at a half-pixel tie', s => s
 		// 255/114 truncates to 9162/4096. At x=65 the rising channels
 		// and U reach 127, while the descending blue channel reaches 128.

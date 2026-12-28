@@ -148,7 +148,8 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 	}
 	const dithered = (state & GxGpuBlockState.Dither) !== 0;
 	const swizzled = (state >>> GxGpuBlockState.TextureShift & 3) < GX_GPU_TEXTURE_MODE_DIRECT16;
-	const direct = !textured && (state & (GxGpuBlockState.Blend | GxGpuBlockState.CheckMask)) === 0;
+	const direct = !textured && !(state & GxGpuBlockState.Blend);
+	const check = (state & GxGpuBlockState.CheckMask) ? 0x8000 : 0;
 	const dx = spans.dx;
 	for (let row = 0; row < spans.count; ++row) {
 		const x = spans.left[row] & ~7;
@@ -202,7 +203,7 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 						dither);
 					const keep = drawMask & (1 << lane);
 					if (direct) {
-						if (!keep) software.vram[offset + lane] = pixel | queue.mask;
+						if (!keep) gxGpuSoftwareWriteRgb555(software.vram, offset + lane, pixel, false, 0, check, queue.mask);
 					} else {
 						queue.pixels[dst] = pixel;
 					}
