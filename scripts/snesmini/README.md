@@ -160,10 +160,15 @@ their existing shortcuts.
 The two original Clovercon controllers are exposed on separate player ports,
 so buttons held on different players do not form a shortcut together.
 
-The recording is the earliest state the core still held and the input since:
-up to about 22 seconds. Clover's X Rewind on a point resumes at the start of
-that recording with rewind open and plays it. Start takes over at the moment
-shown; the east action button skips to the end and continues there. A point
+The recording contains the earliest state the core still holds and all input
+since then. The default Mini core keeps up to 32 checkpoints, one per second
+of guest time. That normally gives 31–32 seconds of history. Unchanged 1 KiB
+pages are shared. If the memory banks fill their 80 MiB budget, the oldest
+checkpoints expire first. You can still resume on any recorded frame.
+
+Clover's X Rewind on a point plays the recording from the start with the
+rewind controls open. Press Start to take over at the frame shown, or the
+east action button to skip to the end and continue there. A point
 made while recording was off or while rewind was open has no recording, and X
 Rewind resumes it where it was made. State compatibility across different core,
 BIOS or cartridge builds is not guaranteed.
@@ -290,6 +295,9 @@ read port until the preceding commands have executed and the words are ready.
 
 In normal play the worker publishes the display at VBlank and continues up to
 seven eighths of the next guest frame. There is no extra input, audio or
-display frame queued. Checkpoints first drain submitted drawing; the worker
-can then copy the frozen machine state while the frontend saves VRAM. The
-two finish before emulation resumes.
+display frame queued.
+
+For a checkpoint, the worker queues the VRAM copy after the sealed display
+and before later draws and reads. Once the CPU and device state is captured,
+emulation can continue while the frontend finishes the VRAM copy. The archive
+thread compares and stores pages after both parts are complete.

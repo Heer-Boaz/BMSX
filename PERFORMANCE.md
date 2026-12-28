@@ -65,3 +65,29 @@ De tijden meten `retro_run`; P99 gebruikt hele milliseconden. Schermwissels
 zijn apart geteld bij de verticale blanking. Beide cores gebruikten de nieuwe
 host met twee beeldpagina’s: voor de oorspronkelijke vier was bij 640×512
 onvoldoende aaneengesloten geheugen beschikbaar.
+
+## Terugspoelen: hoeveel geheugen verandert er?
+
+**Vol RAM is niet hetzelfde als RAM dat elke seconde verandert.** De
+[recorder](https://github.com/Heer-Boaz/BMSX/commit/7f3e8ade5) deelt ongewijzigde
+pagina’s van 1 KiB. In een aparte geheugenproef op de Mini waren alle 7 MiB
+gevuld. Veranderde er per opname maar 1 KiB, dan pasten alle 32 herstelpunten
+in het budget van 80 MiB. Bij 4 MiB nieuwe inhoud per opname bleven er 16 over,
+bij 7 MiB nog 10. De oudste punten vervallen eerst.
+
+Elke gastseconde één herstelpunt in plaats van elke 7,5 seconden kostte in
+deze scènes gemiddeld **0,14–0,15 ms extra per frame**. Beide versies namen op.
+Met dezelfde host, BIOS, ROMs en invoer en alle CRT-effecten aan maten we
+per versie en spel één keer 1.200 frames na opwarming:
+
+| Spel | Gemiddeld (ms) | P99 (ms) | Maximum (ms) |
+|---|---:|---:|---:|
+| 2023 | 4,969 → 5,123 | 7 → 12 | 11,232 → 14,514 |
+| Starwake 640×512p | 3,455 → 3,608 | 4 → 9 | 9,217 → 9,902 |
+| Nemesis S | 1,567 → 1,706 | 3 → 8 | 8,729 → 12,999 |
+
+De nieuwe recorder haalde **3.600 van 3.600 presentaties** zonder gemiste
+deadlines. Bij 2023 en Starwake liep de audiobuffer tijdens het opwarmen
+elk één keer leeg, daarna niet meer. In 2023 konden we 31,7 seconden terug op
+de Mini en 63,1 seconden in Chromium met WebGPU. De opgenomen invoer maakt
+ook de frames tussen herstelpunten bereikbaar.
