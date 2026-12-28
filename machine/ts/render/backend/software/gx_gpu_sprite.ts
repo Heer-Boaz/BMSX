@@ -89,33 +89,32 @@ function drawLinearSprite(software: GxGpuSoftwareState, textured: boolean, modul
 		}
 		return;
 	}
+	const stride = textured ? cache.directStride : GX_GPU_VRAM_X_ADDRESS_PERIOD;
 	const period = (cache.andX + 1) & ~cache.andX;
 	for (let left = 0; left < sprite.width;) {
 		let count = sprite.width - left;
 		let start = 0;
 		if (textured) {
 			const u = sprite.u + left;
-			start = (cache.directX + ((u ^ sprite.flipX) & cache.andX)) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1);
+			start = (cache.directX + ((u ^ sprite.flipX) & cache.andX)) & (stride - 1);
 			count = Math.min(count, period - (u & (period - 1)));
-			count = Math.min(count, flip ? start + 1 : GX_GPU_VRAM_X_ADDRESS_PERIOD - start);
+			count = Math.min(count, flip ? start + 1 : stride - start);
 		}
 		let offset = targetBase + left;
-		let v = sprite.v;
+		let v = textured ? sprite.v : 0;
 		for (let rows = sprite.rows; rows; --rows, offset += pitch) {
 			const target = offset & software.vramWordMask;
-			let source = 0;
-			if (textured) {
-				source = cache.directBase + (v & cache.andY) * cache.directStride + start;
-				v += sprite.dv;
+			if (!textured) {
+				for (let x = 0; x < count; ++x) gxGpuSoftwareWriteRgb555(software.vram, target + x, sprite.solid, blend, mode, check, mask);
+				continue;
 			}
+			const source = cache.directBase + (v & cache.andY) * stride + start;
+			v += sprite.dv;
 			for (let x = 0; x < count; ++x) {
-				let pixel: number;
-				if (textured) {
-					pixel = cache.direct[source + x * step];
-					if (!pixel) continue;
-					if (modulate) pixel = gxGpuSoftwareModulateTexture(pixel, sprite.modulation, 0);
-				} else pixel = sprite.solid;
-				gxGpuSoftwareWriteRgb555(software.vram, target + x, pixel, blend && (!textured || (pixel & 0x8000) !== 0), mode, check, mask);
+				const texel = cache.direct[source + x * step];
+				if (!texel) continue;
+				const pixel = modulate ? gxGpuSoftwareModulateTexture(texel, sprite.modulation, 0) : texel;
+				gxGpuSoftwareWriteRgb555(software.vram, target + x, pixel, blend && (texel & 0x8000) !== 0, mode, check, mask);
 			}
 		}
 		left += count;

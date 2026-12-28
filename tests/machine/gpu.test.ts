@@ -321,6 +321,21 @@ check('lines and rectangles', [
 		.gp0(0xe100150f, 0xe2000002, 0x65000000, at(2, 32), 0x204a, at(31, 1))
 		.peek(...row(32, 1, 2, 9, 10, 12, 13, 28, 29, 32, 33)),
 		[2, 11, 4, 3, 1, 107, 92, 107, 104, 0x55]],
+	['short direct sprites at opposite row ends preserve alignment, STP and masks in both directions', s => s
+		.fill(8, 0, 0, 0, 0, 16, 2).fill(8, 0, 0, 1008, 511, 16, 1)
+		.poke(1021, 511, 0x8002).poke(1022, 511, 0).poke(1023, 511, 0x8004).poke(1, 1, 0x8010)
+		.area(0, 0, 1023, 511).gp0(0xe100053f, 0x67808080, at(0, 0), 0xff3d, at(3, 1),
+			0xe1000520, 0x66000040, at(1021, 511), 0, at(3, 1),
+			0xe1001520, 0xe6000003, 0x67808080, at(0, 1), 2, at(3, 1))
+		.peek(...row(0, 0, 1, 2, 3), ...row(511, 1020, 1021, 1022, 1023), ...row(1, 0, 1, 2, 3)),
+		[0x8003, 1, 0x8005, 1, 1, 0x8003, 0, 0x8006, 0x8006, 0x8010, 0x8004, 1]],
+	['partial final blocks blend each word once, for solid and mirrored direct sprites', s => s
+		.fill(8, 0, 0, 1008, 510, 16, 2).poke(1018, 511, 0x8008)
+		.lua('for x = 0, 12 do poke(x, 0, 0x8002 + x) end')
+		.area(0, 0, 1023, 511).gp0(0xe1000420, 0xe6000002, 0x62000010, at(1011, 511), at(13, 1),
+			0xe1001520, 0x67808080, at(1011, 510), 12, at(13, 1))
+		.peek(...row(511, 1010, 1011, 1016, 1017, 1018, 1019, 1023), ...row(510, 1010, 1011, 1016, 1017, 1018, 1019, 1023)),
+		[1, 3, 3, 3, 0x8008, 3, 3, 1, 0x800f, 0x800a, 0x8009, 0x8008, 0x8007, 0x8003]],
 	['a wide direct sprite repeats its texture through both VRAM edges without touching the next word', s => s
 		.fill(8, 0, 0, 1008, 511, 16, 1)
 		.poke(967, 200, 1).poke(968, 200, 2).poke(1023, 200, 3).poke(0, 200, 4)
