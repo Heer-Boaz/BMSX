@@ -8,7 +8,8 @@
 namespace bmsx {
 
 // All targets store native RGB5_A1. Each disjoint region owns its words
-// until eviction. Sampling, scanout and GPUREAD can use the owner directly.
+// until eviction. Scanout and GPUREAD see the owners directly. Texture,
+// blend and mask reads share one immutable view of the demanded VRAM cells.
 class GxGpuDrawTargets {
 public:
 	// Placed vertices range from -1024 to 2046, independent of VRAM size.
@@ -29,13 +30,11 @@ public:
 		GLint targetOrigin, GLsizei vertexCount);
 	void synchronizeSource(const GxGpuVramCopyRect& bounds);
 	void synchronizeSourceLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
-	void synchronizeDestination(const GxGpuVramCopyRect& bounds);
 	void resolveAll();
 	void replace(bool fromSnapshot);
 	GxGpuVramCopyRect takeSnapshotDamage() { return std::exchange(m_snapshotDirty, {}); }
 	void bind(i32 logicalYBase);
 	const GxGpuVramCopyRect& bounds() const;
-	GLES2Texture& destinationSample();
 	GLES2Texture& color();
 	void bindReadTextures();
 	struct ReadUniforms {
@@ -47,10 +46,10 @@ public:
 
 private:
 	struct Entry {
-		GLES2Texture color{}, sample{};
-		GLuint framebuffer = 0, sampleFramebuffer = 0;
+		GLES2Texture color{};
+		GLuint framebuffer = 0;
 		GxGpuVramCopyRect bounds{};
-		GxGpuDirtyRegions dirty, sampleDirty;
+		GxGpuDirtyRegions dirty;
 		u64 used = 0;
 		bool valid = false;
 	};
@@ -64,8 +63,7 @@ private:
 	OpenGLES2Backend* m_backend = nullptr;
 	GxGpuDrawTargetMode m_mode = GxGpuDrawTargetMode::FullVram;
 	GLES2Texture* m_base = nullptr;
-	GLES2Texture* m_baseSample = nullptr;
-	GLuint m_baseFramebuffer = 0, m_baseSampleFramebuffer = 0, m_vertices = 0;
+	GLuint m_baseFramebuffer = 0, m_sampleFramebuffer = 0, m_vertices = 0;
 	GxGpuVramCopyRect m_baseBounds{}, m_snapshotDirty{};
 	GxGpuDirtyRegions m_sourceDirty;
 	std::array<Entry, 2> m_entries{};

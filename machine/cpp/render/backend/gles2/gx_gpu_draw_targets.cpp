@@ -32,7 +32,7 @@ void visitVramRects(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord, u32 p
 
 void GxGpuDrawTargets::initialize(OpenGLES2Backend& backend, GxGpuDrawTargetMode mode,
 	GLES2Texture& base, GLuint baseFramebuffer, GLES2Texture& baseSample, GLuint vertices) {
-	m_backend = &backend; m_mode = mode; m_base = &base; m_baseFramebuffer = baseFramebuffer; m_baseSample = &baseSample;
+	m_backend = &backend; m_mode = mode; m_base = &base; m_baseFramebuffer = baseFramebuffer;
 	m_baseBounds = {0, 0, base.width, base.height};
 	m_sourceDirty.mark(0, 0, base.width, base.height);
 	const GLES2AttributeBinding bindings[]{{0, "a_position"}};
@@ -41,32 +41,29 @@ void GxGpuDrawTargets::initialize(OpenGLES2Backend& backend, GxGpuDrawTargetMode
 	m_region = glGetUniformLocation(m_copyProgram, "u_region");
 	backend.drawState.useProgram(m_copyProgram);
 	glUniform1i(glGetUniformLocation(m_copyProgram, "u_source"), 0);
-	glGenFramebuffers(1, &m_baseSampleFramebuffer);
-	backend.drawState.bindFramebuffer(m_baseSampleFramebuffer);
+	glGenFramebuffers(1, &m_sampleFramebuffer);
+	backend.drawState.bindFramebuffer(m_sampleFramebuffer);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, baseSample.id, 0);
 	m_vertices = vertices;
 	if (!enabled()) return;
 	for (auto& entry : m_entries) {
-		glGenTextures(1, &entry.color.id); glGenTextures(1, &entry.sample.id);
-		glGenFramebuffers(1, &entry.framebuffer); glGenFramebuffers(1, &entry.sampleFramebuffer);
-		allocate(entry, 1, 1);
+		glGenTextures(1, &entry.color.id);
+		glGenFramebuffers(1, &entry.framebuffer);
+		entry.color.generation = backend.contextGeneration();
+		backend.setActiveTextureUnit(0);
+		backend.bindTexture2D(&entry.color);
+		applyGLES2TextureParams(RGBA8_LINEAR_TEXTURE_PARAMS);
+		backend.drawState.bindFramebuffer(entry.framebuffer);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, entry.color.id, 0);
 	}
 }
 
 void GxGpuDrawTargets::allocate(Entry& entry, i32 width, i32 height) {
-	m_backend->setRenderTarget(0, m_base->width, m_base->height);
-	GLES2Texture* textures[]{&entry.color, &entry.sample};
-	const GLuint framebuffers[]{entry.framebuffer, entry.sampleFramebuffer};
-	for (size_t i = 0; i < 2; ++i) {
-		auto& texture = *textures[i];
-		texture.width = width; texture.height = height; texture.generation = m_backend->contextGeneration();
-		m_backend->setActiveTextureUnit(0); m_backend->bindTexture2D(&texture);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
-			GL_UNSIGNED_SHORT_5_5_5_1, nullptr);
-		applyGLES2TextureParams(RGBA8_LINEAR_TEXTURE_PARAMS);
-		m_backend->setRenderTarget(framebuffers[i], width, height);
-		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture.id, 0);
-	}
+	entry.color.width = width;
+	entry.color.height = height;
+	m_backend->setActiveTextureUnit(0);
+	m_backend->bindTexture2D(&entry.color);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, nullptr);
 	++m_resizes;
 }
 
@@ -119,8 +116,6 @@ void GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds) {
 	const i32 width = region.right - region.left, height = region.bottom - region.top;
 	if (entry.color.width != width || entry.color.height != height) allocate(entry, width, height);
 	entry.bounds = region; entry.valid = true; entry.used = ++m_clock;
-	entry.sampleDirty.clear();
-	entry.sampleDirty.mark(region.left, region.top, region.right, region.bottom);
 	copy(*m_base, entry.framebuffer, region.left, region.top, 0, 0, width, height);
 	++m_revision;
 }
@@ -165,7 +160,6 @@ void GxGpuDrawTargets::drawTransfer(u32 x, u32 y, u32 width, u32 height, u32 yAd
 				owners |= 1u << i;
 				const auto damage = gxGpuPhysicalVramIntersection(entry.bounds, bounds);
 				entry.dirty.mark(damage.left, damage.top, damage.right, damage.bottom);
-				entry.sampleDirty.mark(damage.left, damage.top, damage.right, damage.bottom);
 				if (gxGpuPhysicalVramRectContains(entry.bounds, bounds)) return;
 			}
 		}
@@ -203,7 +197,6 @@ void GxGpuDrawTargets::markDrawn(const GxGpuVramCopyRect& bounds) {
 	if (!enabled()) return;
 	auto& entry = m_entries[m_current];
 	entry.dirty.mark(bounds.left, bounds.top, bounds.right, bounds.bottom);
-	entry.sampleDirty.mark(bounds.left, bounds.top, bounds.right, bounds.bottom);
 }
 
 void GxGpuDrawTargets::synchronizeSource(const GxGpuVramCopyRect& bounds) {
@@ -216,31 +209,22 @@ void GxGpuDrawTargets::synchronizeSource(const GxGpuVramCopyRect& bounds) {
 			const auto demand = gxGpuPhysicalVramIntersection(region, bounds);
 			m_sourceDirty.consume(demand.left, demand.top, demand.right, demand.bottom,
 				[&](i32 x, i32 y, i32 endX, i32 endY) {
-					copy(entry.color, m_baseSampleFramebuffer, x - region.left, y - region.top, x, y, endX - x, endY - y);
+					copy(entry.color, m_sampleFramebuffer, x - region.left, y - region.top, x, y, endX - x, endY - y);
+					++m_sampleCopies;
 				});
 			if (gxGpuPhysicalVramRectContains(region, bounds)) return;
 		}
 	}
 	m_sourceDirty.consume(bounds.left, bounds.top, bounds.right, bounds.bottom,
 		[&](i32 x, i32 y, i32 endX, i32 endY) {
-			copy(*m_base, m_baseSampleFramebuffer, x, y, x, y, endX - x, endY - y);
+			copy(*m_base, m_sampleFramebuffer, x, y, x, y, endX - x, endY - y);
+			++m_sampleCopies;
 		});
 }
 
 void GxGpuDrawTargets::synchronizeSourceLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord) {
 	visitVramRects(x, y, width, height, yAddressWord, m_base->height,
 		[&](const GxGpuVramCopyRect& region) { synchronizeSource(region); });
-}
-
-void GxGpuDrawTargets::synchronizeDestination(const GxGpuVramCopyRect& bounds) {
-	auto& entry = m_entries[m_current];
-	entry.sampleDirty.consume(bounds.left, bounds.top, bounds.right, bounds.bottom,
-		[&](i32 left, i32 top, i32 right, i32 bottom) {
-			const i32 x = left - entry.bounds.left, y = top - entry.bounds.top;
-			copy(entry.color, entry.sampleFramebuffer,
-				x, y, x, y, right - left, bottom - top);
-			++m_sampleCopies;
-		});
 }
 
 void GxGpuDrawTargets::invalidate(const GxGpuVramCopyRect& bounds) {
@@ -287,15 +271,16 @@ void GxGpuDrawTargets::bindReadTextures() {
 	m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SCANOUT);
 	m_backend->bindTexture2D(m_base);
 	if (enabled()) {
+		// Unallocated regions have empty read rectangles; their texture units
+		// still need complete textures on GLES2.
 		m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_TRANSFER);
-		m_backend->bindTexture2D(&m_entries[0].color);
+		m_backend->bindTexture2D(m_entries[0].valid ? &m_entries[0].color : m_base);
 		m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_DESTINATION);
-		m_backend->bindTexture2D(&m_entries[1].color);
+		m_backend->bindTexture2D(m_entries[1].valid ? &m_entries[1].color : m_base);
 	}
 }
 
 const GxGpuVramCopyRect& GxGpuDrawTargets::bounds() const { return enabled() ? m_entries[m_current].bounds : m_baseBounds; }
-GLES2Texture& GxGpuDrawTargets::destinationSample() { return enabled() ? m_entries[m_current].sample : *m_baseSample; }
 GLES2Texture& GxGpuDrawTargets::color() { return enabled() ? m_entries[m_current].color : *m_base; }
 void GxGpuDrawTargets::bind(i32 logicalYBase) {
 	const auto& target = bounds();
@@ -318,7 +303,7 @@ void GxGpuDrawTargets::bindHardwareBlend(u32 mode) {
 
 void GxGpuDrawTargets::shutdown() {
 	glDeleteProgram(m_copyProgram);
-	glDeleteFramebuffers(1, &m_baseSampleFramebuffer);
+	glDeleteFramebuffers(1, &m_sampleFramebuffer);
 	if (!enabled()) return;
 	m_backend->drawState.invalidate();
 	m_backend->invalidateTextureBindingCache();
@@ -328,8 +313,8 @@ void GxGpuDrawTargets::shutdown() {
 		static_cast<unsigned long long>(m_selections), static_cast<unsigned long long>(m_resizes),
 		static_cast<unsigned long long>(m_resolves), static_cast<unsigned long long>(m_sampleCopies));
 	for (auto& entry : m_entries) {
-		glDeleteTextures(1, &entry.color.id); glDeleteTextures(1, &entry.sample.id);
-		glDeleteFramebuffers(1, &entry.framebuffer); glDeleteFramebuffers(1, &entry.sampleFramebuffer);
+		glDeleteTextures(1, &entry.color.id);
+		glDeleteFramebuffers(1, &entry.framebuffer);
 	}
 }
 

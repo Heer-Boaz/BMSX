@@ -1,9 +1,8 @@
 #ifdef GX_GPU_CACHED_TARGETS
-uniform ivec2 u_targetOrigin;
-uniform vec2 u_targetSize;
+uniform ivec4 u_target;
+#define u_targetOrigin u_target.xy
 #else
 #define u_targetOrigin ivec2(0)
-#define u_targetSize vec2(float(GX_GPU_VRAM_X_ADDRESS_PERIOD), float(GX_GPU_VRAM_TEXTURE_ROWS))
 #endif
 
 #ifndef GX_GPU_FRAMEBUFFER_FETCH_ARM
@@ -74,8 +73,11 @@ vec4 gxWritePixel(ivec3 src5, int mask, bool blendTexel, ivec2 storageCoord) {
 	if (u_checkMaskBit != 0 || blend) {
 #ifdef GX_GPU_FRAMEBUFFER_FETCH_ARM
 		vec4 dst = gl_LastFragColorARM;
+#elif defined(GX_GPU_CACHED_TARGETS) && defined(GX_GPU_TEXTURE_BARRIER)
+		vec4 dst = texture2D(u_destination, (vec2(storageCoord) + vec2(0.5)) / vec2(u_target.zw));
 #else
-		vec4 dst = texture2D(u_destination, (vec2(storageCoord) + vec2(0.5)) / u_targetSize);
+		vec4 dst = texture2D(u_destination, (vec2(storageCoord + u_targetOrigin) + vec2(0.5))
+			/ vec2(float(GX_GPU_VRAM_X_ADDRESS_PERIOD), float(GX_GPU_VRAM_TEXTURE_ROWS)));
 #endif
 		if (u_checkMaskBit != 0 && dst.a != 0.0) discard;
 		if (blend) src5 = blendRgb5(src5, gxColor5(dst));

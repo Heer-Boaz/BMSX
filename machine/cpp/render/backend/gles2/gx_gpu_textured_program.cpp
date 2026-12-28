@@ -34,7 +34,7 @@ void GxGpuTexturedProgram::initialize(OpenGLES2Backend& backend, const char* lab
 	glUniform1i(glGetUniformLocation(id, "u_vram"), GLES2_TEXTURE_UNIT_GX_SAMPLE);
 	if (!framebufferFetch) {
 		glUniform1i(glGetUniformLocation(id, "u_destination"),
-			textureBarrier || backend.gxGpuDrawTargetMode() != GxGpuDrawTargetMode::FullVram
+			textureBarrier
 				? GLES2_TEXTURE_UNIT_GX_DESTINATION : GLES2_TEXTURE_UNIT_GX_SAMPLE);
 	}
 }

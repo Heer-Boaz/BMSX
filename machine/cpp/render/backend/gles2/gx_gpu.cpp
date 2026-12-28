@@ -289,7 +289,6 @@ struct OpenGLES2GxGpuState {
 	GxGpuDirtyRegions texturedSourceReads;
 	bool texturedBatchUniformGain = true;
 	GxGpuVramCopyRect texturedCommandRect{};
-	GxGpuVramCopyRect texturedDependencyBatchRect{};
 	GxGpuRectangle rectangleScratch{};
 	GxGpuPreparedRasterPrimitive linePreparedScratch{};
 	GxGpuLineBatchState lineBatchState{};
@@ -390,7 +389,8 @@ void initGxGpu(OpenGLES2Backend& backend) {
 	gx.vramSnapshotScratch.resize(gx.pixelTransferScratch.size() * sizeof(u16));
 	gx.framebufferFetch = backend.armFramebufferFetchAvailable();
 	gx.textureBarrier = !gx.framebufferFetch && backend.textureBarrierAvailable();
-	const char* framebufferFetchShaderDefine = gx.framebufferFetch ? kGxGpuFramebufferFetchArmShaderDefine : "";
+	const char* destinationDefine = gx.framebufferFetch ? kGxGpuFramebufferFetchArmShaderDefine
+		: gx.textureBarrier ? "#define GX_GPU_TEXTURE_BARRIER 1\n" : "";
 	const char* vramAliasShaderDefine = gx.vramTextureRows == kGxGpuVramYAddressPeriod ? "" : kGxGpuVramAliasShaderDefine;
 	char vramShaderDefines[512]{};
 	std::snprintf(
@@ -407,7 +407,7 @@ void initGxGpu(OpenGLES2Backend& backend) {
 	char rasterShaderDefines[640]{};
 	std::snprintf(rasterShaderDefines, sizeof(rasterShaderDefines), "%s%s"
 		"#define GX_GPU_RASTER_VIEWPORT_CENTER %d\n#define GX_GPU_RASTER_VIEWPORT_EXTENT %d\n",
-		vramShaderDefines, framebufferFetchShaderDefine,
+		vramShaderDefines, destinationDefine,
 		GxGpuDrawTargets::kViewportMin + GxGpuDrawTargets::kViewportExtent / 2,
 		GxGpuDrawTargets::kViewportExtent);
 	char fixedColorShaderDefines[704]{};
@@ -1753,7 +1753,7 @@ void prepareGxGpuSolidRectangle(
 template <typename BindDrawState>
 void drawGxGpuLogicalVramArea(OpenGLES2GxGpuState& gx,
 	const GxGpuVramCopyRect& rect, GLint firstVertex, GLsizei vertexCount,
-	bool textureBarrier, bool syncSampleBetweenAliasBands, bool samplesDestination,
+	bool textureBarrier,
 	GxGpuRasterProgram& program, u32 blendMode, GLint logicalYBaseUniform,
 	const BindDrawState& bindDrawState, std::span<const GxGpuVramCopyRect> primitiveBounds = {}) {
 	if (rect.right <= rect.left || rect.bottom <= rect.top) return;
@@ -1761,11 +1761,7 @@ void drawGxGpuLogicalVramArea(OpenGLES2GxGpuState& gx,
 	for (i32 bandBase = firstBandBase; bandBase < rect.bottom; bandBase += gx.vramTextureRows) {
 		const GxGpuVramCopyRect physical{rect.left, std::max(rect.top, bandBase) - bandBase,
 			rect.right, std::min(rect.bottom, bandBase + gx.vramTextureRows) - bandBase};
-		if (gx.vramTextureRows != kGxGpuVramYAddressPeriod && syncSampleBetweenAliasBands) {
-			gx.drawTargets.synchronizeSource(physical);
-		}
 		gx.drawTargets.select(physical);
-		if (gx.drawTargets.enabled() && samplesDestination) gx.drawTargets.synchronizeDestination(physical);
 		gx.drawTargets.bind(bandBase);
 		gx.backend->drawState.disable(GLES2Capability::DepthTest);
 		gx.backend->drawState.depthMask(GL_FALSE);
@@ -2095,8 +2091,6 @@ void renderNewLineCommands(OpenGLES2GxGpuState& gx,
 	GxGpuPrimitiveProgram& program = hardware ? gx.hardwareLineProgram : gx.lineProgram;
 	const bool textureBarrier = gx.textureBarrier
 		&& (blendEnabled || gxGpuMaskBitCheckBeforeDraw(maskBitModeWord));
-	const bool samplesDestination = !gx.framebufferFetch && !textureBarrier && !hardware
-		&& (blendEnabled || gxGpuMaskBitCheckBeforeDraw(maskBitModeWord));
 	const uintptr_t vertexBufferAddress = static_cast<uintptr_t>(vertexBufferOffset);
 	const auto bindDrawState = [&] {
 		gx.backend->drawState.useProgram(program.id);
@@ -2106,7 +2100,7 @@ void renderNewLineCommands(OpenGLES2GxGpuState& gx,
 			ditherEnabled, skippedLineParity, false);
 		if (!gx.framebufferFetch) {
 			gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SAMPLE);
-			gx.backend->bindTexture2D(textureBarrier ? &gx.drawTargets.color() : &gx.drawTargets.destinationSample());
+			gx.backend->bindTexture2D(textureBarrier ? &gx.drawTargets.color() : &gx.vramSampleTexture);
 		}
 		gx.backend->drawState.bindBuffer(GL_ARRAY_BUFFER, gx.vertexStream.buffer);
 		gx.backend->drawState.enableVertexAttribArray(static_cast<GLuint>(program.positionAttrib));
@@ -2121,28 +2115,21 @@ void renderNewLineCommands(OpenGLES2GxGpuState& gx,
 		gx.backend->drawState.vertexAttribPointer(static_cast<GLuint>(program.color1Attrib), 3, GL_FLOAT, GL_FALSE, kGxGpuLineVertexStride, reinterpret_cast<const void*>(vertexBufferAddress + 9u * sizeof(f32)));
 	};
 	const GLsizei vertexCount = static_cast<GLsizei>(vertexFloatCount / kGxGpuLineVertexFloats);
-	if (gx.vramTextureRows == kGxGpuVramYAddressPeriod) {
+	if (drawBounds.bottom - drawBounds.top <= gx.vramTextureRows) {
 		drawGxGpuLogicalVramArea(gx,
 			drawBounds,
 			0,
 			vertexCount,
 			textureBarrier,
-			false,
-			samplesDestination,
 			program, blendMode,
 			program.logicalYBaseUniform, bindDrawState);
 	} else {
-		const bool syncSampleBetweenAliasBands = !gx.framebufferFetch
-			&& !textureBarrier
-			&& (blendEnabled || gxGpuMaskBitCheckBeforeDraw(maskBitModeWord));
 		for (GLint firstVertex = 0; firstVertex < vertexCount; firstVertex += static_cast<GLint>(kGxGpuLineVerticesPerSegment)) {
 			drawGxGpuLogicalVramArea(gx,
 				drawBounds,
 				firstVertex,
 				static_cast<GLsizei>(kGxGpuLineVerticesPerSegment),
 				textureBarrier,
-				syncSampleBetweenAliasBands,
-				samplesDestination,
 				program, blendMode,
 				program.logicalYBaseUniform, bindDrawState);
 		}
@@ -2192,7 +2179,7 @@ void submitGxGpuPrimitiveBatches(OpenGLES2GxGpuState& gx) {
 	// observe commands that still exist only in the retained CPU arenas.
 	for (size_t batchIndex = 0u; batchIndex < gx.primitiveSubmission.batchCount; batchIndex += 1u) {
 		const GxGpuPrimitiveBatch& batch = gx.primitiveSubmission.batches[batchIndex];
-		if (batch.sampleSyncBefore && !gx.drawTargets.enabled()) {
+		if (batch.sampleSyncBefore) {
 			gx.drawTargets.synchronizeSourceLogical(
 				static_cast<u32>(batch.drawBounds.left),
 				static_cast<u32>(batch.drawBounds.top),
@@ -2782,8 +2769,6 @@ void renderNewSolidCommands(OpenGLES2GxGpuState& gx, bool fixedColor, size_t ver
 		: (hardware ? gx.hardwareSolidProgram : gx.solidProgram);
 	const bool textureBarrier = gx.textureBarrier
 		&& (blendEnabled || gxGpuMaskBitCheckBeforeDraw(maskBitModeWord));
-	const bool samplesDestination = !gx.framebufferFetch && !textureBarrier && !hardware
-		&& (blendEnabled || gxGpuMaskBitCheckBeforeDraw(maskBitModeWord));
 	const size_t vertexFloatStride = fixedColor ? kGxGpuFixedSolidVertexFloats : kGxGpuSolidVertexFloats;
 	const uintptr_t vertexBufferAddress = static_cast<uintptr_t>(vertexBufferOffset);
 	const auto bindDrawState = [&] {
@@ -2794,7 +2779,7 @@ void renderNewSolidCommands(OpenGLES2GxGpuState& gx, bool fixedColor, size_t ver
 			ditherEnabled, skippedLineParity, rasterKind == GxGpuRasterKind::Polygon);
 		if (!gx.framebufferFetch) {
 			gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SAMPLE);
-			gx.backend->bindTexture2D(textureBarrier ? &gx.drawTargets.color() : &gx.drawTargets.destinationSample());
+			gx.backend->bindTexture2D(textureBarrier ? &gx.drawTargets.color() : &gx.vramSampleTexture);
 		}
 		gx.backend->drawState.bindBuffer(GL_ARRAY_BUFFER, gx.vertexStream.buffer);
 		if (fixedColor) {
@@ -2817,29 +2802,22 @@ void renderNewSolidCommands(OpenGLES2GxGpuState& gx, bool fixedColor, size_t ver
 	const GLint logicalYBaseUniform = fixedColor
 		? program.logicalYBaseUniform
 		: program.logicalYBaseUniform;
-	if (gx.vramTextureRows == kGxGpuVramYAddressPeriod) {
+	if (drawBounds.bottom - drawBounds.top <= gx.vramTextureRows) {
 		drawGxGpuLogicalVramArea(gx,
 			drawBounds,
 			0,
 			vertexCount,
 			textureBarrier,
-			false,
-			samplesDestination,
 			program, blendMode,
 			logicalYBaseUniform, bindDrawState, primitiveBounds);
 	} else {
 		const GLsizei primitiveVertexCount = rasterKind == GxGpuRasterKind::Polygon ? 3 : 6;
-		const bool syncSampleBetweenAliasBands = !gx.framebufferFetch
-			&& !textureBarrier
-			&& (blendEnabled || gxGpuMaskBitCheckBeforeDraw(maskBitModeWord));
 		for (GLint firstVertex = 0; firstVertex < vertexCount; firstVertex += primitiveVertexCount) {
 			drawGxGpuLogicalVramArea(gx,
 				drawBounds,
 				firstVertex,
 				primitiveVertexCount,
 				textureBarrier,
-				syncSampleBetweenAliasBands,
-				samplesDestination,
 				program, blendMode,
 				logicalYBaseUniform, bindDrawState,
 				primitiveBounds.data() == nullptr ? primitiveBounds : primitiveBounds.subspan(firstVertex / primitiveVertexCount, 1u));
@@ -2855,7 +2833,7 @@ void renderReadVramSolidQuad(OpenGLES2GxGpuState& gx, bool fixedColor, u32 topLe
 	gx.vertexStream.reserve(vertexByteCount);
 	const GLintptr vertexBufferOffset = gx.vertexStream.append(gx.solidVertices.data(), vertexByteCount);
 	setGxGpuVertexBoundsRect(GxGpuRasterKind::Polygon, gx.solidCommandRect, gx.solidVertices.data(), 0u, triangleFloatCount, vertexFloatStride, topLeftWord, bottomRightWord, vramYAddressExtensionWord);
-	if (!gx.framebufferFetch && !gx.textureBarrier && !gx.drawTargets.enabled()) {
+	if (!gx.framebufferFetch && !gx.textureBarrier) {
 		gx.drawTargets.synchronizeSourceLogical(
 			static_cast<u32>(gx.solidCommandRect.left),
 			static_cast<u32>(gx.solidCommandRect.top),
@@ -2865,7 +2843,7 @@ void renderReadVramSolidQuad(OpenGLES2GxGpuState& gx, bool fixedColor, u32 topLe
 	}
 	renderNewSolidCommands(gx, fixedColor, triangleFloatCount, vertexBufferOffset, gx.solidCommandRect, blendEnabled, blendMode, maskBitModeWord, ditherEnabled, skippedLineParity, GxGpuRasterKind::Polygon);
 	setGxGpuVertexBoundsRect(GxGpuRasterKind::Polygon, gx.solidCommandRect, gx.solidVertices.data(), triangleFloatCount, triangleFloatCount * 2u, vertexFloatStride, topLeftWord, bottomRightWord, vramYAddressExtensionWord);
-	if (!gx.framebufferFetch && !gx.textureBarrier && !gx.drawTargets.enabled()) {
+	if (!gx.framebufferFetch && !gx.textureBarrier) {
 		gx.drawTargets.synchronizeSourceLogical(
 			static_cast<u32>(gx.solidCommandRect.left),
 			static_cast<u32>(gx.solidCommandRect.top),
@@ -2959,9 +2937,6 @@ void renderTexturedVertices(OpenGLES2GxGpuState& gx,
 	bool uniformGain,
 	u32 topLeftWord,
 	u32 bottomRightWord,
-	bool textureBarrier,
-	bool syncSampleBetweenAliasBands,
-	bool splitTriangles,
 	bool syncSourceBetweenTriangles) {
 	const size_t generationFloatStart = gx.texturedGeometry.commandFloatOffsets[commandIndex];
 	const f32* vertices = gx.texturedGeometry.vertices.data() + generationFloatStart;
@@ -2969,8 +2944,10 @@ void renderTexturedVertices(OpenGLES2GxGpuState& gx,
 	const u32 opcode = commandBuffer.commandOpcode[commandIndex];
 	const bool hardware = gx.drawTargets.hardwareBlending() && gxGpuCommandSemiTransparencyEnabled(opcode)
 		&& !gxGpuMaskBitCheckBeforeDraw(commandBuffer.commandMaskBitModeWord[commandIndex]);
-	const bool samplesDestination = !hardware && !gx.framebufferFetch && !textureBarrier
-		&& (gxGpuCommandSemiTransparencyEnabled(opcode) || gxGpuMaskBitCheckBeforeDraw(commandBuffer.commandMaskBitModeWord[commandIndex]));
+	const bool readsVram = gxGpuCommandSemiTransparencyEnabled(opcode)
+		|| gxGpuMaskBitCheckBeforeDraw(commandBuffer.commandMaskBitModeWord[commandIndex]);
+	const bool textureBarrier = readsVram && gx.textureBarrier && !hardware;
+	const bool samplesDestination = readsVram && !hardware && !gx.framebufferFetch && !textureBarrier;
 	const bool fixedColor = commandBuffer.commandKind[commandIndex] == GX_GPU_COMMAND_DRAW_POLYGON
 		&& (commandBuffer.drawColorStride[commandBuffer.commandDrawIndex[commandIndex]] != 0u)
 		&& !gxGpuCommandRawTextureEnabled(opcode);
@@ -2995,7 +2972,6 @@ void renderTexturedVertices(OpenGLES2GxGpuState& gx,
 			: (integerUv ? gx.integerTexturedProgram : gx.texturedProgram));
 	const GLint logicalYBaseUniform = program.logicalYBaseUniform;
 
-	submitGxGpuPrimitiveBatches(gx);
 	const uintptr_t vertexBufferAddress = generationFloatStart * sizeof(f32);
 	const auto bindDrawState = [&] {
 		gx.backend->drawState.useProgram(program.id);
@@ -3004,9 +2980,9 @@ void renderTexturedVertices(OpenGLES2GxGpuState& gx,
 		writeTexturedUniforms(program, commandBuffer, commandIndex);
 		gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SAMPLE);
 		gx.backend->bindTexture2D(&gx.vramSampleTexture);
-		if (!gx.framebufferFetch && (textureBarrier || gx.drawTargets.enabled())) {
+		if (gx.textureBarrier) {
 			gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_DESTINATION);
-			gx.backend->bindTexture2D(textureBarrier ? &gx.drawTargets.color() : &gx.drawTargets.destinationSample());
+			gx.backend->bindTexture2D(textureBarrier ? &gx.drawTargets.color() : &gx.vramSampleTexture);
 		}
 		gx.backend->drawState.bindBuffer(GL_ARRAY_BUFFER, gx.texturedGeometry.buffer);
 		if (fixedColor) {
@@ -3043,96 +3019,46 @@ void renderTexturedVertices(OpenGLES2GxGpuState& gx,
 			gx.backend->drawState.vertexAttribPointer(static_cast<GLuint>(program.textureSourceAttrib), 4, GL_UNSIGNED_SHORT, GL_FALSE, kGxGpuTexturedVertexStride, reinterpret_cast<const void*>(vertexBufferAddress + kGxGpuTexturedTextureSourceFloatOffset * sizeof(f32)));
 		}
 	};
-	if (!splitTriangles) {
-		drawGxGpuLogicalVramArea(gx,
-			gx.texturedCommandRect,
-			0,
-			static_cast<GLsizei>(vertexFloatCount / vertexFloatStride),
-			textureBarrier,
-			syncSampleBetweenAliasBands,
-			samplesDestination,
-			program, gxGpuDrawModeTransparencyMode(drawModeWord),
-			logicalYBaseUniform, bindDrawState);
-	} else {
-		const u32 maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
-		const bool readsVram = gxGpuCommandSemiTransparencyEnabled(opcode) || gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
-		// A rectangle's two triangles have disjoint coverage. Keep them in one
-		// two-pass hardware blend submission; arbitrary polygon quads can overlap.
-		const size_t dependencyPrimitiveFloatCount = hardware && !syncSourceBetweenTriangles
-			&& commandBuffer.commandKind[commandIndex] == GX_GPU_COMMAND_DRAW_RECTANGLE
-			? 6u * vertexFloatStride : 3u * vertexFloatStride;
-		if (!syncSourceBetweenTriangles
-			&& !readsVram
-			&& gx.vramTextureRows == kGxGpuVramYAddressPeriod) {
-			drawGxGpuLogicalVramArea(gx,
-				gx.texturedCommandRect,
-				0,
-				static_cast<GLsizei>(vertexFloatCount / vertexFloatStride),
-				false,
-				false,
-				samplesDestination,
-				program, gxGpuDrawModeTransparencyMode(drawModeWord),
-				logicalYBaseUniform, bindDrawState);
-		} else {
-			size_t dependencyBatchFloatStart = 0u;
-			resetGxGpuVramCopyRect(gx.texturedDependencyBatchRect);
-			for (size_t vertexFloatStart = 0u; vertexFloatStart < vertexFloatCount; vertexFloatStart += dependencyPrimitiveFloatCount) {
-				const size_t vertexFloatEnd = vertexFloatStart + dependencyPrimitiveFloatCount;
-				setGxGpuVertexBoundsRect(commandBuffer.commandKind[commandIndex] == GX_GPU_COMMAND_DRAW_POLYGON ? GxGpuRasterKind::Polygon : GxGpuRasterKind::Rectangle, gx.vramCopyRectScratch, vertices, vertexFloatStart, vertexFloatEnd, vertexFloatStride, topLeftWord, bottomRightWord, vramYAddressExtensionWord);
-				if (vertexFloatStart != dependencyBatchFloatStart
-					&& (gx.vramTextureRows != kGxGpuVramYAddressPeriod
-						|| syncSourceBetweenTriangles
-						|| gxGpuVramCopyRectsOverlap(gx, gx.texturedDependencyBatchRect, gx.vramCopyRectScratch, vramYAddressExtensionWord))) {
-					if (dependencyBatchFloatStart != 0u) {
-						if (syncSourceBetweenTriangles) {
-							prepareGxGpuTexturedSourceReads(gx, commandBuffer, commandIndex, generationFloatStart, generationFloatStart + vertexFloatCount, gx.texturedCommandRect, gx.texturedBatchRect, fixedColor);
-						}
-						if (samplesDestination && !gx.drawTargets.enabled()) {
-							gx.drawTargets.synchronizeSourceLogical(
-								static_cast<u32>(gx.texturedDependencyBatchRect.left),
-								static_cast<u32>(gx.texturedDependencyBatchRect.top),
-								static_cast<u32>(gx.texturedDependencyBatchRect.right - gx.texturedDependencyBatchRect.left),
-								static_cast<u32>(gx.texturedDependencyBatchRect.bottom - gx.texturedDependencyBatchRect.top),
-								vramYAddressExtensionWord);
-						}
-					}
-					drawGxGpuLogicalVramArea(gx,
-						gx.texturedDependencyBatchRect,
-						static_cast<GLint>(dependencyBatchFloatStart / vertexFloatStride),
-						static_cast<GLsizei>((vertexFloatStart - dependencyBatchFloatStart) / vertexFloatStride),
-						textureBarrier,
-						syncSampleBetweenAliasBands,
-						samplesDestination,
-						program, gxGpuDrawModeTransparencyMode(drawModeWord),
-						logicalYBaseUniform, bindDrawState);
-					dependencyBatchFloatStart = vertexFloatStart;
-					resetGxGpuVramCopyRect(gx.texturedDependencyBatchRect);
-				}
-				includeGxGpuVramCopyRect(gx.texturedDependencyBatchRect, gx.vramCopyRectScratch);
-			}
-			if (dependencyBatchFloatStart != 0u) {
-				if (syncSourceBetweenTriangles) {
-					prepareGxGpuTexturedSourceReads(gx, commandBuffer, commandIndex, generationFloatStart, generationFloatStart + vertexFloatCount, gx.texturedCommandRect, gx.texturedBatchRect, fixedColor);
-				}
-				if (samplesDestination && !gx.drawTargets.enabled()) {
-					gx.drawTargets.synchronizeSourceLogical(
-						static_cast<u32>(gx.texturedDependencyBatchRect.left),
-						static_cast<u32>(gx.texturedDependencyBatchRect.top),
-						static_cast<u32>(gx.texturedDependencyBatchRect.right - gx.texturedDependencyBatchRect.left),
-						static_cast<u32>(gx.texturedDependencyBatchRect.bottom - gx.texturedDependencyBatchRect.top),
-						vramYAddressExtensionWord);
-				}
-			}
-			drawGxGpuLogicalVramArea(gx,
-				gx.texturedDependencyBatchRect,
-				static_cast<GLint>(dependencyBatchFloatStart / vertexFloatStride),
-				static_cast<GLsizei>((vertexFloatCount - dependencyBatchFloatStart) / vertexFloatStride),
-				textureBarrier,
-				syncSampleBetweenAliasBands,
-				samplesDestination,
-				program, gxGpuDrawModeTransparencyMode(drawModeWord),
-				logicalYBaseUniform, bindDrawState);
+	const auto draw = [&](const GxGpuVramCopyRect& bounds, size_t start, size_t end) {
+		// Before either physical band starts, publish one immutable read view.
+		// A second refresh could expose writes of this very primitive.
+		if (start != 0u && syncSourceBetweenTriangles) {
+			prepareGxGpuTexturedSourceReads(gx, commandBuffer, commandIndex, generationFloatStart,
+				generationFloatStart + vertexFloatCount, gx.texturedCommandRect, gx.texturedBatchRect, fixedColor);
 		}
+		if (samplesDestination) {
+			gx.drawTargets.synchronizeSourceLogical(bounds.left, bounds.top, bounds.right - bounds.left,
+				bounds.bottom - bounds.top, vramYAddressExtensionWord);
+		}
+		drawGxGpuLogicalVramArea(gx, bounds, static_cast<GLint>(start / vertexFloatStride),
+			static_cast<GLsizei>((end - start) / vertexFloatStride), textureBarrier,
+			program, gxGpuDrawModeTransparencyMode(drawModeWord), logicalYBaseUniform, bindDrawState);
+	};
+
+	const bool polygon = commandBuffer.commandKind[commandIndex] == GX_GPU_COMMAND_DRAW_POLYGON;
+	// Rectangles have disjoint triangle coverage and latch their source once.
+	// Polygon halves can cover the same pixel and have separate source reads.
+	const size_t primitiveFloats = (polygon ? 3u : 6u) * vertexFloatStride;
+	const bool aliases = gx.texturedCommandRect.bottom - gx.texturedCommandRect.top > gx.vramTextureRows;
+	if (vertexFloatCount == primitiveFloats || (!syncSourceBetweenTriangles && !readsVram && !aliases)) {
+		draw(gx.texturedCommandRect, 0, vertexFloatCount);
+	} else {
+		size_t start = 0u;
+		GxGpuVramCopyRect batch{};
+		for (size_t first = 0u; first < vertexFloatCount; first += primitiveFloats) {
+			GxGpuVramCopyRect bounds;
+			setGxGpuVertexBoundsRect(polygon ? GxGpuRasterKind::Polygon : GxGpuRasterKind::Rectangle,
+				bounds, vertices, first, first + primitiveFloats, vertexFloatStride,
+				topLeftWord, bottomRightWord, vramYAddressExtensionWord);
+			if (first != start && (syncSourceBetweenTriangles
+				|| gxGpuVramCopyRectsOverlap(gx, batch, bounds, vramYAddressExtensionWord))) {
+				draw(batch, start, first);
+				start = first;
+				batch = {};
+			}
+			includeGxGpuVramCopyRect(batch, bounds);
+		}
+		draw(batch, start, vertexFloatCount);
 	}
 	gx.backend->drawState.disable(GLES2Capability::ScissorTest);
 }
@@ -3162,33 +3088,10 @@ void renderTexturedCommand(OpenGLES2GxGpuState& gx,
 		topLeftWord,
 		bottomRightWord,
 		vramYAddressExtensionWord);
-	const u32 maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
-	const bool readsVram = gxGpuCommandSemiTransparencyEnabled(opcode) || gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
-	const u32 sourceOverlaps = prepareGxGpuTexturedSourceReads(gx, commandBuffer, commandIndex, generationFloatStart, generationFloatStart + vertexFloatCount, gx.texturedCommandRect, gx.texturedBatchRect, fixedColor);
-	const bool sourceOverlapsDestination = (sourceOverlaps & GX_GPU_TEXTURE_SOURCE_COMMAND_OVERLAP) != 0u;
-	const bool textureBarrier = readsVram && gx.textureBarrier;
-	const bool samplesDestination = readsVram && !gx.framebufferFetch && !textureBarrier;
-	if (samplesDestination && !gx.drawTargets.enabled()) {
-		gx.drawTargets.synchronizeSourceLogical(
-			static_cast<u32>(gx.texturedCommandRect.left),
-			static_cast<u32>(gx.texturedCommandRect.top),
-			static_cast<u32>(gx.texturedCommandRect.right - gx.texturedCommandRect.left),
-			static_cast<u32>(gx.texturedCommandRect.bottom - gx.texturedCommandRect.top),
-			vramYAddressExtensionWord);
-	}
-	// A primitive spans at most 512 rows; its physical alias bands are
-	// disjoint. A dirty-cell refresh between bands would expose its writes.
-	renderTexturedVertices(gx,
-		commandBuffer,
-		commandIndex,
-		vertexFloatCount,
-		true,
-		topLeftWord,
-		bottomRightWord,
-		textureBarrier,
-		false,
-		commandBuffer.commandKind[commandIndex] == GX_GPU_COMMAND_DRAW_POLYGON,
-		sourceOverlapsDestination);
+	const u32 overlaps = prepareGxGpuTexturedSourceReads(gx, commandBuffer, commandIndex, generationFloatStart,
+		generationFloatStart + vertexFloatCount, gx.texturedCommandRect, gx.texturedBatchRect, fixedColor);
+	renderTexturedVertices(gx, commandBuffer, commandIndex, vertexFloatCount, true, topLeftWord, bottomRightWord,
+		(overlaps & GX_GPU_TEXTURE_SOURCE_COMMAND_OVERLAP) != 0u);
 }
 
 size_t flushTexturedCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commandBuffer, size_t vertexFloatCount, u32 batchCommandIndex) {
@@ -3217,31 +3120,8 @@ size_t flushTexturedCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 			topLeftWord,
 			bottomRightWord,
 			vramYAddressExtensionWord);
-		const u32 maskBitModeWord = commandBuffer.commandMaskBitModeWord[batchCommandIndex];
-		const bool readsVram = gxGpuCommandSemiTransparencyEnabled(opcode) || gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
-		const bool textureBarrier = readsVram && gx.textureBarrier;
-		const bool samplesDestination = readsVram && !gx.framebufferFetch && !textureBarrier;
-		if (samplesDestination && !gx.drawTargets.enabled()) {
-			gx.drawTargets.synchronizeSourceLogical(
-				static_cast<u32>(gx.texturedCommandRect.left),
-				static_cast<u32>(gx.texturedCommandRect.top),
-				static_cast<u32>(gx.texturedCommandRect.right - gx.texturedCommandRect.left),
-				static_cast<u32>(gx.texturedCommandRect.bottom - gx.texturedCommandRect.top),
-				vramYAddressExtensionWord);
-		}
-		renderTexturedVertices(gx,
-			commandBuffer,
-			batchCommandIndex,
-			vertexFloatCount,
-			gx.texturedBatchUniformGain,
-			topLeftWord,
-			bottomRightWord,
-			textureBarrier,
-			samplesDestination,
-			readsVram
-				|| (gx.vramTextureRows != kGxGpuVramYAddressPeriod
-					&& commandBuffer.commandKind[batchCommandIndex] == GX_GPU_COMMAND_DRAW_POLYGON),
-			false);
+		renderTexturedVertices(gx, commandBuffer, batchCommandIndex, vertexFloatCount,
+			gx.texturedBatchUniformGain, topLeftWord, bottomRightWord, false);
 	}
 	resetGxGpuVramCopyRect(gx.texturedBatchRect);
 	return 0u;
