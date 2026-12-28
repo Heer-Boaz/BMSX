@@ -26,8 +26,6 @@ export const GX_GPU_TRIANGLE_COLOR_COMPONENTS = 3;
 export const GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS = 12;
 export const GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE = 1 << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
 export const GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK = 0xfffff;
-export const GX_GPU_TEXTURE_SOURCE_COMMAND_OVERLAP = 1;
-export const GX_GPU_TEXTURE_SOURCE_BATCH_OVERLAP = 2;
 
 export function gxGpuTriangleAttributeSignedStep(word: number): number {
 	return (word & 0x80000) !== 0 ? word - 0x100000 : word;
@@ -49,12 +47,6 @@ export function gxGpuTextureAxisBounds(out: Int32Array, offset: number,
 		out[offset] = low >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
 		out[offset + 1] = (high >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) + 1;
 	}
-}
-
-export const enum GxGpuRasterKind {
-	Polygon,
-	Rectangle,
-	Line,
 }
 
 export function gxGpuTriangleRasterShift(coord0: number, coord1: number, coord2: number): number {
@@ -219,7 +211,8 @@ export function gxGpuVramCopyRunWidth(width: number, distanceX: number, sameRow:
 }
 
 export function submitGxGpuVramCopy<State>(gx: State, commandBuffer: GxGpuCommandBufferView, commandIndex: number,
-	textureRowMask: number, copyArea: (gx: State, sourceX: number, sourceY: number, targetX: number, targetY: number,
+	textureRowMask: number, selectTarget: (gx: State, targetX: number, targetY: number, width: number, height: number, ext: number) => void,
+	copyArea: (gx: State, sourceX: number, sourceY: number, targetX: number, targetY: number,
 		width: number, height: number, maskBitModeWord: number, vramYAddressExtensionWord: number) => void): void {
 	const wordStart = commandBuffer.commandWordStart[commandIndex];
 	const sourceWord = commandBuffer.words[wordStart + 1];
@@ -233,6 +226,8 @@ export function submitGxGpuVramCopy<State>(gx: State, commandBuffer: GxGpuComman
 	const targetY = gxGpuTransferY(targetWord, ext);
 	const width = gxGpuTransferWidth(sizeWord);
 	const height = gxGpuTransferHeight(sizeWord);
+
+	selectTarget(gx, targetX, targetY, width, height, ext);
 
 	// A GPU dispatch samples one frozen image. Split it only where a later
 	// source depends on an earlier destination, including across X/Y wrap.
@@ -292,23 +287,6 @@ export function gxGpuDrawModeTextureRectangleYFlip(drawModeWord: number): boolea
 	return (drawModeWord & GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_Y_FLIP) !== 0;
 }
 
-export function gxGpuRectangleUvPlane(out: Uint32Array, x: number, y: number, u: number, v: number, drawModeWord: number): void {
-	// Rectangles have unit texel steps. Their exclusive flipped edges may be
-	// negative, unlike the unsigned vertex attributes of a triangle packet.
-	const stepX = gxGpuDrawModeTextureRectangleXFlip(drawModeWord)
-		? -GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE : GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE;
-	const stepY = gxGpuDrawModeTextureRectangleYFlip(drawModeWord)
-		? -GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE : GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE;
-	out[0] = (u * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE
-		+ (GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE >> 1) - x * stepX) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
-	out[1] = (v * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE
-		+ (GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE >> 1) - y * stepY) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
-	out[2] = stepX & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
-	out[3] = 0;
-	out[4] = 0;
-	out[5] = stepY & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
-}
-
 export function gxGpuSegmentExceedsPrimitiveSize(x0: number, y0: number, x1: number, y1: number): boolean {
 	const left = x0 < x1 ? x0 : x1;
 	const right = x0 > x1 ? x0 : x1;
@@ -354,12 +332,6 @@ export function gxGpuTextureWordShift(textureMode: number): number {
 
 export function gxGpuDrawModeTransparencyMode(drawModeWord: number): number {
 	return (drawModeWord >>> 5) & 0x03;
-}
-
-export function gxGpuTexturedBatchDrawModeWord(drawModeWord: number, blendEnabled: boolean): number {
-	const textureModeMask = 0x03 << 7;
-	const transparencyModeMask = 0x03 << 5;
-	return drawModeWord & (textureModeMask | (blendEnabled ? transparencyModeMask : 0));
 }
 
 export function gxGpuTextureWindowAndX(textureWindowWord: number): number {
