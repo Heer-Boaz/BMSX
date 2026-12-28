@@ -8,8 +8,8 @@
 
 namespace bmsx {
 
-// BMS2 identifies the current payload layout.
-constexpr u32 kSaveStateSignature = 0x32534d42u;
+// BMS3 stores a GPUREAD port cursor, not a queued render fence.
+constexpr u32 kSaveStateSignature = 0x33534d42u;
 
 std::vector<u8> encodeRuntimeSaveState(const RuntimeSaveState& state);
 // Returns zero without writing when the output cannot hold the complete state.

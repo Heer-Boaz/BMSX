@@ -39,8 +39,8 @@ import { INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT } from '../../devices/input/contra
 import { GX_GPU_PCRTC_COMPOSITION_WORD_COUNT, GX_GPU_PCRTC_CONFIG_WORD_COUNT } from 'bmsx-spec/gx/pcrtc';
 import { GX_GTE_CONTROL_REGISTER_COUNT, GX_GTE_DATA_REGISTER_COUNT, GX_GTE_PLUS_REGISTER_COUNT } from '../../devices/gx/gte';
 
-// BMSX identifies the container. Only the current payload layout is accepted.
-const SAVE_STATE_SIGNATURE = 0x32534d42;
+// BMS3 stores a GPUREAD port cursor, not a queued render fence.
+const SAVE_STATE_SIGNATURE = 0x33534d42;
 
 function writeFrameSchedulerStateSnapshot(writer: BinarySink, state: FrameSchedulerStateSnapshot): void {
 	writer.f64(state.accumulatedHostTimeMs);
