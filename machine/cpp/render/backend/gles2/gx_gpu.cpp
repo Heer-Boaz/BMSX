@@ -529,24 +529,32 @@ void renderTransferCommands(OpenGLES2GxGpuState& gx, GLES2Texture& sourceTexture
 }
 
 void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batch) {
+	const auto& rect = batch.bounds;
+	const i32 firstBand = rect.top & ~gx.vramTextureRowMask;
+	// A primitive crossing the installed Y seam still samples one image.
+	// Selecting another attachment between bands could publish its first
+	// half to the base before the second half has read its source.
+	const bool wrapped = rect.bottom > firstBand + gx.vramTextureRows;
+	const GxGpuVramCopyRect region{rect.left, wrapped ? 0 : rect.top - firstBand,
+		rect.right, wrapped ? gx.vramTextureRows : rect.bottom - firstBand};
+	const bool clear = gx.drawTargets.select(region, !wrapped && batch.clearIndices);
+	const u32 skip = clear ? batch.clearIndices : 0u;
+	if (clear) {
+		gx.drawTargets.clear(batch.clearWord);
+		gx.drawTargets.markDrawn(region);
+		if (skip == batch.indexCount) return;
+	}
+
 	const auto& state = batch.state;
 	const bool textured = state.material != GxGpuMaterial::Solid;
 	const bool shaderBlend = state.renderMode == GxGpuRenderMode::ShaderBlend;
 	auto& program = gx.rasterPrograms.select(*gx.backend, state);
 	const auto read = gx.backend->framebufferRead();
 	const bool barrier = shaderBlend && read == GLES2FramebufferRead::TextureBarrier;
-	const auto& rect = batch.bounds;
 	const auto bounds = std::span{gx.geometry.bounds}.subspan(batch.firstPrimitive, batch.primitiveCount);
-	const i32 firstBand = rect.top & ~gx.vramTextureRowMask;
 	auto& draw = gx.backend->drawState;
-	const auto* indices = reinterpret_cast<const void*>(batch.firstIndex * sizeof(u16));
+	const auto* indices = reinterpret_cast<const void*>((batch.firstIndex + skip) * sizeof(u16));
 	draw.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, gx.indexBuffer);
-	// A primitive crossing the installed Y seam still samples one image.
-	// Selecting another attachment between bands could publish its first
-	// half to the base before the second half has read its source.
-	const bool wrapped = rect.bottom > firstBand + gx.vramTextureRows;
-	gx.drawTargets.select({rect.left, wrapped ? 0 : rect.top - firstBand,
-		rect.right, wrapped ? gx.vramTextureRows : rect.bottom - firstBand});
 	const auto& target = gx.drawTargets.bounds();
 	auto& color = gx.drawTargets.color();
 	for (i32 band = firstBand; band < rect.bottom; band += gx.vramTextureRows) {
@@ -586,7 +594,8 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 				gx.drawTargets.bindHardwareBlend(state);
 				break;
 		}
-		glDrawElements(GL_TRIANGLES, batch.indexCount, GL_UNSIGNED_SHORT, indices);
+		glDrawElements(GL_TRIANGLES, batch.indexCount - skip, GL_UNSIGNED_SHORT, indices);
+		if (clear) return;
 		for (const auto& primitive : bounds) {
 			const GxGpuVramCopyRect damage{primitive.left, std::max(primitive.top, band) - band,
 				primitive.right, std::min(primitive.bottom, band + gx.vramTextureRows) - band};

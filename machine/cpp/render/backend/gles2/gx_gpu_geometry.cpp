@@ -121,7 +121,7 @@ struct Emitter {
 	GxGpuTextureSource source{};
 	u32 primitiveLimit = GxGpuGeometry::kCapacity;
 
-	u16* admit(const GxGpuVramCopyRect& draw, u32 count, const GxGpuTextureRead& read = {}) {
+	u16* admit(const GxGpuVramCopyRect& draw, u32 count, const GxGpuTextureRead& read = {}, u32 fillWord = 0u) {
 		const bool textured = state.material != GxGpuMaterial::Solid;
 		const auto damage = GxGpuVramCells::rectangle(draw.left, draw.top, draw.right, draw.bottom, rowMask);
 		bool barrier = false;
@@ -151,8 +151,20 @@ struct Emitter {
 			// follows an odd number of solid vertices, bias its attributes
 			// by 12 bytes instead of padding the stream or rebasing each draw.
 			const u8 offset = textured ? geometry.vertexBytes % sizeof(GxGpuTexturedVertex) : 0u;
-			*batch = {state, draw, geometry.primitiveCount, 0u, geometry.indexCount, 0u, 0u, offset, barrier};
+			*batch = {state, draw, static_cast<u16>(geometry.primitiveCount), 0u, geometry.indexCount, 0u,
+				fillWord, {static_cast<u16>(fillWord ? count : 0u)}, offset, barrier};
 		} else {
+			// GP0(02) may clear in horizontal or vertical strips. Require a
+			// filled rectangle after every join, not just equal total area.
+			// Clear to the first color, then draw any different-color suffix.
+			if (batch->clearIndices) {
+				const auto& b = batch->bounds;
+				const bool vertical = b.left == draw.left && b.right == draw.right && b.top <= draw.bottom && draw.top <= b.bottom;
+				const bool horizontal = b.top == draw.top && b.bottom == draw.bottom && b.left <= draw.right && draw.left <= b.right;
+				if (!fillWord || !(vertical || horizontal)) batch->clearIndices = 0;
+				else if (batch->clearIndices == batch->indexCount && batch->clearWord == fillWord)
+					batch->clearIndices += count;
+			}
 			includeGxGpuVramCopyRect(batch->bounds, draw);
 		}
 		geometry.bounds[geometry.primitiveCount++] = draw;
@@ -223,9 +235,9 @@ struct Emitter {
 			static_cast<u8>(source.clutX >> shift), static_cast<u8>(clutWidth >> shift)};
 	}
 
-	void solidRectangle(const GxGpuVramCopyRect& draw, u32 color) {
+	void solidRectangle(const GxGpuVramCopyRect& draw, u32 color, bool fill = false) {
 		const f32 left = draw.left, top = draw.top, right = draw.right, bottom = draw.bottom;
-		auto* out = appendQuad<GxGpuSolidVertex>(admit(draw, 6u));
+		auto* out = appendQuad<GxGpuSolidVertex>(admit(draw, 6u, {}, fill ? color : 0u));
 		out[0] = {left, top, color};
 		out[1] = {right, top, color};
 		out[2] = {left, bottom, color};
@@ -241,7 +253,8 @@ struct Emitter {
 			for (u32 remaining = width; remaining;) {
 				const u32 columns = gxGpuVramWrappedWidth(x, remaining);
 				solidRectangle({static_cast<i32>(x), static_cast<i32>(y),
-					static_cast<i32>(x + columns), static_cast<i32>(y + rows)}, words[0]);
+					static_cast<i32>(x + columns), static_cast<i32>(y + rows)}, words[0],
+					state.skippedLineParity == GX_GPU_SKIPPED_LINE_NONE);
 				x = 0u;
 				remaining -= columns;
 			}

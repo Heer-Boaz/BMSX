@@ -92,11 +92,11 @@ export class GxGpuRasterPrograms {
 		});
 	}
 
-	readonly draw = (batch: GxGpuPrimitiveBatch, target: number, band: number, physical: GxGpuVramCopyRect): void => {
+	readonly draw = (batch: GxGpuPrimitiveBatch, target: number, band: number, physical: GxGpuVramCopyRect, skip: number): void => {
 		const state = batch.state, targets = this.targets;
 		const first = this.select(state, false);
 		const second = state.renderMode === GxGpuRenderMode.TwoPass ? this.select(state, true) : null;
 		targets.stream.drawBatch(targets.textures[target], targets.source, first, second, batch,
-			targets.regions.entries[target].bounds, band, physical);
+			targets.regions.entries[target].bounds, band, physical, skip);
 	};
 }

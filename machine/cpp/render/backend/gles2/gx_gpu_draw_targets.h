@@ -27,7 +27,8 @@ public:
 	void shutdown();
 	void bindOpaque(u32 maskBitMode);
 	void bindHardwareBlend(const GxGpuBatchState& state);
-	void select(const GxGpuVramCopyRect& bounds);
+	bool select(const GxGpuVramCopyRect& bounds, bool overwrite = false);
+	void clear(u32 word);
 	void selectCopy(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
 	void markDrawn(const GxGpuVramCopyRect& bounds);
 
@@ -77,7 +78,7 @@ private:
 	};
 	void allocate(Entry& entry, i32 width, i32 height);
 	void materialize(Entry& entry, const GxGpuDirtyRegions* demand = nullptr);
-	void invalidate(const GxGpuVramCopyRect& bounds);
+	void invalidate(const GxGpuVramCopyRect& bounds, bool overwrite);
 	template<u8 Kind, class Emit>
 	void prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 width, u32 rows,
 		u32 tail, u32 yAddressWord, Emit emit);

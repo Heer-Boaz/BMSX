@@ -140,7 +140,7 @@ export class GxGpuRasterPrograms {
 		backend.accountUpload('index', geometry.indexCount * 2);
 	}
 
-	readonly draw = (batch: GxGpuPrimitiveBatch, target: number, band: number, physical: GxGpuVramCopyRect): void => {
+	readonly draw = (batch: GxGpuPrimitiveBatch, target: number, band: number, physical: GxGpuVramCopyRect, skip: number): void => {
 		const targets = this.targets, backend = targets.backend, gl = backend.gl;
 		const state = batch.state, bounds = targets.regions.entries[target].bounds;
 		const textured = state.material === GxGpuMaterial.Textured;
@@ -174,6 +174,6 @@ export class GxGpuRasterPrograms {
 				targets.bindHardwareBlend(state);
 				break;
 		}
-		gl.drawElements(gl.TRIANGLES, batch.indexCount, gl.UNSIGNED_SHORT, batch.firstIndex * 2);
+		gl.drawElements(gl.TRIANGLES, batch.indexCount - skip, gl.UNSIGNED_SHORT, (batch.firstIndex + skip) * 2);
 	};
 }

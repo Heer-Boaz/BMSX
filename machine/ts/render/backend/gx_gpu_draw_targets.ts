@@ -1,5 +1,5 @@
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
-import { GxGpuDirtyRegions } from './gx_gpu_dirty_regions';
+import { GxGpuDirtyRegions, GxGpuVramCells } from './gx_gpu_dirty_regions';
 import type { GxGpuGeometry, GxGpuPrimitiveBatch } from './gx_gpu_geometry';
 import type { GxGpuTransfer } from './gx_gpu_transfer';
 import {
@@ -13,6 +13,14 @@ export const GX_GPU_DRAW_TARGET_COUNT = 2;
 
 type Copy = (source: number, target: number, sourceX: number, sourceY: number,
 	targetX: number, targetY: number, width: number, height: number) => void;
+
+function allocationRegion(region: GxGpuVramCopyRect, bounds: GxGpuVramCopyRect): GxGpuVramCopyRect {
+	region.left = bounds.left & ~63;
+	region.top = bounds.top & ~63;
+	region.right = (bounds.right + 63) & ~63;
+	region.bottom = (bounds.bottom + 63) & ~63;
+	return region;
+}
 
 class Entry {
 	readonly bounds = new GxGpuVramCopyRect();
@@ -45,31 +53,32 @@ export class GxGpuDrawTargets {
 
 	constructor(private readonly physicalRows: number,
 		private readonly allocate: (index: number, width: number, height: number) => void,
-		private readonly copy: Copy) {
+		private readonly copy: Copy,
+		private readonly clear: (index: number, word: number) => void) {
 		this.entries = [new Entry(0, copy), new Entry(1, copy)];
 	}
 
-	select(bounds: GxGpuVramCopyRect): void {
+	select(bounds: GxGpuVramCopyRect, overwrite = false): boolean {
 		const entries = this.entries;
 		for (let i = 0; i < entries.length; ++i) {
 			const entry = entries[i];
 			if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, bounds)) {
 				this.current = i;
 				entry.used = ++this.clock;
-				return;
+				return overwrite && gxGpuPhysicalVramRectContains(bounds, entry.bounds);
 			}
 		}
 
-		// 64-pixel allocation granularity keeps whole dirty cells on one owner.
-		const region = this.region;
-		region.left = bounds.left & ~63;
-		region.top = bounds.top & ~63;
-		region.right = (bounds.right + 63) & ~63;
-		region.bottom = (bounds.bottom + 63) & ~63;
+		// A full overwrite can own exactly the cells it writes, without
+		// importing the rest of the 64-aligned storage.
+		const cellMask = (1 << GxGpuVramCells.shift) - 1;
+		overwrite = overwrite && ((bounds.left | bounds.top | bounds.right | bounds.bottom) & cellMask) === 0;
+		const region = overwrite ? bounds : allocationRegion(this.region, bounds);
 		for (let i = 0; i < entries.length; ++i) {
 			const entry = entries[i];
 			if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(entry.bounds, region)) continue;
-			entry.dirty.consume(null, entry.materialize);
+			if (overwrite && gxGpuPhysicalVramRectContains(region, entry.bounds)) entry.dirty.clear();
+			else entry.dirty.consume(null, entry.materialize);
 			entry.valid = false;
 			++this.revision;
 		}
@@ -80,8 +89,8 @@ export class GxGpuDrawTargets {
 		// Only the active rectangle participates in scanout/GPUREAD; keep
 		// the largest storage along each axis when ownership changes.
 		if (entry.width < width || entry.height < height) {
-			entry.width = Math.max(width, entry.width);
-			entry.height = Math.max(height, entry.height);
+			entry.width = Math.max((width + 63) & ~63, entry.width);
+			entry.height = Math.max((height + 63) & ~63, entry.height);
 			this.allocate(this.current, entry.width, entry.height);
 		}
 		entry.bounds.left = region.left;
@@ -90,8 +99,9 @@ export class GxGpuDrawTargets {
 		entry.bounds.bottom = region.bottom;
 		entry.valid = true;
 		entry.used = ++this.clock;
-		this.copy(GX_GPU_DRAW_TARGET_COUNT, this.current, region.left, region.top, 0, 0, width, height);
+		if (!overwrite) this.copy(GX_GPU_DRAW_TARGET_COUNT, this.current, region.left, region.top, 0, 0, width, height);
 		++this.revision;
+		return overwrite;
 	}
 
 	private readonly collectPiece = (left: number, top: number, right: number, bottom: number): void => {
@@ -130,12 +140,13 @@ export class GxGpuDrawTargets {
 			a.top = first.top;
 			b.bottom = last.bottom;
 		}
-		// A larger resident covering a but only part of b would be evicted
-		// while selecting b. Replace it before either strip is written.
+		// Even the padding in b's allocation could evict a 16-aligned
+		// resident covering a. Replace it before either strip is written.
+		const region = allocationRegion(this.region, b);
 		for (let i = 0; i < this.entries.length; ++i) {
 			const entry = this.entries[i];
 			if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, a)
-				&& gxGpuPhysicalVramRectsOverlap(entry.bounds, b)) {
+				&& gxGpuPhysicalVramRectsOverlap(entry.bounds, region)) {
 				const swap = a; a = b; b = swap;
 				break;
 			}
@@ -150,7 +161,7 @@ export class GxGpuDrawTargets {
 	}
 
 	drawBatch(geometry: GxGpuGeometry, batch: GxGpuPrimitiveBatch,
-		draw: (batch: GxGpuPrimitiveBatch, target: number, band: number, physical: GxGpuVramCopyRect) => void): void {
+		draw: (batch: GxGpuPrimitiveBatch, target: number, band: number, physical: GxGpuVramCopyRect, skip: number) => void): void {
 		const rect = batch.bounds, rows = this.physicalRows;
 		const firstBand = rect.top & ~(rows - 1);
 		// Keep one attachment for both bands. Selecting between them could
@@ -161,12 +172,17 @@ export class GxGpuDrawTargets {
 		physical.top = wrapped ? 0 : rect.top - firstBand;
 		physical.right = rect.right;
 		physical.bottom = wrapped ? rows : rect.bottom - firstBand;
-		this.select(physical);
+		if (this.select(physical, !wrapped && batch.clearIndices !== 0)) {
+			this.clear(this.current, batch.clearWord);
+			if (batch.clearIndices < batch.indexCount) draw(batch, this.current, firstBand, physical, batch.clearIndices);
+			this.markDrawn(physical);
+			return;
+		}
 		const end = batch.firstPrimitive + batch.primitiveCount;
 		for (let band = firstBand; band < rect.bottom; band += rows) {
 			physical.top = Math.max(rect.top, band) - band;
 			physical.bottom = Math.min(rect.bottom, band + rows) - band;
-			draw(batch, this.current, band, physical);
+			draw(batch, this.current, band, physical, 0);
 			const damage = this.damage;
 			for (let i = batch.firstPrimitive; i < end; ++i) {
 				const b = geometry.bounds[i];

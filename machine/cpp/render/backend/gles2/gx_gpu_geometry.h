@@ -55,9 +55,12 @@ struct GxGpuBatchState {
 struct GxGpuPrimitiveBatch {
 	GxGpuBatchState state;
 	GxGpuVramCopyRect bounds;
-	u32 firstPrimitive, primitiveCount;
+	u16 firstPrimitive, primitiveCount;
 	u32 firstIndex, indexCount;
-	u16 transferIndex;
+	// GP0(02) retains its opcode, so even a black clear has a nonzero word.
+	// clearIndices is the replaceable prefix of a proven full-coverage run.
+	u32 clearWord;
+	union { u16 clearIndices; u16 transferIndex; };
 	u8 vertexOffset;
 	bool readBarrier;
 };
@@ -81,6 +84,7 @@ struct GxGpuTextureRead {
 struct GxGpuGeometry {
 	static constexpr u32 kCapacity = GX_GPU_COMMAND_CAPACITY * 2u;
 	static constexpr u32 kVertexBytes = kCapacity * 4u * sizeof(GxGpuTexturedVertex);
+	static_assert(kCapacity * 6u < 65536u); // One quad per fill primitive.
 	static_assert(kVertexBytes / sizeof(GxGpuSolidVertex) <= 65536u);
 	alignas(32) std::array<std::byte, kVertexBytes> vertices;
 	alignas(32) std::array<u16, kCapacity * 12u> indices;

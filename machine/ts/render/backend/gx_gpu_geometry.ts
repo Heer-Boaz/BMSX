@@ -9,7 +9,7 @@ import {
 	GX_GPU_COMMAND_CAPACITY, GX_GPU_COMMAND_READ_VRAM_TO_CPU, GX_GPU_COMMAND_COPY_VRAM_TO_VRAM,
 	GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM, GX_GPU_COMMAND_DRAW_LINE, GX_GPU_COMMAND_DRAW_POLYLINE,
 	GX_GPU_COMMAND_DRAW_POLYGON, GX_GPU_COMMAND_DRAW_RECTANGLE, GX_GPU_COMMAND_FILL_RECTANGLE,
-	type GxGpuCommandBufferView,
+	GX_GPU_SKIPPED_LINE_NONE, type GxGpuCommandBufferView,
 } from '../../machine/devices/gx/gpu_command_buffer';
 import { GxGpuDirtyRegions, GxGpuVramCells } from './gx_gpu_dirty_regions';
 import { GxGpuVramCopyRect, gxGpuPhysicalVramRectsOverlap, includeGxGpuVramCopyRect } from './gx_gpu_vram_rect';
@@ -74,6 +74,10 @@ export class GxGpuPrimitiveBatch {
 	primitiveCount = 0;
 	firstIndex = 0;
 	indexCount = 0;
+	// The opcode keeps a black GP0(02) nonzero. Only the leading
+	// same-color indices of a full-coverage run can be replaced.
+	clearWord = 0;
+	clearIndices = 0;
 	transferIndex = 0;
 	vertexOffset = 0;
 	readBarrier = false;
@@ -236,7 +240,7 @@ export class GxGpuGeometry {
 	private coherentFetch = false;
 	private primitiveLimit = CAPACITY;
 
-	private admit(count: number): number {
+	private admit(count: number, fillWord = 0): number {
 		const draw = this.bounds[this.primitiveCount], state = this.state;
 		const textured = state.material === GxGpuMaterial.Textured;
 		const writes = this.writes, damage = this.damage;
@@ -273,11 +277,23 @@ export class GxGpuGeometry {
 			batch.primitiveCount = 0;
 			batch.firstIndex = this.indexCount;
 			batch.indexCount = 0;
+			batch.clearWord = fillWord;
+			batch.clearIndices = fillWord ? count : 0;
 			// A textured run following an odd number of solid vertices starts
 			// twelve bytes off stride. Bias attributes rather than pad or rebase.
 			batch.vertexOffset = textured ? this.vertexBytes % GX_GPU_TEXTURED_VERTEX_BYTES : 0;
 			batch.readBarrier = barrier;
 		} else {
+			// A GP0(02) run may consist of several strips. Require a filled
+			// rectangle after every join, then clear the same-color prefix.
+			if (batch.clearIndices) {
+				const b = batch.bounds;
+				const vertical = b.left === draw.left && b.right === draw.right && b.top <= draw.bottom && draw.top <= b.bottom;
+				const horizontal = b.top === draw.top && b.bottom === draw.bottom && b.left <= draw.right && draw.left <= b.right;
+				if (!fillWord || !(vertical || horizontal)) batch.clearIndices = 0;
+				else if (batch.clearIndices === batch.indexCount && batch.clearWord === fillWord)
+					batch.clearIndices += count;
+			}
 			includeGxGpuVramCopyRect(batch.bounds, draw);
 		}
 		++this.primitiveCount;
@@ -344,9 +360,9 @@ export class GxGpuGeometry {
 		this.words[i + 5] = this.clut;
 	}
 
-	private solidRectangle(draw: GxGpuVramCopyRect, color: number): void {
+	private solidRectangle(draw: GxGpuVramCopyRect, color: number, fill = false): void {
 		const i = this.vertexBytes >>> 2;
-		gxGpuWriteQuadIndices(this.indices, this.admit(6), this.vertexBytes / GX_GPU_SOLID_VERTEX_BYTES);
+		gxGpuWriteQuadIndices(this.indices, this.admit(6, fill ? color : 0), this.vertexBytes / GX_GPU_SOLID_VERTEX_BYTES);
 		this.solidVertex(i, draw.left, draw.top, color);
 		this.solidVertex(i + 3, draw.right, draw.top, color);
 		this.solidVertex(i + 6, draw.left, draw.bottom, color);
@@ -367,7 +383,7 @@ export class GxGpuGeometry {
 				draw.top = y;
 				draw.right = x + columns;
 				draw.bottom = y + rows;
-				this.solidRectangle(draw, color);
+				this.solidRectangle(draw, color, this.state.skippedLineParity === GX_GPU_SKIPPED_LINE_NONE);
 				x = 0;
 				remaining -= columns;
 			}

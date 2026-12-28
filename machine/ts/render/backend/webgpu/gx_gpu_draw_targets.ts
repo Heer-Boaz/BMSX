@@ -28,7 +28,8 @@ export class WebGpuGxGpuDrawTargets {
 	constructor(readonly backend: WebGPUBackend) {
 		const device = backend.device, rows = backend.gxGpuVramTextureRows;
 		this.stream = new GxGpuDrawStream(backend);
-		this.regions = new GxGpuDrawTargets(rows, this.allocate, this.copy);
+		this.regions = new GxGpuDrawTargets(rows, this.allocate, this.copy,
+			(index, word) => this.stream.beginPass(this.textures[index], word));
 		this.allocate(GX_GPU_DRAW_TARGET_COUNT, GX_GPU_VRAM_X_ADDRESS_PERIOD, rows);
 		const base = backend.textureView(this.textures[GX_GPU_DRAW_TARGET_COUNT]);
 		this.sourceLayout = device.createBindGroupLayout({

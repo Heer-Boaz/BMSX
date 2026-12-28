@@ -72,16 +72,21 @@ static GxGpuVramCopyRect allocationRegion(const GxGpuVramCopyRect& bounds) {
 		(bounds.right + 63) & ~63, (bounds.bottom + 63) & ~63};
 }
 
-void GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds) {
+bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 	++m_selections;
 	for (size_t i = 0; i < m_entries.size(); ++i) {
 		auto& entry = m_entries[i];
 		if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, bounds)) {
-			m_current = i; entry.used = ++m_clock; return;
+			m_current = i; entry.used = ++m_clock;
+			return overwrite && gxGpuPhysicalVramRectContains(bounds, entry.bounds);
 		}
 	}
-	const auto region = allocationRegion(bounds);
-	invalidate(region);
+	// A full overwrite can take ownership of exactly the cells it writes
+	// (e.g. 320x240), without importing the rest of the 64-aligned storage.
+	constexpr u32 cellMask = (1u << GxGpuVramCells::kShift) - 1u;
+	overwrite = overwrite && !((bounds.left | bounds.top | bounds.right | bounds.bottom) & cellMask);
+	const auto region = overwrite ? bounds : allocationRegion(bounds);
+	invalidate(region, overwrite);
 	m_current = !m_entries[0].valid ? 0 : (!m_entries[1].valid ? 1 : (m_entries[0].used <= m_entries[1].used ? 0 : 1));
 	auto& entry = m_entries[m_current];
 	if (entry.valid) materialize(entry);
@@ -90,10 +95,19 @@ void GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds) {
 	// use of each axis in this slot. A smaller area needs no glTexImage2D
 	// and publishes neither the unused columns nor the unused rows.
 	if (entry.color.width < width || entry.color.height < height)
-		allocate(entry, std::max(width, entry.color.width), std::max(height, entry.color.height));
+		allocate(entry, std::max((width + 63) & ~63, entry.color.width), std::max((height + 63) & ~63, entry.color.height));
 	entry.bounds = region; entry.valid = true; entry.used = ++m_clock;
-	copy(*m_base, entry.framebuffer, region.left, region.top, 0, 0, width, height);
+	if (!overwrite) copy(*m_base, entry.framebuffer, region.left, region.top, 0, 0, width, height);
 	++m_revision;
+	return overwrite;
+}
+
+void GxGpuDrawTargets::clear(u32 word) {
+	auto& draw = m_backend->drawState;
+	draw.bindFramebuffer(m_entries[m_current].framebuffer);
+	draw.disable(GLES2Capability::ScissorTest);
+	glClearColor(((word >> 3u) & 31u) / 31.0f, ((word >> 11u) & 31u) / 31.0f, ((word >> 19u) & 31u) / 31.0f, 0.0f);
+	glClear(GL_COLOR_BUFFER_BIT);
 }
 
 void GxGpuDrawTargets::selectCopy(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord) {
@@ -120,11 +134,12 @@ void GxGpuDrawTargets::selectCopy(u32 x, u32 y, u32 width, u32 height, u32 yAddr
 		a.top = first.top;
 		b.bottom = last.bottom;
 	}
-	// A larger resident covering a but only part of b would be evicted
-	// while selecting b. Replace it first, before either strip is written.
+	// Even the padding in b's allocation could evict a 16-aligned
+	// resident covering a. Replace it before either strip is written.
+	const auto region = allocationRegion(b);
 	for (const auto& entry : m_entries) {
 		if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, a)
-			&& gxGpuPhysicalVramRectsOverlap(entry.bounds, b)) {
+			&& gxGpuPhysicalVramRectsOverlap(entry.bounds, region)) {
 			std::swap(a, b);
 			break;
 		}
@@ -149,10 +164,11 @@ void GxGpuDrawTargets::synchronizeSource(GxGpuDirtyRegions& demand) {
 	demand.clear();
 }
 
-void GxGpuDrawTargets::invalidate(const GxGpuVramCopyRect& bounds) {
+void GxGpuDrawTargets::invalidate(const GxGpuVramCopyRect& bounds, bool overwrite) {
 	for (auto& entry : m_entries) {
 		if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(entry.bounds, bounds)) continue;
-		materialize(entry);
+		if (overwrite && gxGpuPhysicalVramRectContains(bounds, entry.bounds)) entry.dirty.clear();
+		else materialize(entry);
 		entry.valid = false;
 		++m_revision;
 	}

@@ -30,7 +30,7 @@ struct GxGpuVramCells {
 	}
 };
 
-// Drawing-cache allocations are 64-aligned. Each cell belongs to exactly
+// Drawing-cache owners are cell-aligned. Each cell belongs to exactly
 // one backing surface and can be copied in full, including untouched words.
 class GxGpuDirtyRegions {
 public:

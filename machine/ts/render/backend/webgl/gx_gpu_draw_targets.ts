@@ -27,7 +27,8 @@ export class WebGLGxGpuDrawTargets {
 			this.framebuffers.push(backend.createRenderTarget(texture) as WebGLFramebuffer);
 		}
 		gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB5_A1, GX_GPU_VRAM_X_ADDRESS_PERIOD, backend.gxGpuVramTextureRows);
-		this.regions = new GxGpuDrawTargets(backend.gxGpuVramTextureRows, this.allocate.bind(this), this.copy.bind(this));
+		this.regions = new GxGpuDrawTargets(backend.gxGpuVramTextureRows,
+			this.allocate.bind(this), this.copy.bind(this), this.clear.bind(this));
 	}
 
 	destroy(): void {
@@ -74,6 +75,13 @@ export class WebGLGxGpuDrawTargets {
 			else gl.disable(gl.SCISSOR_TEST);
 			this.scissor = scissor;
 		}
+	}
+
+	private clear(target: number, word: number): void {
+		const gl = this.backend.gl;
+		this.bindDraw(target, false);
+		gl.clearColor(((word >>> 3) & 31) / 31, ((word >>> 11) & 31) / 31, ((word >>> 19) & 31) / 31, 0);
+		gl.clear(gl.COLOR_BUFFER_BIT);
 	}
 
 	private copy(source: number, target: number, sx: number, sy: number, x: number, y: number, width: number, height: number): void {

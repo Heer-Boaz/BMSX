@@ -30,7 +30,10 @@ export class GxGpuDrawStream {
 	private readonly transferBuffer: GPUBuffer;
 	private readonly quadIndexBuffer: GPUBuffer;
 	private readonly buffers: GPUCommandBuffer[] = [];
-	private readonly attachment: GPURenderPassColorAttachment = { view: null, loadOp: 'load', storeOp: 'store' };
+	private readonly clearColor = { r: 0, g: 0, b: 0, a: 0 };
+	private readonly attachment: GPURenderPassColorAttachment = {
+		view: null, loadOp: 'load', storeOp: 'store', clearValue: this.clearColor,
+	};
 	private readonly passDescriptor: GPURenderPassDescriptor = { colorAttachments: [this.attachment] };
 	private readonly retired: GPUTexture[] = [];
 	private encoder: GPUCommandEncoder = null;
@@ -83,19 +86,27 @@ export class GxGpuDrawStream {
 		else texture.destroy();
 	}
 
+	beginPass(texture: GPUTexture, clearWord: number): void {
+		const encoder = this.outsidePass();
+		this.attachment.view = this.backend.textureView(texture);
+		this.attachment.loadOp = clearWord ? 'clear' : 'load';
+		if (clearWord) {
+			// RGB5 words occupy the high bits of RGBA8; GP0(02) clears bit 15.
+			this.clearColor.r = (clearWord & 0xf8) / 255;
+			this.clearColor.g = ((clearWord >>> 8) & 0xf8) / 255;
+			this.clearColor.b = ((clearWord >>> 16) & 0xf8) / 255;
+		}
+		this.pass = encoder.beginRenderPass(this.passDescriptor);
+		this.target = texture;
+		this.boundPipeline = null;
+		this.boundSource = null;
+		this.boundVertices = null;
+		this.scissored = false;
+	}
+
 	private bind(texture: GPUTexture, pipeline: GPURenderPipeline, source: GPUBindGroup,
 		vertices: GPUBuffer, offset: number, indices: GPUBuffer): GPURenderPassEncoder {
-		if (texture !== this.target) {
-			const encoder = this.outsidePass();
-			this.attachment.view = this.backend.textureView(texture);
-			this.pass = encoder.beginRenderPass(this.passDescriptor);
-			this.pass.setVertexBuffer(1, this.instanceBuffer);
-			this.target = texture;
-			this.boundPipeline = null;
-			this.boundSource = null;
-			this.boundVertices = null;
-			this.scissored = false;
-		}
+		if (texture !== this.target) this.beginPass(texture, 0);
 		const pass = this.pass;
 		if (pipeline !== this.boundPipeline) {
 			pass.setPipeline(pipeline);
@@ -106,6 +117,7 @@ export class GxGpuDrawStream {
 			this.boundSource = source;
 		}
 		if (vertices !== this.boundVertices || offset !== this.vertexOffset) {
+			if (!this.boundVertices) pass.setVertexBuffer(1, this.instanceBuffer);
 			pass.setVertexBuffer(0, vertices, offset);
 			if (vertices !== this.boundVertices) pass.setIndexBuffer(indices, 'uint16');
 			this.boundVertices = vertices;
@@ -125,7 +137,7 @@ export class GxGpuDrawStream {
 	}
 
 	drawBatch(texture: GPUTexture, source: GPUBindGroup, pipeline: GPURenderPipeline, second: GPURenderPipeline,
-		batch: GxGpuPrimitiveBatch, target: GxGpuVramCopyRect, band: number, physical: GxGpuVramCopyRect): void {
+		batch: GxGpuPrimitiveBatch, target: GxGpuVramCopyRect, band: number, physical: GxGpuVramCopyRect, skip: number): void {
 		if (this.drawCount === this.drawCapacity) this.submit();
 		const pass = this.bind(texture, pipeline, source, this.vertexBuffer, batch.vertexOffset, this.indexBuffer);
 		pass.setScissorRect(physical.left - target.left, physical.top - target.top,
@@ -141,7 +153,7 @@ export class GxGpuDrawStream {
 			data[offset + 14] = gxGpuTextureWindowOrX(window);
 			data[offset + 15] = gxGpuTextureWindowOrY(window);
 		}
-		pass.drawIndexed(batch.indexCount, 1, batch.firstIndex, 0, index);
+		pass.drawIndexed(batch.indexCount - skip, 1, batch.firstIndex + skip, 0, index);
 		if (second) {
 			pass.setPipeline(second);
 			this.boundPipeline = second;
