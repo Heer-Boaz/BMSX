@@ -18,7 +18,7 @@
 	X(glGenTextures) X(glGetAttribLocation) X(glGetIntegerv) X(glGetProgramInfoLog) X(glGetProgramiv) \
 	X(glGetShaderInfoLog) X(glGetShaderiv) X(glGetString) X(glGetUniformLocation) X(glIsEnabled) X(glLinkProgram) \
 	X(glPixelStorei) X(glReadPixels) X(glRenderbufferStorage) X(glScissor) X(glShaderSource) X(glTexImage2D) \
-	X(glTexParameteri) X(glTexSubImage2D) X(glUniform1f) X(glUniform1i) X(glUniform2f) X(glUniform2i) X(glUniform3f) \
+	X(glTexParameteri) X(glTexSubImage2D) X(glUniform1f) X(glUniform1i) X(glUniform2f) X(glUniform2i) X(glUniform3f) X(glUniform3i) \
 	X(glUniform4f) X(glUniform4i) X(glUniform4iv) X(glUseProgram) X(glVertexAttribPointer) X(glViewport)
 
 namespace bmsx {
@@ -96,6 +96,7 @@ extern GLFunctions gl;
 #define glUniform2f ::bmsx::gl.glUniform2f
 #define glUniform2i ::bmsx::gl.glUniform2i
 #define glUniform3f ::bmsx::gl.glUniform3f
+#define glUniform3i ::bmsx::gl.glUniform3i
 #define glUniform4f ::bmsx::gl.glUniform4f
 #define glUniform4i ::bmsx::gl.glUniform4i
 #define glUniform4iv ::bmsx::gl.glUniform4iv
