@@ -55,7 +55,10 @@ void bmsx_frame_pacer_lock_vblank(BmsxFramePacer* pacer, uint64_t vblank_ns, uin
 	// stream holds one extra refresh per thousand, rather than running fast.
 	const int64_t period = (int64_t)refresh_period_ns;
 	const int64_t residual = (int64_t)frame_ns - period;
-	if (!pacer->phase_locked) pacer->display_error_ns = 0;
+	if (!pacer->phase_locked) {
+		pacer->display_error_ns = 0;
+		pacer->present_margin_ns = 2000000;
+	}
 	pacer->display_error_ns += residual;
 	int64_t next = (int64_t)pacer->next_deadline_ns - residual;
 	if (pacer->display_error_ns >= period / 2) {
@@ -65,8 +68,7 @@ void bmsx_frame_pacer_lock_vblank(BmsxFramePacer* pacer, uint64_t vblank_ns, uin
 
 	// DuckStation's vblank phase loop: snap once, then track the shortest
 	// phase error at 1/8 gain with a maximum slew of 1/64 refresh.
-	const int64_t lead_ns = 2000000;
-	int64_t error = ((int64_t)vblank_ns - lead_ns - next) % period;
+	int64_t error = ((int64_t)vblank_ns - pacer->present_margin_ns - next) % period;
 	if (!pacer->phase_locked) {
 		// The first page may already be queued. Advancing its successor
 		// across a vblank would leave the double buffer a frame behind.
@@ -83,6 +85,12 @@ void bmsx_frame_pacer_lock_vblank(BmsxFramePacer* pacer, uint64_t vblank_ns, uin
 	// time has already used up that slot. Run its guest work, but skip
 	// the presentation so the next frame is not also one refresh late.
 	pacer->flip_overdue = pacer->phase_locked && (int64_t)vblank_ns > next + error;
+	// A confirmed late page also increases the lead by one millisecond,
+	// up to a quarter refresh. Apply it through the same bounded slew.
+	if (pacer->flip_overdue && pacer->present_margin_ns < period / 4) {
+		pacer->present_margin_ns += 1000000;
+		if (pacer->present_margin_ns > period / 4) pacer->present_margin_ns = period / 4;
+	}
 	pacer->phase_locked = true;
 	pacer->next_deadline_ns = (uint64_t)(next + error);
 }

@@ -8,6 +8,7 @@ typedef struct BmsxFramePacer {
 	uint64_t next_deadline_ns;
 	uint64_t previous_frame_start_ns;
 	int64_t display_error_ns;
+	int64_t present_margin_ns;
 	bool has_previous_frame;
 	bool phase_locked;
 	bool flip_overdue;

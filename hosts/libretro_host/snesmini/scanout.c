@@ -272,6 +272,9 @@ uint64_t snesmini_scanout_vblank_ns(void) {
 void snesmini_scanout_wait_flip(void) {
 	Scanout* scanout = &g_scanout;
 	if (!atomic_load_explicit(&scanout->pending, memory_order_acquire)) return;
+	// Drawing into VRAM does not depend on the scanout page. Let the
+	// Mali finish that pass while disp2 still owns the other page.
+	scanout->flush();
 	const uint64_t start_ns = monotonic_ns();
 	pthread_mutex_lock(&scanout->lock);
 	while (atomic_load_explicit(&scanout->pending, memory_order_relaxed)) {
