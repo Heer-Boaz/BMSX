@@ -3,6 +3,7 @@
 #include "machine/devices/gx/gpu_command_storage.h"
 #include "render/backend/software/gx_gpu_blocks.h"
 #include "render/backend/software/gx_gpu_state.h"
+#include "render/backend/software/gx_gpu_vram.h"
 
 #include <algorithm>
 #include <bit>
@@ -47,6 +48,7 @@ struct TrianglePlanes {
 	std::array<u32, GX_GPU_TRIANGLE_COLOR_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES> rgb{};
 };
 
+template<bool Interpolate>
 void setupSpans(GxGpuTriangleSpans& spans, const TrianglePlanes& planes,
 	Edge left, Edge right, i32 y, i32 bottom, i32 firstX, i32 lastX, i32 skippedLineParity) {
 	const auto& uv = planes.uv;
@@ -80,12 +82,13 @@ void setupSpans(GxGpuTriangleSpans& spans, const TrianglePlanes& planes,
 		const i32 x0 = std::max(firstX, static_cast<i32>(left.value >> 32));
 		const i32 x1 = std::min(lastX, static_cast<i32>(right.value >> 32));
 		if (x0 >= x1) continue;
-		const u32 x = static_cast<u32>(x0) & ~7u;
 		const u32 row = spans.count++;
 		spans.edges[row] = {
-			static_cast<u16>(x0), static_cast<u16>((x1 - x + 7u) >> 3u),
+			static_cast<u16>(x0), static_cast<u16>(x1),
 			static_cast<u16>((0xffu << (((x1 - 1) & 7) + 1)) & 0xffu), static_cast<u16>(y),
 		};
+		if constexpr (!Interpolate) continue;
+		const u32 x = static_cast<u32>(x0) & ~7u;
 #if defined(__ARM_NEON)
 		vst1q_u32(spans.uvrg[row].data(), vmlaq_n_u32(uvrg, dx, x));
 #else
@@ -131,10 +134,6 @@ void drawTriangle(GxGpuSoftwareState& software, const GxGpuCommandStorage& comma
 			b.color & 255u, (b.color >> 8u) & 255u, (b.color >> 16u) & 255u,
 			c.color & 255u, (c.color >> 8u) & 255u, (c.color >> 16u) & 255u};
 		gxGpuTriangleAttributePlane(rgb.data(), 0, GX_GPU_TRIANGLE_COLOR_COMPONENTS, determinant, a.x, a.y, b.x, b.y, c.x, c.y);
-	} else if (!(state & GX_BLOCK_TEXTURE)) {
-		for (u32 channel = 0; channel < 3; ++channel) {
-			rgb[channel] = ((a.color >> (channel * 8u)) & 255u) << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
-		}
 	}
 	const u32 flatColor = (state & (GX_BLOCK_MODULATE | GX_BLOCK_SHADE)) == GX_BLOCK_MODULATE ? a.color & 0xffffffu : 0u;
 	if (b.y < a.y) std::swap(a, b);
@@ -149,8 +148,12 @@ void drawTriangle(GxGpuSoftwareState& software, const GxGpuCommandStorage& comma
 	auto emit = [&](const Vertex& from, const Vertex& to, i32 first, i32 end) {
 		const Edge major{a, c, first};
 		const Edge minor{from, to, first};
-		setupSpans(spans, planes, majorLeft ? major : minor, majorLeft ? minor : major,
-			first, end, left, right, skipped);
+		const auto& leftEdge = majorLeft ? major : minor;
+		const auto& rightEdge = majorLeft ? minor : major;
+		if (state & (GX_BLOCK_TEXTURE | GX_BLOCK_SHADE))
+			setupSpans<true>(spans, planes, leftEdge, rightEdge, first, end, left, right, skipped);
+		else
+			setupSpans<false>(spans, planes, leftEdge, rightEdge, first, end, left, right, skipped);
 	};
 	if (top < b.y) emit(a, b, top, std::min(b.y, bottom));
 	if (b.y < bottom) emit(b, c, std::max(top, b.y), bottom);
@@ -176,8 +179,10 @@ void drawTriangle(GxGpuSoftwareState& software, const GxGpuCommandStorage& comma
 void drawGxGpuSoftwarePolygon(GxGpuSoftwareState& software, const GxGpuCommandStorage& commands, size_t index) {
 	const u32 start = commands.commandWordStart[index];
 	const u32 record = commands.commandDrawIndex[index];
+	const u32 color = commands.words[start] & 0xffffffu;
 	const u32 state = gxGpuBlockState(commands.commandOpcode[index], commands.commandDrawModeWord[index],
-		commands.commandMaskBitModeWord[index], true);
+		commands.commandMaskBitModeWord[index], true, color);
+	if (!(state & (GX_BLOCK_TEXTURE | GX_BLOCK_SHADE))) software.triangle.solid = gxGpuSoftwareRgb888WordToRgb555(color);
 	const u32 offset = commands.commandDrawingOffsetWord[index];
 	const i32 dx = gxGpuSigned11(offset);
 	const i32 dy = gxGpuDrawingOffsetY(offset);

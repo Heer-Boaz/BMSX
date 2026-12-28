@@ -323,8 +323,7 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 	const bool indexed = textured && format < GX_GPU_TEXTURE_MODE_DIRECT16 && !dot;
 	auto& blocks = software.blocks;
 	if (indexed) {
-		u32 state = gxGpuBlockState(opcode, mode, mask, false);
-		if (!modulate) state &= ~GX_BLOCK_MODULATE;
+		const u32 state = gxGpuBlockState(opcode, mode, mask, false, color);
 		blocks.select(software, gxGpuIndexedSpriteStages[state], modulate ? color : 0u, mask);
 	} else if (blocks.count) blocks.flush(software);
 

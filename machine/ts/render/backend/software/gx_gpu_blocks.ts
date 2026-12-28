@@ -39,21 +39,24 @@ export const enum GxGpuBlockState {
 	Sprite = 1024,
 }
 
-export function gxGpuBlockState(opcode: number, drawMode: number, maskBitMode: number, polygon: boolean): number {
+export function gxGpuBlockState(opcode: number, drawMode: number, maskBitMode: number, polygon: boolean, color: number): number {
 	let state = gxGpuMaskBitCheckBeforeDraw(maskBitMode) ? GxGpuBlockState.CheckMask : 0;
 	if (gxGpuCommandSemiTransparencyEnabled(opcode)) {
 		state |= GxGpuBlockState.Blend | (gxGpuDrawModeTransparencyMode(drawMode) << GxGpuBlockState.BlendShift);
 	}
 	const textured = gxGpuCommandTextureEnabled(opcode);
-	const raw = textured && gxGpuCommandRawTextureEnabled(opcode);
+	const gouraud = polygon && gxGpuCommandGouraud(opcode);
+	// A neutral factor produces 8 * texel before the GX 0..7 dither.
+	// Unlike signed PSX dither, it cannot change the high five bits.
+	const raw = textured && (gxGpuCommandRawTextureEnabled(opcode) || (!gouraud && color === 0x808080));
 	if (textured) {
 		state |= GxGpuBlockState.Texture | (gxGpuDrawModeTextureMode(drawMode) << GxGpuBlockState.TextureShift);
 		if (!raw) state |= GxGpuBlockState.Modulate;
 	}
-	if (polygon) {
-		if (!raw && gxGpuCommandGouraud(opcode)) state |= GxGpuBlockState.Shade;
+	if (polygon && !raw) {
+		if (gouraud) state |= GxGpuBlockState.Shade;
 		if (gxGpuDitheredPolygon(drawMode, opcode)) state |= GxGpuBlockState.Dither;
-	} else {
+	} else if (!polygon) {
 		state |= GxGpuBlockState.Sprite;
 	}
 	return state;
@@ -122,14 +125,37 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 	const swizzled = (state >>> GxGpuBlockState.TextureShift & 3) < GX_GPU_TEXTURE_MODE_DIRECT16;
 	const direct = !textured && (state & (GxGpuBlockState.Blend | GxGpuBlockState.CheckMask)) === 0;
 	const dx = spans.dx;
+	const flat = !textured && !shaded;
 	for (let row = 0; row < spans.count; ++row) {
 		const x = spans.left[row] & ~7;
 		const y = spans.y[row];
 		const target = gxGpuSoftwareVramIndex(software, x, y);
-		const count = spans.blocks[row];
+		// A solid span needs no interpolators. Only masked and blended
+		// spans enter the block buffer, in the same order as Gouraud spans.
+		const phase = spans.left[row] - x;
+		if (flat && direct) {
+			software.vram.fill(spans.solid | queue.mask, target + phase, target + spans.right[row] - x);
+			continue;
+		}
+		const count = (spans.right[row] - x + 7) >>> 3;
 		const attr = row * 4;
 		const firstBlock = direct ? 0 : queue.reserve(software, count);
-		let drawMask = (1 << (spans.left[row] & 7)) - 1;
+		let drawMask = (1 << phase) - 1;
+		if (flat) {
+			const first = firstBlock * GX_GPU_BLOCK_PIXELS;
+			const end = first + count * GX_GPU_BLOCK_PIXELS;
+			queue.pixels.fill(spans.solid, first, end);
+			queue.samples.fill(0, first + phase, first + spans.right[row] - x);
+			if (phase) queue.samples.fill(0xffff, first, first + phase);
+			if (spans.rightMask[row]) queue.samples.fill(0xffff, first + spans.right[row] - x, end);
+			for (let i = 0; i < count; ++i) {
+				if (i + 1 === count) drawMask |= spans.rightMask[row];
+				queue.target[firstBlock + i] = target + i * GX_GPU_BLOCK_PIXELS;
+				queue.drawMask[firstBlock + i] = drawMask;
+				drawMask = 0;
+			}
+			continue;
+		}
 		for (let i = 0; i < count; ++i) {
 			if (i + 1 === count) drawMask |= spans.rightMask[row];
 			const offset = target + i * GX_GPU_BLOCK_PIXELS;

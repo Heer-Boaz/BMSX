@@ -11,7 +11,7 @@ struct GxGpuSoftwareState;
 
 struct GxGpuTriangleSpan {
 	u16 left;
-	u16 blocks;
+	u16 right;
 	u16 rightMask;
 	u16 y;
 };
@@ -25,6 +25,7 @@ struct GxGpuTriangleSpans {
 	std::array<u32, GX_GPU_MAX_PRIMITIVE_HEIGHT> blue;
 	Attributes dx;
 	u32 blueDx;
+	u16 solid;
 	u32 count;
 };
 

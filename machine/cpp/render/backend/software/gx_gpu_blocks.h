@@ -76,19 +76,22 @@ enum GxGpuBlockState : u32 {
 
 // The four GP0 blend modes and the two indexed/direct formats are independent
 // axes of the stage table. Keep unused state out of the batching key.
-inline u32 gxGpuBlockState(u32 opcode, u32 drawMode, u32 maskBitMode, bool polygon) {
+inline u32 gxGpuBlockState(u32 opcode, u32 drawMode, u32 maskBitMode, bool polygon, u32 color) {
 	u32 state = gxGpuMaskBitCheckBeforeDraw(maskBitMode) ? GX_BLOCK_CHECK_MASK : 0u;
 	if (gxGpuCommandSemiTransparencyEnabled(opcode)) {
 		state |= GX_BLOCK_BLEND | (gxGpuDrawModeTransparencyMode(drawMode) << GX_BLOCK_BLEND_SHIFT);
 	}
 	const bool textured = gxGpuCommandTextureEnabled(opcode);
-	const bool raw = textured && gxGpuCommandRawTextureEnabled(opcode);
+	const bool gouraud = polygon && gxGpuCommandGouraud(opcode);
+	// A neutral factor produces 8 * texel before the GX 0..7 dither.
+	// Unlike signed PSX dither, it cannot change the high five bits.
+	const bool raw = textured && (gxGpuCommandRawTextureEnabled(opcode) || (!gouraud && color == 0x808080u));
 	if (textured) {
 		state |= GX_BLOCK_TEXTURE | (gxGpuDrawModeTextureMode(drawMode) << GX_BLOCK_TEXTURE_SHIFT);
 		if (!raw) state |= GX_BLOCK_MODULATE;
 	}
-	if (polygon) {
-		if (!raw && gxGpuCommandGouraud(opcode)) state |= GX_BLOCK_SHADE;
+	if (polygon && !raw) {
+		if (gouraud) state |= GX_BLOCK_SHADE;
 		if (gxGpuDitheredPolygon(drawMode, opcode)) state |= GX_BLOCK_DITHER;
 	}
 	return state;

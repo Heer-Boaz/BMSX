@@ -53,20 +53,48 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 	const auto& dx = spans.dx;
 	const u32 maskX = cache.andX, maskY = cache.andY;
 	const u32 origin = cache.directX, pitch = cache.directStride;
+	constexpr bool flat = !Textured && !Shaded;
+	const u16 solid = flat ? spans.solid : 0u;
 	for (u32 row = 0; row < spans.count; ++row) {
 		const auto& edge = spans.edges[row];
-		const u32 length = edge.blocks;
 		const u32 x = edge.left & ~7u;
 		const u32 y = edge.y;
 		const u32 target = static_cast<u32>(gxGpuSoftwareVramIndex(software, x, y));
+		// gpu_neon's unshaded, untextured setup: one packed color per
+		// primitive, and no interpolators or scratch traffic on direct spans.
+		if constexpr (flat && Direct) {
+			u16* begin = software.vram.data() + target + (edge.left - x);
+			std::fill_n(begin, edge.right - edge.left, static_cast<u16>(solid | queue.mask));
+			continue;
+		}
+		const u32 length = (edge.right - x + 7u) >> 3u;
 		auto* blocks = Direct ? queue.data.data() : queue.reserve(software, length);
+		u32 drawMask = (1u << (edge.left & 7u)) - 1u;
+		if constexpr (flat && !Direct) {
+			for (u32 i = 0; i < length; ++i) {
+				if (i + 1 == length) drawMask |= edge.rightMask;
+				auto& block = blocks[i];
+				block.target = target + i * GX_GPU_BLOCK_PIXELS;
+				block.drawMask = drawMask;
+				std::fill_n(block.pixels, GX_GPU_BLOCK_PIXELS, solid);
+#if defined(__ARM_NEON)
+				vst1q_u16(block.samples, blockMask(drawMask));
+#elif defined(__SSE2__)
+				_mm_store_si128(reinterpret_cast<__m128i*>(block.samples), blockMask(drawMask));
+#else
+				for (u32 lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane)
+					block.samples[lane] = (drawMask & (1u << lane)) ? 0xffffu : 0u;
+#endif
+				drawMask = 0;
+			}
+			continue;
+		}
 		const auto& attr = spans.uvrg[row];
 #if defined(__ARM_NEON) || defined(__SSE2__)
 		AttributeLanes u(attr[0], dx[0]), v(attr[1], dx[1]);
 		AttributeLanes r(attr[2], dx[2]), g(attr[3], dx[3]), b(spans.blue[row], spans.blueDx);
 		const auto dither = ditherLanes(x, y);
 #endif
-		u32 drawMask = (1u << (edge.left & 7u)) - 1u;
 		for (u32 i = 0; i < length; ++i) {
 			if constexpr (!Textured) {
 				if (i + 1 == length) drawMask |= edge.rightMask;
@@ -326,9 +354,9 @@ constexpr auto blockHandler() {
 	constexpr bool blend = State & GX_BLOCK_BLEND;
 	constexpr bool check = State & GX_BLOCK_CHECK_MASK;
 	constexpr bool direct = !blend && !check;
-	constexpr bool modulate = State & GX_BLOCK_MODULATE;
+	constexpr bool modulate = textured && (State & GX_BLOCK_MODULATE);
 	constexpr bool shaded = (State & GX_BLOCK_SHADE) && (!textured || modulate);
-	constexpr bool dither = (State & GX_BLOCK_DITHER) && (!textured || modulate);
+	constexpr bool dither = (State & GX_BLOCK_DITHER) && (shaded || modulate);
 	constexpr u32 mode = (State >> GX_BLOCK_TEXTURE_SHIFT) & 3u;
 	constexpr u32 blendMode = blend ? (State >> GX_BLOCK_BLEND_SHIFT) & 3u : 0u;
 	GxGpuBlockStages output{noStage, noStage, noStage};
@@ -342,7 +370,7 @@ constexpr auto blockHandler() {
 		constexpr bool swizzle = textured && mode < GX_GPU_TEXTURE_MODE_DIRECT16;
 		if constexpr (textured) output.texture = swizzle ? textureIndexedBlocks<mode> : textureDirectBlocks;
 		return GxGpuTriangleHandler{
-			setupTriangleBlocks<textured, shaded && textured, dither, swizzle, direct && !textured>,
+			setupTriangleBlocks<textured, shaded, dither, swizzle, direct && !textured>,
 			output,
 		};
 	}

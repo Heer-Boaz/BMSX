@@ -106,6 +106,27 @@ check('polygons', [
 		.fill(16, 32, 48, 32, 16, 16, 16).gp0(0x2aa0647c, ...QUAD).peek([40, 24], [46, 24])
 		.gp0(0xe6000001, 0x28a0647c, ...QUAD).peek([45, 25]),
 		[0x518f, 0x518f, 0x1882, 0x1882, 0x1882, 0x6a11, 0x1882, 0xd18f]],
+	['flat quads ignore dither, keep both clip edges and blend each colour over the preceding one', s => s
+		.fill(16, 0, 0, 0, 8, 32, 3).poke(8, 9, 0x8002).area(5, 8, 19, 10)
+		// (15, 11, 9) always truncates to (1, 1, 1), including at dither phases 1..7.
+		.gp0(0xe1000620, 0xe6000001, 0x28090b0f, at(2, 8), at(24, 8), at(2, 9), at(24, 9),
+			0xe6000002, 0x2a090b0f, at(2, 9), at(24, 9), at(2, 11), at(24, 11),
+			0x2a000017, at(6, 9), at(11, 9), at(6, 10), at(11, 10))
+		.peek(...row(8, 4, 5, 6, 15, 19, 20), ...row(9, 4, 5, 6, 8, 10, 11, 19, 20), [8, 10]),
+		[2, 0x8421, 0x8421, 0x8421, 0x8421, 2, 2, 0x423, 0x425, 0x8002, 0x425, 0x423, 0x423, 2, 0x423]],
+	['neutral flat modulation leaves every dither phase unchanged; a gain one lower can still dither', s => s
+		.poke(0, 64, 0x0421).area(0, 0, 31, 15).gp0(0xe1000600,
+			0x2c808080, at(0, 0), 0x4000, at(8, 0), 0x01004000, at(0, 4), 0x4000, at(8, 4), 0x4000,
+			0x2c7f7f7f, at(0, 4), 0x4000, at(8, 4), 0x01004000, at(0, 8), 0x4000, at(8, 8), 0x4000)
+		.peek(...row(0, 0, 1, 2, 3), ...row(1, 0, 1, 2, 3), ...row(4, 0, 1, 2, 3)),
+		[0x421, 0x421, 0x421, 0x421, 0x421, 0x421, 0x421, 0x421, 0, 0x421, 0x421, 0x421]],
+	['neutral flat gain keeps zero and STP distinct and a neutral first vertex does not cancel Gouraud', s => s
+		.fill(8, 0, 0, 16, 0, 16, 2).poke(0, 64, 0x8003).poke(1, 64, 0).poke(2, 64, 7).poke(0, 65, 16)
+		.area(0, 0, 31, 23).gp0(0xe1000620, 0xe6000001,
+			0x2e808080, at(16, 0), 0x4000, at(24, 0), 0x01204008, at(16, 2), 0x4000, at(24, 2), 0x4008,
+			0xe6000000, 0x34808080, at(0, 16), 0x4100, 0, at(8, 16), 0x01004100, 0x808080, at(0, 20), 0x4100)
+		.peek(...row(0, 16, 17, 18), ...row(16, 0, 4, 7)),
+		[0x8004, 1, 0x8007, 16, 8, 2]],
 	['a Gouraud triangle interpolates its corner colours; a colour word is not a command', s => s
 		.gp0(0xe1000400).area(40, 24, 44, 28).gp0(0x30c8280a, at(40, 24), 0xe12878fa, at(44, 24), 0xe250c832, at(40, 28)).peek([41, 25]).status(0x7ff),
 		[0x418a, 0x400]],

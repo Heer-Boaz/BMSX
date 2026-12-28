@@ -27,7 +27,7 @@ import {
 	gxGpuTextureV,
 	gxGpuVertexY,
 } from '../gx_gpu_render_rules';
-import { GX_GPU_BLOCK_PIXELS, GxGpuBlockState, gxGpuBlockState, type GxGpuBlockBuffer } from './gx_gpu_blocks';
+import { GX_GPU_BLOCK_PIXELS, gxGpuBlockState, type GxGpuBlockBuffer } from './gx_gpu_blocks';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 import { gxGpuSoftwareTextureOffset } from './gx_gpu_texture_cache';
 import {
@@ -213,8 +213,7 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 	const indexed = textured && format < GX_GPU_TEXTURE_MODE_DIRECT16 && !dot;
 	const blocks = software.blocks;
 	if (indexed) {
-		let state = gxGpuBlockState(opcode, mode, mask, false);
-		if (!modulate) state &= ~GxGpuBlockState.Modulate;
+		const state = gxGpuBlockState(opcode, mode, mask, false, color);
 		blocks.select(software, state, modulate ? color : 0, mask);
 	} else if (blocks.count) blocks.flush(software);
 
