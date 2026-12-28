@@ -25,8 +25,14 @@ void gxGpuSoftwareTransferRun(u16* target, const u8* source, u32 count, u16 chec
 		using namespace gx_gpu_block_detail;
 		while (remaining >= GX_GPU_BLOCK_PIXELS) {
 			const u32 x = Reverse ? remaining - GX_GPU_BLOCK_PIXELS : count - remaining;
-			PixelLanes pixels;
-			std::memcpy(&pixels, source + x * sizeof(u16), sizeof(pixels));
+			// A byte load also covers odd-width GP0 rows without bouncing
+			// the source words through the integer registers and stack.
+			const auto* bytes = source + x * sizeof(u16);
+#if defined(__ARM_NEON)
+			const auto pixels = vreinterpretq_u16_u8(vld1q_u8(bytes));
+#else
+			const auto pixels = _mm_loadu_si128(reinterpret_cast<const __m128i*>(bytes));
+#endif
 			writeBlock<false, false, 0>(target + x, pixels, PixelLanes{}, protect, mask, 0u);
 			remaining -= GX_GPU_BLOCK_PIXELS;
 		}
