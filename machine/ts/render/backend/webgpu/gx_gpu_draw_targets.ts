@@ -1,5 +1,5 @@
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
-import { GX_GPU_DRAW_TARGET_COUNT, GxGpuDrawTargets } from '../gx_gpu_draw_targets';
+import { GX_GPU_DISPLAY_TARGET, GX_GPU_DRAW_TARGET_COUNT, GxGpuDrawTargets } from '../gx_gpu_draw_targets';
 import type { WebGPUBackend } from './backend';
 import { GxGpuDrawStream } from './gx_gpu_stream';
 
@@ -11,7 +11,7 @@ export const GX_GPU_CHECK_MASK: GPUBlendState = { color: MASK_TEST, alpha: MASK_
 export class WebGpuGxGpuDrawTargets {
 	readonly stream: GxGpuDrawStream;
 	readonly regions: GxGpuDrawTargets;
-	readonly textures = new Array<GPUTexture>(GX_GPU_DRAW_TARGET_COUNT + 1);
+	readonly textures = new Array<GPUTexture>(GX_GPU_DISPLAY_TARGET + 1);
 	readonly sourceLayout: GPUBindGroupLayout;
 	readonly source: GPUBindGroup;
 	readonly readLayout: GPUBindGroupLayout;
@@ -29,7 +29,7 @@ export class WebGpuGxGpuDrawTargets {
 		const device = backend.device, rows = backend.gxGpuVramTextureRows;
 		this.stream = new GxGpuDrawStream(backend);
 		this.regions = new GxGpuDrawTargets(rows, this.allocate, this.copy,
-			(index, word) => this.stream.beginPass(this.textures[index], word));
+			(index, word) => this.stream.beginPass(this.textures[index], word), this.swapDisplay);
 		this.allocate(GX_GPU_DRAW_TARGET_COUNT, GX_GPU_VRAM_X_ADDRESS_PERIOD, rows);
 		const base = backend.textureView(this.textures[GX_GPU_DRAW_TARGET_COUNT]);
 		this.sourceLayout = device.createBindGroupLayout({
@@ -54,6 +54,13 @@ export class WebGpuGxGpuDrawTargets {
 			usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
 				| GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
 		});
+		if (index !== GX_GPU_DISPLAY_TARGET) this.readGroup = null;
+	};
+
+	private readonly swapDisplay = (index: number): void => {
+		const held = this.textures[index];
+		this.textures[index] = this.textures[GX_GPU_DISPLAY_TARGET];
+		this.textures[GX_GPU_DISPLAY_TARGET] = held;
 		this.readGroup = null;
 	};
 

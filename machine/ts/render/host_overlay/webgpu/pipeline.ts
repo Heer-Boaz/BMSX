@@ -1,5 +1,6 @@
 import type { WebGPUBackend } from '../../backend/webgpu/backend';
 import type { GxGpuDrawStream } from '../../backend/webgpu/gx_gpu_stream';
+import { GX_GPU_DISPLAY_SHADER, type GxGpuDisplay } from '../../backend/webgpu/gx_gpu_display';
 import type { Host2DPipelineState } from '../../presentation_chain';
 import { HostAtlasTextures, type HostAtlas } from '../atlas';
 import { HostBitmapTextures } from '../bitmap';
@@ -33,7 +34,8 @@ export class WebGPUHostOverlay {
 	private readonly viewport = new Float32Array(4);
 	private meshes: WebGPUHostMeshScenes;
 
-	constructor(private readonly backend: WebGPUBackend, private readonly commands: GxGpuDrawStream) {
+	constructor(private readonly backend: WebGPUBackend, private readonly commands: GxGpuDrawStream,
+		private readonly display: GxGpuDisplay) {
 		const device = backend.device, visibility = GPUShaderStage.FRAGMENT;
 		const atlasLayout = device.createBindGroupLayout({ entries: [
 			{ binding: 0, visibility, texture: {} },
@@ -41,7 +43,10 @@ export class WebGPUHostOverlay {
 			{ binding: 2, visibility, sampler: {} },
 		] });
 		this.imageLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility, texture: {} }] });
-		this.uniformLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: {} }] });
+		this.uniformLayout = device.createBindGroupLayout({ entries: [
+			{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: {} },
+			{ binding: 1, visibility, buffer: { hasDynamicOffset: true } },
+		] });
 		this.pipeline = device.createRenderPipeline({
 			label: 'webgpu_host_overlay',
 			layout: device.createPipelineLayout({ bindGroupLayouts: [atlasLayout, this.imageLayout, this.uniformLayout] }),
@@ -67,7 +72,7 @@ export class WebGPUHostOverlay {
 				],
 			},
 			fragment: {
-				module: device.createShaderModule({ code: fragment }),
+				module: device.createShaderModule({ code: GX_GPU_DISPLAY_SHADER + fragment }),
 				targets: [{ format: backend.canvasFormat, blend: {
 					color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
 					alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
@@ -125,7 +130,10 @@ export class WebGPUHostOverlay {
 				usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
 			});
 			layer.uniforms = device.createBindGroup({ layout: this.uniformLayout,
-				entries: [{ binding: 0, resource: { buffer: layer.buffer, size: viewport.byteLength } }] });
+				entries: [
+					{ binding: 0, resource: { buffer: layer.buffer, size: viewport.byteLength } },
+					{ binding: 1, resource: this.display.binding },
+				] });
 		}
 		const scaleX = state.width / state.overlayWidth, scaleY = state.height / state.overlayHeight;
 		viewport[0] = state.overlayWidth;
@@ -157,7 +165,7 @@ export class WebGPUHostOverlay {
 		const layer = this.layers[index], stream = layer.stream, clip = layer.clip;
 		if (!stream.count) return;
 		pass.setPipeline(this.pipeline);
-		pass.setBindGroup(2, layer.uniforms);
+		pass.setBindGroup(2, layer.uniforms, this.display.offset, 0, 1);
 		pass.setVertexBuffer(0, layer.buffer, this.viewport.byteLength);
 		pass.setVertexBuffer(1, layer.buffer, this.viewport.byteLength + stream.count * HOST_OVERLAY_INSTANCE_FLOAT_BYTES);
 		let image: GPUBindGroup, atlas: HostAtlas;

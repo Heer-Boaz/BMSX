@@ -15,7 +15,7 @@ struct CRTUniforms {
 };
 
 @group(0) @binding(0) var u_texture: texture_2d<f32>;
-@group(0) @binding(1) var u_sampler: sampler;
+@group(0) @binding(1) var<uniform> u_view: GxDisplayView;
 @group(1) @binding(0) var<uniform> u: CRTUniforms;
 @group(1) @binding(1) var u_noise: texture_2d<f32>;
 @group(1) @binding(2) var u_noiseSampler: sampler;
@@ -40,15 +40,15 @@ struct Beam {
 }
 
 fn beam(input: Beam, grain: f32) -> vec4f {
-	let center = textureSampleLevel(u_texture, u_sampler, input.uv, 0.0).rgb;
+	let center = gxSampleDisplay(u_texture, u_view, input.uv);
 	var color = center;
 	if (u.enableColorBleed != 0.0) { color += u.colorBleed; }
 
 	// The horizontal beam and colour separation share their source taps.
 	var edge = 0.0;
 	if (u.enableBlur != 0.0 || u.enableFringing != 0.0 || u.enableScanlines != 0.0 || u.enableAperture != 0.0) {
-		let left = textureSampleLevel(u_texture, u_sampler, input.leftUv, 0.0).rgb;
-		let right = textureSampleLevel(u_texture, u_sampler, input.rightUv, 0.0).rgb;
+		let left = gxSampleDisplay(u_texture, u_view, input.leftUv);
+		let right = gxSampleDisplay(u_texture, u_view, input.rightUv);
 		let blurred = (left + right) * 0.25 + center * 0.5;
 		edge = smoothstep(0.01, 0.05, abs(dot(center - blurred, LUMA)));
 		if (u.enableBlur != 0.0) { color = mix(color, blurred, u.blurIntensity * (1.0 - 0.75 * edge)); }

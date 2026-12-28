@@ -8,6 +8,7 @@ import type { WebGPUBackend } from './backend';
 import { WebGpuGxGpuDrawTargets } from './gx_gpu_draw_targets';
 import { GxGpuRasterPrograms } from './gx_gpu_raster_program';
 import { GxGpuReadback } from './gx_gpu_readback';
+import { GxGpuDisplay } from './gx_gpu_display';
 import { GxGpuScanout } from './gx_gpu_scanout';
 import { WebGpuGxGpuTransfer } from './gx_gpu_transfer';
 
@@ -17,6 +18,7 @@ export class WebGpuGxGpuState {
 	readonly raster: GxGpuRasterPrograms;
 	readonly transfer: WebGpuGxGpuTransfer;
 	readonly readback: GxGpuReadback;
+	readonly display: GxGpuDisplay;
 	readonly scanout: GxGpuScanout;
 	vramSerial = 0n;
 	processedCommandSerial = 0;
@@ -30,6 +32,7 @@ export class WebGpuGxGpuState {
 		this.raster = new GxGpuRasterPrograms(this.targets);
 		this.transfer = new WebGpuGxGpuTransfer(this.targets, this.inputReads);
 		this.readback = new GxGpuReadback(this.targets, this.transfer);
+		this.display = new GxGpuDisplay(this.targets);
 		this.scanout = new GxGpuScanout(this.targets);
 	}
 
@@ -62,6 +65,7 @@ export class WebGpuGxGpuState {
 
 	dispose(): void {
 		this.readback.dispose();
+		this.display.dispose();
 		this.scanout.dispose();
 		this.transfer.dispose();
 		this.targets.dispose();

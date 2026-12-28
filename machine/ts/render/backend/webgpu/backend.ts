@@ -38,7 +38,7 @@ export class WebGPUBackend implements GPUBackend {
 
 	initializePresentation(): void {
 		this.gxGpuState = new WebGpuGxGpuState(this);
-		this.display = new WebGPUDisplay(this);
+		this.display = new WebGPUDisplay(this, this.gxGpuState.display);
 	}
 
 	releasePresentation(): void {
@@ -93,11 +93,13 @@ export class WebGPUBackend implements GPUBackend {
 		texture.destroy();
 	}
 
-	async readColorTexture(texture: GPUTexture, width: number, height: number): Promise<Uint8Array<ArrayBuffer>> {
+	async readColorTexture(texture: GPUTexture, state: GxGpuPipelineState): Promise<Uint8Array<ArrayBuffer>> {
+		const { width, height } = state;
 		const stride = width * 4, bytesPerRow = (stride + 255) & ~255;
 		const buffer = this.device.createBuffer({ size: bytesPerRow * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
 		try {
 			const encoder = this.device.createCommandEncoder();
+			texture = this.gxGpuState.display.capture(encoder, texture, state);
 			encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow }, { width, height });
 			this.device.queue.submit([encoder.finish()]);
 			await buffer.mapAsync(GPUMapMode.READ);
@@ -118,15 +120,31 @@ export class WebGPUBackend implements GPUBackend {
 		this.layers = 0;
 	}
 
-	executeGxGpuPresentation(output: GxGpuDeviceOutput, _state: GxGpuPipelineState, target: GPUTexture | null): void {
+	executeGxGpuPresentation(output: GxGpuDeviceOutput, state: GxGpuPipelineState, commit: boolean, quantize: boolean): GPUTexture | null {
 		const gx = this.gxGpuState;
+		if (commit) gx.targets.regions.pinnedDisplay = -1;
 		recordGxGpuVramCommands(gx, output, output.commandBuffer.presentCommandCount);
-		if (target !== null) gx.scanout.draw(target, output.pcrtcScanout);
+		if (!commit) return null;
+		const scanout = output.pcrtcScanout;
+		if (scanout.outputWidth === state.width && scanout.outputHeight === state.height) {
+			const texture = gx.display.select(scanout, quantize);
+			if (texture !== null) return texture;
+		}
+		gx.display.release();
+		const target = (state.target ??= this.createColorTexture(state.width, state.height, false)) as GPUTexture;
+		gx.scanout.draw(target, scanout);
+		return target;
+	}
+
+	releaseGxGpuDisplay(): void {
+		this.gxGpuState.display.release();
 	}
 
 	renderDeviceQuantize(state: DeviceQuantizePipelineState): void {
-		this.deviceQuantize ??= new WebGPUDeviceQuantize(this);
-		this.deviceQuantize.draw(this.gxGpuState.targets.stream.outsidePass(), state);
+		const gx = this.gxGpuState;
+		this.deviceQuantize ??= new WebGPUDeviceQuantize(this, gx.display);
+		this.deviceQuantize.draw(gx.targets.stream.outsidePass(), state);
+		gx.display.release();
 	}
 
 	presentTexture(texture: GPUTexture): void {
@@ -138,7 +156,7 @@ export class WebGPUBackend implements GPUBackend {
 	}
 
 	renderHost2D(state: Host2DPipelineState, frame: HostOverlayFrame): void {
-		this.overlay ??= new WebGPUHostOverlay(this, this.gxGpuState.targets.stream);
+		this.overlay ??= new WebGPUHostOverlay(this, this.gxGpuState.targets.stream, this.gxGpuState.display);
 		this.overlay.prepare(this.layers++, state, frame);
 	}
 

@@ -1,4 +1,5 @@
 import type { WebGPUBackend } from '../../../backend/webgpu/backend';
+import { GX_GPU_DISPLAY_SHADER, type GxGpuDisplay } from '../../../backend/webgpu/gx_gpu_display';
 import type { CRTPipelineState } from '../../../presentation_chain';
 import { crtNoiseTextureBytes, CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT } from '../noise';
 import crtFragment from './shaders/crt.frag.wgsl';
@@ -9,9 +10,6 @@ import fullscreenVertex from '../../webgpu/shaders/fullscreen.vert.wgsl';
 type CRT = { pipeline: GPURenderPipeline; effects: GPUBindGroup };
 
 export class WebGPUDisplay {
-	private readonly sourceLayout: GPUBindGroupLayout;
-	private readonly sampler: GPUSampler;
-	private readonly sources = new WeakMap<GPUTexture, GPUBindGroup>();
 	private readonly plain: GPURenderPipeline;
 	private readonly variants = new Array<CRT>(2);
 	private vertex: GPUShaderModule;
@@ -22,25 +20,20 @@ export class WebGPUDisplay {
 	private readonly values = new Float32Array(20);
 	private source: GPUBindGroup;
 
-	constructor(private readonly backend: WebGPUBackend) {
+	constructor(private readonly backend: WebGPUBackend, private readonly display: GxGpuDisplay) {
 		const device = backend.device;
-		this.sourceLayout = device.createBindGroupLayout({ entries: [
-			{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
-			{ binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
-		] });
-		this.sampler = device.createSampler();
 		this.plain = device.createRenderPipeline({
 			label: 'webgpu_present',
-			layout: device.createPipelineLayout({ bindGroupLayouts: [this.sourceLayout] }),
+			layout: device.createPipelineLayout({ bindGroupLayouts: [this.display.layout] }),
 			vertex: { module: device.createShaderModule({ code: fullscreenVertex }) },
-			fragment: { module: device.createShaderModule({ code: presentFragment }), targets: [{ format: backend.canvasFormat }] },
+			fragment: { module: device.createShaderModule({ code: GX_GPU_DISPLAY_SHADER + presentFragment }), targets: [{ format: backend.canvasFormat }] },
 		});
 	}
 
 	private createCRT(noise: boolean): CRT {
 		const backend = this.backend, device = backend.device;
 		this.vertex ??= device.createShaderModule({ code: crtVertex });
-		this.fragment ??= device.createShaderModule({ code: crtFragment });
+		this.fragment ??= device.createShaderModule({ code: GX_GPU_DISPLAY_SHADER + crtFragment });
 		this.uniforms ??= device.createBuffer({ size: this.values.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 		const bindings: GPUBindGroupLayoutEntry[] = [
 			{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
@@ -56,7 +49,7 @@ export class WebGPUDisplay {
 		const layout = device.createBindGroupLayout({ entries: bindings });
 		const pipeline = device.createRenderPipeline({
 			label: 'webgpu_crt',
-			layout: device.createPipelineLayout({ bindGroupLayouts: [this.sourceLayout, layout] }),
+			layout: device.createPipelineLayout({ bindGroupLayouts: [this.display.layout, layout] }),
 			vertex: { module: this.vertex },
 			fragment: { module: this.fragment, entryPoint: noise ? 'noisy' : 'main', targets: [{ format: backend.canvasFormat }] },
 		});
@@ -65,15 +58,7 @@ export class WebGPUDisplay {
 
 	prepare(texture: GPUTexture, crt?: CRTPipelineState): void {
 		const backend = this.backend, device = backend.device;
-		let source = this.sources.get(texture);
-		if (!source) {
-			source = device.createBindGroup({ layout: this.sourceLayout, entries: [
-				{ binding: 0, resource: backend.textureView(texture) },
-				{ binding: 1, resource: this.sampler },
-			] });
-			this.sources.set(texture, source);
-		}
-		this.source = source;
+		this.source = this.display.source(texture);
 		if (!crt) {
 			this.crt = null;
 			return;
@@ -106,7 +91,7 @@ export class WebGPUDisplay {
 
 	draw(pass: GPURenderPassEncoder): void {
 		pass.setPipeline(this.crt ? this.crt.pipeline : this.plain);
-		pass.setBindGroup(0, this.source);
+		pass.setBindGroup(0, this.source, this.display.offset, 0, 1);
 		if (this.crt) pass.setBindGroup(1, this.crt.effects);
 		pass.draw(3);
 	}

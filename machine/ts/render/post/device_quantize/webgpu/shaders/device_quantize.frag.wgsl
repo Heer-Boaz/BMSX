@@ -1,5 +1,6 @@
 @group(0) @binding(0) var u_texture: texture_2d<f32>;
-@group(0) @binding(1) var u_quantize_lut: texture_2d<f32>;
+@group(0) @binding(1) var<uniform> u_view: GxDisplayView;
+@group(1) @binding(0) var u_quantize_lut: texture_2d<f32>;
 
 const BAYER_4X4 = array<u32, 16>(
 	0u, 8u, 2u, 10u,
@@ -17,7 +18,7 @@ fn bayer4x4Raw(pixel: vec2<u32>) -> u32 {
 fn main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
 	let logicalPixel = vec2<u32>(position.xy);
 	let threshold = i32(bayer4x4Raw(logicalPixel));
-	let color = textureLoad(u_texture, logicalPixel, 0).rgb;
+	let color = gxDisplayColor(u_texture, u_view, logicalPixel);
 	let inputByte = vec3<i32>(color * 255.0 + vec3<f32>(0.5));
 	return vec4<f32>(
 		textureLoad(u_quantize_lut, vec2<i32>(inputByte.r, threshold), 0).r,

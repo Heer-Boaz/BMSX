@@ -2,6 +2,7 @@
 @group(0) @binding(1) var host_sampler: sampler;
 @group(0) @binding(2) var glyph_sampler: sampler;
 @group(1) @binding(0) var frame_texture: texture_2d<f32>;
+@group(2) @binding(1) var<uniform> game_view: GxDisplayView;
 
 struct FragmentInput {
 	@location(0) texcoord: vec2<f32>,
@@ -17,7 +18,7 @@ fn main(input: FragmentInput) -> @location(0) vec4<f32> {
 		texel = textureSampleLevel(host_atlas, host_sampler, input.texcoord, 0.0);
 	}
 	if (input.texture_kind == 2u) {
-		texel = vec4<f32>(textureSampleLevel(frame_texture, host_sampler, input.texcoord, 0.0).rgb, 1.0);
+		texel = vec4<f32>(gxSampleDisplay(frame_texture, game_view, input.texcoord), 1.0);
 	}
 	if (input.texture_kind == 3u) {
 		texel = textureSampleLevel(frame_texture, host_sampler, input.texcoord, 0.0);

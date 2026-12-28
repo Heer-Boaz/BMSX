@@ -40,6 +40,5 @@ fn fs_main(circuit: Circuit) -> @location(0) vec4f {
 	}
 	let address = (sy * pitch + sx) & addressMask;
 	let pixel = gxVramPixel(vec2u(address % pitch, address / pitch));
-	let rgb = (pixel.rgb << vec3u(3u)) | (pixel.rgb >> vec3u(2u));
-	return vec4f(vec3f(rgb) / 255.0, f32(pixel.a | circuit.field.z));
+	return vec4f(gxDisplayRGB(pixel.rgb), f32(pixel.a | circuit.field.z));
 }

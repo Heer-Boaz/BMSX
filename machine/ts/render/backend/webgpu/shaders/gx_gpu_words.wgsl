@@ -13,3 +13,7 @@ fn gxPixel(rgb: vec3u, mask: u32) -> vec4f {
 fn gxWord(color: vec4u) -> u32 {
 	return color.r | (color.g << 5u) | (color.b << 10u) | (color.a << 15u);
 }
+
+fn gxDisplayRGB(rgb: vec3u) -> vec3f {
+	return vec3f((rgb << vec3u(3u)) | (rgb >> vec3u(2u))) / 255.0;
+}
