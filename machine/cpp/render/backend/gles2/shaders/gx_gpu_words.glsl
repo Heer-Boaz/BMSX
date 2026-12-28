@@ -10,24 +10,6 @@ ivec2 gxRgb5WordBytes(vec4 pixel) {
 		color.g / 8 + color.b * 4 + int(pixel.a) * 128);
 }
 
-// Software scanout uploads RGBA nibbles, most significant first.
-// Keep bytes separate: fragment integers need only the GLES2 minimum range.
-ivec2 gxWordBytes(vec4 rawPixel) {
-	ivec4 n = ivec4(rawPixel * 15.0 + 0.5);
-	return ivec2(n.b * 16 + n.a, n.r * 16 + n.g);
-}
-
-ivec3 decodeRgb555To5(ivec2 word) {
-	return ivec3(word.x - (word.x / 32) * 32,
-		word.x / 32 + (word.y - (word.y / 4) * 4) * 8,
-		(word.y / 4) - (word.y / 128) * 32);
-}
-
-ivec4 rgb555Pixel(ivec2 word) {
-	ivec3 color5 = decodeRgb555To5(word);
-	return ivec4(color5 * 8 + color5 / 4, word.y / 128 != 0 ? 128 : 0);
-}
-
 // A Q12 attribute accumulator has 20 bits. Vertex attributes carry its two
 // ten-bit limbs; base-32 products below never exceed 2014, even at Y=2047.
 vec4 gxSplitPlane(vec2 words) {
