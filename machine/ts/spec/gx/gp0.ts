@@ -81,6 +81,16 @@ export function gxGpuSigned11(value: number): number {
 	return (raw & 0x400) !== 0 ? raw - 0x800 : raw;
 }
 
+// Unlike polygon and line vertices, the rectangle origin wraps to 11 bits
+// after adding E5, before clipping for either timing or rasterization.
+export function gxGpuRectangleX(xy: number, offset: number): number {
+	return gxGpuSigned11(xy + offset);
+}
+
+export function gxGpuRectangleY(xy: number, offset: number): number {
+	return gxGpuSigned11((xy >>> 16) + (offset >>> 11));
+}
+
 export function gxGpuDrawingAreaLeft(topLeftWord: number, bottomRightWord: number): number {
 	const left = topLeftWord & 0x3ff;
 	return left <= (bottomRightWord & 0x3ff) ? left : 0;

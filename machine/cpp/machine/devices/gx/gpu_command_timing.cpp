@@ -143,8 +143,8 @@ i64 rectangleTicks(
 	u8 skippedLineParity) {
 	const u32 width = rectangleSize & 0xffffu;
 	const u32 height = rectangleSize >> 16u;
-	const i32 x = gxGpuSigned11(positionWord) + gxGpuSigned11(drawingOffsetWord);
-	const i32 y = gxGpuSigned11(positionWord >> 16u) + gxGpuSigned11(drawingOffsetWord >> 11u);
+	const i32 x = gxGpuRectangleX(positionWord, drawingOffsetWord);
+	const i32 y = gxGpuRectangleY(positionWord, drawingOffsetWord);
 	const i32 areaLeft = static_cast<i32>(gxGpuDrawingAreaLeft(drawingAreaTopLeftWord, drawingAreaBottomRightWord));
 	const i32 areaTop = static_cast<i32>(gxGpuDrawingAreaTop(drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord));
 	const i32 areaRight = static_cast<i32>(gxGpuDrawingAreaRightExclusive(drawingAreaTopLeftWord, drawingAreaBottomRightWord));

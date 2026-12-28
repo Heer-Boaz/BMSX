@@ -5,7 +5,8 @@ import {
 	gxGpuDrawingAreaLeft,
 	gxGpuDrawingAreaRightExclusive,
 	gxGpuDrawingAreaTop,
-	gxGpuSigned11,
+	gxGpuRectangleX,
+	gxGpuRectangleY,
 } from 'bmsx-spec/gx/gp0';
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import { GX_GPU_SKIPPED_LINE_NONE, type GxGpuCommandBufferView } from '../../../machine/devices/gx/gpu_command_buffer';
@@ -14,7 +15,6 @@ import {
 	gxGpuCommandRawTextureEnabled,
 	gxGpuCommandSemiTransparencyEnabled,
 	gxGpuCommandTextureEnabled,
-	gxGpuDrawingOffsetY,
 	gxGpuDrawModeTextureMode,
 	gxGpuDrawModeTextureRectangleXFlip,
 	gxGpuDrawModeTextureRectangleYFlip,
@@ -23,7 +23,6 @@ import {
 	gxGpuMaskBitSetWhileDrawing,
 	gxGpuTextureU,
 	gxGpuTextureV,
-	gxGpuVertexY,
 } from '../gx_gpu_render_rules';
 import { GX_GPU_BLOCK_PIXELS, gxGpuBlockRightMask, gxGpuBlockState, type GxGpuBlockBuffer } from './gx_gpu_blocks';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
@@ -183,8 +182,8 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 	const xy = commands.words[start + 1];
 	const size = commands.drawRectangleSize[commands.commandDrawIndex[index]];
 	const offset = commands.commandDrawingOffsetWord[index];
-	const x = gxGpuSigned11(offset + xy);
-	const y = gxGpuSigned11(gxGpuDrawingOffsetY(offset) + gxGpuVertexY(xy));
+	const x = gxGpuRectangleX(xy, offset);
+	const y = gxGpuRectangleY(xy, offset);
 	const ext = commands.commandVramYAddressExtensionWord[index];
 	const tl = commands.commandDrawingAreaTopLeftWord[index];
 	const br = commands.commandDrawingAreaBottomRightWord[index];

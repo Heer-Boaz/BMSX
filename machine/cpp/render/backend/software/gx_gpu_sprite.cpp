@@ -295,8 +295,8 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 	const u32 xy = commands.words[start + 1u];
 	const u32 size = commands.drawRectangleSize[commands.commandDrawIndex[index]];
 	const u32 offset = commands.commandDrawingOffsetWord[index];
-	const i32 x = gxGpuSigned11(offset + xy);
-	const i32 y = gxGpuSigned11(gxGpuDrawingOffsetY(offset) + gxGpuVertexY(xy));
+	const i32 x = gxGpuRectangleX(xy, offset);
+	const i32 y = gxGpuRectangleY(xy, offset);
 	const u32 ext = commands.commandVramYAddressExtensionWord[index];
 	const u32 tl = commands.commandDrawingAreaTopLeftWord[index];
 	const u32 br = commands.commandDrawingAreaBottomRightWord[index];

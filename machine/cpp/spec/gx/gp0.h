@@ -83,6 +83,16 @@ inline i32 gxGpuSigned11(u32 value) {
 	return (raw & 0x400) != 0 ? raw - 0x800 : raw;
 }
 
+// Unlike polygon and line vertices, the rectangle origin wraps to 11 bits
+// after adding E5, before clipping for either timing or rasterization.
+inline i32 gxGpuRectangleX(u32 xy, u32 offset) {
+	return gxGpuSigned11(xy + offset);
+}
+
+inline i32 gxGpuRectangleY(u32 xy, u32 offset) {
+	return gxGpuSigned11((xy >> 16u) + (offset >> 11u));
+}
+
 inline u32 gxGpuDrawingAreaLeft(u32 topLeftWord, u32 bottomRightWord) {
 	const u32 left = topLeftWord & 0x3ffu;
 	return left <= (bottomRightWord & 0x3ffu) ? left : 0u;

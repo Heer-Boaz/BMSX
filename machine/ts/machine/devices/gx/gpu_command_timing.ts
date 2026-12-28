@@ -30,6 +30,8 @@ import {
 	gxGpuDrawingAreaRightExclusive,
 	gxGpuDrawingAreaTop,
 	gxGpuRectangleSize,
+	gxGpuRectangleX,
+	gxGpuRectangleY,
 	gxGpuSigned11,
 } from 'bmsx-spec/gx/gp0';
 import {
@@ -210,8 +212,8 @@ function rectangleTicks(
 ): number {
 	const width = rectangleSize & 0xffff;
 	const height = rectangleSize >>> 16;
-	const x = gxGpuSigned11(positionWord) + gxGpuSigned11(drawingOffsetWord);
-	const y = gxGpuSigned11(positionWord >>> 16) + gxGpuSigned11(drawingOffsetWord >>> 11);
+	const x = gxGpuRectangleX(positionWord, drawingOffsetWord);
+	const y = gxGpuRectangleY(positionWord, drawingOffsetWord);
 	const areaLeft = gxGpuDrawingAreaLeft(drawingAreaTopLeftWord, drawingAreaBottomRightWord);
 	const areaTop = gxGpuDrawingAreaTop(drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord);
 	const areaRight = gxGpuDrawingAreaRightExclusive(drawingAreaTopLeftWord, drawingAreaBottomRightWord);

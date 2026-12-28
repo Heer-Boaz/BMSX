@@ -578,6 +578,25 @@ check('fill, upload, readback and copy', [
 ]);
 
 check('control commands', [
+	['rectangle timing clips the signed 11-bit origin after adding E5, in both overflow directions', s => s
+		.area(0, 0, 1023, 511).gp0(0xe1000400, 0xe5200400)
+		// Start at a millisecond boundary. GP0(1Fh) waits for all drawing to finish.
+		.lua(`local time_ms<const>: *word = 0x08010228
+local function next_ms()
+	local before<const> = *time_ms
+	while *time_ms == before do end
+	return *time_ms
+end
+local first<const> = next_ms()`)
+		// (-1024,-1024) + (-1024,-1024) wraps to (0,0): 231410 GPU ticks, 3.42 ms.
+		.gp0(0x60000008, at(0x400, 0x400), at(960, 480), 0x1f000000)
+		.lua('while (*irq_flags & 0x40) == 0 do end').read('*time_ms - first')
+		.gp1(0x02000000).lua('*irq_ack = 0x40').gp0(0xe5180a01).lua('local second<const> = next_ms()')
+		// (1023,1023) + (513,769) wraps to (-512,-256): twice 448 x 224, 1.50 ms.
+		.gp0(0x60000010, at(1023, 1023), at(960, 480), 0x60000010, at(1023, 1023), at(960, 480), 0x1f000000)
+		.lua('while (*irq_flags & 0x40) == 0 do end').read('*time_ms - second')
+		.peek([0, 0], [447, 223], [448, 223], [447, 224], [959, 479]),
+		[3, 1, 2, 2, 1, 1, 1]],
 	['GPUREAD sees both sides of successive command drains before the next VBlank', s => s
 		.area(0, 0, 1023, 7).lua(`
 for y = 0, 7 do
