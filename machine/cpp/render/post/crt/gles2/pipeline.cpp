@@ -21,8 +21,6 @@ namespace bmsx {
 namespace CRTPipeline {
 namespace {
 
-constexpr bool kCRTVerboseLog = false;
-
 void logFramebufferDitherState() {
 	GLint red_bits = 0;
 	GLint green_bits = 0;
@@ -119,14 +117,6 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 	backend.drawState.useProgram(pipeline.program);
 	glUniform1i(pipeline.uniform_texture, GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 	glUniform1i(glGetUniformLocation(pipeline.program, "u_noise"), GLES2_TEXTURE_UNIT_CRT_NOISE);
-	if (kCRTVerboseLog) {
-		std::fprintf(stderr,
-						"[BMSX][GLES2][CRT] init program=%u attribs(pos=%d uv=%d) uniforms(res=%d srcTexel=%d noiseOffset=%d tex=%d)\n",
-						static_cast<unsigned>(pipeline.program), pipeline.attrib_pos,
-						pipeline.attrib_uv, pipeline.uniform_resolution,
-						pipeline.uniform_src_texel_x,
-						pipeline.uniform_noise_offset, pipeline.uniform_texture);
-	}
 }
 
 // The same channel taps serve every presentation scale.
@@ -228,14 +218,6 @@ void renderPresentGLES2State(OpenGLES2Backend& backend, PresentGLES2State& pipel
 
 void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, const CRTPipelineState& state) {
 	auto& program = crtProgram(backend, pipeline, state);
-	if (kCRTVerboseLog) {
-		auto* srcTex = OpenGLES2Backend::asTexture(state.colorTex);
-		std::fprintf(stderr,
-						"[BMSX][GLES2][CRT] render backbuffer_fbo=%u colorTex=%u size=%dx%d source=%dx%d\n",
-						static_cast<unsigned>(backend.backbuffer()),
-						static_cast<unsigned>(srcTex->id), state.width,
-						state.height, state.srcWidth, state.srcHeight);
-	}
 	beginFullscreenPostProcessDraw(
 		backend,
 		pipeline.quad,

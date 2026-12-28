@@ -1,4 +1,8 @@
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
+#else
+precision mediump float;
+#endif
 
 uniform sampler2D u_texture;
 uniform sampler2D u_noise;
@@ -11,6 +15,7 @@ varying vec2 v_texcoord;
 varying vec2 v_left;
 varying vec2 v_right;
 varying vec2 v_noiseUv;
+varying float v_triad;
 
 // The program owner supplies the seven effect switches at compile time.
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);
@@ -36,21 +41,22 @@ void main() {
 	// of each preceding effect. Beam and gap average to one unit of gain.
 	float lum = dot(color, LUMA);
 	float lit = smoothstep(0.015, 0.060, lum);
+	float beamWeight = (1.0 - edge) * lit;
 	float gain = 1.0;
 	if (u_enableScanlines) {
 		float beam = 1.0 - 2.0 * step(0.5, fract(gl_FragCoord.y * 0.5));
-		gain += beam * (0.036 + 0.028 * lum) * (1.0 - edge) * lit;
+		gain += beam * (0.036 + 0.028 * lum) * beamWeight;
 	}
 	if (u_enableNoise) {
 		vec2 grain = texture2D(u_noise, v_noiseUv).rg - vec2(0.5);
 		gain += dot(grain, vec2(0.65, 0.35)) * u_noiseIntensity * (1.0 - 0.8 * lum) * lit;
 	}
 	if (u_enableAperture) {
-		float triad = fract(gl_FragCoord.x / 3.0);
+		float triad = fract(v_triad);
 		float gb = step(1.0 / 3.0, triad);
 		float b = step(2.0 / 3.0, triad);
 		vec3 channel = vec3(1.0 - gb, gb - b, b);
-		float strength = 0.08 * (1.0 - edge) * sqrt(smoothstep(0.0, 0.25, lum));
+		float strength = 0.08 * beamWeight;
 		color *= 1.0 + strength * (channel * 2.0 - 1.0);
 	}
 	if (u_enableGlow) color += u_glowColor * (lum * lit);

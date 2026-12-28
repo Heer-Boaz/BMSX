@@ -110,8 +110,6 @@ void writeCRTPresenterState(const VideoPresenter& presenter, CRTPipelineState& c
 	crtState.width = static_cast<i32>(presenter.canvasSize.x);
 	crtState.height = static_cast<i32>(presenter.canvasSize.y);
 	crtState.srcWidth = static_cast<i32>(presenter.offscreenCanvasSize.x);
-	crtState.srcHeight = static_cast<i32>(presenter.offscreenCanvasSize.y);
-	crtState.scale = presenter.presentationScale();
 
 	const bool applyCrt = presenter.crt_postprocessing_enabled;
 	crtState.options.applyNoise = applyCrt && presenter.applyNoise;
