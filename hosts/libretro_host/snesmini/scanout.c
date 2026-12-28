@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <linux/fb.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -72,21 +73,11 @@ static void display_layer_console(unsigned* info, int display, int framebuffer) 
 	info[LAYER_INFO_CROP + 3] = variable.yres;
 }
 
-typedef enum BufferState {
-	BUFFER_FREE,
-	BUFFER_RENDERING,
-	BUFFER_QUEUED,
-	BUFFER_PRESENTING,
-	BUFFER_SCANNING,
-} BufferState;
-
 typedef struct ScanoutBuffer {
-	BufferState state;
 	int fd;
 	unsigned address;
 	MaliPixmap pixmap;
 	EGLImageKHR image;
-	EGLSyncKHR fence;
 } ScanoutBuffer;
 
 typedef struct Scanout {
@@ -96,9 +87,11 @@ typedef struct Scanout {
 	ScanoutBuffer buffers[SNESMINI_SCANOUT_BUFFERS];
 	unsigned console[LAYER_INFO_WORDS];
 	unsigned layer[LAYER_INFO_WORDS];
-	int queued;
-	int scanning;
-	SnesminiScanoutWindow queued_window;
+	// One flip in flight: Mali completes the page, then disp2 latches it.
+	atomic_bool pending;
+	EGLSyncKHR fence;
+	unsigned address;
+	SnesminiScanoutWindow window;
 	bool scaling;
 	bool stopping;
 	SnesminiScanoutStatistics statistics;
@@ -143,17 +136,13 @@ static void* present_main(void* argument) {
 	Scanout* scanout = &g_scanout;
 	pthread_mutex_lock(&scanout->lock);
 	for (;;) {
-		while (scanout->queued < 0 && !scanout->stopping) {
+		while (!atomic_load_explicit(&scanout->pending, memory_order_relaxed) && !scanout->stopping) {
 			pthread_cond_wait(&scanout->changed, &scanout->lock);
 		}
-		if (scanout->queued < 0) break;
-		const int index = scanout->queued;
-		ScanoutBuffer* buffer = &scanout->buffers[index];
-		const SnesminiScanoutWindow window = scanout->queued_window;
-		const EGLSyncKHR fence = buffer->fence;
-		buffer->fence = EGL_NO_SYNC_KHR;
-		buffer->state = BUFFER_PRESENTING;
-		scanout->queued = -1;
+		if (!atomic_load_explicit(&scanout->pending, memory_order_relaxed)) break;
+		const EGLSyncKHR fence = scanout->fence;
+		const SnesminiScanoutWindow window = scanout->window;
+		const unsigned address = scanout->address;
 		pthread_mutex_unlock(&scanout->lock);
 
 		const uint64_t wait_start_ns = monotonic_ns();
@@ -165,7 +154,7 @@ static void* present_main(void* argument) {
 		layer[LAYER_INFO_WINDOW + 1] = (unsigned)window.y;
 		layer[LAYER_INFO_WINDOW + 2] = (unsigned)window.width;
 		layer[LAYER_INFO_WINDOW + 3] = (unsigned)window.height;
-		layer[LAYER_INFO_ADDRESS] = buffer->address;
+		layer[LAYER_INFO_ADDRESS] = address;
 		if (scanout->scaling) {
 			display_layer_command(scanout->display, DISP_LAYER_SET_INFO, layer);
 		} else {
@@ -177,15 +166,13 @@ static void* present_main(void* argument) {
 		ioctl(scanout->framebuffer, FBIO_WAITFORVSYNC, &crtc);
 
 		pthread_mutex_lock(&scanout->lock);
-		if (scanout->scanning >= 0) scanout->buffers[scanout->scanning].state = BUFFER_FREE;
-		scanout->scanning = index;
-		buffer->state = BUFFER_SCANNING;
 		scanout->statistics.shown++;
 		scanout->statistics.fence_wait_ns += fence_wait_ns;
 		if (fence_wait_ns > scanout->statistics.fence_wait_max_ns) {
 			scanout->statistics.fence_wait_max_ns = fence_wait_ns;
 		}
-		pthread_cond_broadcast(&scanout->changed);
+		atomic_store_explicit(&scanout->pending, false, memory_order_release);
+		pthread_cond_signal(&scanout->changed);
 	}
 	pthread_mutex_unlock(&scanout->lock);
 	return NULL;
@@ -212,8 +199,6 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 	}
 	for (unsigned index = 0; index < SNESMINI_SCANOUT_BUFFERS; ++index) {
 		ScanoutBuffer* buffer = &scanout->buffers[index];
-		buffer->state = BUFFER_FREE;
-		buffer->fence = EGL_NO_SYNC_KHR;
 		buffer->fd = mali_create_pixmap(&buffer->pixmap, width, height, MALI_ARGB8888, &buffer->address);
 		if (buffer->fd < 0) host_fatal("ION scanout %ux%u failed: %s", width, height, strerror(errno));
 		buffer->image = scanout->create_image(scanout->egl, EGL_NO_CONTEXT, EGL_NATIVE_PIXMAP_KHR,
@@ -231,8 +216,6 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 	layer[LAYER_INFO_CROP + 1] = 0u;
 	layer[LAYER_INFO_CROP + 2] = width;
 	layer[LAYER_INFO_CROP + 3] = height;
-	scanout->queued = -1;
-	scanout->scanning = -1;
 	scanout->scaling = false;
 	scanout->stopping = false;
 	scanout->statistics = (SnesminiScanoutStatistics){0};
@@ -247,16 +230,18 @@ void snesmini_scanout_close(SnesminiScanoutStatistics* statistics) {
 	Scanout* scanout = &g_scanout;
 	pthread_mutex_lock(&scanout->lock);
 	scanout->stopping = true;
-	pthread_cond_broadcast(&scanout->changed);
+	pthread_cond_signal(&scanout->changed);
 	pthread_mutex_unlock(&scanout->lock);
 	pthread_join(scanout->thread, NULL);
 	pthread_cond_destroy(&scanout->changed);
 	pthread_mutex_destroy(&scanout->lock);
 	snesmini_scanout_restore_display();
+	// The last front page remains live up to the console's first scan.
+	unsigned crtc = 0;
+	ioctl(scanout->framebuffer, FBIO_WAITFORVSYNC, &crtc);
 	*statistics = scanout->statistics;
 	for (unsigned index = 0; index < SNESMINI_SCANOUT_BUFFERS; ++index) {
 		ScanoutBuffer* buffer = &scanout->buffers[index];
-		if (buffer->fence != EGL_NO_SYNC_KHR) scanout->destroy_sync(scanout->egl, buffer->fence);
 		scanout->destroy_image(scanout->egl, buffer->image);
 		close(buffer->fd);
 	}
@@ -265,39 +250,29 @@ void snesmini_scanout_close(SnesminiScanoutStatistics* statistics) {
 	scanout->framebuffer = scanout->display = -1;
 }
 
-unsigned snesmini_scanout_acquire(void) {
+void snesmini_scanout_wait_flip(void) {
 	Scanout* scanout = &g_scanout;
+	if (!atomic_load_explicit(&scanout->pending, memory_order_acquire)) return;
+	const uint64_t start_ns = monotonic_ns();
 	pthread_mutex_lock(&scanout->lock);
-	for (;;) {
-		for (unsigned index = 0; index < SNESMINI_SCANOUT_BUFFERS; ++index) {
-			if (scanout->buffers[index].state == BUFFER_FREE) {
-				scanout->buffers[index].state = BUFFER_RENDERING;
-				pthread_mutex_unlock(&scanout->lock);
-				return index;
-			}
-		}
+	while (atomic_load_explicit(&scanout->pending, memory_order_relaxed)) {
 		pthread_cond_wait(&scanout->changed, &scanout->lock);
 	}
+	pthread_mutex_unlock(&scanout->lock);
+	const uint64_t wait_ns = monotonic_ns() - start_ns;
+	scanout->statistics.page_wait_ns += wait_ns;
+	if (wait_ns > scanout->statistics.page_wait_max_ns) scanout->statistics.page_wait_max_ns = wait_ns;
 }
 
-void snesmini_scanout_queue(unsigned index, SnesminiScanoutWindow window) {
+void snesmini_scanout_flip(unsigned index, SnesminiScanoutWindow window) {
 	Scanout* scanout = &g_scanout;
 	const EGLSyncKHR fence = scanout->create_sync(scanout->egl, EGL_SYNC_FENCE_KHR, NULL);
 	scanout->flush();
 	pthread_mutex_lock(&scanout->lock);
-	if (scanout->queued >= 0) {
-		// The display has not taken the previous frame yet: the newer one replaces it.
-		ScanoutBuffer* replaced = &scanout->buffers[scanout->queued];
-		scanout->destroy_sync(scanout->egl, replaced->fence);
-		replaced->fence = EGL_NO_SYNC_KHR;
-		replaced->state = BUFFER_FREE;
-		scanout->statistics.replaced++;
-	}
-	ScanoutBuffer* buffer = &scanout->buffers[index];
-	buffer->fence = fence;
-	buffer->state = BUFFER_QUEUED;
-	scanout->queued = (int)index;
-	scanout->queued_window = window;
-	pthread_cond_broadcast(&scanout->changed);
+	scanout->address = scanout->buffers[index].address;
+	scanout->window = window;
+	scanout->fence = fence;
+	atomic_store_explicit(&scanout->pending, true, memory_order_relaxed);
+	pthread_cond_signal(&scanout->changed);
 	pthread_mutex_unlock(&scanout->lock);
 }

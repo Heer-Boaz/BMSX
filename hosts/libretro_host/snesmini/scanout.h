@@ -11,7 +11,7 @@
 // framebuffer is not scanned while the scanout is open, so its 1280x720 costs
 // no memory bandwidth. Layer 0 is the only layer this firmware composes.
 
-enum { SNESMINI_SCANOUT_BUFFERS = 3 };
+enum { SNESMINI_SCANOUT_BUFFERS = 2 };
 
 typedef struct SnesminiScanoutWindow {
 	int x;
@@ -22,7 +22,8 @@ typedef struct SnesminiScanoutWindow {
 
 typedef struct SnesminiScanoutStatistics {
 	uint64_t shown;
-	uint64_t replaced;
+	uint64_t page_wait_ns;
+	uint64_t page_wait_max_ns;
 	uint64_t fence_wait_ns;
 	uint64_t fence_wait_max_ns;
 } SnesminiScanoutStatistics;
@@ -31,9 +32,9 @@ typedef struct SnesminiScanoutStatistics {
 void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, void* images[SNESMINI_SCANOUT_BUFFERS]);
 // Stops presenting, shows the console framebuffer again and frees every buffer.
 void snesmini_scanout_close(SnesminiScanoutStatistics* statistics);
-// The buffer the next frame renders into.
-unsigned snesmini_scanout_acquire(void);
+// Do not write to the previous front page until the new one has latched.
+void snesmini_scanout_wait_flip(void);
 // Fences the GL commands issued so far and hands the buffer to the display.
-void snesmini_scanout_queue(unsigned buffer, SnesminiScanoutWindow window);
+void snesmini_scanout_flip(unsigned buffer, SnesminiScanoutWindow window);
 // Async-signal-safe: shows the console framebuffer again.
 void snesmini_scanout_restore_display(void);

@@ -87,7 +87,6 @@ typedef struct VideoPresenter {
 	unsigned scanout_width;
 	unsigned scanout_height;
 	unsigned scanout_buffer;
-	unsigned scanout_presented;
 	bool scanout_has_frame;
 	GLuint scanout_textures[SNESMINI_SCANOUT_BUFFERS];
 	GLuint scanout_framebuffers[SNESMINI_SCANOUT_BUFFERS];
@@ -439,11 +438,12 @@ static void scanout_close(void) {
 	SnesminiScanoutStatistics statistics;
 	snesmini_scanout_close(&statistics);
 	fprintf(stderr,
-			"[libretro-host] scanout %ux%u shown=%llu replaced=%llu fence_wait_avg_us=%llu fence_wait_max_us=%llu\n",
+			"[libretro-host] scanout %ux%u shown=%llu page_wait_avg_us=%llu page_wait_max_us=%llu fence_wait_avg_us=%llu fence_wait_max_us=%llu\n",
 			presenter->scanout_width,
 			presenter->scanout_height,
 			(unsigned long long)statistics.shown,
-			(unsigned long long)statistics.replaced,
+			(unsigned long long)(statistics.shown ? statistics.page_wait_ns / statistics.shown / 1000u : 0u),
+			(unsigned long long)(statistics.page_wait_max_ns / 1000u),
 			(unsigned long long)(statistics.shown ? statistics.fence_wait_ns / statistics.shown / 1000u : 0u),
 			(unsigned long long)(statistics.fence_wait_max_ns / 1000u));
 	presenter->scanout_width = 0;
@@ -474,7 +474,7 @@ static void scanout_open(unsigned width, unsigned height) {
 	}
 	presenter->scanout_width = width;
 	presenter->scanout_height = height;
-	presenter->scanout_buffer = SNESMINI_SCANOUT_BUFFERS;
+	presenter->scanout_buffer = 0;
 	message_mark_dirty();
 	fprintf(stderr, "[libretro-host] scanout %ux%u\n", width, height);
 }
@@ -490,7 +490,7 @@ static uintptr_t RETRO_CALLCONV hw_get_current_framebuffer(void) {
 		scanout_open(presenter->render_target_width, presenter->render_target_height);
 		presenter->render_target_dirty = false;
 	}
-	if (presenter->scanout_buffer == SNESMINI_SCANOUT_BUFFERS) presenter->scanout_buffer = snesmini_scanout_acquire();
+	snesmini_scanout_wait_flip();
 	return (uintptr_t)presenter->scanout_framebuffers[presenter->scanout_buffer];
 }
 #else
@@ -1284,7 +1284,7 @@ bool video_presenter_save_screenshot(const char* path) {
 		if (!presenter->scanout_has_frame) return false;
 		const unsigned width = presenter->scanout_width, height = presenter->scanout_height;
 		return screenshot_save_png(path, width, height, capture_hardware_pixels(width, height,
-				presenter->scanout_framebuffers[presenter->scanout_presented]));
+				presenter->scanout_framebuffers[presenter->scanout_buffer ^ 1u]));
 	}
 #endif
 	if (presenter->uses_hw_render) {
@@ -1364,15 +1364,14 @@ static bool present_hardware_frame(void) {
 	glBindFramebuffer_ptr(GL_FRAMEBUFFER, framebuffer);
 	message_render_hardware();
 	capture_hardware_frame(framebuffer, presenter->scanout_width, presenter->scanout_height);
-	snesmini_scanout_queue(buffer, (SnesminiScanoutWindow){
+	snesmini_scanout_flip(buffer, (SnesminiScanoutWindow){
 		presenter->destination_x,
 		presenter->destination_y,
 		presenter->destination_width,
 		presenter->destination_height,
 	});
-	presenter->scanout_presented = buffer;
+	presenter->scanout_buffer ^= 1u;
 	presenter->scanout_has_frame = true;
-	presenter->scanout_buffer = SNESMINI_SCANOUT_BUFFERS;
 	if (presenter->frame_timing->record_frame) {
 		presenter->frame_timing->current_blit_ns +=
 				presenter_monotonic_ns() - timing_start_ns;

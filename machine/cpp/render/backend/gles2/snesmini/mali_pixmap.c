@@ -5,11 +5,10 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
-// Both contiguous sunxi heaps can back a disp2 layer. CMA alone has
-// room for only two 640x512 ARGB buffers.
+// Framebuffer pages live in the display's reserved CMA pool. SYSTEM_CONTIG
+// needs a single buddy allocation and can fail on a fragmented Mini.
 enum {
 	ION_HEAP_SYSTEM_MASK = 1u,
-	ION_HEAP_SYSTEM_CONTIG_MASK = 1u << 1,
 	ION_HEAP_CMA_MASK = 1u << 4,
 	SUNXI_ION_PHYS_ADDR = 7,
 	FBDEV_PIXMAP_DMA_BUF = 1u << 4,
@@ -32,7 +31,7 @@ int mali_create_pixmap(MaliPixmap* pixmap, unsigned width, unsigned height,
 	struct ion_allocation allocation = {
 		.len = (size_t)pitch * height,
 		.align = 4096u,
-		.heap_mask = display_address ? ION_HEAP_SYSTEM_CONTIG_MASK | ION_HEAP_CMA_MASK : ION_HEAP_SYSTEM_MASK,
+		.heap_mask = display_address ? ION_HEAP_CMA_MASK : ION_HEAP_SYSTEM_MASK,
 	};
 	if (ioctl(ion, ION_IOC_ALLOC, &allocation) != 0) goto fail;
 	if (display_address) {
