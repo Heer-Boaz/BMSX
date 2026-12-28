@@ -50,10 +50,11 @@ export function executeHostUpdate(
 		executeHostLogicalTick(session, runtime, presenter, audioOutput, screen);
 		return;
 	}
-	const previousTickSequence = runtime.frameScheduler.lastTickSequence;
+	let previousTickSequence = runtime.frameScheduler.lastTickSequence;
 	runtime.frameScheduler.run(session.execution.consumeElapsedTime(hostDeltaMs));
 	const gxGpu = runtime.machine.gxGpu;
 	while (gxGpu.backendServicePending()) {
+		previousTickSequence = screen.latchBeforeService(presenter, runtime, previousTickSequence);
 		serviceNextGxBackendRequest(runtime, presenter.backend);
 		runtime.frameScheduler.run(0);
 	}
@@ -75,12 +76,13 @@ export function executeHostLogicalTick(
 	screen: RenderPresentationState,
 	devicesOnly = false,
 ): boolean {
-	const previousTickSequence = runtime.frameScheduler.lastTickSequence;
+	let previousTickSequence = runtime.frameScheduler.lastTickSequence;
 	let completed = devicesOnly
 		? runtime.frameScheduler.runDevicesToNextLogicalTick(runtime.timing.cycleBudgetPerFrame)
 		: runtime.frameScheduler.runToNextLogicalTick();
 	const gxGpu = runtime.machine.gxGpu;
 	while (gxGpu.backendServicePending()) {
+		previousTickSequence = screen.latchBeforeService(presenter, runtime, previousTickSequence);
 		serviceNextGxBackendRequest(runtime, presenter.backend);
 		if (!completed) {
 			completed = devicesOnly ? runtime.frameScheduler.runDevicesToNextLogicalTick(0) : runtime.frameScheduler.runToNextLogicalTick();

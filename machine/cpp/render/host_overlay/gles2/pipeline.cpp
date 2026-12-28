@@ -234,6 +234,7 @@ void beginHostOverlayGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pip
 	backend.drawState.disable(GLES2Capability::DepthTest);
 	backend.drawState.disable(GLES2Capability::CullFace);
 	backend.drawState.enable(GLES2Capability::Blend);
+	backend.drawState.blendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
 	backend.drawState.blendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 	backend.drawState.useProgram(pipeline.program);
 	glUniform2f(pipeline.uniformResolution, static_cast<float>(state.overlayWidth), static_cast<float>(state.overlayHeight));

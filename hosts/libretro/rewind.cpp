@@ -275,9 +275,10 @@ void HostRewind::runPlayback(f64 hostDeltaMs) {
 	auto& history = runtime.history;
 	auto& gpu = runtime.machine.gxGpu;
 	auto& backend = presenter.backend();
-	const i64 previousTick = runtime.frameScheduler.lastTickSequence;
+	i64 previousTick = runtime.frameScheduler.lastTickSequence;
 	history.advancePlayback(hostDeltaMs);
 	while (gpu.backendServicePending()) {
+		previousTick = presentation.latchBeforeService(presenter, runtime, previousTick);
 		if (gpu.backendCommandDrainPending()) backend.executeGxGpuCommandDrain(gpu);
 		else backend.executeGxGpuReadback(gpu);
 		runtime.frameScheduler.synchronizeBackendService(runtime);

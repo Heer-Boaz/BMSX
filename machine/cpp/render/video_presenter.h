@@ -66,7 +66,8 @@ public:
 	// ─────────────────────────────────────────────────────────────────────────
 	// Frame rendering
 	// ─────────────────────────────────────────────────────────────────────────
-	void present(const GxGpuPcrtcScanout& scanout, bool commit);
+	void submitScanout(const GxGpuPcrtcScanout& scanout, bool commit);
+	void present();
 	RgbaImage captureGameFrame();
 	void setGameFrameObserver(GameFrameObserver observer) { m_gameFrameObserver = observer; }
 	std::optional<u32> gameFrameSequence() const { return m_committedSequence; }
@@ -118,6 +119,8 @@ private:
 	Vec2 m_fixedTargetSize{};
 
 	// Frame timing
+	enum class FrameSubmission : u8 { None, Held, Commit };
+	FrameSubmission m_submission = FrameSubmission::None;
 	u32 m_renderFrameIndex = 0u;
 	std::optional<u32> m_committedSequence;
 	GameFrameObserver m_gameFrameObserver;

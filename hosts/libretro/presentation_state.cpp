@@ -50,7 +50,7 @@ void RenderPresentationState::recordPresentation(PresentationIntent intent) {
 		m_debugPresentPartialPresents += 1;
 		return;
 	}
-	if (intent == PresentationIntent::Commit) {
+	if (intent >= PresentationIntent::Latched) {
 		m_debugPresentCommitPresents += 1;
 		return;
 	}
@@ -99,7 +99,7 @@ void RenderPresentationState::flushDebugReport(const Runtime& runtime) {
 }
 
 void RenderPresentationState::beginHostFrame() {
-	if (m_presentationIntent != PresentationIntent::Commit) clearPresentation();
+	if (m_presentationIntent < PresentationIntent::Latched) clearPresentation();
 }
 
 void RenderPresentationState::clearPresentation() {
@@ -108,7 +108,6 @@ void RenderPresentationState::clearPresentation() {
 
 void RenderPresentationState::reset(VideoPresenter& presenter, Runtime& runtime) {
 	clearPresentation();
-	m_pcrtcScanoutRevision = 0u;
 	const GxGpuDeviceOutput& output = runtime.machine.gxGpu.readDeviceOutput();
 	presenter.setScanoutSize(
 		static_cast<i32>(gxGpuDisplayModeScreenWidth(output.displayModeWord)),
@@ -133,7 +132,6 @@ void RenderPresentationState::requestHeldPresentation() {
 }
 
 void RenderPresentationState::requestRestoredPresentation() {
-	m_pcrtcScanoutRevision = 0u;
 	markPresentation(PresentationIntent::Commit);
 }
 
@@ -163,21 +161,40 @@ const GxGpuDeviceOutput* RenderPresentationState::prepare(Runtime& runtime, Rend
 	return &output;
 }
 
+// The threaded worker submits the sealed prefix at VBlank. In the
+// synchronous path a drain or GPUREAD can span both sides of that edge.
+i64 RenderPresentationState::latchBeforeService(VideoPresenter& presenter, Runtime& runtime, i64 previousTick) {
+	const i64 tick = runtime.frameScheduler.lastTickSequence;
+	if (tick == previousTick && m_presentationIntent != PresentationIntent::Commit) return previousTick;
+	const auto& output = runtime.machine.gxGpu.readDeviceOutput();
+	if (output.commandBuffer.presentCommandCount == output.commandBuffer.commandCount) return previousTick;
+	if (tick != previousTick) syncAfterRuntimeUpdate(runtime, previousTick);
+	if (m_presentationIntent == PresentationIntent::Commit) {
+		presenter.backend().executeGxGpuPresentation(output);
+		presenter.submitScanout(output.pcrtcScanout, true);
+		runtime.machine.gxGpu.retirePresentedCommands();
+		m_presentationIntent = PresentationIntent::Latched;
+	}
+	return tick;
+}
+
 void RenderPresentationState::present(
 	VideoPresenter& presenter, const RenderPresentation& frame
 ) {
-	const auto& scanout = frame.scanout;
-	const bool displayConfigurationChanged = m_pcrtcScanoutRevision != scanout.revision;
-	m_pcrtcScanoutRevision = scanout.revision;
-	if (displayConfigurationChanged && scanout.outputActive) {
-		presenter.setScanoutSize(static_cast<i32>(scanout.outputWidth), static_cast<i32>(scanout.outputHeight));
-	}
-	presenter.present(scanout, frame.commitFrame);
+	presenter.submitScanout(frame.scanout, frame.commitFrame);
+	presenter.present();
 }
 
 bool RenderPresentationState::render(
 	VideoPresenter& presenter, Runtime& runtime
 ) {
+	if (m_presentationIntent == PresentationIntent::Latched) {
+		recordPresentation(m_presentationIntent);
+		clearPresentation();
+		flushDebugReport(runtime);
+		presenter.present();
+		return true;
+	}
 	RenderPresentation frame;
 	const auto* output = prepare(runtime, frame);
 	if (output == nullptr) return false;

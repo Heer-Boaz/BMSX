@@ -23,6 +23,7 @@ public:
 	void requestHeldPresentation();
 	void requestRestoredPresentation();
 	void syncAfterRuntimeUpdate(Runtime& runtime, i64 previousTickSequence);
+	i64 latchBeforeService(VideoPresenter& presenter, Runtime& runtime, i64 previousTick);
 	// The producer uses this borrowed output only to submit the selected
 	// prefix. The frame itself owns every value consumed by presentation.
 	const GxGpuDeviceOutput* prepare(Runtime& runtime, RenderPresentation& frame);
@@ -30,7 +31,7 @@ public:
 	bool render(VideoPresenter& presenter, Runtime& runtime);
 
 private:
-	enum class PresentationIntent : u8 { None, Held, Partial, Commit };
+	enum class PresentationIntent : u8 { None, Held, Partial, Latched, Commit };
 
 	void recordTickCompletion(bool visualCommitted);
 	void recordPresentation(PresentationIntent intent);
@@ -38,7 +39,6 @@ private:
 	void markPresentation(PresentationIntent intent);
 
 	PresentationIntent m_presentationIntent = PresentationIntent::None;
-	u32 m_pcrtcScanoutRevision = 0u;
 	bool m_debugPresentReportInitialized = false;
 	std::chrono::steady_clock::time_point m_debugPresentReportAt;
 	u64 m_debugPresentHostFrames = 0;

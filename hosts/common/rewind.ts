@@ -300,9 +300,10 @@ export class HostRewind {
 		const runtime = this.runtime;
 		const history = runtime.history;
 		const gpu = runtime.machine.gxGpu;
-		const previousTick = runtime.frameScheduler.lastTickSequence;
+		let previousTick = runtime.frameScheduler.lastTickSequence;
 		history.advancePlayback(hostDeltaMs);
 		while (gpu.backendServicePending()) {
+			previousTick = this.presentation.latchBeforeService(this.presenter, runtime, previousTick);
 			serviceNextGxBackendRequest(runtime, this.presenter.backend);
 			history.advancePlayback(0);
 		}

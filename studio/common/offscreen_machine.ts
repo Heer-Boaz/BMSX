@@ -36,12 +36,16 @@ export class OffscreenMachine<TInput extends InputControllerInputSource> {
 	}
 
 	public serviceBackend(): void {
-		const gpu = this.runtime.machine.gxGpu;
-		if (gpu.backendServicePending()) serviceNextGxBackendRequest(this.runtime, this.backend);
-		else if (this.runtime.machine.systemController.cpuHeld() && gpu.readDeviceOutput().commandBuffer.commandCount !== 0) {
-			// Supervisor quiescence also retires completed draws when no frame is being presented.
+		const runtime = this.runtime;
+		const gpu = runtime.machine.gxGpu;
+		const pending = gpu.backendServicePending();
+		// Supervisor quiescence also retires completed draws when no frame is being presented.
+		if (!pending && (!runtime.machine.systemController.cpuHeld() || gpu.readDeviceOutput().commandBuffer.commandCount === 0)) return;
+		this.presentation.latchBeforeService(this.presenter, runtime, runtime.frameScheduler.lastTickSequence);
+		if (pending) serviceNextGxBackendRequest(runtime, this.backend);
+		else {
 			this.backend.executeGxGpuCommandDrain(gpu);
-			this.runtime.frameScheduler.synchronizeBackendService();
+			runtime.frameScheduler.synchronizeBackendService();
 		}
 	}
 

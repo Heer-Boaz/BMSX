@@ -67,7 +67,8 @@ void checkHeldScanout(Machine& machine, VideoPresenter& presenter) {
 		gpu.presentReadyFrameOnVblankEdge();
 		const auto& output = gpu.readDeviceOutput();
 		presenter.backend().executeGxGpuPresentation(output);
-		presenter.present(output.pcrtcScanout, commit);
+		presenter.submitScanout(output.pcrtcScanout, commit);
+		presenter.present();
 		gpu.retirePresentedCommands();
 	};
 	const auto checkPixels = [&](std::initializer_list<u8> expected) {
@@ -94,7 +95,8 @@ void checkHeldScanout(Machine& machine, VideoPresenter& presenter) {
 			require(presenter.gameFrameSequence() == sequence, "hold must not advance the completed frame");
 			checkPixels(expected);
 			presenter.presentToBackbuffer = visible;
-			presenter.present(gpu.readDeviceOutput().pcrtcScanout, true);
+			presenter.submitScanout(gpu.readDeviceOutput().pcrtcScanout, true);
+			presenter.present();
 		};
 		hold({0xa0000000, 0x000f0015, 0x00010002, 0x7fff7c00}, {255, 0, 0, 255, 0, 255, 0, 255});
 		hold({0x020000ff, 0, 0x00400040}, {0, 0, 255, 255, 255, 255, 255, 255});
@@ -103,6 +105,43 @@ void checkHeldScanout(Machine& machine, VideoPresenter& presenter) {
 		hold({0x80000000, 0x000f0016, 0x000f0015, 0x00010001}, {0, 0, 255, 255, 0, 255, 0, 255});
 		checkPixels({0, 255, 0, 255, 0, 255, 0, 255});
 	}
+}
+
+// A synchronous frontend can run past VBlank and hit a backend fence before
+// drawing the canvas. A full command buffer must not expose the next clear.
+void checkSealedScanout(Runtime& runtime, VideoPresenter& presenter) {
+	runtime.resetForSystemBoot();
+	presenter.presentToBackbuffer = true;
+	RenderPresentationState screen;
+	auto& scheduler = runtime.frameScheduler;
+	auto& gpu = runtime.machine.gxGpu;
+	auto& memory = runtime.machine.memory;
+	memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_PMODE_LOW), 0xff21);
+	memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPLAY1_LOW), 0x01800000);
+	memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPLAY1_HIGH), 7);
+	const auto published = presenter.gameFrameSequence();
+	auto tick = scheduler.lastTickSequence;
+	for (u32 word : {0xa0000000u, 0u, 0x00010002u, 0x03e0001fu}) gpu.writeGp0(word);
+	require(scheduler.runDevicesToNextLogicalTick(runtime, runtime.timing.cycleBudgetPerFrame), "first VBlank");
+	for (size_t i = 1; i < GX_GPU_COMMAND_DRAIN_THRESHOLD; ++i) {
+		for (u32 word : {0x02ff0000u, 0u, 0x00010010u}) gpu.writeGp0(word);
+		require(!scheduler.runDevicesToNextLogicalTick(runtime, 64), "still drawing the next picture");
+	}
+	require(gpu.backendCommandDrainPending(), "pending GX drain");
+	tick = screen.latchBeforeService(presenter, runtime, tick);
+	presenter.backend().executeGxGpuCommandDrain(gpu);
+	scheduler.synchronizeBackendService(runtime);
+	require(presenter.gameFrameSequence() == published, "no early publication");
+	screen.syncAfterRuntimeUpdate(runtime, tick);
+	screen.requestHeldPresentation();
+	require(screen.render(presenter, runtime), "the sealed frame is presented");
+	const auto redGreen = presenter.captureGameFrame();
+	require(redGreen.width == 2 && redGreen.height == 1
+		&& redGreen.pixels == std::vector<u8>{255, 0, 0, 255, 0, 255, 0, 255}, "the sealed image precedes the clear");
+	require(scheduler.runDevicesToNextLogicalTick(runtime, runtime.timing.cycleBudgetPerFrame), "second VBlank");
+	screen.syncAfterRuntimeUpdate(runtime, tick);
+	require(screen.render(presenter, runtime), "the next frame is presented");
+	require(presenter.captureGameFrame().pixels == std::vector<u8>{0, 0, 255, 255, 0, 0, 255, 255}, "the clear reaches the next frame");
 }
 
 } // namespace
@@ -376,6 +415,7 @@ int main(int argc, char** argv) {
 		checkHeldScanout(runtime.machine, presenter);
 		require(software.framebuffer()[0] == 0xff0000ff && software.framebuffer()[1] == 0xff00ff00,
 			"the final hidden commit leaves the visible hold on the backbuffer");
+		checkSealedScanout(runtime, presenter);
 		std::cout << "RUNTIME-HOST-REWIND:PASS\n";
 		return 0;
 	} catch (const std::exception& error) {

@@ -176,12 +176,16 @@ export class WebGPUBackend implements GPUBackend {
 
 	executeGxGpuCommandDrain(gxGpu: GxGpu): void {
 		const output = gxGpu.readDeviceOutput();
+		// A sealed scanout can precede this drain in the same host frame.
+		// Submit it before reusing the geometry and texture upload buffers.
+		this.gxGpuState.targets.stream.submit();
 		recordGxGpuVramCommands(this.gxGpuState, output, output.commandBuffer.commandCount);
 		this.gxGpuState.targets.stream.submit();
 		gxGpu.retireExecutedCommands();
 	}
 
 	executeGxGpuReadback(gxGpu: GxGpu): void {
+		this.gxGpuState.targets.stream.submit();
 		this.gxGpuState.serviceReadback(gxGpu);
 	}
 

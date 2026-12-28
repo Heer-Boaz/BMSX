@@ -7,7 +7,7 @@ import type { TickCompletion } from 'bmsx-machine/machine/scheduler/frame';
 import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { PublishedGameFrame } from './image';
 
-const enum PresentationIntent { None, Held, Partial, Commit }
+const enum PresentationIntent { None, Held, Partial, Latched, Commit }
 
 export class RenderPresentationState {
 	/** Machine position when a completed image was published, not each held UI repaint. */
@@ -18,31 +18,40 @@ export class RenderPresentationState {
 		remaining: 0,
 		visualCommitted: true,
 	};
-	private pcrtcScanoutRevision = 0;
 
 	public get pending(): boolean {
 		return this.presentationIntent !== PresentationIntent.None;
 	}
 
-	private presentFrame(
-		presenter: VideoPresenter,
-		runtime: Runtime,
-		commitFrame: boolean,
-	): void {
+	/** A drain or GPUREAD can execute both sides of VBlank. Retain the
+	 * sealed prefix before the first write belonging to the next tick. */
+	public latchBeforeService(presenter: VideoPresenter, runtime: Runtime, previousTick: number): number {
+		const tick = runtime.frameScheduler.lastTickSequence;
+		if (tick === previousTick && this.presentationIntent !== PresentationIntent.Commit) return previousTick;
 		const output = runtime.machine.gxGpu.readDeviceOutput();
-		const width = output.pcrtcScanout.outputWidth;
-		const height = output.pcrtcScanout.outputHeight;
-		const displayConfigurationChanged = this.pcrtcScanoutRevision !== output.pcrtcScanout.revision;
-		this.pcrtcScanoutRevision = output.pcrtcScanout.revision;
-		if (displayConfigurationChanged && output.pcrtcScanout.outputActive) {
-			presenter.setScanoutSize(width, height);
+		if (output.commandBuffer.presentCommandCount === output.commandBuffer.commandCount) return previousTick;
+		if (tick !== previousTick) this.syncAfterRuntimeUpdate(runtime, previousTick);
+		if (this.presentationIntent === PresentationIntent.Commit) {
+			presenter.submitScanout(output, true);
+			runtime.machine.gxGpu.retirePresentedCommands();
+			this.presentationIntent = PresentationIntent.Latched;
 		}
-		presenter.present(output, commitFrame);
+		return tick;
+	}
+
+	private presentFrame(presenter: VideoPresenter, runtime: Runtime): void {
+		const intent = this.presentationIntent;
+		this.clearPresentation();
+		const commitFrame = intent >= PresentationIntent.Latched;
+		if (intent !== PresentationIntent.Latched) {
+			presenter.submitScanout(runtime.machine.gxGpu.readDeviceOutput(), commitFrame);
+			if (commitFrame) runtime.machine.gxGpu.retirePresentedCommands();
+		}
+		presenter.present();
 		if (commitFrame) {
 			this.gameFrame.presentationSequence = presenter.gameFrameSequence;
 			this.gameFrame.cycles = runtime.machine.scheduler.currentNowCycles();
 			this.gameFrame.videoTick = runtime.frameScheduler.lastTickSequence;
-			runtime.machine.gxGpu.retirePresentedCommands();
 		}
 	}
 
@@ -55,12 +64,11 @@ export class RenderPresentationState {
 	}
 
 	public requestRestoredPresentation(): void {
-		this.pcrtcScanoutRevision = 0;
 		this.markPresentation(PresentationIntent.Commit);
 	}
 
 	public beginHostFrame(): void {
-		if (this.presentationIntent !== PresentationIntent.Commit) this.clearPresentation();
+		if (this.presentationIntent < PresentationIntent.Latched) this.clearPresentation();
 	}
 
 	public clearPresentation(): void {
@@ -72,7 +80,6 @@ export class RenderPresentationState {
 		this.gameFrame.cycles = 0;
 		this.gameFrame.videoTick = 0;
 		this.clearPresentation();
-		this.pcrtcScanoutRevision = 0;
 		if (presenter === null) return; // An offscreen machine may not have produced a frame yet.
 		const output = runtime.machine.gxGpu.readDeviceOutput();
 		presenter.setScanoutSize(
@@ -100,14 +107,12 @@ export class RenderPresentationState {
 
 	public presentPausedFrame(presenter: VideoPresenter, runtime: Runtime): void {
 		runtime.frameScheduler.clearQueuedTime();
-		if (!this.presentPending(presenter, runtime)) this.presentFrame(presenter, runtime, false);
+		this.presentFrame(presenter, runtime);
 	}
 
 	public presentPending(presenter: VideoPresenter, runtime: Runtime): boolean {
 		if (!this.pending) return false;
-		const commit = this.presentationIntent === PresentationIntent.Commit;
-		this.clearPresentation();
-		this.presentFrame(presenter, runtime, commit);
+		this.presentFrame(presenter, runtime);
 		return true;
 	}
 }

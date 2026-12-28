@@ -354,10 +354,8 @@ void OpenGLES2Backend::invalidateContextState() {
 void OpenGLES2Backend::beginFrame() {
 	invalidateContextState();
 	drawState.disable(GLES2Capability::Dither);
-	drawState.disable(GLES2Capability::ScissorTest);
 	drawState.disable(GLES2Capability::StencilTest);
 	drawState.colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-	drawState.blendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
 }
 
 void OpenGLES2Backend::beginGxUploadProfileFrame() {
@@ -508,6 +506,8 @@ void OpenGLES2Backend::bindDisplayTexture(TextureHandle source, [[maybe_unused]]
 }
 
 void OpenGLES2Backend::drawFullscreenTexture(TextureHandle source, GLint sourceTransform, GLint display) {
+	// A drain can leave GX clipping active between scanout and composition.
+	drawState.disable(GLES2Capability::ScissorTest);
 	drawState.disable(GLES2Capability::DepthTest);
 	drawState.disable(GLES2Capability::CullFace);
 	drawState.disable(GLES2Capability::Blend);

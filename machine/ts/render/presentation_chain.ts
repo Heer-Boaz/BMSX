@@ -92,7 +92,7 @@ export class PresentationChain {
 		return { width, height, pixels: await this.backend.readColorTexture(this.retained, this.gx) };
 	}
 
-	public execute(output: GxGpuDeviceOutput, commit: boolean, frameIndex: number): void {
+	public submitScanout(output: GxGpuDeviceOutput, commit: boolean): void {
 		const { presenter, backend, gx, quantize } = this;
 		const width = gx.width = presenter.offscreenCanvasSize.x;
 		const height = gx.height = presenter.offscreenCanvasSize.y;
@@ -114,7 +114,10 @@ export class PresentationChain {
 			// A hold before the first commit displays opaque black.
 			this.retained = gx.target = backend.createColorTexture(width, height, true);
 		}
+	}
 
+	public compose(frameIndex: number): void {
+		const { presenter, backend } = this;
 		if (presenter.crtActive && backend.renderCRT !== undefined) {
 			writeCrtPassState(presenter, this.crt, frameIndex, this.retained);
 			backend.renderCRT(this.crt);

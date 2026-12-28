@@ -16,6 +16,8 @@ import type { RectBounds } from 'bmsx-common/rect';
 /** Published completed image only; held/partial repaints do not notify. */
 export type GameFrameObserver = { committed(sequence: number): void };
 
+const enum FrameSubmission { None, Held, Commit }
+
 export class VideoPresenter {
 	private gameFrameObserver: GameFrameObserver | null = null;
 	public accessor default_font: BFont;
@@ -47,6 +49,7 @@ export class VideoPresenter {
 	public crt_postprocessing_enabled = true;
 
 	private chain: PresentationChain;
+	private submission = FrameSubmission.None;
 	private frameIndex = 0;
 	private _deviceQuantizeMode = DeviceQuantizeMode.None;
 	private _deviceQuantizeConfigurationRevision = 0;
@@ -157,7 +160,18 @@ export class VideoPresenter {
 		) === DisplayPointMappingResult.Inside;
 	}
 
-	public present(output: GxGpuDeviceOutput, commit: boolean): void {
+	/** Read the completed field while it still owns VRAM. Composition can follow later. */
+	public submitScanout(output: GxGpuDeviceOutput, commit: boolean): void {
+		if (this.submission === FrameSubmission.None) this.backend.beginFrame();
+		this.submission = commit ? FrameSubmission.Commit : FrameSubmission.Held;
+		const { outputActive, outputWidth, outputHeight } = output.pcrtcScanout;
+		if (outputActive && (this.offscreenCanvasSize.x !== outputWidth || this.offscreenCanvasSize.y !== outputHeight)) {
+			this.setScanoutSize(outputWidth, outputHeight);
+		}
+		this.chain.submitScanout(output, commit);
+	}
+
+	public present(): void {
 		// Size requests may arrive between frames. Allocate only when the new
 		// target will actually be drawn, retaining the old image in the meantime.
 		const scale = this.presentationScale;
@@ -174,11 +188,12 @@ export class VideoPresenter {
 			this.displayedViewportSize.y = this.viewportSize.y;
 			this.output.setDisplaySize(width, height, this.displayedViewportSize.x, this.displayedViewportSize.y);
 		}
-		this.backend.beginFrame();
-		this.chain.execute(output, commit, this.frameIndex);
+		const commit = this.submission === FrameSubmission.Commit;
+		this.chain.compose(this.frameIndex);
 		this.frameIndex = (this.frameIndex + 1) >>> 0;
 		if (commit) this.committedSequence = this.frameIndex;
 		this.backend.endFrame();
+		this.submission = FrameSubmission.None;
 		if (commit) this.gameFrameObserver?.committed(this.frameIndex);
 	}
 }

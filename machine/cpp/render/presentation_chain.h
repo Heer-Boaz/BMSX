@@ -65,7 +65,8 @@ public:
 	~PresentationChain();
 
 	void releaseTargets();
-	void execute(const GxGpuPcrtcScanout& scanout, bool commit, u32 frameIndex);
+	void submitScanout(const GxGpuPcrtcScanout& scanout, bool commit);
+	void compose(u32 frameIndex);
 	RgbaImage capture() const;
 
 private:

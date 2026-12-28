@@ -54,7 +54,7 @@ LibretroFrameResult runLibretroFrame(
 	bool presented = false;
 	bool workerConsumedFrame = false;
 	if (runtime.isDrawPending() && menuExecution == HostMenuExecution::Live && !rewind.active) {
-		const i64 previousTickSequence = runtime.frameScheduler.lastTickSequence;
+		i64 previousTickSequence = runtime.frameScheduler.lastTickSequence;
 #if BMSX_ENABLE_GLES2
 		if (worker != nullptr) {
 			presented = worker->run(deltaTime);
@@ -68,6 +68,7 @@ LibretroFrameResult runLibretroFrame(
 			else scheduler.run(runtime, hostDeltaMs);
 			GxGpu& gxGpu = runtime.machine.gxGpu;
 			while (gxGpu.backendServicePending()) {
+				previousTickSequence = presentation.latchBeforeService(presenter, runtime, previousTickSequence);
 				if (gxGpu.backendCommandDrainPending()) {
 					presenter.backend().executeGxGpuCommandDrain(gxGpu);
 				} else {

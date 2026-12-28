@@ -74,7 +74,16 @@ RgbaImage VideoPresenter::captureGameFrame() {
 	return m_chain->capture();
 }
 
-void VideoPresenter::present(const GxGpuPcrtcScanout& scanout, bool commit) {
+void VideoPresenter::submitScanout(const GxGpuPcrtcScanout& scanout, bool commit) {
+	if (m_submission == FrameSubmission::None) m_backend->beginFrame();
+	m_submission = commit ? FrameSubmission::Commit : FrameSubmission::Held;
+	if (scanout.outputActive && (offscreenCanvasSize.x != scanout.outputWidth || offscreenCanvasSize.y != scanout.outputHeight)) {
+		setScanoutSize(static_cast<i32>(scanout.outputWidth), static_cast<i32>(scanout.outputHeight));
+	}
+	m_chain->submitScanout(scanout, commit);
+}
+
+void VideoPresenter::present() {
 	// Size requests may arrive between frames. Allocate only when the new
 	// target will actually be drawn, retaining the old image in the meantime.
 	const f32 scale = static_cast<f32>(presentationScale());
@@ -89,12 +98,12 @@ void VideoPresenter::present(const GxGpuPcrtcScanout& scanout, bool commit) {
 		displayedViewportSize = viewportSize;
 		m_output.setDisplaySize(width, height, static_cast<i32>(viewportSize.x), static_cast<i32>(viewportSize.y));
 	}
-	m_backend->beginFrame();
-
-	m_chain->execute(scanout, commit, m_renderFrameIndex);
+	const bool commit = m_submission == FrameSubmission::Commit;
+	m_chain->compose(m_renderFrameIndex);
 	m_renderFrameIndex += 1u;
 	if (commit) m_committedSequence = m_renderFrameIndex;
 	m_backend->endFrame();
+	m_submission = FrameSubmission::None;
 	if (commit && m_gameFrameObserver.committed != nullptr) {
 		m_gameFrameObserver.committed(m_gameFrameObserver.context, m_renderFrameIndex);
 	}

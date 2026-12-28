@@ -48,14 +48,8 @@ RgbaImage PresentationChain::capture() const {
 	return {width, height, m_backend.readColorTexture(m_retained, width, height)};
 }
 
-void PresentationChain::execute(const GxGpuPcrtcScanout& scanout, bool commit, u32 frameIndex) {
+void PresentationChain::submitScanout(const GxGpuPcrtcScanout& scanout, bool commit) {
 	auto& presenter = m_presenter;
-	auto& queue = presenter.hostOverlayQueue;
-	const bool overlay = queue.hasPendingOverlayFrame();
-	const bool menu = queue.hasPendingHostMenuFrame();
-	const bool display = presenter.presentToBackbuffer || overlay || menu;
-	if (!commit && !display) return;
-
 	const i32 width = static_cast<i32>(presenter.offscreenCanvasSize.x);
 	const i32 height = static_cast<i32>(presenter.offscreenCanvasSize.y);
 	if (commit) {
@@ -72,11 +66,19 @@ void PresentationChain::execute(const GxGpuPcrtcScanout& scanout, bool commit, u
 				presenter.deviceQuantizeConfigurationRevision()});
 			m_retained = m_quantized;
 		}
-	} else if (!m_retained) {
-		m_retained = m_gx.target = m_backend.createColorTexture(width, height, true);
 	}
+}
 
-	if (!display) return;
+void PresentationChain::compose(u32 frameIndex) {
+	auto& presenter = m_presenter;
+	auto& queue = presenter.hostOverlayQueue;
+	const bool overlay = queue.hasPendingOverlayFrame();
+	const bool menu = queue.hasPendingHostMenuFrame();
+	if (!presenter.presentToBackbuffer && !overlay && !menu) return;
+	const i32 width = static_cast<i32>(presenter.offscreenCanvasSize.x);
+	const i32 height = static_cast<i32>(presenter.offscreenCanvasSize.y);
+	// A hold before the first commit displays opaque black.
+	if (!m_retained) m_retained = m_gx.target = m_backend.createColorTexture(width, height, true);
 	m_backend.activateDefaultRenderTarget();
 	if (presenter.presentToBackbuffer) {
 		if (presenter.crtActive()) {

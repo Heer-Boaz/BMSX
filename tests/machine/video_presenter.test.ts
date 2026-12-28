@@ -6,7 +6,7 @@ import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
 import { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 
-type DeviceOutput = Parameters<VideoPresenter['present']>[0];
+type DeviceOutput = Parameters<VideoPresenter['submitScanout']>[0];
 
 /** A backend with a CRT pass; these frames draw nothing. */
 class CrtBackend extends HeadlessGPUBackend {
@@ -21,7 +21,8 @@ function present(backend: HeadlessGPUBackend) {
 	const presenter = new VideoPresenter(output, backend, 256, 212);
 	presenter.initialize();
 	return { presenter, presented() {
-		presenter.present({} as DeviceOutput, false);
+		presenter.submitScanout({ pcrtcScanout: { outputActive: false } } as DeviceOutput, false);
+		presenter.present();
 		const { width, height } = backend.latestPresentedFrame!;
 		return [width, height, presenter.displayedViewportSize.x, presenter.displayedViewportSize.y];
 	} };

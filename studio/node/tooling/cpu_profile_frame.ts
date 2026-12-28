@@ -1,7 +1,7 @@
 import type { HostAudioOutput } from 'bmsx-hosts/common/audio_output';
 import { beginHostFrame, executeHostMenuAction, HostFrameAction, HostFrameRunResult, prepareHostUpdate, presentHostPresentation } from 'bmsx-hosts/common/host_frame';
 import { type HostFrameSession } from 'bmsx-hosts/common/frame_session';
-import { syncAfterRuntimeUpdate } from 'bmsx-hosts/common/machine_step';
+import { serviceNextGxBackendRequest, syncAfterRuntimeUpdate } from 'bmsx-hosts/common/machine_step';
 import { HostMenuInput, type HostOverlayMenu } from 'bmsx-hosts/common/host_overlay_menu';
 import type { Input } from 'bmsx-hosts/common/input/manager';
 import type { LogOutput } from 'bmsx-hosts/common/log';
@@ -56,7 +56,7 @@ export function runCpuProfileHostFrame(
 		hostMenuInput,
 	);
 	if (action === HostFrameAction.Execute) {
-		const previousTickSequence = runtime.frameScheduler.lastTickSequence;
+		let previousTickSequence = runtime.frameScheduler.lastTickSequence;
 		let stepDeltaMs = frameSession.execution.consumeElapsedTime(hostDeltaMs);
 		const cpu = runtime.machine.cpu;
 		while (true) {
@@ -72,15 +72,9 @@ export function runCpuProfileHostFrame(
 			if (result === InstructionStepResult.Advanced) {
 				continue;
 			}
-			const gxGpu = runtime.machine.gxGpu;
-			if (!gxGpu.backendServicePending()) {
-				break;
-			}
-			if (gxGpu.backendCommandDrainPending()) {
-				presenter.backend.executeGxGpuCommandDrain(gxGpu);
-			} else {
-				presenter.backend.executeGxGpuReadback(gxGpu);
-			}
+			if (!runtime.machine.gxGpu.backendServicePending()) break;
+			previousTickSequence = screen.latchBeforeService(presenter, runtime, previousTickSequence);
+			serviceNextGxBackendRequest(runtime, presenter.backend);
 		}
 		syncAfterRuntimeUpdate(
 			frameSession,
