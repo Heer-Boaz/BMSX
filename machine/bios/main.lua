@@ -127,7 +127,7 @@ local open_boot_screen<const> = function()
 	clear_panel()
 	report(system_row, 'BMSX SYSTEM ROM', terminal.palette_text)
 	*boot_startup = scan_cartridge()
-	show_line(hint_row, 'SELECT/TAB: TEST SCREEN', terminal.palette_ghost)
+	show_line(hint_row, 'RIGHT/TAB: TEST SCREEN', terminal.palette_ghost)
 	*boot_frame = 0
 	*boot_testing = 0
 	test_controls.open()

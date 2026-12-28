@@ -25,7 +25,7 @@ public:
 	bool branched = false;
 	void sampleInputControllerSnapshot(bmsx::InputControllerSnapshot& snapshot, bmsx::InputControllerSampleContext) override {
 		if (rejectLiveInput) throw std::runtime_error("replay sampled live input");
-		snapshot.pads[0].buttons = branched ? 2u : tick % 6 < 3 ? 1u : 1u << 15;
+		snapshot.pads[0].buttons = branched ? 2u : tick % 6 < 3 ? 1u : 1u << 14;
 	}
 	bool supervisorRequestLineHigh() const override {
 		if (rejectLiveInput) throw std::runtime_error("replay read the live supervisor line");

@@ -21,6 +21,9 @@ const ACTIONS = [
 	{ id: 'rt_knop', surface: ActionSurfaceIndex.RightTrigger, bank: OnscreenActionBank.RightShoulder, buttons: 1 << InputControllerGamepadButtonBit.RightTrigger },
 ] as const;
 
+/** The host's shortcuts and the BIOS need these in every game, with the directional pad. */
+const HOST_BUTTONS = (1 << InputControllerGamepadButtonBit.Select) | (1 << InputControllerGamepadButtonBit.Start);
+
 const PAD_DIRECTIONS = [
 	{ id: 'd-pad-u', buttons: 1 << InputControllerGamepadButtonBit.Up },
 	{ id: 'd-pad-d', buttons: 1 << InputControllerGamepadButtonBit.Down },
@@ -259,12 +262,27 @@ export class BrowserOnscreenGamepadView {
 			action.y = surface.top + nominal.y * surface.scale;
 			action.radius = nominal.radius * surface.scale;
 		}
+		this.publishGeometry();
+		this.padSurface.hidden = false;
+	}
+
+	/** Leaves out the buttons a cartridge does not use; the others keep their place. */
+	public showButtons(buttons: number): void {
+		const shown = buttons | HOST_BUTTONS;
+		for (let index = 0; index < ACTIONS.length; index += 1) {
+			this.buttonShapes[index].parentElement.style.visibility = (ACTIONS[index].buttons & shown) !== 0 ? '' : 'hidden';
+		}
+		this.geometry.actions = this.actions.filter(action => (action.buttons & shown) !== 0);
+		this.publishGeometry();
+	}
+
+	private publishGeometry(): void {
 		const observer = this.layoutObserver;
 		const before = this.model.buttons;
 		const commonBefore = observer && observer.commonGamepad ? observer.commonGamepad.physicalGamepadButtonsWord() : -1;
-		this.model.setGeometry(geometry);
-		observer?.controllerLayout(this.model.geometryRevision, left, top, width, height, before, this.model.buttons, commonBefore);
-		this.padSurface.hidden = false;
+		this.model.setGeometry(this.geometry);
+		observer?.controllerLayout(this.model.geometryRevision, this.layoutLeft, this.layoutTop, this.layoutWidth, this.layoutHeight,
+			before, this.model.buttons, commonBefore);
 	}
 
 	public dispose(): void {

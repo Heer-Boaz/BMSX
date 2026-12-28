@@ -22,7 +22,7 @@ inline constexpr u8 PLAYER_DEVICE_COUNT = PLAYER_DEVICE_FIRST_GAMEPAD + INPUT_CO
 inline constexpr u32 HOST_GAMEPAD_SHORTCUT_TARGETS =
 	(1u << static_cast<u32>(InputControllerGamepadButtonBit::X))
 	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::Start))
-	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::LeftBumper));
+	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::Right));
 
 enum class HostMenuShortcutAction : u8 {
 	None,

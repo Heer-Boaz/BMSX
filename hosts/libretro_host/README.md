@@ -288,8 +288,8 @@ Native host builds require SDL2 and provide the SDL video, audio, and input path
 - The menu's KEYBOARD option chooses the player that the physical keyboard plays.
   For players 2-4 the keys drive that player's pad; the menu keys and shortcuts
   keep working.
-- Select+L opens or closes the BIOS supervisor terminal. A partial chord
-  remains normal gameplay; once both buttons are held, the host consumes both
-  until they are fully released. The core receives a dedicated supervisor line,
-  not a synthetic F2 key.
+- Select+Right opens or closes the BIOS supervisor terminal, on a physical
+  keyboard Right Ctrl+Left Shift. The host keeps Select and, while it is held, the
+  buttons of its chords from the game until they are released. The core receives
+  a dedicated supervisor line, not a synthetic F2 key.
 - L+R+Start held for two seconds exits the direct host.

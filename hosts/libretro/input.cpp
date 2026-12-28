@@ -32,7 +32,7 @@ constexpr std::array<InputControllerGamepadButtonBit, kLibretroButtonCount> kLib
 };
 
 constexpr u32 kTerminalShortcutMask =
-	1u << static_cast<u32>(InputControllerGamepadButtonBit::LeftBumper);
+	1u << static_cast<u32>(InputControllerGamepadButtonBit::Right);
 constexpr u32 kMenuShortcutMask =
 	1u << static_cast<u32>(InputControllerGamepadButtonBit::Start);
 constexpr u32 kHostShortcutModifier =
@@ -220,6 +220,7 @@ void LibretroInput::poll(
 	if (keyUsagePressed(m_keyboard_usage_words, hid_key_usage::ControlRight)) {
 		keyboardButtons |= kHostShortcutModifier;
 	}
+	// Right Ctrl+Right Arrow moves by words in an editor, so the keyboard's chord is Right Ctrl+Left Shift.
 	if (keyUsagePressed(m_keyboard_usage_words, hid_key_usage::ShiftLeft)) {
 		keyboardButtons |= kTerminalShortcutMask;
 	}

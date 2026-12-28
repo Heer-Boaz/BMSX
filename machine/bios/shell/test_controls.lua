@@ -7,8 +7,9 @@ local key_words<const>: *word = 0x0800006c
 local pad_words<const>: *word = 0x0800009c
 local pad_stride<const> = 7
 local pad_count<const> = 4
-local button_select<const> = 0x0100
+-- The host keeps SELECT for its own shortcuts.
 local button_start<const> = 0x0200
+local button_right<const> = 0x8000
 local key_enter<const> = 0x0100
 local key_tab<const> = 0x0800
 -- Below and to the right of the place where the rows are shown.
@@ -37,7 +38,7 @@ function test_controls.pressed()
 	local held = 0
 	for pad = 0, pad_count - 1 do
 		local buttons<const> = pad_words[pad * pad_stride]
-		if (buttons & button_select) ~= 0 then held = held | test_controls.next end
+		if (buttons & button_right) ~= 0 then held = held | test_controls.next end
 		if (buttons & button_start) ~= 0 then held = held | test_controls.start end
 	end
 	if (key_words[1] & key_tab) ~= 0 then held = held | test_controls.next end

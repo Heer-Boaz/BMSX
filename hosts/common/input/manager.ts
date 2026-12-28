@@ -11,6 +11,7 @@ import {
 	ControlSource,
 	GlobalShortcutRegistry,
 	HOST_TERMINAL_BUTTON,
+	HOST_TERMINAL_KEYBOARD_BUTTON,
 } from './shortcuts';
 
 import { PlayerInput } from './player';
@@ -338,14 +339,13 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		}
 		this.globalShortcuts = new GlobalShortcutRegistry(this);
 		const defaultPlayerIndex = Input.DEFAULT_KEYBOARD_PLAYER_INDEX;
-		this.globalShortcuts.registerControlShortcut(
-			defaultPlayerIndex,
-			HOST_TERMINAL_BUTTON,
-			{ kind: 'press',
-				onPressed: () => this.setControlSupervisorRequestLine(true),
-				onReleased: () => this.setControlSupervisorRequestLine(false),
-			},
-		);
+		const terminalShortcut = {
+			kind: 'press' as const,
+			onPressed: () => this.setControlSupervisorRequestLine(true),
+			onReleased: () => this.setControlSupervisorRequestLine(false),
+		};
+		this.globalShortcuts.registerControlShortcut(defaultPlayerIndex, HOST_TERMINAL_BUTTON, terminalShortcut, ControlSource.Gamepad);
+		this.globalShortcuts.registerControlShortcut(defaultPlayerIndex, HOST_TERMINAL_KEYBOARD_BUTTON, terminalShortcut, ControlSource.Keyboard);
 		const player = this.getPlayerInput(defaultPlayerIndex);
 		const keyboard = new KeyboardInput(this.clock);
 		this.keyboardInput = keyboard;

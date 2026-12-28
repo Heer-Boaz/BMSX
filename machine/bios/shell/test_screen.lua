@@ -71,7 +71,7 @@ function test_screen.open(bootable)
 		show_name(test, terminal.palette_ghost)
 	end
 	test_controls.show(controls_row, text_column)
-	terminal.write_at(hint_row, text_column, bootable ~= 0 and 'SELECT/TAB: NEXT   START/ENTER: BOOT' or 'SELECT/TAB: NEXT', terminal.palette_ghost)
+	terminal.write_at(hint_row, text_column, bootable ~= 0 and 'RIGHT/TAB: NEXT   START/ENTER: BOOT' or 'RIGHT/TAB: NEXT', terminal.palette_ghost)
 end
 
 -- One frame of the test screen. Returns whether the cartridge can start.

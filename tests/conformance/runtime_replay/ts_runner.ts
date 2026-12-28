@@ -22,7 +22,7 @@ async function main(): Promise<void> {
 	const input = {
 		sampleInputControllerSnapshot(snapshot: Snapshot): void {
 			assert.equal(rejectLiveInput, false, 'replay must not sample live input');
-			snapshot.pads[0].buttons = branched ? 2 : inputTick % 6 < 3 ? 1 : 1 << 15;
+			snapshot.pads[0].buttons = branched ? 2 : inputTick % 6 < 3 ? 1 : 1 << 14;
 		},
 		supervisorRequestLineHigh(): boolean {
 			assert.equal(rejectLiveInput, false, 'replay must not read the live supervisor line');

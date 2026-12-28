@@ -7,7 +7,9 @@ import { inputControllerGamepadButtonBit } from './gamepad_buttons';
 export type ShortcutDisposer = () => void;
 
 export const HOST_CONTROL_MODIFIER: BGamepadButton = 'select';
-export const HOST_TERMINAL_BUTTON: BGamepadButton = 'lb';
+export const HOST_TERMINAL_BUTTON: BGamepadButton = 'right';
+/** Right Ctrl+Right Arrow moves by words in an editor, so the keyboard's chord is Right Ctrl+Left Shift. */
+export const HOST_TERMINAL_KEYBOARD_BUTTON: BGamepadButton = 'lb';
 export const HOST_IDE_BUTTON: BGamepadButton = 'rb';
 export const HOST_MENU_BUTTON: BGamepadButton = 'start';
 export const HOST_ON_SCREEN_KEYBOARD_BUTTON: BGamepadButton = 'x';
