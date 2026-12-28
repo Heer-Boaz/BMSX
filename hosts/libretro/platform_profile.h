@@ -14,7 +14,7 @@ namespace bmsx {
 inline constexpr size_t PLATFORM_REWIND_CHECKPOINT_CAPACITY = 3;
 inline constexpr i64 PLATFORM_REWIND_CHECKPOINT_INTERVAL_MS = 7500;
 inline constexpr size_t PLATFORM_REWIND_INPUT_JOURNAL_CAPACITY = 2048;
-inline constexpr GxGpuDrawTargetMode PLATFORM_GLES_DRAW_TARGETS = GxGpuDrawTargetMode::SmallNibbles;
+inline constexpr GxGpuDrawTargetMode PLATFORM_GLES_DRAW_TARGETS = GxGpuDrawTargetMode::SmallRgb5;
 inline constexpr bool PLATFORM_GLES_MALI_BLENDING = true;
 // The Mali-400 shades the CRT at two target pixels per source pixel in about
 // four times its 1:1 time, which exceeds the frame.

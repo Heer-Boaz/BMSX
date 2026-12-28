@@ -1,26 +1,51 @@
 #include "render/backend/gles2/gx_gpu_draw_targets.h"
 #include "render/backend/gles2/shaders/gx_gpu_shaders.h"
+#include "render/backend/gles2/texture_units.h"
+#include "render/backend/texture_params.h"
 #include <cstdio>
 
 namespace bmsx {
+namespace {
+
+// Transfer rectangles wrap in X, through the guest Y gate and through the
+// physical rows. Every participant must see exactly the same fragments.
+template<class Visit>
+void visitVramRects(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord, u32 physicalRows, Visit visit) {
+	const u32 rowMask = physicalRows - 1u;
+	u32 row = y & gxGpuVramYAddressMask(yAddressWord) & rowMask;
+	while (height != 0u) {
+		const u32 rows = gxGpuVramWrappedHeight(row, height, yAddressWord, rowMask);
+		u32 column = x & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u), remaining = width;
+		while (remaining != 0u) {
+			const u32 columns = gxGpuVramWrappedWidth(column, remaining);
+			visit(GxGpuVramCopyRect{static_cast<i32>(column), static_cast<i32>(row),
+				static_cast<i32>(column + columns), static_cast<i32>(row + rows)});
+			column = 0;
+			remaining -= columns;
+		}
+		row = 0;
+		height -= rows;
+	}
+}
+
+} // namespace
 
 void GxGpuDrawTargets::initialize(OpenGLES2Backend& backend, GxGpuDrawTargetMode mode,
-	GLES2Texture& base, GLuint baseFramebuffer, GLES2Texture& baseSample) {
+	GLES2Texture& base, GLuint baseFramebuffer, GLES2Texture& baseSample, GLuint vertices) {
 	m_backend = &backend; m_mode = mode; m_base = &base; m_baseFramebuffer = baseFramebuffer; m_baseSample = &baseSample;
 	m_baseBounds = {0, 0, base.width, base.height};
-	if (!enabled()) return;
-	const char* defines[]{"", "#define GX_GPU_CACHE_LOAD_RGB5 1\n", "#define GX_GPU_CACHE_STORE_RGB5 1\n"};
+	m_sourceDirty.mark(0, 0, base.width, base.height);
 	const GLES2AttributeBinding bindings[]{{0, "a_position"}};
-	for (size_t i = 0; i < m_copyPrograms.size(); ++i) {
-		auto& program = m_copyPrograms[i];
-		program.id = backend.buildProgram(kGxGpuCacheCopyVertexShader, kGxGpuCacheCopyFragmentShader,
-			"gx_vram_cache_copy", defines[i], bindings);
-		program.region = glGetUniformLocation(program.id, "u_region");
-		m_backend->drawState.useProgram(program.id); glUniform1i(glGetUniformLocation(program.id, "u_source"), 0);
-	}
-	const GLfloat vertices[]{-1, -1, 3, -1, -1, 3};
-	glGenBuffers(1, &m_vertices); m_backend->drawState.bindBuffer(GL_ARRAY_BUFFER, m_vertices);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+	m_copyProgram = backend.buildProgram(kGxGpuCacheCopyVertexShader, kGxGpuCacheCopyFragmentShader,
+		"gx_vram_copy", nullptr, bindings);
+	m_region = glGetUniformLocation(m_copyProgram, "u_region");
+	backend.drawState.useProgram(m_copyProgram);
+	glUniform1i(glGetUniformLocation(m_copyProgram, "u_source"), 0);
+	glGenFramebuffers(1, &m_baseSampleFramebuffer);
+	backend.drawState.bindFramebuffer(m_baseSampleFramebuffer);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, baseSample.id, 0);
+	m_vertices = vertices;
+	if (!enabled()) return;
 	for (auto& entry : m_entries) {
 		glGenTextures(1, &entry.color.id); glGenTextures(1, &entry.sample.id);
 		glGenFramebuffers(1, &entry.framebuffer); glGenFramebuffers(1, &entry.sampleFramebuffer);
@@ -37,11 +62,8 @@ void GxGpuDrawTargets::allocate(Entry& entry, i32 width, i32 height) {
 		texture.width = width; texture.height = height; texture.generation = m_backend->contextGeneration();
 		m_backend->setActiveTextureUnit(0); m_backend->bindTexture2D(&texture);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
-			rgb5() ? GL_UNSIGNED_SHORT_5_5_5_1 : GL_UNSIGNED_SHORT_4_4_4_4, nullptr);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			GL_UNSIGNED_SHORT_5_5_5_1, nullptr);
+		applyGLES2TextureParams(RGBA8_LINEAR_TEXTURE_PARAMS);
 		m_backend->setRenderTarget(framebuffers[i], width, height);
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture.id, 0);
 	}
@@ -49,9 +71,7 @@ void GxGpuDrawTargets::allocate(Entry& entry, i32 width, i32 height) {
 }
 
 void GxGpuDrawTargets::copy(GLES2Texture& source, GLuint framebuffer,
-	i32 sourceX, i32 sourceY, i32 targetX, i32 targetY, i32 width, i32 height,
-	bool sourceRgb5, bool targetRgb5) {
-	const auto& program = m_copyPrograms[sourceRgb5 == targetRgb5 ? 0 : (targetRgb5 ? 1 : 2)];
+	i32 sourceX, i32 sourceY, i32 targetX, i32 targetY, i32 width, i32 height) {
 	m_backend->drawState.bindFramebuffer(framebuffer);
 	m_backend->setActiveTextureUnit(0); m_backend->bindTexture2D(&source);
 	m_backend->drawState.viewport(targetX, targetY, width, height);
@@ -61,32 +81,30 @@ void GxGpuDrawTargets::copy(GLES2Texture& source, GLuint framebuffer,
 	m_backend->drawState.disable(GLES2Capability::Blend);
 	m_backend->drawState.disable(GLES2Capability::Dither);
 	m_backend->drawState.colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-	m_backend->drawState.useProgram(program.id);
-	glUniform4f(program.region, static_cast<f32>(sourceX) / source.width, static_cast<f32>(sourceY) / source.height,
+	m_backend->drawState.useProgram(m_copyProgram);
+	glUniform4f(m_region, static_cast<f32>(sourceX) / source.width, static_cast<f32>(sourceY) / source.height,
 		static_cast<f32>(width) / source.width, static_cast<f32>(height) / source.height);
 	m_backend->drawState.bindBuffer(GL_ARRAY_BUFFER, m_vertices); m_backend->drawState.enableVertexAttribArray(0);
 	m_backend->drawState.vertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
 	glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
-void GxGpuDrawTargets::materialize(Entry& entry, const GxGpuVramCopyRect& requested, GxGpuDirtyRegions& globalDirty) {
-	entry.dirty.consume(requested.left, requested.top, requested.right, requested.bottom,
+void GxGpuDrawTargets::materialize(Entry& entry) {
+	entry.dirty.consume(entry.bounds.left, entry.bounds.top, entry.bounds.right, entry.bounds.bottom,
 		[&](i32 left, i32 top, i32 right, i32 bottom) {
 			copy(entry.color, m_baseFramebuffer,
 				left - entry.bounds.left, top - entry.bounds.top, left, top,
-				right - left, bottom - top, rgb5(), false);
-			globalDirty.mark(left, top, right, bottom);
+				right - left, bottom - top);
 			++m_resolves;
 		});
 }
 
-void GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, GxGpuDirtyRegions& globalDirty) {
+void GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds) {
 	if (!enabled()) return;
 	++m_selections;
 	for (size_t i = 0; i < m_entries.size(); ++i) {
 		auto& entry = m_entries[i];
-		if (entry.valid && bounds.left >= entry.bounds.left && bounds.right <= entry.bounds.right
-			&& bounds.top >= entry.bounds.top && bounds.bottom <= entry.bounds.bottom) {
+		if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, bounds)) {
 			m_current = i; entry.used = ++m_clock; return;
 		}
 	}
@@ -94,23 +112,61 @@ void GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, GxGpuDirtyRegions
 	// extents remain within the installed, 64-pixel-aligned storage domain.
 	const GxGpuVramCopyRect region{bounds.left & ~63, bounds.top & ~63,
 		(bounds.right + 63) & ~63, (bounds.bottom + 63) & ~63};
-	resolve(region, globalDirty, true);
+	invalidate(region);
 	m_current = !m_entries[0].valid ? 0 : (!m_entries[1].valid ? 1 : (m_entries[0].used <= m_entries[1].used ? 0 : 1));
 	auto& entry = m_entries[m_current];
-	materialize(entry, entry.bounds, globalDirty);
+	if (entry.valid) materialize(entry);
 	const i32 width = region.right - region.left, height = region.bottom - region.top;
 	if (entry.color.width != width || entry.color.height != height) allocate(entry, width, height);
 	entry.bounds = region; entry.valid = true; entry.used = ++m_clock;
-	entry.dirty.clear(); entry.sampleDirty.clear();
+	entry.sampleDirty.clear();
 	entry.sampleDirty.mark(region.left, region.top, region.right, region.bottom);
-	copy(*m_base, entry.framebuffer, region.left, region.top, 0, 0, width, height, false, rgb5());
+	copy(*m_base, entry.framebuffer, region.left, region.top, 0, 0, width, height);
 	++m_revision;
 }
 
+void GxGpuDrawTargets::markWritten(const GxGpuVramCopyRect& bounds) {
+	includeGxGpuVramCopyRect(m_snapshotDirty, bounds);
+	m_sourceDirty.mark(bounds.left, bounds.top, bounds.right, bounds.bottom);
+}
+
+void GxGpuDrawTargets::markWrittenLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord) {
+	visitVramRects(x, y, width, height, yAddressWord, m_base->height,
+		[&](const GxGpuVramCopyRect& region) { markWritten(region); });
+}
+
 void GxGpuDrawTargets::markDrawn(const GxGpuVramCopyRect& bounds) {
+	markWritten(bounds);
+	if (!enabled()) return;
 	auto& entry = m_entries[m_current];
 	entry.dirty.mark(bounds.left, bounds.top, bounds.right, bounds.bottom);
 	entry.sampleDirty.mark(bounds.left, bounds.top, bounds.right, bounds.bottom);
+}
+
+void GxGpuDrawTargets::synchronizeSource(const GxGpuVramCopyRect& bounds) {
+	// Copy changed cells straight from the owning region. Cache edges align
+	// to whole cells, so the remaining runs all belong to the base texture.
+	if (enabled()) {
+		for (auto& entry : m_entries) {
+			const auto& region = entry.bounds;
+			if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(region, bounds)) continue;
+			m_sourceDirty.consume(std::max(bounds.left, region.left), std::max(bounds.top, region.top),
+				std::min(bounds.right, region.right), std::min(bounds.bottom, region.bottom),
+				[&](i32 x, i32 y, i32 endX, i32 endY) {
+					copy(entry.color, m_baseSampleFramebuffer, x - region.left, y - region.top, x, y, endX - x, endY - y);
+				});
+			if (gxGpuPhysicalVramRectContains(region, bounds)) return;
+		}
+	}
+	m_sourceDirty.consume(bounds.left, bounds.top, bounds.right, bounds.bottom,
+		[&](i32 x, i32 y, i32 endX, i32 endY) {
+			copy(*m_base, m_baseSampleFramebuffer, x, y, x, y, endX - x, endY - y);
+		});
+}
+
+void GxGpuDrawTargets::synchronizeSourceLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord) {
+	visitVramRects(x, y, width, height, yAddressWord, m_base->height,
+		[&](const GxGpuVramCopyRect& region) { synchronizeSource(region); });
 }
 
 void GxGpuDrawTargets::synchronizeDestination(const GxGpuVramCopyRect& bounds) {
@@ -119,48 +175,66 @@ void GxGpuDrawTargets::synchronizeDestination(const GxGpuVramCopyRect& bounds) {
 		[&](i32 left, i32 top, i32 right, i32 bottom) {
 			const i32 x = left - entry.bounds.left, y = top - entry.bounds.top;
 			copy(entry.color, entry.sampleFramebuffer,
-				x, y, x, y, right - left, bottom - top, rgb5(), rgb5());
+				x, y, x, y, right - left, bottom - top);
 			++m_sampleCopies;
 		});
 }
 
-void GxGpuDrawTargets::resolve(const GxGpuVramCopyRect& bounds, GxGpuDirtyRegions& globalDirty, bool invalidate) {
-	if (!enabled()) return;
-	for (auto& entry : m_entries) if (entry.valid && gxGpuPhysicalVramRectsOverlap(entry.bounds, bounds)) {
-		materialize(entry, invalidate ? entry.bounds : bounds, globalDirty);
-		if (invalidate) { entry.valid = false; ++m_revision; }
+void GxGpuDrawTargets::invalidate(const GxGpuVramCopyRect& bounds) {
+	for (auto& entry : m_entries) {
+		if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(entry.bounds, bounds)) continue;
+		materialize(entry);
+		entry.valid = false;
+		++m_revision;
 	}
 }
 
-void GxGpuDrawTargets::resolveLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord,
-	GxGpuDirtyRegions& globalDirty, bool invalidate) {
+void GxGpuDrawTargets::invalidateLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord) {
 	if (!enabled()) return;
-	const u32 rowMask = static_cast<u32>(m_base->height - 1);
-	const u32 yMask = gxGpuVramYAddressMask(yAddressWord) & rowMask;
-	u32 row = y & yMask;
-	while (height != 0u) {
-		const u32 rows = gxGpuVramWrappedHeight(row, height, yAddressWord, rowMask);
-		u32 column = x & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u), remaining = width;
-		while (remaining != 0u) {
-			const u32 columns = gxGpuVramWrappedWidth(column, remaining);
-			resolve({static_cast<i32>(column), static_cast<i32>(row),
-				static_cast<i32>(column + columns), static_cast<i32>(row + rows)}, globalDirty, invalidate);
-			column = (column + columns) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u);
-			remaining -= columns;
-		}
-		row = (row + rows) & yMask;
-		height -= rows;
-	}
+	visitVramRects(x, y, width, height, yAddressWord, m_base->height,
+		[&](const GxGpuVramCopyRect& region) { invalidate(region); });
 }
 
-void GxGpuDrawTargets::resolveAll(GxGpuDirtyRegions& globalDirty) {
-	if (!enabled()) return;
-	for (auto& entry : m_entries) if (entry.valid) materialize(entry, entry.bounds, globalDirty);
+void GxGpuDrawTargets::resolveAll() {
+	for (auto& entry : m_entries) if (entry.valid) materialize(entry);
 }
 
-void GxGpuDrawTargets::replace() {
-	for (auto& entry : m_entries) { entry.valid = false; entry.dirty.clear(); entry.sampleDirty.clear(); }
+void GxGpuDrawTargets::replace(bool fromSnapshot) {
+	for (auto& entry : m_entries) { entry.valid = false; entry.dirty.clear(); }
+	m_sourceDirty.mark(0, 0, m_base->width, m_base->height);
+	m_snapshotDirty = fromSnapshot ? GxGpuVramCopyRect{} : m_baseBounds;
 	++m_revision;
+}
+
+void GxGpuDrawTargets::ReadUniforms::initialize(GLuint program) {
+	rects[0] = glGetUniformLocation(program, "u_cachedRect0");
+	rects[1] = glGetUniformLocation(program, "u_cachedRect1");
+	glUniform1i(glGetUniformLocation(program, "u_vram"), GLES2_TEXTURE_UNIT_GX_SCANOUT);
+	glUniform1i(glGetUniformLocation(program, "u_cachedVram0"), GLES2_TEXTURE_UNIT_GX_TRANSFER);
+	glUniform1i(glGetUniformLocation(program, "u_cachedVram1"), GLES2_TEXTURE_UNIT_GX_DESTINATION);
+}
+
+void GxGpuDrawTargets::publishReadUniforms(ReadUniforms& uniforms) const {
+	if (!enabled() || uniforms.revision == m_revision) return;
+	for (size_t i = 0; i < m_entries.size(); ++i) {
+		const auto& entry = m_entries[i];
+		const auto& rect = entry.bounds;
+		glUniform4i(uniforms.rects[i], rect.left, rect.top,
+			entry.valid ? rect.right - rect.left : 0,
+			entry.valid ? rect.bottom - rect.top : 0);
+	}
+	uniforms.revision = m_revision;
+}
+
+void GxGpuDrawTargets::bindReadTextures() {
+	m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SCANOUT);
+	m_backend->bindTexture2D(m_base);
+	if (enabled()) {
+		m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_TRANSFER);
+		m_backend->bindTexture2D(&m_entries[0].color);
+		m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_DESTINATION);
+		m_backend->bindTexture2D(&m_entries[1].color);
+	}
 }
 
 const GxGpuVramCopyRect& GxGpuDrawTargets::bounds() const { return enabled() ? m_entries[m_current].bounds : m_baseBounds; }
@@ -186,20 +260,20 @@ void GxGpuDrawTargets::bindHardwareBlend(u32 mode) {
 }
 
 void GxGpuDrawTargets::shutdown() {
+	glDeleteProgram(m_copyProgram);
+	glDeleteFramebuffers(1, &m_baseSampleFramebuffer);
 	if (!enabled()) return;
 	m_backend->drawState.invalidate();
 	m_backend->invalidateTextureBindingCache();
 	if (m_backend->profilesGxUploads()) std::fprintf(stderr,
-		"[gx-cache] format=%s hardware_blending=%d selections=%llu resizes=%llu resolves=%llu sample_copies=%llu\n",
-		rgb5() ? "rgb5" : "nibbles", hardwareBlending() ? 1 : 0,
+		"[gx-cache] format=rgb5 hardware_blending=%d selections=%llu resizes=%llu resolves=%llu sample_copies=%llu\n",
+		hardwareBlending() ? 1 : 0,
 		static_cast<unsigned long long>(m_selections), static_cast<unsigned long long>(m_resizes),
 		static_cast<unsigned long long>(m_resolves), static_cast<unsigned long long>(m_sampleCopies));
 	for (auto& entry : m_entries) {
 		glDeleteTextures(1, &entry.color.id); glDeleteTextures(1, &entry.sample.id);
 		glDeleteFramebuffers(1, &entry.framebuffer); glDeleteFramebuffers(1, &entry.sampleFramebuffer);
 	}
-	for (const auto& program : m_copyPrograms) glDeleteProgram(program.id);
-	glDeleteBuffers(1, &m_vertices);
 }
 
 } // namespace bmsx

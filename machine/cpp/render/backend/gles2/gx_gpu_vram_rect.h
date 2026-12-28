@@ -32,6 +32,11 @@ inline void includeGxGpuVramCopyRect(GxGpuVramCopyRect& target, const GxGpuVramC
 	if (source.bottom > target.bottom) target.bottom = source.bottom;
 }
 
+inline bool gxGpuPhysicalVramRectContains(const GxGpuVramCopyRect& outer, const GxGpuVramCopyRect& inner) {
+	return outer.left <= inner.left && outer.right >= inner.right
+		&& outer.top <= inner.top && outer.bottom >= inner.bottom;
+}
+
 inline bool gxGpuPhysicalVramRectsOverlap(const GxGpuVramCopyRect& a, const GxGpuVramCopyRect& b) {
 	return a.right > a.left && a.bottom > a.top && b.right > b.left && b.bottom > b.top
 		&& a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;

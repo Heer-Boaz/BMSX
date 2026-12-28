@@ -1028,7 +1028,6 @@ void retro_init(void) {
 			auto targetMode = bmsx::PLATFORM_GLES_DRAW_TARGETS;
 			if (const char* target = std::getenv("BMSX_GLES2_TARGETS")) {
 				if (std::strcmp(target, "full") == 0) targetMode = bmsx::GxGpuDrawTargetMode::FullVram;
-				else if (std::strcmp(target, "nibbles") == 0) targetMode = bmsx::GxGpuDrawTargetMode::SmallNibbles;
 				else if (std::strcmp(target, "rgb5") == 0) targetMode = bmsx::GxGpuDrawTargetMode::SmallRgb5;
 				else if (bmsx::PLATFORM_GLES_MALI_BLENDING && std::strcmp(target, "rgb5-mali") == 0)
 					targetMode = bmsx::GxGpuDrawTargetMode::SmallRgb5Mali;

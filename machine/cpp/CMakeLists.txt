@@ -115,8 +115,14 @@ configure_file(
 	@ONLY
 )
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_destination.glsl"
+	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_vram_read.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_words.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_raster_position.glsl")
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_destination.glsl"
+	BMSX_GX_GPU_DESTINATION)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_vram_read.glsl"
+	BMSX_GX_GPU_VRAM_READ)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_words.glsl"
 	BMSX_GX_GPU_WORD_FUNCTIONS)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_raster_position.glsl"
@@ -176,9 +182,12 @@ foreach(shader IN ITEMS
 	BMSX_GX_GPU_FILL_VERTEX_SHADER BMSX_GX_GPU_FILL_FRAGMENT_SHADER
 	BMSX_GX_GPU_LINE_VERTEX_SHADER BMSX_GX_GPU_LINE_FRAGMENT_SHADER
 	BMSX_GX_GPU_TEXTURED_VERTEX_SHADER BMSX_GX_GPU_TEXTURED_FRAGMENT_SHADER
-	BMSX_GX_GPU_TRANSFER_FRAGMENT_SHADER BMSX_GX_GPU_SCANOUT_FRAGMENT_SHADER
-	BMSX_GX_GPU_CACHE_COPY_FRAGMENT_SHADER
+	BMSX_GX_GPU_READBACK_FRAGMENT_SHADER BMSX_GX_GPU_SCANOUT_FRAGMENT_SHADER
 )
+	string(REPLACE "#include \"gx_gpu_destination.glsl\"" "${BMSX_GX_GPU_DESTINATION}"
+		${shader} "${${shader}}")
+	string(REPLACE "#include \"gx_gpu_vram_read.glsl\"" "${BMSX_GX_GPU_VRAM_READ}"
+		${shader} "${${shader}}")
 	string(REPLACE "#include \"gx_gpu_words.glsl\"" "${BMSX_GX_GPU_WORD_FUNCTIONS}"
 		${shader} "${${shader}}")
 	string(REPLACE "#include \"gx_gpu_raster_position.glsl\"" "${BMSX_GX_GPU_RASTER_POSITION}"
@@ -476,7 +485,6 @@ if(BMSX_ENABLE_GLES2)
 		render/backend/gles2/gx_gpu_textured_program.cpp
 		render/backend/gles2/gx_gpu_primitive_program.cpp
 		render/backend/gles2/gx_gpu_draw_targets.cpp
-		render/backend/gles2/texture_copy.cpp
 		render/post/crt/gles2/pipeline.cpp
 		render/post/device_quantize/gles2/pipeline.cpp
 	)

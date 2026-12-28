@@ -26,7 +26,7 @@ void GxGpuPrimitiveProgram::initialize(OpenGLES2Backend& backend, const char* ve
 	rasterPhaseUniform = glGetUniformLocation(id, "u_rasterPhase");
 	logicalYBaseUniform = glGetUniformLocation(id, "u_logicalYBase");
 	backend.drawState.useProgram(id);
-	glUniform1i(glGetUniformLocation(id, "u_vram"), GLES2_TEXTURE_UNIT_GX_SAMPLE);
+	glUniform1i(glGetUniformLocation(id, "u_destination"), GLES2_TEXTURE_UNIT_GX_SAMPLE);
 }
 
 } // namespace bmsx

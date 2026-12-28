@@ -2,9 +2,8 @@
 
 namespace bmsx {
 
-// Where hardware GX drawing keeps its targets: the full nibble VRAM texture,
-// or two cached regions as nibbles or RGB5_A1, the last optionally with the
-// Mali-400 hardware blend profile.
-enum class GxGpuDrawTargetMode { FullVram, SmallNibbles, SmallRgb5, SmallRgb5Mali };
+// All hardware GX targets store RGB5_A1. Small modes cache two regions,
+// optionally using the Mali-400 hardware blend profile.
+enum class GxGpuDrawTargetMode { FullVram, SmallRgb5, SmallRgb5Mali };
 
 } // namespace bmsx

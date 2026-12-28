@@ -1,35 +1,18 @@
-precision highp float;
-precision highp int;
+precision mediump float;
+precision mediump int;
 
-uniform sampler2D u_vram;
+#include "gx_gpu_words.glsl"
+#include "gx_gpu_vram_read.glsl"
+
+// xy is the first physical coordinate, zw the wrapping periods.
 uniform ivec4 u_readback;
-uniform int u_vramYAddressExtensionWord;
-
-vec2 readRawPixel(ivec2 transferCoord) {
-	int x = (u_readback.x + transferCoord.x)
-		- ((u_readback.x + transferCoord.x) / GX_GPU_VRAM_X_ADDRESS_PERIOD) * GX_GPU_VRAM_X_ADDRESS_PERIOD;
-	int yPeriod = u_vramYAddressExtensionWord != 0
-		? GX_GPU_VRAM_Y_ADDRESS_PERIOD
-		: GX_GPU_VRAM_Y_ADDRESS_EXTENSION_BIT;
-	int logicalY = (u_readback.y + transferCoord.y) - ((u_readback.y + transferCoord.y) / yPeriod) * yPeriod;
-	int physicalY = logicalY - (logicalY / GX_GPU_VRAM_TEXTURE_ROWS) * GX_GPU_VRAM_TEXTURE_ROWS;
-	vec2 texcoord = vec2(
-		(float(x) + 0.5) / float(GX_GPU_VRAM_X_ADDRESS_PERIOD),
-		(float(physicalY) + 0.5) / float(GX_GPU_VRAM_TEXTURE_ROWS));
-	ivec4 nibbles = ivec4(texture2D(u_vram, texcoord) * 15.0 + 0.5);
-	return vec2(nibbles.b * 16 + nibbles.a, nibbles.r * 16 + nibbles.g) / 255.0;
-}
 
 void main() {
-	ivec2 storageCoord = ivec2(gl_FragCoord.xy);
-	int wordIndex = storageCoord.y * u_readback.w + storageCoord.x;
-	int firstPixelIndex = wordIndex * 2;
-	int row = firstPixelIndex / u_readback.z;
-	int column = firstPixelIndex - row * u_readback.z;
-	int secondColumn = column + 1;
-	int rowAdvance = secondColumn >= u_readback.z ? 1 : 0;
-	secondColumn -= rowAdvance * u_readback.z;
-	vec2 firstPixel = readRawPixel(ivec2(column, row));
-	vec2 secondPixel = readRawPixel(ivec2(secondColumn, row + rowAdvance));
-	gl_FragColor = vec4(firstPixel, secondPixel);
+	ivec2 coord = u_readback.xy + ivec2(gl_FragCoord.xy) * ivec2(2, 1);
+	if (coord.x >= u_readback.z) coord.x -= u_readback.z;
+	if (coord.y >= u_readback.w) coord.y -= u_readback.w;
+	ivec2 first = gxRgb5WordBytes(gxVramPixel(coord));
+	coord.x = coord.x + 1 == u_readback.z ? 0 : coord.x + 1;
+	ivec2 second = gxRgb5WordBytes(gxVramPixel(coord));
+	gl_FragColor = vec4(first, second) / 255.0;
 }

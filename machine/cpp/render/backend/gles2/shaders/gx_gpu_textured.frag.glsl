@@ -11,30 +11,19 @@ precision mediump int;
 #endif
 
 #include "gx_gpu_words.glsl"
+#include "gx_gpu_destination.glsl"
 
 #ifndef GX_GPU_FIXED_COLOR_PLANE
 #define GX_GPU_FIXED_COLOR_PLANE 0
 #endif
 
 uniform sampler2D u_vram;
-#ifndef GX_GPU_FRAMEBUFFER_FETCH_ARM
-uniform sampler2D u_destination;
-#endif
 uniform ivec2 u_textureWindowAnd;
 uniform ivec2 u_textureWindowOr;
 uniform int u_textureMode;
 uniform int u_rawTexture;
-uniform int u_blendEnable;
-uniform int u_blendMode;
 #ifdef GX_GPU_HARDWARE_BLEND
 uniform int u_blendClass;
-#endif
-uniform int u_checkMaskBit;
-uniform int u_setMaskBit;
-uniform int u_ditherEnable;
-uniform int u_skippedLineParity;
-#ifdef GX_GPU_VRAM_ALIAS
-uniform int u_logicalYBase;
 #endif
 #ifndef GX_GPU_INTEGER_UV
 varying vec4 v_uvPlaneBase;
@@ -56,10 +45,6 @@ varying vec3 v_color;
 int wrapPeriod(int value, int period) {
 	int wrapped = value - (value / period) * period;
 	return wrapped < 0 ? wrapped + period : wrapped;
-}
-
-int clampColor5(int value) {
-	return value < 0 ? 0 : (value > 31 ? 31 : value);
 }
 
 int bitAnd5(int a, int b) {
@@ -92,24 +77,6 @@ vec4 rawVramPixel(ivec2 logicalCoord) {
 			/ vec2(float(GX_GPU_VRAM_X_ADDRESS_PERIOD), float(GX_GPU_VRAM_TEXTURE_ROWS)));
 }
 
-ivec2 rawVramWord(ivec2 logicalCoord) {
-	return gxWordBytes(rawVramPixel(logicalCoord));
-}
-
-ivec2 rawStorageVramWord(ivec2 storageCoord) {
-#ifdef GX_GPU_FRAMEBUFFER_FETCH_ARM
-	vec4 rawPixel = gl_LastFragColorARM;
-#else
-	vec4 rawPixel = texture2D(
-		u_destination,
-		(vec2(storageCoord) + vec2(0.5))
-			/ u_targetSize);
-#endif
-	return gxTargetWordBytes(rawPixel);
-}
-
-
-
 ivec2 fixedUv(ivec2 logicalCoord) {
 #ifdef GX_GPU_INTEGER_UV
 	ivec2 uv = ivec2(floor(v_rectangleUv));
@@ -120,11 +87,7 @@ ivec2 fixedUv(ivec2 logicalCoord) {
 #endif
 }
 
-ivec4 textureColor(ivec2 word) {
-	return ivec4(decodeRgb555To5(word), (word.x == 0 && word.y == 0) ? -1 : word.y / 128);
-}
-
-ivec4 samplePsxTexture(ivec2 sampleCoord) {
+vec4 samplePsxTexture(ivec2 sampleCoord) {
 	#if GX_GPU_FIXED_COLOR_PLANE
 	ivec2 sourceWords = ivec2(v_colorPlane[4].zw);
 	ivec2 high = ivec2(sourceWords.x < 0 ? 0 : 1, sourceWords.y < 0 ? 0 : 1);
@@ -137,46 +100,30 @@ ivec4 samplePsxTexture(ivec2 sampleCoord) {
 	ivec2 texPageBase = ivec2(v_textureSource.xy);
 	ivec2 clutBase = ivec2(v_textureSource.zw);
 	#endif
+#ifdef GX_GPU_TEXTURE_MODE
+	// Specialized opaque draws have no texture window and a fixed format.
+	ivec2 windowed = sampleCoord;
+	const int mode = GX_GPU_TEXTURE_MODE;
+#else
 	ivec2 windowed = ivec2(
 		applyTextureWindowAxis(sampleCoord.x, u_textureWindowAnd.x, u_textureWindowOr.x),
 		applyTextureWindowAxis(sampleCoord.y, u_textureWindowAnd.y, u_textureWindowOr.y)
 	);
-	if (u_textureMode == 0) {
-		ivec2 textureWord = rawVramWord(ivec2(texPageBase.x + windowed.x / 4, texPageBase.y + windowed.y));
+	int mode = u_textureMode;
+#endif
+	if (mode == 0) {
+		ivec2 bytes = gxRgb5WordBytes(rawVramPixel(texPageBase + ivec2(windowed.x / 4, windowed.y)));
 		int subpixel = windowed.x - (windowed.x / 4) * 4;
-		int selectedByte = subpixel < 2 ? textureWord.x : textureWord.y;
-		int shifted = subpixel == 1 || subpixel == 3 ? selectedByte / 16 : selectedByte;
-		int paletteIndex = shifted - (shifted / 16) * 16;
-		return textureColor(rawVramWord(ivec2(clutBase.x + paletteIndex, clutBase.y)));
+		int selected = subpixel < 2 ? bytes.x : bytes.y;
+		int index = subpixel == 1 || subpixel == 3 ? selected / 16 : selected - (selected / 16) * 16;
+		return rawVramPixel(clutBase + ivec2(index, 0));
 	}
-	if (u_textureMode == 1) {
-		ivec2 textureWord = rawVramWord(ivec2(texPageBase.x + windowed.x / 2, texPageBase.y + windowed.y));
-		int paletteIndex = windowed.x - (windowed.x / 2) * 2 == 0 ? textureWord.x : textureWord.y;
-		return textureColor(rawVramWord(ivec2(clutBase.x + paletteIndex, clutBase.y)));
+	if (mode == 1) {
+		ivec2 bytes = gxRgb5WordBytes(rawVramPixel(texPageBase + ivec2(windowed.x / 2, windowed.y)));
+		int index = windowed.x - (windowed.x / 2) * 2 == 0 ? bytes.x : bytes.y;
+		return rawVramPixel(clutBase + ivec2(index, 0));
 	}
-	return textureColor(rawVramWord(texPageBase + windowed));
-}
-
-ivec3 blendRgb5(ivec3 src5, ivec3 dst5) {
-	if (u_blendMode == 0) {
-		return ivec3((src5.x + dst5.x) / 2, (src5.y + dst5.y) / 2, (src5.z + dst5.z) / 2);
-	}
-	if (u_blendMode == 1) {
-		return ivec3(clampColor5(src5.x + dst5.x), clampColor5(src5.y + dst5.y), clampColor5(src5.z + dst5.z));
-	}
-	if (u_blendMode == 2) {
-		return ivec3(clampColor5(dst5.x - src5.x), clampColor5(dst5.y - src5.y), clampColor5(dst5.z - src5.z));
-	}
-	return ivec3(clampColor5(dst5.x + src5.x / 4), clampColor5(dst5.y + src5.y / 4), clampColor5(dst5.z + src5.z / 4));
-}
-
-// The dither matrix: 0 to 7 in a 4 x 4 pattern, added to a colour before its low three bits are dropped.
-// Bit 2 is x XOR y, bit 1 is y, bit 0 is x / 2 XOR y / 2, each taken at its lowest bit.
-int ditherOffset(ivec2 coord) {
-	ivec2 upper = coord / 2;
-	ivec2 low = coord - upper * 2;
-	int sum = upper.x + upper.y;
-	return (low.x == low.y ? 0 : 4) + low.y * 2 + sum - (sum / 2) * 2;
+	return rawVramPixel(texPageBase + windowed);
 }
 
 #if GX_GPU_FIXED_COLOR_PLANE
@@ -198,54 +145,24 @@ ivec3 modulatedTextureRgb5(ivec3 texture5, ivec3 vertex8, ivec2 logicalCoord) {
 	);
 }
 
-
-
 void main() {
 	ivec2 storageCoord = ivec2(gl_FragCoord.xy);
-	ivec2 logicalCoord = storageCoord + u_targetOrigin;
-#ifdef GX_GPU_VRAM_ALIAS
-	logicalCoord.y += u_logicalYBase;
-#endif
-	if (logicalCoord.y - (logicalCoord.y / 2) * 2 == u_skippedLineParity) {
-		discard;
-	}
+	ivec2 logicalCoord = gxLogicalCoord(storageCoord);
+	vec4 sampled = samplePsxTexture(fixedUv(logicalCoord));
+	// Zero is transparent. Masked black is a visible texel.
+	if (all(equal(sampled, vec4(0.0)))) discard;
 #if defined(GX_GPU_RAW_OPAQUE_TEXTURE) || defined(GX_GPU_ZERO_GAIN_OPAQUE_TEXTURE)
-	// Raw opaque drawing is a VRAM-word datapath, not color arithmetic.
-	// Keep all sixteen bits, including black-with-mask and palette mask bits.
-	ivec2 uv = fixedUv(logicalCoord);
-	ivec2 page = ivec2(v_textureSource.xy);
-	vec4 raw;
-#if GX_GPU_TEXTURE_MODE == 0
-	vec4 indices = rawVramPixel(page + ivec2(uv.x / 4, uv.y));
-	int subpixel = uv.x - (uv.x / 4) * 4;
-	float nibble = subpixel == 0 ? indices.a : (subpixel == 1 ? indices.b : (subpixel == 2 ? indices.g : indices.r));
-	int paletteIndex = int(nibble * 15.0 + 0.5);
-	raw = rawVramPixel(ivec2(v_textureSource.zw) + ivec2(paletteIndex, 0));
-#elif GX_GPU_TEXTURE_MODE == 1
-	ivec2 indices = rawVramWord(page + ivec2(uv.x / 2, uv.y));
-	int paletteIndex = uv.x - (uv.x / 2) * 2 == 0 ? indices.x : indices.y;
-	raw = rawVramPixel(ivec2(v_textureSource.zw) + ivec2(paletteIndex, 0));
-#else
-	raw = rawVramPixel(page + uv);
-#endif
-	if (all(equal(raw, vec4(0.0)))) discard;
 #ifdef GX_GPU_ZERO_GAIN_OPAQUE_TEXTURE
-	// Zero gain still writes opaque black for nonzero source words. Source
-	// transparency and bit 15 survive; eligible dither adds less than one level.
-	gl_FragColor = gxEncodeTargetRgb555(ivec3(0), u_setMaskBit != 0 || raw.r >= 0.5 ? 1 : 0);
-#else
-	if (u_setMaskBit != 0 && raw.r < 0.5) raw.r += (8.0 / 15.0);
-	gl_FragColor = gxTargetRawWord(raw);
+	sampled.rgb = vec3(0.0);
 #endif
+	sampled.a = max(sampled.a, float(u_setMaskBit));
+	gl_FragColor = sampled;
 #else
-	ivec4 sampled = samplePsxTexture(fixedUv(logicalCoord));
-	if (sampled.w < 0) {
-		discard;
-	}
+	int mask = int(sampled.a);
 #ifdef GX_GPU_HARDWARE_BLEND
-	if (sampled.w != u_blendClass) discard;
+	if (mask != u_blendClass) discard;
 #endif
-	ivec3 src5 = sampled.xyz;
+	ivec3 src5 = gxColor5(sampled);
 	if (u_rawTexture == 0) {
 #if GX_GPU_FIXED_COLOR_PLANE
 		src5 = modulatedTextureRgb5(src5, fixedColor8(logicalCoord), logicalCoord);
@@ -253,20 +170,6 @@ void main() {
 		src5 = modulatedTextureRgb5(src5, ivec3(v_color), logicalCoord);
 #endif
 	}
-#ifndef GX_GPU_HARDWARE_BLEND
-	if (u_checkMaskBit != 0 || u_blendEnable != 0) {
-		ivec2 dstWord = rawStorageVramWord(storageCoord);
-		if (u_checkMaskBit != 0 && dstWord.y / 128 != 0) {
-			discard;
-		}
-		if (u_blendEnable != 0 && sampled.w != 0) {
-			src5 = blendRgb5(src5, decodeRgb555To5(dstWord));
-		}
-	}
-#else
-	if (sampled.w != 0 && u_blendMode == 3) src5 /= 4;
-#endif
-	int outputMaskBit = u_setMaskBit != 0 ? 1 : sampled.w;
-	gl_FragColor = gxEncodeTargetRgb555(src5, outputMaskBit);
+	gl_FragColor = gxWritePixel(src5, mask, mask != 0, storageCoord);
 #endif
 }

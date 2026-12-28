@@ -6,8 +6,6 @@ precision mediump float;
 precision mediump int;
 #endif
 
-#include "gx_gpu_words.glsl"
-
 uniform sampler2D u_source;
 uniform sampler2D u_vram;
 uniform int u_checkMaskBit;
@@ -44,9 +42,6 @@ vec4 rawVramStoragePixel(ivec2 storageCoord) {
 }
 
 
-
-
-
 void main() {
 	ivec2 storageCoord = ivec2(gl_FragCoord.xy);
 #ifdef GX_GPU_CPU_UPLOAD_SOURCE
@@ -58,11 +53,7 @@ void main() {
 #endif
 	vec4 sourcePixel = rawSourceLogicalPixel(destinationLogical + ivec2(v_sourceOffset));
 #endif
-	// RGBA4444 already is the exact word representation used by the target.
-	// Bit 15 is the high bit of the red nibble; no RGB555 conversion is needed.
-	if (u_checkMaskBit != 0 && rawVramStoragePixel(storageCoord).r >= 0.5) {
-		discard;
-	}
-	if (u_setMaskBit != 0 && sourcePixel.r < 0.5) sourcePixel.r += 8.0 / 15.0;
+	if (u_checkMaskBit != 0 && rawVramStoragePixel(storageCoord).a != 0.0) discard;
+	sourcePixel.a = max(sourcePixel.a, float(u_setMaskBit));
 	gl_FragColor = sourcePixel;
 }
