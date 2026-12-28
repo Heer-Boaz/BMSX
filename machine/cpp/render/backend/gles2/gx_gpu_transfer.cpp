@@ -16,24 +16,12 @@ constexpr std::array<GLES2AttributeBinding, 2u> kGxGpuTransferAttributeBindings{
 
 void GxGpuDrawTargets::Transfer::initialize(OpenGLES2Backend& backend,
 	const char* vramShaderDefines, std::span<u16> quadIndices) {
-	const GLuint transferVertexShader = backend.compileShader(
-		GL_VERTEX_SHADER, kGxGpuTransferVertexShader, "gx_gpu_transfer", "vertex", vramShaderDefines);
-	try {
-		program = backend.buildProgramWithVertexShader(transferVertexShader,
-			kGxGpuTransferFragmentShader, "gx_gpu_transfer", vramShaderDefines, kGxGpuTransferAttributeBindings);
-		checkpointProgram = backend.buildProgramWithVertexShader(transferVertexShader,
-			kGxGpuCheckpointFragmentShader, "gx_gpu_checkpoint", vramShaderDefines, kGxGpuTransferAttributeBindings);
-		glDeleteShader(transferVertexShader);
-	} catch (...) {
-		glDeleteShader(transferVertexShader);
-		throw;
-	}
+	program = backend.buildProgram(kGxGpuTransferVertexShader, kGxGpuTransferFragmentShader,
+		"gx_gpu_transfer", vramShaderDefines, kGxGpuTransferAttributeBindings);
 	backend.drawState.useProgram(program);
 	glUniform1i(glGetUniformLocation(program, "u_source"), GLES2_TEXTURE_UNIT_GX_TRANSFER);
 	setMaskBitUniform = glGetUniformLocation(program, "u_setMaskBit");
 	sourceScale = glGetUniformLocation(program, "u_sourceScale");
-	backend.drawState.useProgram(checkpointProgram);
-	checkpointVram.initialize(checkpointProgram);
 	glGenBuffers(1, &vertexBuffer);
 	glGenBuffers(1, &indexBuffer);
 	// Transfer strips always expand the same way. Build their immutable
@@ -43,34 +31,6 @@ void GxGpuDrawTargets::Transfer::initialize(OpenGLES2Backend& backend,
 		gxGpuWriteQuadIndices(quadIndices.data() + i * 6u, i * 4u);
 	backend.drawState.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, kQuadCapacity * 6u * sizeof(u16), quadIndices.data(), GL_STATIC_DRAW);
-}
-
-void GxGpuDrawTargets::drawTransferGeometry(u32 maskBitModeWord) {
-	using Vertex = Transfer::Vertex;
-	const auto& transfer = m_transfer;
-	const GLsizeiptr vertexByteCount = static_cast<GLsizeiptr>(transfer.quadCount * 4u * sizeof(Vertex));
-	auto& state = m_backend->drawState;
-	state.bindBuffer(GL_ARRAY_BUFFER, transfer.vertexBuffer);
-	state.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, transfer.indexBuffer);
-	glBufferData(GL_ARRAY_BUFFER, vertexByteCount, transfer.vertices.data(), GL_STREAM_DRAW);
-	state.disable(GLES2Capability::DepthTest);
-	state.depthMask(GL_FALSE);
-	state.disable(GLES2Capability::CullFace);
-	bindOpaque(maskBitModeWord);
-	state.disable(GLES2Capability::ScissorTest);
-	state.enableVertexAttribArray(kGxGpuTransferPositionAttrib);
-	state.vertexAttribPointer(kGxGpuTransferPositionAttrib, 2, GL_UNSIGNED_SHORT, GL_FALSE,
-		sizeof(Vertex), nullptr);
-	state.enableVertexAttribArray(kGxGpuTransferSourceAttrib);
-	state.vertexAttribPointer(kGxGpuTransferSourceAttrib, 2, GL_UNSIGNED_SHORT, GL_FALSE,
-		sizeof(Vertex), reinterpret_cast<const void*>(offsetof(Vertex, u)));
-	for (size_t i = 0; i < transfer.drawCount; ++i) {
-		const auto& draw = transfer.draws[i];
-		state.bindFramebuffer(draw.framebuffer);
-		state.viewport(-draw.left, -draw.top, m_base->width, m_base->height);
-		glDrawElements(GL_TRIANGLES, draw.quadCount * 6u, GL_UNSIGNED_SHORT,
-			reinterpret_cast<const void*>(draw.firstQuad * 6u * sizeof(u16)));
-	}
 }
 
 // A nearest transfer connects distinct color attachments. Unlike GP0
@@ -95,7 +55,31 @@ void GxGpuDrawTargets::blit(GLES2Texture& source, u32 maskBitMode, i32 rowStep, 
 	}
 	m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_TRANSFER);
 	m_backend->bindTexture2D(&source);
-	drawTransferGeometry(maskBitMode);
+
+	using Vertex = Transfer::Vertex;
+	const GLsizeiptr vertexByteCount = static_cast<GLsizeiptr>(transfer.quadCount * 4u * sizeof(Vertex));
+	auto& state = m_backend->drawState;
+	state.bindBuffer(GL_ARRAY_BUFFER, transfer.vertexBuffer);
+	state.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, transfer.indexBuffer);
+	glBufferData(GL_ARRAY_BUFFER, vertexByteCount, transfer.vertices.data(), GL_STREAM_DRAW);
+	state.disable(GLES2Capability::DepthTest);
+	state.depthMask(GL_FALSE);
+	state.disable(GLES2Capability::CullFace);
+	bindOpaque(maskBitMode);
+	state.disable(GLES2Capability::ScissorTest);
+	state.enableVertexAttribArray(kGxGpuTransferPositionAttrib);
+	state.vertexAttribPointer(kGxGpuTransferPositionAttrib, 2, GL_UNSIGNED_SHORT, GL_FALSE,
+		sizeof(Vertex), nullptr);
+	state.enableVertexAttribArray(kGxGpuTransferSourceAttrib);
+	state.vertexAttribPointer(kGxGpuTransferSourceAttrib, 2, GL_UNSIGNED_SHORT, GL_FALSE,
+		sizeof(Vertex), reinterpret_cast<const void*>(offsetof(Vertex, u)));
+	for (size_t i = 0; i < transfer.drawCount; ++i) {
+		const auto& draw = transfer.draws[i];
+		state.bindFramebuffer(draw.framebuffer);
+		state.viewport(-draw.left, -draw.top, m_base->width, m_base->height);
+		glDrawElements(GL_TRIANGLES, draw.quadCount * 6u, GL_UNSIGNED_SHORT,
+			reinterpret_cast<const void*>(draw.firstQuad * 6u * sizeof(u16)));
+	}
 }
 
 void GxGpuDrawTargets::Transfer::append(u32 x, u32 y, u32 width, u32 height, u32 u, u32 v) {
@@ -108,6 +92,22 @@ void GxGpuDrawTargets::Transfer::append(u32 x, u32 y, u32 width, u32 height, u32
 	out[1] = {x1, y0, u1, v0};
 	out[2] = {x0, y1, u0, v1};
 	out[3] = {x1, y1, u1, v1};
+}
+
+// A cell can straddle resident edges. Only the portions outside all
+// live regions belong to the base texture, both for uploads and history.
+template<class Emit>
+void GxGpuDrawTargets::visitBase(const GxGpuVramCopyRect& bounds, const Emit& emit, size_t index) const {
+	while (index < m_entries.size()) {
+		const auto& entry = m_entries[index++];
+		if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(bounds, entry.bounds)) continue;
+		const auto cut = gxGpuPhysicalVramIntersection(bounds, entry.bounds);
+		visitGxGpuVramMargins(bounds, cut, [&](const GxGpuVramCopyRect& margin) {
+			visitBase(margin, emit, index);
+		});
+		return;
+	}
+	emit(bounds);
 }
 
 // One source view is latched for this transfer. Split its physical writes
@@ -142,19 +142,7 @@ void GxGpuDrawTargets::prepareTransfer(u32 x, u32 y, u32 width,
 	// A VRAM copy has already selected owners for all destination pieces.
 	// Only an upload can write the base; a copy samples that attachment.
 	if constexpr (Kind == GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM) {
-		const auto appendBase = [&](const auto& self, const GxGpuVramCopyRect& bounds, size_t index) -> void {
-			while (index < m_entries.size()) {
-				const auto& entry = m_entries[index++];
-				if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(bounds, entry.bounds)) continue;
-				const auto cut = gxGpuPhysicalVramIntersection(bounds, entry.bounds);
-				visitGxGpuVramMargins(bounds, cut, [&](const GxGpuVramCopyRect& margin) {
-					self(self, margin, index);
-				});
-				return;
-			}
-			emit(bounds);
-		};
-		for (const auto& bounds : area) appendBase(appendBase, bounds, 0);
+		for (const auto& bounds : area) visitBase(bounds, emit);
 		if (transfer.quadCount != 0)
 			transfer.draws[transfer.drawCount++] = {m_base->framebuffer, 0, 0, 0, transfer.quadCount};
 	}
@@ -177,9 +165,9 @@ void GxGpuDrawTargets::prepareTransfer(u32 x, u32 y, u32 width,
 	}
 }
 
-// History textures have the same physical layout as VRAM. Emit one transfer
-// over all the changed cells in this slot, reading the live owners directly.
-bool GxGpuDrawTargets::captureCheckpoint(size_t slot) {
+// Retired primitive bounds hold the dirty runs for this slot. Route them
+// by owner before rasterization: one nearest blit per contributing texture.
+bool GxGpuDrawTargets::captureCheckpoint(size_t slot, std::span<GxGpuVramCopyRect> regions) {
 	auto& transfer = m_transfer;
 	publishDamage();
 	if (slot >= m_checkpoints.size()) m_checkpoints.resize(slot + 1u);
@@ -189,23 +177,47 @@ bool GxGpuDrawTargets::captureCheckpoint(size_t slot) {
 		allocate(target, m_base->width, m_base->height);
 		checkpoint.damage.mark(GxGpuVramCells::rectangle(0, 0, target.width, target.height, target.height - 1u));
 	}
-	// Alternating dirty and clean columns form the most runs per row.
-	static_assert(GxGpuVramCells::kCount * GxGpuVramCells::kCount / 2u <= Transfer::kQuadCapacity);
-	transfer.quadCount = 0;
+	// Alternating dirty columns give the most runs per row. Each edge of
+	// an owner can then split at most one run per refined cell interval.
+	constexpr size_t cells = GxGpuVramCells::kCount;
+	constexpr size_t runs = cells * cells / 2u;
+	static_assert(runs <= GxGpuGeometry::kCapacity);
+	static_assert(runs + 4u * kRegionCount * (cells + 2u * kRegionCount) <= Transfer::kQuadCapacity);
+	size_t count = 0;
 	checkpoint.damage.consume(nullptr, [&](i32 left, i32 top, i32 right, i32 bottom) {
-		transfer.append(left, top, right - left, bottom - top, left, top);
+		regions[count++] = {left, top, right, bottom};
 	});
-	transfer.drawCount = 1u;
-	transfer.draws[0] = {target.framebuffer, 0, 0, 0, transfer.quadCount};
-	if (!transfer.quadCount) return false;
+	if (!count) return false;
+	regions = regions.first(count);
 	auto& state = m_backend->drawState;
 	state.disable(GLES2Capability::Dither);
 	state.disable(GLES2Capability::StencilTest);
 	state.colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-	state.useProgram(transfer.checkpointProgram);
-	publishReadUniforms(transfer.checkpointVram);
-	bindReadTextures();
-	drawTransferGeometry(0);
+
+	transfer.quadCount = 0;
+	transfer.drawCount = 1u;
+	const auto store = [&](GLES2Texture& source) {
+		if (!transfer.quadCount) return;
+		transfer.draws[0] = {target.framebuffer, 0, 0, 0, transfer.quadCount};
+		blit(source, 0);
+		transfer.quadCount = 0;
+	};
+	for (const auto& region : regions) {
+		visitBase(region, [&](const GxGpuVramCopyRect& b) {
+			transfer.append(b.left, b.top, b.right - b.left, b.bottom - b.top, b.left, b.top);
+		});
+	}
+	store(*m_base);
+	for (auto& entry : m_entries) {
+		if (!entry.valid) continue;
+		for (const auto& region : regions) {
+			if (!gxGpuPhysicalVramRectsOverlap(region, entry.bounds)) continue;
+			const auto b = gxGpuPhysicalVramIntersection(region, entry.bounds);
+			transfer.append(b.left, b.top, b.right - b.left, b.bottom - b.top,
+				b.left - entry.bounds.left, b.top - entry.bounds.top);
+		}
+		store(entry.color);
+	}
 	return true;
 }
 

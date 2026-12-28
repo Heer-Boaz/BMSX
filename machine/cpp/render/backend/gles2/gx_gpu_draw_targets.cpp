@@ -403,7 +403,6 @@ void GxGpuDrawTargets::bindHardwareBlend(const GxGpuBatchState& state) {
 void GxGpuDrawTargets::shutdown() {
 	releaseCheckpoints();
 	glDeleteProgram(m_transfer.program);
-	glDeleteProgram(m_transfer.checkpointProgram);
 	glDeleteBuffers(1, &m_transfer.vertexBuffer);
 	glDeleteBuffers(1, &m_transfer.indexBuffer);
 	glDeleteTextures(1, &m_front.id);

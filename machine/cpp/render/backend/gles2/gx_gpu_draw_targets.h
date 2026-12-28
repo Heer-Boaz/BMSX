@@ -46,7 +46,7 @@ public:
 	void synchronizeSource(GxGpuDirtyRegions& demand);
 	void replace(bool fromSnapshot);
 	GxGpuVramCopyRect takeSnapshotDamage();
-	bool captureCheckpoint(size_t slot);
+	bool captureCheckpoint(size_t slot, std::span<GxGpuVramCopyRect> regions);
 	void restoreCheckpoint(size_t slot);
 	void releaseCheckpoints();
 	void bind(i32 logicalYBase);
@@ -78,8 +78,7 @@ private:
 		u32 quadCount;
 		size_t drawCount;
 		GLuint vertexBuffer = 0, indexBuffer = 0;
-		GLuint program = 0, checkpointProgram = 0;
-		ReadUniforms checkpointVram;
+		GLuint program = 0;
 		GLint setMaskBitUniform = -1, sourceScale = -1;
 		i32 sourceWidth = 0, sourceHeight = 0, rowStep = 1, sourceY = 0;
 		bool setMaskBit = false;
@@ -110,10 +109,11 @@ private:
 	void publishDamage();
 	void materialize(Entry& entry, const GxGpuDirtyRegions* demand = nullptr);
 	void invalidate(const GxGpuVramCopyRect& bounds, bool overwrite);
+	template<class Emit>
+	void visitBase(const GxGpuVramCopyRect& bounds, const Emit& emit, size_t index = 0) const;
 	template<u8 Kind, class Emit>
 	void prepareTransfer(u32 x, u32 y, u32 width, u32 rows,
 		u32 tail, u32 yAddressWord, Emit emit);
-	void drawTransferGeometry(u32 maskBitMode);
 	void blit(GLES2Texture& source, u32 maskBitMode, i32 rowStep = 1, i32 sourceY = 0);
 
 	OpenGLES2Backend* m_backend = nullptr;

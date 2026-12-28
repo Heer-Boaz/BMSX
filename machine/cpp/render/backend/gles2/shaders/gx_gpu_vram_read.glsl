@@ -1,4 +1,4 @@
-// GPUREAD, scanout and checkpoints see the latest pixel without flushing the
+// GPUREAD and scanout see the latest pixel without flushing the
 // authoritative draw targets back through the shared base texture.
 uniform sampler2D u_vram;
 uniform sampler2D u_cachedVram0;

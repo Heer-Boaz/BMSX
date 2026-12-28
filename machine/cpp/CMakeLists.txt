@@ -91,7 +91,6 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_scanout.vert.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_scanout.frag.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_readback.frag.glsl"
-	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_checkpoint.frag.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_shaders.h.in"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/post/gles2/shaders/fullscreen.vert.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/post/crt/gles2/shaders/present.frag.glsl"
@@ -177,16 +176,12 @@ file(READ
 if(BMSX_SNESMINI_TARGET)
 	string(PREPEND BMSX_GX_GPU_READBACK_FRAGMENT_SHADER "#define GX_GPU_READBACK_BGRA 1\n")
 endif()
-file(READ
-	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_checkpoint.frag.glsl"
-	BMSX_GX_GPU_CHECKPOINT_FRAGMENT_SHADER
-)
 foreach(shader IN ITEMS
 	BMSX_GX_GPU_POLYGON_VERTEX_SHADER
 	BMSX_GX_GPU_FILL_VERTEX_SHADER BMSX_GX_GPU_FILL_FRAGMENT_SHADER
 	BMSX_GX_GPU_LINE_VERTEX_SHADER BMSX_GX_GPU_LINE_FRAGMENT_SHADER
 	BMSX_GX_GPU_TEXTURED_VERTEX_SHADER BMSX_GX_GPU_TEXTURED_FRAGMENT_SHADER
-	BMSX_GX_GPU_READBACK_FRAGMENT_SHADER BMSX_GX_GPU_SCANOUT_FRAGMENT_SHADER BMSX_GX_GPU_CHECKPOINT_FRAGMENT_SHADER
+	BMSX_GX_GPU_READBACK_FRAGMENT_SHADER BMSX_GX_GPU_SCANOUT_FRAGMENT_SHADER
 )
 	string(REPLACE "#include \"gx_gpu_plane.glsl\"" "${BMSX_GX_GPU_PLANE}"
 		${shader} "${${shader}}")
