@@ -2,6 +2,7 @@
 
 #include "common/primitives.h"
 #include "spec/gx/vram.h"
+#include <algorithm>
 
 namespace bmsx {
 
@@ -35,6 +36,11 @@ inline void includeGxGpuVramCopyRect(GxGpuVramCopyRect& target, const GxGpuVramC
 inline bool gxGpuPhysicalVramRectContains(const GxGpuVramCopyRect& outer, const GxGpuVramCopyRect& inner) {
 	return outer.left <= inner.left && outer.right >= inner.right
 		&& outer.top <= inner.top && outer.bottom >= inner.bottom;
+}
+
+inline GxGpuVramCopyRect gxGpuPhysicalVramIntersection(const GxGpuVramCopyRect& a, const GxGpuVramCopyRect& b) {
+	return {std::max(a.left, b.left), std::max(a.top, b.top),
+		std::min(a.right, b.right), std::min(a.bottom, b.bottom)};
 }
 
 inline bool gxGpuPhysicalVramRectsOverlap(const GxGpuVramCopyRect& a, const GxGpuVramCopyRect& b) {

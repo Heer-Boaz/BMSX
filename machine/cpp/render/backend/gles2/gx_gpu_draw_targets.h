@@ -25,11 +25,11 @@ public:
 	void select(const GxGpuVramCopyRect& bounds);
 	void markDrawn(const GxGpuVramCopyRect& bounds);
 	void markWritten(const GxGpuVramCopyRect& bounds);
-	void markWrittenLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
+	void drawTransfer(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord,
+		GLint targetOrigin, GLsizei vertexCount);
 	void synchronizeSource(const GxGpuVramCopyRect& bounds);
 	void synchronizeSourceLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
 	void synchronizeDestination(const GxGpuVramCopyRect& bounds);
-	void invalidateLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
 	void resolveAll();
 	void replace(bool fromSnapshot);
 	GxGpuVramCopyRect takeSnapshotDamage() { return std::exchange(m_snapshotDirty, {}); }
@@ -57,6 +57,7 @@ private:
 	void allocate(Entry& entry, i32 width, i32 height);
 	void materialize(Entry& entry);
 	void invalidate(const GxGpuVramCopyRect& bounds);
+	void drawOutsideCache(GxGpuVramCopyRect bounds, u32 owners, GLsizei vertexCount);
 	void copy(GLES2Texture& source, GLuint framebuffer,
 		i32 sourceX, i32 sourceY, i32 targetX, i32 targetY, i32 width, i32 height);
 

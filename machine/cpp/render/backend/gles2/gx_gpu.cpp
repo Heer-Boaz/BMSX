@@ -60,7 +60,6 @@ constexpr u32 kGxGpuTexturePage4BitWidthWords = 64u;
 constexpr u32 kGxGpuTexturePage8BitWidthWords = 128u;
 constexpr size_t kGxGpuTransferVertexFloats = 4u;
 constexpr size_t kGxGpuTransferVerticesPerSegment = 6u;
-constexpr size_t kGxGpuTransferSegmentFloats = kGxGpuTransferVerticesPerSegment * kGxGpuTransferVertexFloats;
 constexpr size_t kGxGpuTransferSegmentsPerRow = 3u;
 constexpr size_t kGxGpuTransferFloatCapacity = static_cast<size_t>(GX_GPU_TRANSFER_MAX_HEIGHT) * kGxGpuTransferSegmentsPerRow * kGxGpuTransferVerticesPerSegment * kGxGpuTransferVertexFloats;
 constexpr size_t kGxGpuScanoutVertexFloats = 2u;
@@ -73,7 +72,6 @@ constexpr u32 kGxGpuFullDrawingAreaBottomRightWord = (static_cast<u32>(kGxGpuVra
 constexpr char kGxGpuFixedColorPlaneShaderDefine[] = "#define GX_GPU_FIXED_COLOR_PLANE 1\n";
 constexpr char kGxGpuScanoutFieldShowShaderDefines[] =
 	"#define GX_GPU_INTERLACED_FIELD_SHOW 1\n#define GX_GPU_SCANOUT_STORAGE_PATH 6\n";
-constexpr char kGxGpuCpuUploadShaderDefine[] = "#define GX_GPU_CPU_UPLOAD_SOURCE 1\n";
 constexpr char kGxGpuInterlacedFieldShaderDefine[] = "#define GX_GPU_INTERLACED_FIELD 1\n";
 constexpr char kGxGpuFramebufferFetchArmShaderDefine[] = "#define GX_GPU_FRAMEBUFFER_FETCH_ARM 1\n";
 constexpr char kGxGpuVramAliasShaderDefine[] = "#define GX_GPU_VRAM_ALIAS 1\n";
@@ -251,7 +249,8 @@ struct GxGpuTransferProgram {
 	GLint sourceUniform = -1;
 	GLint checkMaskBitUniform = -1;
 	GLint setMaskBitUniform = -1;
-	GLint logicalYBaseUniform = -1;
+	GLint targetOrigin = -1;
+	GLint sourceScale = -1;
 	i32 sourceTextureUnit = -1;
 	u32 maskBitModeWord = 0u;
 	bool maskBitModeValid = false;
@@ -315,7 +314,6 @@ struct OpenGLES2GxGpuState {
 	GxGpuTexturedProgram fixedTexturedProgram{};
 	GxGpuTexturedProgram hardwareTexturedProgram{}, hardwareIntegerTexturedProgram{}, hardwareFixedTexturedProgram{};
 	GxGpuTransferProgram transferProgram{};
-	GxGpuTransferProgram cpuUploadProgram{};
 	std::array<GxGpuScanoutProgram, kGxGpuScanoutProgramCount> scanoutPrograms{};
 	std::array<GxGpuScanoutProgram, kGxGpuScanoutProgramCount> scanoutFieldPrograms{};
 	GLuint scanoutFieldShowProgram = 0;
@@ -414,14 +412,6 @@ void initGxGpu(OpenGLES2Backend& backend) {
 		GxGpuDrawTargets::kViewportExtent);
 	char fixedColorShaderDefines[704]{};
 	std::snprintf(fixedColorShaderDefines, sizeof(fixedColorShaderDefines), "%s%s", kGxGpuFixedColorPlaneShaderDefine, rasterShaderDefines);
-	char cpuUploadShaderDefines[640]{};
-	std::snprintf(
-		cpuUploadShaderDefines,
-		sizeof(cpuUploadShaderDefines),
-		"%s#define GX_GPU_TRANSFER_HEIGHT %u\n%s",
-		kGxGpuCpuUploadShaderDefine,
-		GX_GPU_TRANSFER_MAX_HEIGHT,
-		vramShaderDefines);
 	gx.solidProgram.initialize(*gx.backend, kGxGpuFillVertexShader, kGxGpuFillFragmentShader, "gx_gpu_fill", rasterShaderDefines);
 	gx.fixedSolidProgram.initialize(*gx.backend, kGxGpuFillVertexShader, kGxGpuFillFragmentShader, "gx_gpu_fixed_fill", fixedColorShaderDefines);
 	gx.lineProgram.initialize(*gx.backend, kGxGpuLineVertexShader, kGxGpuLineFragmentShader, "gx_gpu_line", rasterShaderDefines);
@@ -469,12 +459,6 @@ void initGxGpu(OpenGLES2Backend& backend) {
 		kGxGpuTransferFragmentShader,
 		"gx_gpu_transfer",
 		vramShaderDefines,
-		kGxGpuTransferAttributeBindings);
-	gx.cpuUploadProgram.id = gx.backend->buildProgram(
-		kGxGpuTransferVertexShader,
-		kGxGpuTransferFragmentShader,
-		"gx_gpu_cpu_upload",
-		cpuUploadShaderDefines,
 		kGxGpuTransferAttributeBindings);
 	const GLuint scanoutVertexShader = gx.backend->compileShader(
 		GL_VERTEX_SHADER, kGxGpuScanoutVertexShader, "gx_gpu_scanout_shared", "vertex");
@@ -565,18 +549,14 @@ void initGxGpu(OpenGLES2Backend& backend) {
 	gx.drawTargets.initialize(backend, backend.gxGpuDrawTargetMode(), gx.vramTexture, gx.vramFramebuffer,
 		gx.vramSampleTexture, gx.scanoutVertexBuffer);
 
-	const std::array<GxGpuTransferProgram*, 2u> transferPrograms{
-		&gx.transferProgram,
-		&gx.cpuUploadProgram,
-	};
-	for (GxGpuTransferProgram* program : transferPrograms) {
-		program->sourceUniform = glGetUniformLocation(program->id, "u_source");
-		program->checkMaskBitUniform = glGetUniformLocation(program->id, "u_checkMaskBit");
-		program->setMaskBitUniform = glGetUniformLocation(program->id, "u_setMaskBit");
-		program->logicalYBaseUniform = glGetUniformLocation(program->id, "u_logicalYBase");
-		gx.backend->drawState.useProgram(program->id);
-		glUniform1i(glGetUniformLocation(program->id, "u_vram"), GLES2_TEXTURE_UNIT_GX_SAMPLE);
-	}
+	auto& transfer = gx.transferProgram;
+	transfer.sourceUniform = glGetUniformLocation(transfer.id, "u_source");
+	transfer.checkMaskBitUniform = glGetUniformLocation(transfer.id, "u_checkMaskBit");
+	transfer.setMaskBitUniform = glGetUniformLocation(transfer.id, "u_setMaskBit");
+	transfer.targetOrigin = glGetUniformLocation(transfer.id, "u_targetOrigin");
+	transfer.sourceScale = glGetUniformLocation(transfer.id, "u_sourceScale");
+	gx.backend->drawState.useProgram(transfer.id);
+	glUniform1i(glGetUniformLocation(transfer.id, "u_vram"), GLES2_TEXTURE_UNIT_GX_SAMPLE);
 	for (size_t path = 0u; path < kGxGpuScanoutProgramCount; path += 1u) {
 		GxGpuScanoutProgram& scanoutProgram = gx.scanoutPrograms[path];
 		GxGpuScanoutProgram& scanoutFieldProgram = gx.scanoutFieldPrograms[path];
@@ -638,7 +618,7 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 				for (const auto& program : programs) glDeleteProgram(program.id);
 			}
 		}
-		const std::array<GLuint, 10> programs{
+		const std::array<GLuint, 9> programs{
 			gx.solidProgram.id,
 			gx.fixedSolidProgram.id,
 			gx.lineProgram.id,
@@ -646,7 +626,6 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 			gx.integerTexturedProgram.id,
 			gx.fixedTexturedProgram.id,
 			gx.transferProgram.id,
-			gx.cpuUploadProgram.id,
 			gx.scanoutFieldShowProgram,
 			gx.readbackProgram,
 		};
@@ -1345,7 +1324,7 @@ size_t appendCpuToVramRows(OpenGLES2GxGpuState& gx,
 	// Split at both destination wraps and packed-payload texture rows. The
 	// fragment stage consumes actual source X/Y, never a large linear index.
 	for (u32 row = 0u; row < rowCount; ++row) {
-		const u32 targetY = gxGpuVramYAddress(y + sourceRowStart + row, vramYAddressExtensionWord);
+		const u32 targetY = gxGpuVramYAddress(y + sourceRowStart + row, vramYAddressExtensionWord) & gx.vramTextureRowMask;
 		u32 targetX = x;
 		u32 pixelIndex = sourcePixelOffset + (sourceRowStart + row) * payloadWidth;
 		u32 remaining = rowWidth;
@@ -1369,8 +1348,7 @@ void renderTransferCommands(OpenGLES2GxGpuState& gx,
 	GLES2Texture& sourceTexture,
 	i32 sourceTextureUnit,
 	u32 maskBitModeWord,
-	bool syncSampleBetweenAliasBands,
-	GxGpuTransferProgram& program);
+	u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
 void submitGxGpuPrimitiveBatches(OpenGLES2GxGpuState& gx);
 
 template <bool Profile>
@@ -1427,7 +1405,6 @@ u32 executeCpuToVramUpload(OpenGLES2GxGpuState& gx,
 	const u32 fullRows = uploadedPixels / width;
 	const u32 lastRowWidth = uploadedPixels % width;
 	const u32 uploadHeight = fullRows + (lastRowWidth != 0u ? 1u : 0u);
-	gx.drawTargets.invalidateLogical(x, y, width, uploadHeight, vramYAddressExtensionWord);
 	size_t transferVertexFloatCount = 0u;
 	if (fullRows != 0u) {
 		transferVertexFloatCount = appendCpuToVramRows(gx,
@@ -1460,16 +1437,7 @@ u32 executeCpuToVramUpload(OpenGLES2GxGpuState& gx,
 			*preparedTexture,
 			GLES2_TEXTURE_UNIT_GX_TRANSFER,
 			maskBitModeWord,
-			gxGpuMaskBitCheckBeforeDraw(maskBitModeWord),
-			gx.cpuUploadProgram);
-	}
-	if (gx.vramTextureRows == kGxGpuVramYAddressPeriod) {
-		if (fullRows != 0u) {
-			gx.drawTargets.markWrittenLogical(x, y, width, fullRows, vramYAddressExtensionWord);
-		}
-		if (lastRowWidth != 0u) {
-			gx.drawTargets.markWrittenLogical(x, y + fullRows, lastRowWidth, 1u, vramYAddressExtensionWord);
-		}
+			x, y, width, uploadHeight, vramYAddressExtensionWord);
 	}
 	return uploadedPixels;
 }
@@ -1586,7 +1554,9 @@ void copyVramToVramArea(OpenGLES2GxGpuState& gx,
 			const u32 sourceRunWidth = gxGpuVramWrappedWidth(runSourceX, remainingWidth);
 			const u32 targetRunWidth = gxGpuVramWrappedWidth(runTargetX, remainingWidth);
 			const u32 runWidth = sourceRunWidth < targetRunWidth ? sourceRunWidth : targetRunWidth;
-			transferVertexFloatCount = appendTransferQuad(gx, transferVertexFloatCount, runTargetX, runTargetY, runWidth, runHeight, runSourceX, runSourceY);
+			transferVertexFloatCount = appendTransferQuad(gx, transferVertexFloatCount, runTargetX,
+				runTargetY & gx.vramTextureRowMask, runWidth, runHeight, runSourceX,
+				runSourceY & gx.vramTextureRowMask);
 			runSourceX = (runSourceX + runWidth) & (static_cast<u32>(kGxGpuVramXAddressPeriod) - 1u);
 			runTargetX = (runTargetX + runWidth) & (static_cast<u32>(kGxGpuVramXAddressPeriod) - 1u);
 			remainingWidth -= runWidth;
@@ -1595,19 +1565,8 @@ void copyVramToVramArea(OpenGLES2GxGpuState& gx,
 		runTargetY = gxGpuVramYAddress(runTargetY + runHeight, vramYAddressExtensionWord);
 		remainingHeight -= runHeight;
 	}
-	if (transferVertexFloatCount != 0u) {
-		gx.backend->drawState.useProgram(gx.transferProgram.id);
-		renderTransferCommands(gx,
-			transferVertexFloatCount,
-			gx.vramSampleTexture,
-			GLES2_TEXTURE_UNIT_GX_SAMPLE,
-			maskBitModeWord,
-			true,
-			gx.transferProgram);
-	}
-	if (gx.vramTextureRows == kGxGpuVramYAddressPeriod) {
-		gx.drawTargets.markWrittenLogical(targetX, targetY, width, height, vramYAddressExtensionWord);
-	}
+	renderTransferCommands(gx, transferVertexFloatCount, gx.vramSampleTexture, GLES2_TEXTURE_UNIT_GX_SAMPLE,
+		maskBitModeWord, targetX, targetY, width, height, vramYAddressExtensionWord);
 }
 
 void copyVramToVram(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commandBuffer, u32 commandIndex) {
@@ -1623,7 +1582,6 @@ void copyVramToVram(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commandB
 	const u32 width = gxGpuTransferWidth(sizeWord);
 	const u32 height = gxGpuTransferHeight(sizeWord);
 	const u32 maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
-	gx.drawTargets.invalidateLogical(targetX, targetY, width, height, vramYAddressExtensionWord);
 	if (gxGpuVramCopyNeedsChunking(
 		sourceX,
 		sourceY,
@@ -2058,9 +2016,10 @@ void writeTexturedUniforms(GxGpuTexturedProgram& program, const GxGpuCommandStor
 	program.uniformStateValid = true;
 }
 
-void writeTransferUniforms(GxGpuTransferProgram& program, i32 sourceTextureUnit, u32 maskBitModeWord) {
+void writeTransferUniforms(GxGpuTransferProgram& program, i32 sourceTextureUnit, const GLES2Texture& source, u32 maskBitModeWord) {
 	if (program.sourceTextureUnit != sourceTextureUnit) {
 		glUniform1i(program.sourceUniform, sourceTextureUnit);
+		glUniform2f(program.sourceScale, 1.0f / source.width, 1.0f / source.height);
 		program.sourceTextureUnit = sourceTextureUnit;
 	}
 	if (!program.maskBitModeValid || program.maskBitModeWord != maskBitModeWord) {
@@ -2922,68 +2881,34 @@ void renderTransferCommands(OpenGLES2GxGpuState& gx,
 	GLES2Texture& sourceTexture,
 	i32 sourceTextureUnit,
 	u32 maskBitModeWord,
-	bool syncSampleBetweenAliasBands,
-	GxGpuTransferProgram& program) {
+	u32 x, u32 y, u32 width, u32 height, u32 yAddressWord) {
 	const GLsizeiptr vertexByteCount = static_cast<GLsizeiptr>(vertexFloatCount * sizeof(f32));
 	gx.vertexStream.reserve(vertexByteCount);
 	const GLintptr vertexBufferOffset = gx.vertexStream.append(gx.transferVertices.data(), vertexByteCount);
 	const uintptr_t vertexBufferAddress = static_cast<uintptr_t>(vertexBufferOffset);
-	const auto bindDrawState = [&] {
-		gx.backend->drawState.useProgram(program.id);
-		gx.backend->setRenderTarget(gx.vramFramebuffer, kGxGpuVramXAddressPeriod, gx.vramTextureRows);
-		// Transfer vertices use physical VRAM coordinates, not a cached region's viewport.
-		gx.backend->drawState.viewport(0, 0, kGxGpuVramXAddressPeriod, gx.vramTextureRows);
-		gx.backend->drawState.disable(GLES2Capability::DepthTest);
-		gx.backend->drawState.depthMask(GL_FALSE);
-		gx.backend->drawState.disable(GLES2Capability::CullFace);
-		gx.backend->drawState.disable(GLES2Capability::Blend);
-		gx.backend->drawState.disable(GLES2Capability::ScissorTest);
-		writeTransferUniforms(program, sourceTextureUnit, maskBitModeWord);
-		gx.backend->setActiveTextureUnit(sourceTextureUnit);
-		gx.backend->bindTexture2D(&sourceTexture);
+	auto& program = gx.transferProgram;
+	gx.backend->drawState.useProgram(program.id);
+	gx.backend->drawState.disable(GLES2Capability::DepthTest);
+	gx.backend->drawState.depthMask(GL_FALSE);
+	gx.backend->drawState.disable(GLES2Capability::CullFace);
+	gx.backend->drawState.disable(GLES2Capability::Blend);
+	gx.backend->drawState.disable(GLES2Capability::ScissorTest);
+	writeTransferUniforms(program, sourceTextureUnit, sourceTexture, maskBitModeWord);
+	gx.backend->setActiveTextureUnit(sourceTextureUnit);
+	gx.backend->bindTexture2D(&sourceTexture);
+	if (sourceTextureUnit != GLES2_TEXTURE_UNIT_GX_SAMPLE) {
 		gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SAMPLE);
 		gx.backend->bindTexture2D(&gx.vramSampleTexture);
-		gx.backend->drawState.bindBuffer(GL_ARRAY_BUFFER, gx.vertexStream.buffer);
-		gx.backend->drawState.enableVertexAttribArray(kGxGpuTransferPositionAttrib);
-		gx.backend->drawState.vertexAttribPointer(kGxGpuTransferPositionAttrib, 2, GL_FLOAT, GL_FALSE, kGxGpuTransferVertexStride, reinterpret_cast<const void*>(vertexBufferAddress));
-		gx.backend->drawState.enableVertexAttribArray(kGxGpuTransferSourceOffsetAttrib);
-		gx.backend->drawState.vertexAttribPointer(kGxGpuTransferSourceOffsetAttrib, 2, GL_FLOAT, GL_FALSE, kGxGpuTransferVertexStride, reinterpret_cast<const void*>(vertexBufferAddress + 2u * sizeof(f32)));
-	};
-	if (gx.vramTextureRows == kGxGpuVramYAddressPeriod) {
-		bindDrawState();
-		glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertexFloatCount / kGxGpuTransferVertexFloats));
-		return;
 	}
-	gx.backend->drawState.enable(GLES2Capability::ScissorTest);
-	for (size_t vertexFloatStart = 0u; vertexFloatStart < vertexFloatCount; vertexFloatStart += kGxGpuTransferSegmentFloats) {
-		const i32 left = static_cast<i32>(gx.transferVertices[vertexFloatStart]);
-		const i32 top = static_cast<i32>(gx.transferVertices[vertexFloatStart + 1u]);
-		const i32 right = static_cast<i32>(gx.transferVertices[vertexFloatStart + kGxGpuTransferVertexFloats]);
-		const i32 bottom = static_cast<i32>(gx.transferVertices[vertexFloatStart + kGxGpuTransferVertexFloats * 2u + 1u]);
-		const i32 firstBandBase = (top / gx.vramTextureRows) * gx.vramTextureRows;
-		for (i32 bandBase = firstBandBase; bandBase < bottom; bandBase += gx.vramTextureRows) {
-			const i32 logicalTop = top > bandBase ? top : bandBase;
-			const i32 bandBottom = bandBase + gx.vramTextureRows;
-			const i32 logicalBottom = bottom < bandBottom ? bottom : bandBottom;
-			if (logicalBottom <= logicalTop) {
-				continue;
-			}
-			if (syncSampleBetweenAliasBands) {
-				gx.drawTargets.synchronizeSource({left, logicalTop - bandBase, right, logicalBottom - bandBase});
-			}
-			bindDrawState();
-			gx.backend->drawState.enable(GLES2Capability::ScissorTest);
-			gx.backend->drawState.viewport(0, -bandBase, kGxGpuVramXAddressPeriod, kGxGpuVramYAddressPeriod);
-			gx.backend->drawState.scissor(left, logicalTop - bandBase, right - left, logicalBottom - logicalTop);
-			glUniform1i(program.logicalYBaseUniform, bandBase);
-			glDrawArrays(
-				GL_TRIANGLES,
-				static_cast<GLint>(vertexFloatStart / kGxGpuTransferVertexFloats),
-				static_cast<GLsizei>(kGxGpuTransferVerticesPerSegment));
-			gx.drawTargets.markWritten({left, logicalTop - bandBase, right, logicalBottom - bandBase});
-		}
-	}
-	gx.backend->drawState.disable(GLES2Capability::ScissorTest);
+	gx.backend->drawState.bindBuffer(GL_ARRAY_BUFFER, gx.vertexStream.buffer);
+	gx.backend->drawState.enableVertexAttribArray(kGxGpuTransferPositionAttrib);
+	gx.backend->drawState.vertexAttribPointer(kGxGpuTransferPositionAttrib, 2, GL_FLOAT, GL_FALSE, kGxGpuTransferVertexStride, reinterpret_cast<const void*>(vertexBufferAddress));
+	gx.backend->drawState.enableVertexAttribArray(kGxGpuTransferSourceOffsetAttrib);
+	gx.backend->drawState.vertexAttribPointer(kGxGpuTransferSourceOffsetAttrib, 2, GL_FLOAT, GL_FALSE, kGxGpuTransferVertexStride, reinterpret_cast<const void*>(vertexBufferAddress + 2u * sizeof(f32)));
+	// Every quad ends at both physical address wraps. All vertices now use the
+	// same storage coordinates, even on a 512-row chip with the Y gate open.
+	gx.drawTargets.drawTransfer(x, y, width, height, yAddressWord, program.targetOrigin,
+		static_cast<GLsizei>(vertexFloatCount / kGxGpuTransferVertexFloats));
 }
 
 size_t appendTexturedCommandVertices(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commandBuffer, u32 commandIndex, size_t vertexFloatCount) {
