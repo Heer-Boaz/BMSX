@@ -10,7 +10,7 @@ struct GxGpuSoftwareState;
 
 // PCSX-ReARMed's gpu_neon stages operate on one cache line at a time. Setup
 // produces tile indices or direct VRAM offsets; texturing replaces them
-// with RGB555 words; shading reuses that space for the lane mask.
+// with RGB555 words. Untextured blocks use that space for lane masks.
 // Destination addresses are VRAM words.
 inline constexpr u32 GX_GPU_BLOCK_PIXELS = 8;
 inline constexpr u32 GX_GPU_BLOCK_BATCH = 64;

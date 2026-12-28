@@ -59,7 +59,7 @@ export function gxGpuBlockState(opcode: number, drawMode: number, maskBitMode: n
 }
 
 // Parallel typed arrays keep the block queue free of per-pixel and per-block
-// objects. The samples change from addresses to RGB555 words to lane masks.
+// objects. The address storage is reused for RGB555 words or solid coverage.
 export class GxGpuBlockBuffer {
 	public readonly addresses = new Uint32Array(LANES);
 	// The direct gather narrows in order, never touching an unread address.
@@ -94,7 +94,7 @@ export class GxGpuBlockBuffer {
 
 	public flush(software: GxGpuSoftwareState): void {
 		if (this.count === 0) return;
-		const direct = (this.state & (GxGpuBlockState.Blend | GxGpuBlockState.CheckMask)) === 0;
+		const blend = (this.state & GxGpuBlockState.Blend) !== 0;
 		if (this.state & GxGpuBlockState.Texture) {
 			if (!(this.state & GxGpuBlockState.Sprite)) {
 				textureTriangleBlocks(software);
@@ -103,9 +103,9 @@ export class GxGpuBlockBuffer {
 				const count = this.count * GX_GPU_BLOCK_PIXELS;
 				for (let i = 0; i < count; ++i) this.samples[i] = cache.clut[cache.clutBase + this.red[i]];
 			}
-			shadeBlocks(software, direct);
+			if (this.state & GxGpuBlockState.Modulate) shadeBlocks(software, blend);
 		}
-		if (!direct) blendBlocks(software);
+		if (blend || !(this.state & GxGpuBlockState.Modulate)) blendBlocks(software);
 		this.count = 0;
 	}
 }
@@ -184,32 +184,26 @@ function textureTriangleBlocks(software: GxGpuSoftwareState): void {
 	}
 }
 
-function shadeBlocks(software: GxGpuSoftwareState, direct: boolean): void {
+function shadeBlocks(software: GxGpuSoftwareState, blend: boolean): void {
 	const queue = software.blocks;
 	const color = queue.color;
-	const modulate = (queue.state & GxGpuBlockState.Modulate) !== 0;
 	const shaded = (queue.state & GxGpuBlockState.Shade) !== 0;
 	const dithered = (queue.state & GxGpuBlockState.Dither) !== 0;
+	const check = (queue.state & GxGpuBlockState.CheckMask) !== 0;
 	for (let i = 0; i < queue.count; ++i) {
 		const target = queue.target[i];
 		const mask = queue.drawMask[i];
 		for (let lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
 			const index = i * GX_GPU_BLOCK_PIXELS + lane;
 			const texture = queue.samples[index];
-			const keep = texture === 0 || (mask & (1 << lane)) !== 0;
-			let pixel = texture;
-			if (modulate) {
-				const dither = dithered ? gxGpuSoftwareDitherOffset(lane, target >>> 10) : 0;
-				const r = gxGpuSoftwareTextureModulationChannel5(texture & 31, shaded ? queue.red[index] : color & 255, dither);
-				const g = gxGpuSoftwareTextureModulationChannel5(texture >>> 5 & 31, shaded ? queue.green[index] : color >>> 8 & 255, dither);
-				const b = gxGpuSoftwareTextureModulationChannel5(texture >>> 10 & 31, shaded ? queue.blue[index] : color >>> 16, dither);
-				pixel = (texture & 0x8000) | r | (g << 5) | (b << 10);
-			}
-			if (direct) {
-				if (!keep) software.vram[target + lane] = pixel | queue.mask;
-			} else {
-				queue.samples[index] = keep ? 0xffff : 0;
-				queue.pixels[index] = pixel;
+			const dither = dithered ? gxGpuSoftwareDitherOffset(lane, target >>> 10) : 0;
+			const r = gxGpuSoftwareTextureModulationChannel5(texture & 31, shaded ? queue.red[index] : color & 255, dither);
+			const g = gxGpuSoftwareTextureModulationChannel5(texture >>> 5 & 31, shaded ? queue.green[index] : color >>> 8 & 255, dither);
+			const b = gxGpuSoftwareTextureModulationChannel5(texture >>> 10 & 31, shaded ? queue.blue[index] : color >>> 16, dither);
+			const pixel = (texture & 0x8000) | r | (g << 5) | (b << 10);
+			if (blend) queue.pixels[index] = pixel;
+			else if (texture !== 0 && !(mask & (1 << lane)) && (!check || !(software.vram[target + lane] & 0x8000))) {
+				software.vram[target + lane] = pixel | queue.mask;
 			}
 		}
 	}
@@ -221,13 +215,16 @@ function blendBlocks(software: GxGpuSoftwareState): void {
 	const blend = (queue.state & GxGpuBlockState.Blend) !== 0;
 	const check = (queue.state & GxGpuBlockState.CheckMask) !== 0;
 	const mode = (queue.state >>> GxGpuBlockState.BlendShift) & 3;
+	const pixels = textured && !(queue.state & GxGpuBlockState.Modulate) ? queue.samples : queue.pixels;
 	for (let i = 0; i < queue.count; ++i) {
 		const target = queue.target[i];
+		const mask = queue.drawMask[i];
 		for (let lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
 			const index = i * GX_GPU_BLOCK_PIXELS + lane;
+			const keep = textured ? queue.samples[index] === 0 || (mask & (1 << lane)) : queue.samples[index];
 			const dst = software.vram[target + lane];
-			if (queue.samples[index] || (check && (dst & 0x8000))) continue;
-			let pixel = queue.pixels[index];
+			if (keep || (check && (dst & 0x8000))) continue;
+			let pixel = pixels[index];
 			if (blend && (!textured || (pixel & 0x8000))) {
 				pixel = gxGpuSoftwareBlendRgb555(pixel, dst, mode) | (pixel & 0x8000);
 			}

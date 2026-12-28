@@ -214,18 +214,33 @@ inline PixelLanes blockMask(u32 bits) {
 #endif
 }
 
+// A nonzero texel modulated to black still writes. Test the original
+// word for transparency, not the shaded result.
+inline PixelLanes textureMask(u32 drawMask, PixelLanes samples) {
+#if defined(__ARM_NEON)
+	return vorrq_u16(blockMask(drawMask), vceqq_u16(samples, vdupq_n_u16(0)));
+#else
+	return _mm_or_si128(blockMask(drawMask), _mm_cmpeq_epi16(samples, _mm_setzero_si128()));
+#endif
+}
+
 // Direct writes do not visit the later blend stage. Only covered pixels
 // with nonzero source words reach the destination of a textured block.
-template<bool Textured>
+template<bool Textured, bool Check>
 inline void writeBlock(u16* target, PixelLanes pixels, PixelLanes keep, u16 mask, u32 drawMask) {
 #if defined(__ARM_NEON)
 	pixels = vorrq_u16(pixels, vdupq_n_u16(mask));
-	if (Textured || drawMask) pixels = vbslq_u16(keep, vld1q_u16(target), pixels);
+	if (Textured || drawMask) {
+		const auto old = vld1q_u16(target);
+		if constexpr (Check) keep = vorrq_u16(keep, vtstq_u16(old, vdupq_n_u16(0x8000u)));
+		pixels = vbslq_u16(keep, old, pixels);
+	}
 	vst1q_u16(target, pixels);
 #else
 	pixels = _mm_or_si128(pixels, _mm_set1_epi16(mask));
 	if (Textured || drawMask) {
 		const auto old = _mm_loadu_si128(reinterpret_cast<const __m128i*>(target));
+		if constexpr (Check) keep = _mm_or_si128(keep, _mm_srai_epi16(old, 15));
 		pixels = _mm_or_si128(_mm_and_si128(old, keep), _mm_andnot_si128(keep, pixels));
 	}
 	_mm_storeu_si128(reinterpret_cast<__m128i*>(target), pixels);

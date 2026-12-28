@@ -104,7 +104,7 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 					colorChannel5<Dither>(b.next(255), dither));
 				const auto keep = blockMask(drawMask);
 				if constexpr (Direct) {
-					writeBlock<false>(software.vram.data() + offset, color, keep, queue.mask, drawMask);
+					writeBlock<false, false>(software.vram.data() + offset, color, keep, queue.mask, drawMask);
 				} else {
 #if defined(__ARM_NEON)
 					vst1q_u16(block.samples, keep);
@@ -169,7 +169,7 @@ void textureDirectBlocks(GxGpuSoftwareState& software) {
 #if defined(BMSX_PLATFORM_SNESMINI)
 	bmsx_gx_texture16(queue.data.data(), queue.count, pixels);
 #else
-	for (u32 i = 0; i < queue.count; ++i) {
+	for (u32 i = 0, count = queue.count; i < count; ++i) {
 		auto& block = queue.data[i];
 		gatherBlock(block.samples, block.addresses, [pixels](u32 offset) { return pixels[offset]; });
 	}
@@ -193,7 +193,7 @@ void textureIndexedBlocks(GxGpuSoftwareState& software) {
 		const auto palette = vld2q_u8(reinterpret_cast<const u8*>(clut));
 		const uint8x8x2_t low = {{vget_low_u8(palette.val[0]), vget_high_u8(palette.val[0])}};
 		const uint8x8x2_t high = {{vget_low_u8(palette.val[1]), vget_high_u8(palette.val[1])}};
-		for (u32 i = 0; i < queue.count; ++i) {
+		for (u32 i = 0, count = queue.count; i < count; ++i) {
 			u16* uv = queue.data[i].samples;
 			const uint8x8_t index = {
 				indices[uv[0]], indices[uv[1]], indices[uv[2]], indices[uv[3]],
@@ -205,108 +205,110 @@ void textureIndexedBlocks(GxGpuSoftwareState& software) {
 		return;
 	}
 #endif
-	for (u32 i = 0; i < queue.count; ++i) {
+	for (u32 i = 0, count = queue.count; i < count; ++i) {
 		auto* samples = queue.data[i].samples;
 		gatherBlock(samples, samples, [indices, clut](u32 tile) { return clut[indices[tile]]; });
 	}
 #endif
 }
 
-template<bool Modulate, bool Shaded, bool Dither, bool Direct>
+// A modulated texel only needs a separate output pass for arithmetic
+// blending. The same destination load already covers E6 in an opaque draw.
+template<bool Shaded, bool Dither, bool Blend, bool Check>
 void shadeBlocks(GxGpuSoftwareState& software) {
 	auto& queue = software.blocks;
 	const u32 color = queue.color;
-	for (u32 i = 0; i < queue.count; ++i) {
+	const u32 count = queue.count;
+	const u16 mask = queue.mask;
+	u16* const vram = software.vram.data();
+	for (u32 i = 0; i < count; ++i) {
 		auto& block = queue.data[i];
 #if defined(__ARM_NEON) || defined(__SSE2__)
 #if defined(__ARM_NEON)
 		const auto texture = vld1q_u16(block.samples);
-		const auto keep = vorrq_u16(blockMask(block.drawMask), vceqq_u16(texture, vdupq_n_u16(0)));
 #else
 		const auto texture = _mm_load_si128(reinterpret_cast<const __m128i*>(block.samples));
-		const auto keep = _mm_or_si128(blockMask(block.drawMask), _mm_cmpeq_epi16(texture, _mm_setzero_si128()));
 #endif
-		auto pixels = texture;
-		if constexpr (Modulate) {
-			const auto dither = ditherLanes(0, block.target >> 10u);
-			const auto channel = [&](u32 c) {
+		const auto dither = ditherLanes(0, block.target >> 10u);
+		const auto channel = [&](u32 c) {
 #if defined(__ARM_NEON)
-				const auto gain = Shaded ? vmovl_u8(vld1_u8(block.colors[c])) : vdupq_n_u16((color >> (c * 8u)) & 255u);
+			const auto gain = Shaded ? vmovl_u8(vld1_u8(block.colors[c])) : vdupq_n_u16((color >> (c * 8u)) & 255u);
 #else
-				const auto gain = Shaded
-					? _mm_unpacklo_epi8(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(block.colors[c])), _mm_setzero_si128())
-					: _mm_set1_epi16((color >> (c * 8u)) & 255u);
+			const auto gain = Shaded
+				? _mm_unpacklo_epi8(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(block.colors[c])), _mm_setzero_si128())
+				: _mm_set1_epi16((color >> (c * 8u)) & 255u);
 #endif
-				return modulatedChannel5<Dither>(channelOf(texture, c), gain, dither);
-			};
-			const auto rgb = packChannels(channel(0), channel(1), channel(2));
+			return modulatedChannel5<Dither>(channelOf(texture, c), gain, dither);
+		};
+		const auto rgb = packChannels(channel(0), channel(1), channel(2));
 #if defined(__ARM_NEON)
-			pixels = vsriq_n_u16(texture, vshlq_n_u16(rgb, 1), 1);
+		const auto pixels = vsriq_n_u16(texture, vshlq_n_u16(rgb, 1), 1);
 #else
-			pixels = _mm_or_si128(rgb, _mm_and_si128(texture, _mm_set1_epi16(-32768)));
+		const auto pixels = _mm_or_si128(rgb, _mm_and_si128(texture, _mm_set1_epi16(-32768)));
 #endif
-		}
-		if constexpr (Direct) {
-			writeBlock<true>(software.vram.data() + block.target, pixels, keep, queue.mask, block.drawMask);
-		} else {
+		if constexpr (Blend) {
 #if defined(__ARM_NEON)
-			vst1q_u16(block.samples, keep);
 			vst1q_u16(block.pixels, pixels);
 #else
-			_mm_store_si128(reinterpret_cast<__m128i*>(block.samples), keep);
 			_mm_store_si128(reinterpret_cast<__m128i*>(block.pixels), pixels);
 #endif
+		} else {
+			writeBlock<true, Check>(vram + block.target, pixels, textureMask(block.drawMask, texture), mask, block.drawMask);
 		}
 #else
 		u16 shaded[GX_GPU_BLOCK_PIXELS];
 		for (u32 lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
 			const u32 texture = block.samples[lane];
-			const bool keep = texture == 0 || (block.drawMask & (1u << lane));
-			u16 pixel = texture;
-			if constexpr (Modulate) {
-				const u32 dither = Dither ? gxGpuSoftwareDitherOffset(lane, block.target >> 10u) : 0u;
-				pixel &= 0x8000u;
-				for (u32 c = 0; c < 3; ++c) {
-					const u32 gain = Shaded ? block.colors[c][lane] : (color >> (c * 8u)) & 255u;
-					const u32 channel = (texture >> (c * 5u)) & 31u;
-					pixel |= gxGpuSoftwareTextureModulationChannel5(channel, gain, dither) << (c * 5u);
-				}
+			const u32 dither = Dither ? gxGpuSoftwareDitherOffset(lane, block.target >> 10u) : 0u;
+			u16 pixel = texture & 0x8000u;
+			for (u32 c = 0; c < 3; ++c) {
+				const u32 gain = Shaded ? block.colors[c][lane] : (color >> (c * 8u)) & 255u;
+				const u32 channel = (texture >> (c * 5u)) & 31u;
+				pixel |= gxGpuSoftwareTextureModulationChannel5(channel, gain, dither) << (c * 5u);
 			}
-			if constexpr (Direct) {
-				if (!keep) software.vram[block.target + lane] = pixel | queue.mask;
-			} else {
-				block.samples[lane] = keep ? 0xffffu : 0u;
+			if constexpr (Blend) {
 				shaded[lane] = pixel;
+			} else if (texture != 0 && !(block.drawMask & (1u << lane))) {
+				u16& dst = vram[block.target + lane];
+				if (!Check || !(dst & 0x8000u)) dst = pixel | mask;
 			}
 		}
-		if constexpr (!Direct) std::copy_n(shaded, GX_GPU_BLOCK_PIXELS, block.pixels);
+		if constexpr (Blend) std::copy_n(shaded, GX_GPU_BLOCK_PIXELS, block.pixels);
 #endif
 	}
 }
 
-template<bool Textured, bool Blend, u32 Mode, bool Check>
+// A raw texture skips shading altogether. Compose coverage, zero texels,
+// destination protection and optional STP blending at the final write.
+template<bool Textured, bool Raw, bool Blend, u32 Mode, bool Check>
 void blendBlocks(GxGpuSoftwareState& software) {
 	const auto& queue = software.blocks;
-	for (u32 i = 0; i < queue.count; ++i) {
+	const u32 count = queue.count;
+	const u16 mask = queue.mask;
+	u16* const vram = software.vram.data();
+	for (u32 i = 0; i < count; ++i) {
 		const auto& block = queue.data[i];
-		u16* target = software.vram.data() + block.target;
+		const auto* pixels = Raw ? block.samples : block.pixels;
+		u16* target = vram + block.target;
 #if defined(__ARM_NEON)
 		const auto dst = vld1q_u16(target);
-		const auto src = vld1q_u16(block.pixels);
+		const auto src = vld1q_u16(pixels);
 		const auto msb = vdupq_n_u16(0x8000u);
 		auto keep = vld1q_u16(block.samples);
+		if constexpr (Textured) keep = textureMask(block.drawMask, keep);
 		if constexpr (Check) keep = vorrq_u16(keep, vtstq_u16(dst, msb));
 		auto output = src;
 		if constexpr (Blend) {
 			output = blendRgb555<Mode>(src, dst);
 			if constexpr (Textured) output = vbslq_u16(vtstq_u16(src, msb), vorrq_u16(output, msb), src);
 		}
-		output = vorrq_u16(output, vdupq_n_u16(queue.mask));
+		output = vorrq_u16(output, vdupq_n_u16(mask));
 		vst1q_u16(target, vbslq_u16(keep, dst, output));
 #elif defined(__SSE2__)
 		const auto dst = _mm_loadu_si128(reinterpret_cast<const __m128i*>(target));
-		const auto src = _mm_load_si128(reinterpret_cast<const __m128i*>(block.pixels));
+		const auto src = _mm_load_si128(reinterpret_cast<const __m128i*>(pixels));
 		auto keep = _mm_load_si128(reinterpret_cast<const __m128i*>(block.samples));
+		if constexpr (Textured) keep = textureMask(block.drawMask, keep);
 		if constexpr (Check) keep = _mm_or_si128(keep, _mm_srai_epi16(dst, 15));
 		auto output = src;
 		if constexpr (Blend) {
@@ -317,18 +319,19 @@ void blendBlocks(GxGpuSoftwareState& software) {
 					_mm_andnot_si128(transparent, src));
 			}
 		}
-		output = _mm_or_si128(output, _mm_set1_epi16(queue.mask));
+		output = _mm_or_si128(output, _mm_set1_epi16(mask));
 		_mm_storeu_si128(reinterpret_cast<__m128i*>(target),
 			_mm_or_si128(_mm_and_si128(keep, dst), _mm_andnot_si128(keep, output)));
 #else
 		for (u32 lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
+			const bool keep = Textured ? block.samples[lane] == 0 || (block.drawMask & (1u << lane)) : block.samples[lane] != 0;
 			const u32 dst = target[lane];
-			if (block.samples[lane] || (Check && (dst & 0x8000u))) continue;
-			u32 pixel = block.pixels[lane];
+			if (keep || (Check && (dst & 0x8000u))) continue;
+			u32 pixel = pixels[lane];
 			if (Blend && (!Textured || (pixel & 0x8000u))) {
 				pixel = gxGpuSoftwareBlendRgb555(pixel, dst, Mode) | (pixel & 0x8000u);
 			}
-			target[lane] = pixel | queue.mask;
+			target[lane] = pixel | mask;
 		}
 #endif
 	}
@@ -342,7 +345,7 @@ void textureSpriteBlocks8(GxGpuSoftwareState& software) {
 #if defined(BMSX_PLATFORM_SNESMINI)
 	bmsx_gx_sprite8(queue.data.data(), queue.count, clut, queue.data[0].colors[0]);
 #else
-	for (u32 i = 0; i < queue.count; ++i) {
+	for (u32 i = 0, count = queue.count; i < count; ++i) {
 		auto& block = queue.data[i];
 		for (u32 lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
 			block.samples[lane] = clut[block.colors[0][lane]];
@@ -365,8 +368,9 @@ constexpr auto blockHandler() {
 	constexpr u32 mode = (State >> GX_BLOCK_TEXTURE_SHIFT) & 3u;
 	constexpr u32 blendMode = blend ? (State >> GX_BLOCK_BLEND_SHIFT) & 3u : 0u;
 	GxGpuBlockStages output{noStage, noStage, noStage};
-	if constexpr (textured) output.shade = shadeBlocks<modulate, shaded, dither, direct>;
-	if constexpr (!direct) output.blend = blendBlocks<textured, blend, blendMode, check>;
+	constexpr bool raw = textured && !modulate;
+	if constexpr (textured && modulate) output.shade = shadeBlocks<shaded, dither, blend, !blend && check>;
+	if constexpr (blend || raw || (!textured && check)) output.blend = blendBlocks<textured, raw, blend, blendMode, check>;
 	if constexpr (Sprite) {
 		using namespace gx_gpu_block_detail;
 		GxGpuSpriteSetup setup;
@@ -376,11 +380,11 @@ constexpr auto blockHandler() {
 			setup = setupIndexedSprite<false>;
 			output.texture = textureSpriteBlocks8;
 		} else setup = setupDirectSprite;
-		return GxGpuBlockHandler{setup, output};
+		return GxGpuBlockHandler<GxGpuSpriteSetup>{setup, output};
 	} else {
 		constexpr bool swizzle = textured && mode < GX_GPU_TEXTURE_MODE_DIRECT16;
 		if constexpr (textured) output.texture = swizzle ? textureIndexedBlocks<mode> : textureDirectBlocks;
-		return GxGpuBlockHandler{
+		return GxGpuBlockHandler<GxGpuBlockStage>{
 			setupTriangleBlocks<textured, shaded && textured, dither, swizzle, direct && !textured>,
 			output,
 		};
