@@ -308,6 +308,14 @@ check('lines and rectangles', [
 		.fill(0, 0, 0, 32, 16, 16, 16).gp0(0xe1000420).area(0, 0, 63, 31)
 		.gp0(0x58000020, at(40, 24), 0xe10000ff, at(46, 24), 0x0000ff00, at(46, 26), 0x5abc5def, 0xe1000000).peek([40, 24]).status(0x7ff),
 		[4, 0]],
+	['field selection and dither follow VRAM rows when the drawing area starts on an odd line', s => s
+		.poke(0, 2, 0x1234).poke(0, 4, 0x2345).lua('idle()')
+		.gp1(0x08000024).area(0, 1, 31, 8)
+		.gp0(0xe1000000, 0x600000ff, at(0, 1), at(1, 4))
+		// Draw both fields. At X=4 the dither raises 13 to level 2 only on odd lines.
+		.gp0(0xe1000600, 0x300d0d0d, at(4, 1), 0x0d0d0d, at(8, 1), 0x0d0d0d, at(4, 5))
+		.peek([0, 1], [0, 2], [0, 3], [0, 4], [4, 1], [4, 2], [4, 3], [4, 4]),
+		[31, 0x1234, 31, 0x2345, 0x842, 0x421, 0x842, 0x421]],
 	['a rectangle is cut to the drawing area, which includes its right and bottom edge', s => s
 		.fill(208, 208, 208, 0, 16, 32, 16).gp0(0xe1000400).area(13, 22, 17, 25).gp0(0x70a0647c, at(10, 20))
 		.peek([13, 22], [17, 25], [12, 22], [18, 25], [13, 21], [13, 26]),
