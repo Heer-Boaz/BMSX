@@ -430,6 +430,7 @@ add_library(bmsx_host_support STATIC
 	render/backend/software/gx_gpu_execution.cpp
 	render/backend/software/gx_gpu_commands.cpp
 	render/backend/software/gx_gpu_rasterizer.cpp
+	render/backend/software/gx_gpu_texture_cache.cpp
 	render/backend/software/gx_gpu_scanout.cpp
 	render/backend/software/gx_gpu_scanout_palette.cpp
 	render/backend/software/gx_gpu_vram.cpp
@@ -460,8 +461,6 @@ set_target_properties(bmsx_host_support PROPERTIES
 )
 
 if(BMSX_SNESMINI_TARGET)
-	enable_language(ASM)
-	target_sources(bmsx_host_support PRIVATE render/backend/software/gx_gpu_palette8_arm.S)
 	target_compile_definitions(bmsx_host_support PRIVATE BMSX_PLATFORM_SNESMINI=1)
 endif()
 

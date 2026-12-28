@@ -1,190 +1,106 @@
 #pragma once
 
-#include "common/primitives.h"
 #include "render/backend/gx_gpu_render_rules.h"
-#include "render/backend/software/gx_gpu_state.h"
-#include "render/backend/software/gx_gpu_vram.h"
-#include "spec/gx/vram.h"
+#include "render/backend/software/gx_gpu_texture_cache.h"
 
 #if defined(__ARM_NEON)
 #include <arm_neon.h>
-#include <bit>
 #elif defined(__SSE2__)
 #include <emmintrin.h>
 #endif
 
 namespace bmsx {
 
-inline u32 gxGpuSoftwareTextureWindowCoord(i32 coord, u32 andMask, u32 orMask) {
-	return (static_cast<u32>(coord) & andMask) | orMask;
-}
-
-// Row origins already include VRAM Y wrapping. X wraps within each row,
-// independently for the packed texels and the CLUT.
+// Direct colors address VRAM words. Indexed textures address byte tiles in
+// the active page. Window OR bits have already been folded into the bases.
 template<u32 TextureMode>
-inline u32 sampleGxGpuSoftwareTextureRow(const u16* row, const u16* clutRow, u32 pageX, u32 clutBaseX, u32 u) {
-	constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
-	if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_PALETTE4) {
-		const u32 packed = row[(pageX + (u >> 2)) & xMask];
-		return clutRow[(clutBaseX + ((packed >> ((u & 3) * 4)) & 15u)) & xMask];
-	} else if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_PALETTE8) {
-		const u32 packed = row[(pageX + (u >> 1)) & xMask];
-		return clutRow[(clutBaseX + ((packed >> ((u & 1) * 8)) & 255u)) & xMask];
-	} else return row[(pageX + u) & xMask];
-}
-
-struct GxGpuSoftwareTextureSource {
-	const u16* textureWords;
-	const u16* clutWords;
-	u32 pageX;
-	u32 pageY;
-	u32 textureWindowAndX;
-	u32 textureWindowAndY;
-	u32 textureWindowOrX;
-	u32 textureWindowOrY;
-	u32 clutBaseX;
-	u32 clutBaseY;
-};
-
-#if defined(__ARM_NEON)
-static_assert(std::endian::native == std::endian::little, "NEON texel fetches split VRAM words into little-endian bytes");
-
-// The sixteen CLUT4 colors as low/high byte tables for vtbl.
-struct GxGpuSoftwareClut4Lanes {
-	uint8x8x2_t low;
-	uint8x8x2_t high;
-};
-
-inline GxGpuSoftwareClut4Lanes loadGxGpuSoftwareClut4Lanes(const GxGpuSoftwareState& software, const GxGpuSoftwareTextureSource& source) {
-	alignas(16) u8 low[16];
-	alignas(16) u8 high[16];
-	for (u32 index = 0u; index < 16u; index += 1u) {
-		const u16 color = source.clutWords[gxGpuSoftwareVramIndex(software, static_cast<i32>(source.clutBaseX + index), static_cast<i32>(source.clutBaseY))];
-		low[index] = static_cast<u8>(color);
-		high[index] = static_cast<u8>(color >> 8u);
+inline u32 sampleGxGpuSoftwareTexture(const GxGpuSoftwareTextureCache& texture, u32 u, u32 v) {
+	u &= texture.andX;
+	v &= texture.andY;
+	if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_DIRECT16) {
+		return texture.direct[v * texture.directStride + ((texture.directX + u) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u))];
+	} else {
+		return texture.clut[texture.indices[gxGpuSoftwareTextureOffset(u, v)]];
 	}
-	return {{{vld1_u8(low), vld1_u8(low + 8)}}, {{vld1_u8(high), vld1_u8(high + 8)}}};
 }
-#endif
 
-// One textured rectangle's texel source; u steps by uStep (+-1) per pixel.
-// Everything its rows share is decided here, once per primitive.
 template<u32 TextureMode>
 struct GxGpuSoftwareRectangleTexture {
-	const GxGpuSoftwareState& software;
-	GxGpuSoftwareTextureSource source;
+	const GxGpuSoftwareTextureCache& source;
 	i32 uStep;
-	const u16* clutRow;
-	bool adjacentU;
 #if defined(__ARM_NEON)
-	GxGpuSoftwareClut4Lanes clut4;
+	uint8x8x2_t low;
+	uint8x8x2_t high;
 #endif
 
-	GxGpuSoftwareRectangleTexture(const GxGpuSoftwareState& software, const GxGpuSoftwareTextureSource& source, i32 uStep)
-		: software(software), source(source), uStep(uStep),
-		  clutRow(source.clutWords + gxGpuSoftwareVramIndex(software, 0, source.clutBaseY)),
-		  adjacentU(uStep == 1 && source.textureWindowAndX == 0xffu && source.textureWindowOrX == 0u) {
+	GxGpuSoftwareRectangleTexture(const GxGpuSoftwareTextureCache& source, i32 uStep)
+		: source(source), uStep(uStep) {
 #if defined(__ARM_NEON)
-		if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_PALETTE4)
-			clut4 = loadGxGpuSoftwareClut4Lanes(software, source);
+		if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_PALETTE4) {
+			const auto bytes = vld2q_u8(reinterpret_cast<const u8*>(source.clut));
+			low = {{vget_low_u8(bytes.val[0]), vget_high_u8(bytes.val[0])}};
+			high = {{vget_low_u8(bytes.val[1]), vget_high_u8(bytes.val[1])}};
+		}
 #endif
 	}
 };
 
-// Texels along one rectangle row: v is fixed and u steps per pixel.
-// operator() is the exact per-pixel fetch. On vector hosts, fetch8() returns the next
-// eight texels at once when they are adjacent in one VRAM row (adjacentU and
-// no U or VRAM X wrap) and otherwise falls back to eight exact fetches; both
-// advance u identically.
 template<u32 TextureMode>
 struct GxGpuSoftwareRectangleTexels {
 	const GxGpuSoftwareRectangleTexture<TextureMode>& texture;
 	i32 u;
-	const u16* row;
-
-	GxGpuSoftwareRectangleTexels(const GxGpuSoftwareRectangleTexture<TextureMode>& texture, i32 u, i32 v)
-		: texture(texture), u(u) {
-		const auto& source = texture.source;
-		row = source.textureWords + gxGpuSoftwareVramIndex(texture.software, 0,
-			static_cast<i32>(source.pageY + gxGpuSoftwareTextureWindowCoord(v, source.textureWindowAndY, source.textureWindowOrY)));
-	}
+	i32 v;
 
 	u32 operator()() {
-		const auto& source = texture.source;
-		const u32 coord = gxGpuSoftwareTextureWindowCoord(u, source.textureWindowAndX, source.textureWindowOrX);
+		const i32 coord = u;
 		u += texture.uStep;
-		return sampleGxGpuSoftwareTextureRow<TextureMode>(row, texture.clutRow, source.pageX, source.clutBaseX, coord);
+		return sampleGxGpuSoftwareTexture<TextureMode>(texture.source, coord, v);
 	}
 
+#if defined(__ARM_NEON) || defined(__SSE2__)
+	auto fetch8() {
+		const auto& source = texture.source;
+		const u32 coord = static_cast<u32>(u) & source.andX;
+		const u32 y = static_cast<u32>(v) & source.andY;
+		if (texture.uStep == 1) {
+			if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_DIRECT16) {
+				const u32 x = (source.directX + coord) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u);
+				if (source.andX == 255u && coord <= 248u && x + 8u <= source.directStride) {
+					const auto* pixels = source.direct + y * source.directStride + x;
+					u += 8;
 #if defined(__ARM_NEON)
-	uint16x8_t fetch8() {
-		if constexpr (TextureMode != GX_GPU_TEXTURE_MODE_PALETTE8) {
-			const u32 windowedU = static_cast<u32>(u) & 0xffu;
-			if (texture.adjacentU && windowedU <= 248u) {
-				if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_PALETTE4) {
-					const u32 word = texture.source.pageX + (windowedU >> 2u);
-					if (word + 3u < GX_GPU_VRAM_X_ADDRESS_PERIOD) {
-						// Four words hold sixteen nibbles, low nibble first.
-						const uint8x8_t bytes = vreinterpret_u8_u16(vld1_u16(row + word));
-						const uint8x8x2_t nibbles = vzip_u8(vand_u8(bytes, vdup_n_u8(0x0fu)), vshr_n_u8(bytes, 4));
-						uint8x8_t indices;
-						switch (windowedU & 3u) {
-							case 0u: indices = nibbles.val[0]; break;
-							case 1u: indices = vext_u8(nibbles.val[0], nibbles.val[1], 1); break;
-							case 2u: indices = vext_u8(nibbles.val[0], nibbles.val[1], 2); break;
-							default: indices = vext_u8(nibbles.val[0], nibbles.val[1], 3); break;
-						}
-						u += 8;
-						// Interleaving the low and high bytes forms the eight 16-bit colors.
-						const GxGpuSoftwareClut4Lanes& clut4 = texture.clut4;
-						const uint8x8x2_t colors = vzip_u8(vtbl2_u8(clut4.low, indices), vtbl2_u8(clut4.high, indices));
-						return vreinterpretq_u16_u8(vcombine_u8(colors.val[0], colors.val[1]));
-					}
-				} else {
-					const u32 x = texture.source.pageX + windowedU;
-					if (x + 7u < GX_GPU_VRAM_X_ADDRESS_PERIOD) {
-						u += 8;
-						return vld1q_u16(row + x);
-					}
+					return vld1q_u16(pixels);
+#else
+					return _mm_loadu_si128(reinterpret_cast<const __m128i*>(pixels));
+#endif
 				}
+			} else if ((coord & 7u) == 0u || ((source.andX & 8u) && (coord & 15u) <= 8u)) {
+				const auto* indices = source.indices + gxGpuSoftwareTextureOffset(coord, y);
+				u += 8;
+#if defined(__ARM_NEON)
+				if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_PALETTE4) {
+					const auto offsets = vld1_u8(indices);
+					const auto colors = vzip_u8(vtbl2_u8(texture.low, offsets), vtbl2_u8(texture.high, offsets));
+					return vreinterpretq_u16_u8(vcombine_u8(colors.val[0], colors.val[1]));
+				} else {
+					alignas(16) u16 samples[8];
+					for (u32 lane = 0u; lane < 8u; ++lane) samples[lane] = source.clut[indices[lane]];
+					return vld1q_u16(samples);
+				}
+#else
+				const auto* clut = source.clut;
+				return _mm_setr_epi16(clut[indices[0]], clut[indices[1]], clut[indices[2]], clut[indices[3]],
+					clut[indices[4]], clut[indices[5]], clut[indices[6]], clut[indices[7]]);
+#endif
 			}
 		}
 		alignas(16) u16 samples[8];
-		for (u32 lane = 0u; lane < 8u; lane += 1u) {
-			samples[lane] = static_cast<u16>((*this)());
-		}
+		for (u16& sample : samples) sample = static_cast<u16>((*this)());
+#if defined(__ARM_NEON)
 		return vld1q_u16(samples);
-	}
-#elif defined(__SSE2__)
-	__m128i fetch8() {
-		constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
-		const auto& source = texture.source;
-		const u32 coord = static_cast<u32>(u) & 255u;
-		if (texture.adjacentU && coord <= 248u) {
-			if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_PALETTE4) {
-				// Eight indices span two or three GX words. Fetch exactly those
-				// words, with independent X wrapping, before gathering the CLUT.
-				const u32 x = source.pageX + (coord >> 2);
-				u32 packed = row[x & xMask] | (static_cast<u32>(row[(x + 1u) & xMask]) << 16);
-				const u32 shift = (coord & 3u) * 4u;
-				if (shift) packed = (packed >> shift) | (static_cast<u32>(row[(x + 2u) & xMask]) << (32u - shift));
-				const u16* palette = texture.clutRow + source.clutBaseX; // CLUT X is 16-word aligned.
-				u += 8;
-				return _mm_setr_epi16(palette[packed & 15], palette[(packed >> 4) & 15],
-					palette[(packed >> 8) & 15], palette[(packed >> 12) & 15],
-					palette[(packed >> 16) & 15], palette[(packed >> 20) & 15],
-					palette[(packed >> 24) & 15], palette[packed >> 28]);
-			} else if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_DIRECT16) {
-				const u32 x = (source.pageX + coord) & xMask;
-				if (x + 7u <= xMask) {
-					u += 8;
-					return _mm_loadu_si128(reinterpret_cast<const __m128i*>(row + x));
-				}
-			}
-		}
-		alignas(16) u16 gathered[8];
-		for (u16& sample : gathered) sample = static_cast<u16>((*this)());
-		return _mm_load_si128(reinterpret_cast<const __m128i*>(gathered));
+#else
+		return _mm_load_si128(reinterpret_cast<const __m128i*>(samples));
+#endif
 	}
 #endif
 };

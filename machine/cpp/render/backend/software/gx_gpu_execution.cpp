@@ -54,12 +54,7 @@ void executeGxGpuSoftwareVramCommands(GxGpuSoftwareState& software, const GxGpuD
 void captureGxGpuSoftwareVramSnapshot(GxGpuSoftwareState& software, GxGpu& gxGpu, GxUploadProfileFrame* profile) {
 	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
 	executeGxGpuSoftwareVramCommands(software, output, output.commandBuffer.commandCount, profile);
-	auto* snapshotBytes = reinterpret_cast<u8*>(software.textureLatchScratch.data());
-	for (size_t wordIndex = 0u; wordIndex < software.vram.size(); ++wordIndex) {
-		const u16 word = software.vram[wordIndex];
-		snapshotBytes[wordIndex * 2u] = static_cast<u8>(word);
-		snapshotBytes[wordIndex * 2u + 1u] = static_cast<u8>(word >> 8u);
-	}
+	const auto* snapshotBytes = reinterpret_cast<const u8*>(software.vram.data());
 	software.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(std::span<const u8>(snapshotBytes, software.vram.size() * sizeof(u16)), software.processedCommandCount);
 }
 
@@ -76,6 +71,7 @@ void captureGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, GxGpu& gxG
 
 void restoreGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, size_t slot) {
 	software.vram = software.vramCheckpoints[slot];
+	software.textureCache.clear();
 }
 
 } // namespace bmsx

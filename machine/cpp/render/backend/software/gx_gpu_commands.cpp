@@ -28,6 +28,8 @@ void executeFillRectangle(
 	const u32 first = std::min(width, GX_GPU_VRAM_X_ADDRESS_PERIOD - static_cast<u32>(x));
 	const i32 height = static_cast<i32>(gxGpuFillHeight(sizeWord));
 	const i32 skippedLineParity = static_cast<i32>(commandBuffer.commandSkippedLineParity[commandIndex]);
+	if (width == 0u || height == 0) return;
+	software.textureCache.invalidate(x, y, x + width, y + height, vramYAddressExtensionWord);
 	for (i32 row = 0; row < height; row += 1) {
 		const u32 targetY = gxGpuVramYAddress(y + static_cast<u32>(row), vramYAddressExtensionWord);
 		if (static_cast<i32>(targetY & 1u) == skippedLineParity) {
@@ -91,6 +93,7 @@ u32 executeCpuToVram(
 			emittedPixel += 1u;
 		}
 	}
+	software.textureCache.update(software.vram.data(), x, y, width, height, vramYAddressExtensionWord);
 	return emittedPixels;
 }
 
@@ -132,6 +135,7 @@ void copyVramArea(
 				setMaskBit);
 		}
 	}
+	software.textureCache.update(software.vram.data(), targetX, targetY, width, height, vramYAddressExtensionWord);
 }
 
 void executeVramToVram(

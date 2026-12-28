@@ -1,3 +1,4 @@
+import { GxGpuSoftwareTextureCache } from './gx_gpu_texture_cache';
 import {
 	GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES,
 	GX_GPU_TRIANGLE_COLOR_COMPONENTS,
@@ -85,10 +86,9 @@ export class GxGpuSoftwareTriangleEdgeSpan {
 export class GxGpuSoftwareState {
 	public readonly vram: Uint16Array;
 	public readonly vramWordMask: number;
-	public readonly vramSnapshotScratch: Uint8Array;
+	public readonly vramBytes: Uint8Array;
 	public readonly vramCheckpoints: Uint16Array[] = [];
-	public readonly textureLatchScratch: Uint16Array;
-	public readonly textureBoundsScratch = new Int32Array(4);
+	public readonly textureCache: GxGpuSoftwareTextureCache;
 	public processedCommandCount = 0;
 	public processedCommandSerial = 0;
 	public vramSnapshotSerial = 0n;
@@ -102,7 +102,7 @@ export class GxGpuSoftwareState {
 	constructor(vramByteCount: number) {
 		this.vram = new Uint16Array(vramByteCount >>> 1);
 		this.vramWordMask = this.vram.length - 1;
-		this.vramSnapshotScratch = new Uint8Array(vramByteCount);
-		this.textureLatchScratch = new Uint16Array(this.vramSnapshotScratch.buffer);
+		this.vramBytes = new Uint8Array(this.vram.buffer);
+		this.textureCache = new GxGpuSoftwareTextureCache(vramByteCount);
 	}
 }

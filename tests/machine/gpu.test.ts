@@ -170,6 +170,46 @@ check('lines and rectangles', [
 		[0x7fff]],
 ]);
 
+check('texture sources between primitives', [
+	['a 4-bit texel sees uploads, fills, drawn pixels, copies and palette changes', s => {
+		s.area(0, 0, 511, 255).gp0(0xe1000402)
+			.poke(1, 96, 0x1111).poke(2, 96, 0x2222).poke(3, 96, 0x3333)
+			.poke(132, 16, 1).poke(440, 0, 1);
+		// U=16, V=16 selects word (132,16). The CLUT starts at (0,96).
+		const sample = (x: number) => s.gp0(0x6d000000, at(x, 0), 0x18001010);
+		sample(0).poke(132, 16, 2);
+		sample(1).fill(24, 0, 0, 128, 16, 16, 1);
+		sample(2).gp0(0x40000008, at(132, 16), at(133, 16));
+		sample(3).gp0(0x68000010, at(132, 16));
+		sample(4).gp0(0x20000018, at(132, 16), at(136, 16), at(132, 20));
+		sample(5).gp0(0x80000000, at(440, 0), at(132, 16), at(1, 1));
+		sample(6).poke(1, 96, 0x4444);
+		sample(7).peek(...row(0, 0, 1, 2, 3, 4, 5, 6, 7));
+	}, [0x1111, 0x2222, 0x3333, 0x1111, 0x2222, 0x3333, 0x1111, 0x4444]],
+	['8-bit pages on both sides of the X seam share a slice, independently of the wrapping CLUT', s => s
+		.gp1(0x09000001).area(0, 0, 511, 255)
+		.poke(0, 785, 0x1211).poke(1, 80, 0x1111).poke(2, 80, 0x2222)
+		// Both pairs at U=0 in page 0 and U=128 in page 15 read X=0, Y=785.
+		.gp0(0xe1000c90, 0x65000000, at(300, 0), 0x143f1100, at(2, 1),
+			0xe1000c9f, 0x65000000, at(302, 0), 0x143f1180, at(2, 1),
+			0xa0000000, at(1023, 785), at(2, 1), 0x11121211,
+			0x65000000, at(304, 0), 0x143f1180, at(2, 1),
+			0xe1000c90, 0x65000000, at(306, 0), 0x143f1100, at(2, 1))
+		.poke(2, 80, 0x3333).gp0(0x6d000000, at(308, 0), 0x143f1100)
+		.peek(...row(0, 300, 301, 302, 303, 304, 305, 306, 307, 308)),
+		[0x1111, 0x2222, 0x1111, 0x2222, 0x2222, 0x1111, 0x2222, 0x1111, 0x3333]],
+	['a primitive sees its original texture and palette even as it overwrites them', s => s
+		.area(0, 0, 255, 127).gp0(0xe1000400)
+		.poke(1, 64, 0x1111).poke(2, 64, 0x2222).poke(3, 64, 0x3333).poke(4, 64, 0x4444)
+		.poke(0, 16, 0x4321).gp0(0x65000000, at(0, 16), 0x10001000, at(4, 1))
+		.peek(...row(16, 0, 1, 2, 3))
+		.poke(0, 16, 0x1112).gp0(0x65000000, at(1, 64), 0x10001000, at(2, 1), 0x6d000000, at(8, 64), 0x10001001)
+		.peek(...row(64, 1, 2, 8))
+		.poke(0, 32, 0x1234).poke(1, 32, 0x2345).poke(2, 32, 0x3456).poke(3, 32, 0x4567)
+		.gp0(0xe1000500, 0x65000000, at(1, 32), 0x2000, at(4, 1)).peek(...row(32, 1, 2, 3, 4)),
+		[0x1111, 0x2222, 0x3333, 0x4444, 0x2222, 0x1111, 0x2222, 0x1234, 0x2345, 0x3456, 0x4567]],
+]);
+
 // The same source colour over two different backgrounds and over a masked
 // copy of the first background. With mask checking off, bit 15 is not colour.
 const blend = (s: Stream, selection: number) => s.poke(8, 8, 0x7445).poke(13, 8, 0x87ff).poke(16, 8, 0xf445)

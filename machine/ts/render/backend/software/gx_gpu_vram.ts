@@ -2,10 +2,8 @@ import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 
 export function loadGxGpuSoftwareVramBytes(software: GxGpuSoftwareState, source: Uint8Array): void {
-	for (let wordIndex = 0; wordIndex < software.vram.length; wordIndex += 1) {
-		const byteIndex = wordIndex << 1;
-		software.vram[wordIndex] = source[byteIndex] | (source[byteIndex + 1] << 8);
-	}
+	software.vramBytes.set(source);
+	software.textureCache.clear();
 }
 
 export function gxGpuSoftwareVramIndex(software: GxGpuSoftwareState, x: number, y: number): number {

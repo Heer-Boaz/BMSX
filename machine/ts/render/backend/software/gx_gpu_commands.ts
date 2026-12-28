@@ -60,6 +60,8 @@ function executeFillRectangle(software: GxGpuSoftwareState, commandBuffer: GxGpu
 	const first = Math.min(width, GX_GPU_VRAM_X_ADDRESS_PERIOD - x);
 	const height = gxGpuFillHeight(sizeWord);
 	const skippedLineParity = commandBuffer.commandSkippedLineParity[commandIndex];
+	if (width === 0 || height === 0) return;
+	software.textureCache.invalidate(x, y, x + width, y + height, vramYAddressExtensionWord);
 	for (let row = 0; row < height; row += 1) {
 		const targetY = gxGpuVramYAddress(y + row, vramYAddressExtensionWord);
 		if ((targetY & 1) === skippedLineParity) {
@@ -113,6 +115,7 @@ function executeCpuToVram(software: GxGpuSoftwareState, commandBuffer: GxGpuComm
 			emittedPixel += 1;
 		}
 	}
+	software.textureCache.update(software.vram, x, y, width, height, vramYAddressExtensionWord);
 }
 
 function copyVramArea(software: GxGpuSoftwareState, sourceX: number, sourceY: number, targetX: number, targetY: number, width: number, height: number, maskBitModeWord: number, vramYAddressExtensionWord: number): void {
@@ -132,6 +135,7 @@ function copyVramArea(software: GxGpuSoftwareState, sourceX: number, sourceY: nu
 			gxGpuSoftwareWriteMaskedVramWord(software, gxGpuSoftwareVramIndex(software, targetX + column, rowTargetY), sourceWord, checkMaskBit, setMaskBit);
 		}
 	}
+	software.textureCache.update(software.vram, targetX, targetY, width, height, vramYAddressExtensionWord);
 }
 
 function executeVramToVram(software: GxGpuSoftwareState, commandBuffer: GxGpuCommandBufferView, commandIndex: number): void {

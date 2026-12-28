@@ -2,6 +2,7 @@
 
 #include "common/primitives.h"
 #include "render/backend/gx_gpu_render_rules.h"
+#include "render/backend/software/gx_gpu_texture_cache.h"
 
 #include <array>
 #include <cstddef>
@@ -91,12 +92,12 @@ struct GxGpuSoftwareState {
 	explicit GxGpuSoftwareState(size_t vramByteCount)
 		: vram(vramByteCount >> 1u)
 		, vramWordMask(vram.size() - 1u)
-		, textureLatchScratch(vramByteCount >> 1u) {
+		, textureCache(vramByteCount) {
 	}
 
 	std::vector<u16> vram;
 	size_t vramWordMask;
-	std::vector<u16> textureLatchScratch;
+	GxGpuSoftwareTextureCache textureCache;
 	std::vector<std::vector<u16>> vramCheckpoints;
 	size_t processedCommandCount = 0u;
 	u32 processedCommandSerial = 0u;
@@ -107,7 +108,6 @@ struct GxGpuSoftwareState {
 	GxGpuSoftwareTriangleEdgeSpan triangleEdge1;
 	GxGpuSoftwareTriangleEdgeSpan triangleEdge2;
 	std::array<i32, 2u> triangleSpanBounds{};
-	std::array<i32, 4u> textureBoundsScratch{};
 };
 
 } // namespace bmsx
