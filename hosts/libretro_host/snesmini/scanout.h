@@ -23,6 +23,10 @@ typedef struct SnesminiScanoutWindow {
 
 typedef struct SnesminiScanoutStatistics {
 	uint64_t shown;
+	uint64_t timed_flips;
+	uint64_t first_flip_ns;
+	uint64_t last_flip_ns;
+	uint64_t max_interval_ns;
 	uint64_t page_wait_ns;
 	uint64_t page_wait_max_ns;
 	uint64_t fence_wait_ns;
@@ -38,6 +42,6 @@ uint64_t snesmini_scanout_vblank_ns(void);
 // Do not write to the previous front page until the new one has latched.
 void snesmini_scanout_wait_flip(void);
 // Fences the GL commands issued so far and hands the buffer to the display.
-void snesmini_scanout_flip(unsigned buffer, SnesminiScanoutWindow window);
+void snesmini_scanout_flip(unsigned buffer, SnesminiScanoutWindow window, bool timed);
 // Async-signal-safe: shows the console framebuffer again.
 void snesmini_scanout_restore_display(void);

@@ -4,9 +4,10 @@
 Usage: timing_summary.py DIR
 
 Reads every DIR/*.log written by bmsx_libretro_host --timing-report and
-prints core_without_present avg, p99, p99.9 and max in milliseconds (p99
-and p99.9 from the 1 ms buckets), the next three slowest frames, and the
-cart status. With a [pmu] line (a preloaded PMU counter), it adds
+prints retro_run avg, p99, p99.9 and max in milliseconds, the next three
+slowest runs, core time excluding presentation, missed deadlines and frame
+counts. Mini scanout reports use actual flip intervals after warmup. With
+a [pmu] line (a preloaded PMU counter), it adds
 instructions, cycles, IPC and cache refills per frame.
 """
 import glob
@@ -14,8 +15,12 @@ import os
 import re
 import sys
 
-TIMING = re.compile(r'core_without_present count=(\d+) avg_ms=([\d.]+) p95_ms=(\d+) p99_ms=(\d+) '
+TIMING = re.compile(r'retro_run count=(\d+) avg_ms=([\d.]+) p95_ms=\S+ p99_ms=(\S+) '
                     r'max_ms=([\d.]+) buckets_ms=(\S+)')
+CORE = re.compile(r'core_without_present count=\d+ avg_ms=([\d.]+) p95_ms=\S+ p99_ms=(\S+) max_ms=([\d.]+)')
+BUDGET = re.compile(r'over_period=(\d+) paced_runs=\d+ missed_deadlines=(\d+)')
+PRESENT = re.compile(r'presented=(\d+) dropped=(\d+) warmup_')
+SCANOUT = re.compile(r'\[scanout\] (\d+x\d+) timed_flips=(\d+) elapsed_ns=(\d+) max_interval_ns=(\d+)')
 
 
 def percentile(buckets, count, fraction):
@@ -24,7 +29,6 @@ def percentile(buckets, count, fraction):
         seen += frames
         if seen >= need:
             return bucket
-    return buckets[-1][0]
 
 
 def summarize(path):
@@ -34,13 +38,21 @@ def summarize(path):
     if not match:
         return f'{name}: no timing report'
     count = int(match[1])
-    buckets = sorted((int(k), int(v)) for k, v in (item.split(':') for item in match[6].split(',')))
-    slow = sorted((int(ns) / 1e6 for ns in re.findall(r'core_without_present_ns=(\d+)', text)), reverse=True)
+    buckets = ((int(k), int(v)) for k, v in (item.split(':') for item in match[5].split(',')))
+    slow = re.findall(r'\[slow-frame\] host_frame=\d+ run_ms=([\d.]+)', text)
+    core = CORE.search(text)
+    over, missed = BUDGET.search(text).groups()
+    presented, dropped = PRESENT.search(text).groups()
     status = 'READY' if 'CARTRIDGE READY' in text else 'NOT BOOTED'
     faults = len(re.findall(r'(?i)fault', text))
-    line = (f'{name:12} {status} faults={faults} frames {count} avg {float(match[2]):6.3f} '
-            f'p99 {percentile(buckets, count, .99):2} p99.9 {percentile(buckets, count, .999):2} '
-            f'max {float(match[5]):6.2f} next {" ".join(f"{ms:.1f}" for ms in slow[1:4])}')
+    line = (f'{name:12} {status} faults={faults} frames {count} run avg {match[2]} '
+            f'p99 {match[3]} p99.9 {percentile(buckets, count, .999)} '
+            f'max {match[4]} next {" ".join(slow[1:4])}'
+            f' | core avg {core[1]} p99 {core[2]} max {core[3]}'
+            f' | over {over} missed {missed} presented {presented} dropped {dropped}')
+    for size, flips, elapsed, longest in SCANOUT.findall(text):
+        hz = (int(flips) - 1) * 1e9 / int(elapsed)
+        line += f' | {size} {flips} flips {hz:.3f} Hz max interval {int(longest) / 1e6:.3f} ms'
     pmu_lines = re.findall(r'^\[pmu\](.*)$', text, re.M)
     if pmu_lines:
         pmu = dict(item.split('=') for item in pmu_lines[-1].split())

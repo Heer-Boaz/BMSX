@@ -171,16 +171,16 @@ demo: the host exits at once and Clover returns to its menu.
 
 ## Core build defaults
 
-The SNES Mini core uses the CPU interpreter and hybrid rendering.
-GX drawing and scanout use the exact software renderer; GLES2 uploads that frame
-and runs CRT postprocessing and presentation. Selecting GLES2 in the host
-therefore still enables GPU CRT effects, not CPU CRT processing.
+The Mini uses the CPU interpreter and hybrid GX rendering. The ARM renderer
+draws into the machine's VRAM and writes the selected PCRTC field directly to
+one of two ION-backed EGLImages. Linear single-circuit scanout uses RGB565;
+composition and quantization use expanded ARGB8888. GLES2 samples that image
+for presentation, CRT and overlays. A held field can be sampled again without
+a new upload. The CPU waits for the last GPU reader only when reusing the image.
 
-The separate emulation/render submission worker described below remains opt-in;
-it is not required by hybrid rendering.
-
-Other platform builds use hardware GLES2 drawing by default. Set
-`BMSX_GLES2_SOFTWARE_GX=OFF` when comparing the hardware drawing modes below.
+The custom host selects this path with `--backend gles2`. Other GLES2 builds
+default to hardware drawing. To build that renderer for the Mini instead,
+set `BMSX_GLES2_SOFTWARE_GX=OFF` when configuring the core.
 
 Rebuild the BIOS and cartridges with the current toolchain when updating the core:
 the shared activation-stack call ABI requires matching program images. Deployment
@@ -209,138 +209,77 @@ made after X Rewind and brings back a Clover that `uistop` cannot stop.
 (a worktree too: pass the main checkout's SDK sysroot with `--sysroot`) into one
 directory, with an input timeline per game. `paced_runs.sh` runs each game from
 such a set at real speed with its input, between the checks of `measure.sh`, and
-prints `timing_summary.py` (avg, p99, p99.9, max, and PMU counts per frame when a
-counter is preloaded). Read the tails first. Tails from a freshly booted Mini and
-from a Mini after a long session cannot be compared.
+prints `timing_summary.py`. Use the same input, warmup, audio, CRT options and
+device conditions for each build. Time each combination once. Capture images
+in a separate run: screenshots synchronize GPU readback.
 
 ### Comparing two builds
-
-Add `--guest-ticks`, and run each set at least twice, alternating them:
 
 ```sh
 scripts/snesmini/paced_runs.sh --ssh root@169.254.13.37 --set DIR --out OUT --guest-ticks 2023:2900
 ```
 
-FRAMES then counts guest frames, and the timeline's last frame must lie below it.
+With `--guest-ticks`, FRAMES counts guest frames. The timeline's last frame
+must lie below it. Each call ends at VBlank so that guest work and drawing
+hardly overlap. Use that mode to compare work per guest tick. Omit it to
+measure normal play with the emulation and drawing overlapped.
 
-`--guest-ticks` ends every host call at the guest's VBlank, so the guest's work and
-the drawing hardly overlap and a change in either shows in the average. That average
-is higher than in play and is only meant for comparing. Six runs over three builds of
-gamecart-2023 stayed within 0.015 ms.
-
-Without it the guest works on the next frame while the frontend thread draws the
-last one, as in play. Extra guest work can then disappear behind the drawing. Use
-such runs for the frame times a player gets, tails included.
-
-A core from before 2026-12-26 has no fixed frame phase: without `--guest-ticks` its
-average also depends on how long the cart's startup takes (6.7 to 7.8 ms for one ROM).
+Read the full `retro_run` average, p99, p99.9 and maximum alongside over-budget
+runs and missed deadlines. The percentiles are 1 ms buckets. The core times
+exclude the final blit and swap, not all GPU waits. The host reports frames
+submitted and dropped; the Mini also times completed display flips after
+warmup. The flip rate uses the intervals between the first and last timed
+flips at each size, including repeated refreshes. With a preloaded PMU counter
+the summary also includes instructions, cycles and cache refills per frame.
 
 ## Display
 
-The host renders each frame into a buffer the display engine scans out and
-scales, and gives the display back to the console framebuffer when it exits.
-A host killed with `kill -9` cannot: Clover's menu then shows scaled and cut
-off. Rebooting the Mini restores it, and so does any BMSX game that is started
-and quit normally: the host takes the console's layout from fb0 itself.
+Two ARGB8888 pages in the reserved contiguous display pool alternate between
+Mali and the sunxi display controller. At 640×512 they take 2 × 1280 KiB. This
+is separate from the CPU/GPU scanout images above. RGB565 works as a texture
+but the Mini's scaled disp2 layer fetches it with the wrong pixel layout.
 
-## Integrated GLES2 draw-target comparison
+The display thread waits for the GPU fence, queues the new page and releases
+the old page at vertical blank. The renderer waits only on actual reuse.
+`page_wait` measures that wait; `fence_wait` measures the display thread's
+wait. The cumulative `shown` and wait statistics include warmup. For rates
+near the fixed 60 Hz output the host locks the start of work to the display
+phase. It carries the fractional difference for 59.94 Hz instead of changing
+the guest clock. A late flip can cost a presentation, never a guest tick.
 
-In hardware-drawing builds (`BMSX_GLES2_SOFTWARE_GX=OFF`), the libretro core reads
-`BMSX_GLES2_TARGETS` once when creating its GLES2 backend. This setting has no
-effect on the hybrid renderer. Hardware GX drawing requires a GLES2 viewport
-limit of at least 3072 × 3072; this is not a framebuffer allocation:
+The host hands the display back to the console framebuffer on exit. A host
+killed with `kill -9` cannot: Clover's menu then appears scaled and cut off.
+Reboot the Mini or run and quit a BMSX game normally to restore it.
 
-| Value | Drawing storage | Destination blending |
-| --- | --- | --- |
-| `full` | Full nibble VRAM texture | Exact shader arithmetic |
-| `nibbles` (SNES Mini hardware-drawing default) | Two disjoint cached nibble regions | Exact shader arithmetic |
-| `rgb5` | Two disjoint cached RGB5_A1 regions | Exact shader arithmetic |
-| `rgb5-mali` | Two disjoint cached RGB5_A1 regions | Mali-400 hardware blend profile; mask-check uses the exact shader |
+## GLES2 hardware drawing
 
-Other platform builds default to `full`. The `rgb5-mali` profile is available
-only in the SNES Mini build. Its blend
-constants are specific to the tested Mini driver, not a portable GLES2 guarantee.
-Semi-transparent textures use separate opaque and blended texel passes, while
-overlapping primitives retain command order.
+The renderer keeps shared VRAM and two disjoint resident draw regions in
+RGB5_A1. A1 is the mask bit. Texture reads resolve only the dirty cells they
+need. GP0 transfers, including overlapping copies and mask tests, execute in
+command order. Three 1 MiB upload textures rotate between submissions. The
+4096 × 4096 viewport requirement is for raster coordinates, not an allocation
+of that size. The Mini uses its tested hardware blend equations; shader reads
+implement operations the fixed blend unit cannot express.
 
-All cached modes retain exact nibble storage for shared VRAM. Texture-source
-reads, copies and CPU readbacks materialize overlapping dirty regions; writes
-invalidate them. Scanout reads cached pixels directly, and snapshots materialize
-every dirty region. No cartridge, DMA timing or save-state format is changed.
-Cached modes pack the admitted command interval's raw upload payloads into
-three temporary host-side textures (1 MiB each, 3 MiB combined). All used pages
-are uploaded before any transfer or drawing command in that interval executes;
-intervening draws no longer cause an upload source to be rewritten. Transfers
-still update VRAM in command order. Single-command pages upload directly from
-command storage; shared pages use the existing packing scratch. A fixed 32 KiB
-command-span table selects each payload's page and offset. These are host staging
-resources, not guest VRAM capacity or measured total renderer memory. The textures
-rotate between intervals, but reusing a texture can still stall if the GPU has
-not finished the previous interval. Shared VRAM
-textures and drawing caches use additional host memory; the cartridge-visible
-capacity remains the one specified in the [GPU manual](../../docs/book1/gpu.md).
-The full-target route retains one staging texture.
-
-For controlled comparisons, set the variable before launching the custom host,
-and replay the same input timeline in a fresh process for each value. Keep CRT
-options, audio, pacing and warmup identical. Run timing separately from capture:
-screenshots synchronize GPU readback and distort frame times. These integrated
-modes remain available independently of the synthetic experiment below; an
-unfavorable result on one workload does not remove another representation.
+Scanout, GPUREAD and rewind checkpoints read the current owners. Rewind keeps
+its VRAM images on the GPU. Guest reads and full state exports pack pairs of
+GX words into RGBA8 and update the machine's VRAM mirror. On the Mini the
+render target itself is a mapped ION buffer. After the EGL fence the CPU
+invalidates its cache over the written range. These host resources do not
+increase the guest's VRAM capacity.
 
 ## Threaded GLES2 submission
 
-The `bmsx_gles2_threaded` core option (the custom host's
-`--core-option bmsx_gles2_threaded on|off`) enables the C++ libretro emulation
-worker. It is on by default. The frontend
-thread keeps its GL context, input polling, audio/video callbacks, menu and rewind.
-The worker publishes completed GX command prefixes into two bounded, owned raw-word
-buffers while the frontend submits earlier work. An ordered Present packet owns
-the selected tail commands, latched scanout, history-commit mode and resource-usage
-values; scanout, CRT and live overlays consume it without borrowing the Runtime.
-Selection still follows the fully admitted current cycle grant: no next-frame
-input, extra guest grant, audio queue or one-frame display latency is introduced.
-This is intra-frame submission overlap, not a continuous cross-frame pipeline.
-The worker publishes a frame at the VBlank that seals it and lets the guest go on
-while the frontend thread draws it. Every call ends seven eighths into the next
-guest frame, so how much work overlaps does not depend on the cart's startup.
-Readback and supervisor boundaries wait for the ordered publications; every frame
-returns machine ownership before capture,
-restore or context teardown. The TypeScript execution route is unchanged.
+`bmsx_gles2_threaded` is on by default. Change it with the custom host's
+`--core-option bmsx_gles2_threaded on|off` at startup. The frontend keeps the
+GL context and handles input, callbacks, menu and rewind. The emulation worker
+publishes sealed intervals in one GP0 arena (4096 commands, 0x80000 words)
+through a queue of 16 descriptors. Submission at 128 commands or a boundary
+does not copy the commands or their payloads. GP0(C0) stops dispatch at the
+read port until the preceding commands have executed and the words are ready.
 
-For the 2 MiB VRAM model, the command buffers plus snapshot/readback transport
-scratch use approximately 7.28 MiB of additional host RAM, excluding the worker
-stack and renderer resources. Guest VRAM capacity and device timing do not change.
-
-## Independent GLES2 VRAM experiment
-
-The opt-in `bmsx_gles2_vram_experiment` CMake target probes RGBA4 nibble storage,
-RGB5_A1, normalized RGBA8 and shifted RGBA8. It does not change or deploy a core:
-
-```sh
-cmake --build build-cpp-tests --parallel 6 --target bmsx_gles2_vram_experiment
-npm run test:exec -- env EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 \
-  build-cpp-tests/bmsx_gles2_vram_experiment --measure
-```
-
-An ARM build uses the same target in the existing SNES Mini cross-build tree.
-Run that executable with `--fb` on the Mini while Clover is stopped, and always
-restore Clover afterward. `--measure` adds timings; omit it for correctness only.
-
-The probe queries actual attachment channel widths and checks all 65,536 words,
-CLUT4/8 reconstruction, raw copies, masked writes and per-texel transparency
-against the software word operations. Hardware-blend cases include every
-32-by-32 channel pair, both mask bits, force-mask, opaque/semi-transparent texels,
-and retained multi-step results. RGBA8 additionally tests all 256 physical
-destination values against every five-bit foreground value. Candidate mismatch
-counts are results, not successful correctness tests or a renderer selection.
-
-Timings use completed offscreen work, five warmups and 24 samples. The sync
-probe copies the same 128-by-128 region ten times at both target sizes. Synthetic
-2D/3D probes submit 256/1,536 triangles over 320-by-240 pixels, include a readout
-pass and compare final words against the nibble-shader run. The hybrid path
-splits opaque and semi-transparent texels within disjoint layers and retains
-shader destination reads for mask-check. This is not a stencil implementation.
-These probes exclude BMSX command setup, exact Q12 interpolation, DMA, PCRTC
-composition and CRT; their timings are not cartridge FPS or a complete backend
-benchmark. GL frame completion is included; readback/verification is not timed.
+In normal play the worker publishes the display at VBlank and continues up to
+seven eighths of the next guest frame. There is no extra input, audio or
+display frame queued. Checkpoints first drain submitted drawing; the worker
+can then copy the frozen machine state while the frontend saves VRAM. The
+two finish before emulation resumes.

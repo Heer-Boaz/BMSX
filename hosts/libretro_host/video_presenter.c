@@ -446,6 +446,13 @@ static void scanout_close(void) {
 			(unsigned long long)(statistics.page_wait_max_ns / 1000u),
 			(unsigned long long)(statistics.shown ? statistics.fence_wait_ns / statistics.shown / 1000u : 0u),
 			(unsigned long long)(statistics.fence_wait_max_ns / 1000u));
+	if (statistics.timed_flips > 1u) {
+		fprintf(stderr, "[libretro-host][scanout] %ux%u timed_flips=%llu elapsed_ns=%llu max_interval_ns=%llu\n",
+				presenter->scanout_width, presenter->scanout_height,
+				(unsigned long long)statistics.timed_flips,
+				(unsigned long long)(statistics.last_flip_ns - statistics.first_flip_ns),
+				(unsigned long long)statistics.max_interval_ns);
+	}
 	presenter->scanout_width = 0;
 	presenter->scanout_height = 0;
 	presenter->scanout_has_frame = false;
@@ -1369,7 +1376,7 @@ static bool present_hardware_frame(void) {
 		presenter->destination_y,
 		presenter->destination_width,
 		presenter->destination_height,
-	});
+	}, presenter->frame_timing->record_frame);
 	presenter->scanout_buffer ^= 1u;
 	presenter->scanout_has_frame = true;
 	if (presenter->frame_timing->record_frame) {

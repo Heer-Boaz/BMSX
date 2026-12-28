@@ -93,6 +93,7 @@ typedef struct Scanout {
 	EGLSyncKHR fence;
 	unsigned address;
 	SnesminiScanoutWindow window;
+	bool timed;
 	bool scaling;
 	bool stopping;
 	SnesminiScanoutStatistics statistics;
@@ -165,13 +166,24 @@ static void* present_main(void* argument) {
 		// The replaced buffer is read until the display latches the new address.
 		unsigned crtc = 0;
 		ioctl(scanout->framebuffer, FBIO_WAITFORVSYNC, &crtc);
-		atomic_store_explicit(&scanout->last_vblank_ns, monotonic_ns(), memory_order_relaxed);
+		const uint64_t vblank_ns = monotonic_ns();
+		atomic_store_explicit(&scanout->last_vblank_ns, vblank_ns, memory_order_relaxed);
 
 		pthread_mutex_lock(&scanout->lock);
-		scanout->statistics.shown++;
-		scanout->statistics.fence_wait_ns += fence_wait_ns;
-		if (fence_wait_ns > scanout->statistics.fence_wait_max_ns) {
-			scanout->statistics.fence_wait_max_ns = fence_wait_ns;
+		SnesminiScanoutStatistics* stats = &scanout->statistics;
+		stats->shown++;
+		stats->fence_wait_ns += fence_wait_ns;
+		if (fence_wait_ns > stats->fence_wait_max_ns) stats->fence_wait_max_ns = fence_wait_ns;
+		if (scanout->timed) {
+			// A submitted frame can wait for more than one refresh. Time
+			// the completed flips, not the calls that queued them.
+			if (stats->timed_flips++ == 0) {
+				stats->first_flip_ns = vblank_ns;
+			} else {
+				const uint64_t interval_ns = vblank_ns - stats->last_flip_ns;
+				if (interval_ns > stats->max_interval_ns) stats->max_interval_ns = interval_ns;
+			}
+			stats->last_flip_ns = vblank_ns;
 		}
 		atomic_store_explicit(&scanout->pending, false, memory_order_release);
 		pthread_cond_signal(&scanout->changed);
@@ -271,13 +283,14 @@ void snesmini_scanout_wait_flip(void) {
 	if (wait_ns > scanout->statistics.page_wait_max_ns) scanout->statistics.page_wait_max_ns = wait_ns;
 }
 
-void snesmini_scanout_flip(unsigned index, SnesminiScanoutWindow window) {
+void snesmini_scanout_flip(unsigned index, SnesminiScanoutWindow window, bool timed) {
 	Scanout* scanout = &g_scanout;
 	const EGLSyncKHR fence = scanout->create_sync(scanout->egl, EGL_SYNC_FENCE_KHR, NULL);
 	scanout->flush();
 	pthread_mutex_lock(&scanout->lock);
 	scanout->address = scanout->buffers[index].address;
 	scanout->window = window;
+	scanout->timed = timed;
 	scanout->fence = fence;
 	atomic_store_explicit(&scanout->pending, true, memory_order_relaxed);
 	pthread_cond_signal(&scanout->changed);

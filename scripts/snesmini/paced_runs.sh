@@ -15,9 +15,9 @@ The set directory holds:
   system/bmsx-bios.rom                     the BIOS of the same build
   GAME.rom, GAME.json                      cart and its input timeline
 --guest-ticks counts FRAMES in guest frames and ends every host call at the
-guest's VBlank. Use it to compare two builds: without it the frame time also
-depends on how long each build's startup takes (see README.md). The
-timeline's last frame must lie below FRAMES.
+guest's VBlank. Use this to compare work per guest tick, or omit it to
+measure normal play with overlapping emulation and drawing. The timeline's
+last frame must lie below FRAMES.
 --preload LIB is put in LD_PRELOAD of the host (e.g. a PMU counter that
 prints a [pmu] line at exit). Clover is stopped for the runs and started
 again afterwards. The uploaded files are removed at the end.
