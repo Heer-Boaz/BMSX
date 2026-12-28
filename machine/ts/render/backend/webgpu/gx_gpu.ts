@@ -2154,12 +2154,13 @@ function executeNewGxGpuCommands(gx: WebGpuGxGpuState,
 	commandLimit: number,
 	readbackClaimed: boolean,
 ): void {
+	const commandEnd = commandBuffer.commandHead + commandLimit;
 	let commandIndex = gx.processedCommandCount;
 	const readbackCanSubmit = gx.gpureadCompletion === null
 		&& (readback.phase === GX_GPU_READBACK_PENDING
 			|| (readbackClaimed && readback.phase === GX_GPU_READBACK_SUBMITTED))
 		&& commandLimit === readback.fenceCommandCount;
-	if (commandIndex >= commandLimit && !readbackCanSubmit) {
+	if (commandIndex >= commandEnd && !readbackCanSubmit) {
 		return;
 	}
 	gx.activeEncoder = gx.backend.device.createCommandEncoder();
@@ -2177,7 +2178,7 @@ function executeNewGxGpuCommands(gx: WebGpuGxGpuState,
 	resetGxGpuVramCopyRect(gx.texturedBatchRect);
 	resetGxGpuVramCopyRect(gx.lineBatchRect);
 	gx.texturedSourceReads.clear();
-	for (; commandIndex < commandLimit; commandIndex += 1) {
+	for (; commandIndex < commandEnd; commandIndex += 1) {
 		if (gx.vramTextureRows !== GX_GPU_VRAM_Y_ADDRESS_PERIOD) {
 			if (solidVertexFloatCount !== 0) solidVertexFloatCount = flushSolidCommands(gx, solidVertexFloatCount);
 			if (texturedVertexFloatCount !== 0) texturedVertexFloatCount = flushTexturedCommands(gx, commandBuffer, texturedVertexFloatCount, texturedBatchCommandIndex);
@@ -2432,8 +2433,8 @@ function executeNewGxGpuCommands(gx: WebGpuGxGpuState,
 	gx.submitCommandBuffers[0] = encoder.finish();
 	gx.backend.device.queue.submit(gx.submitCommandBuffers);
 	gx.activeEncoder = undefined;
-	if (gx.processedCommandCount < commandLimit) {
-		gx.processedCommandCount = commandLimit;
+	if (gx.processedCommandCount < commandEnd) {
+		gx.processedCommandCount = commandEnd;
 	}
 	if (readbackSubmitted) {
 		gx.gpureadCompletion = gx.gpureadBuffer.mapAsync(GPUMapMode.READ, 0, gx.gpureadMappedByteCount).then(gx.gpureadCompletionCallback);
@@ -2445,11 +2446,11 @@ export function executeGxGpuVramCommands(gx: WebGpuGxGpuState, source: GxGpuVram
 	const commandSerial = commandBuffer.serial;
 	if (gx.vramSnapshotSerial !== source.vramSnapshotSerial) {
 		uploadGxGpuVramSnapshot(gx, source.vramSnapshotBytes);
-		gx.processedCommandCount = 0;
+		gx.processedCommandCount = commandBuffer.commandHead;
 		gx.processedCommandSerial = commandSerial;
 		gx.vramSnapshotSerial = source.vramSnapshotSerial;
 	} else if (gx.processedCommandSerial !== commandSerial) {
-		gx.processedCommandCount = 0;
+		gx.processedCommandCount = commandBuffer.commandHead;
 		gx.processedCommandSerial = commandSerial;
 	}
 	executeNewGxGpuCommands(gx, commandBuffer, source.readbackPort, commandLimit, readbackClaimed);
@@ -2742,7 +2743,8 @@ export function registerGxGpuPass(registry: RenderPassLibrary): void {
 }
 
 export async function captureRenderedVramSnapshot(gx: WebGpuGxGpuState, gxGpu: GxGpu, output: GxGpuVramSource): Promise<void> {
-	executeGxGpuVramCommands(gx, output, output.commandBuffer.commandCount, false);
+	const commandCount = output.commandBuffer.commandCount;
+	executeGxGpuVramCommands(gx, output, commandCount, false);
 	await gx.backend.finishGxGpuReadbacks();
 	const dirty = gx.snapshotDirtyRect;
 	const snapshot = gx.vramSnapshotScratch;
@@ -2777,7 +2779,7 @@ export async function captureRenderedVramSnapshot(gx: WebGpuGxGpuState, gxGpu: G
 		gx.vramReadbackBuffer.unmap();
 		dirty.left = dirty.top = dirty.right = dirty.bottom = 0;
 	}
-	gx.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(snapshot, gx.processedCommandCount);
+	gx.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(snapshot, commandCount);
 }
 
 function copyGxGpuVramTexture(gx: WebGpuGxGpuState, source: GPUTexture, destination: GPUTexture): void {

@@ -1190,9 +1190,9 @@ export class GxGpu {
 	}
 
 	private commandBufferDrainRequired(): boolean {
-		return this.commandBuffer.commandCount >= GX_GPU_COMMAND_DRAIN_THRESHOLD
+		return this.commandBuffer.commandEnd >= GX_GPU_COMMAND_DRAIN_THRESHOLD
 			|| (this.gp0ImageLoadWordsRemaining === 0
-				&& this.commandBuffer.wordCount > GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD);
+				&& this.commandBuffer.wordEnd > GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD);
 	}
 
 	private admitGp0Command(nowCycles: number, barrier: boolean): boolean {
@@ -1718,7 +1718,7 @@ export class GxGpu {
 			this.skippedLineParity,
 		);
 		if (this.operationObserver !== null) {
-			this.operationObserver.emitted(this.commandBuffer, this.commandBuffer.commandCount - 1, commandStartCycle, this.commandBuffer.words, wordStart);
+			this.operationObserver.emitted(this.commandBuffer, this.commandBuffer.commandEnd - 1, commandStartCycle, this.commandBuffer.words, wordStart);
 		}
 	}
 
@@ -1792,7 +1792,7 @@ export class GxGpu {
 		const wordStart = this.commandBuffer.appendWords(packet.words, packet.wordCount);
 		this.commandBuffer.pushPreparedCommand(packet, wordStart);
 		if (this.operationObserver !== null) this.operationObserver.emitted(this.commandBuffer,
-			this.commandBuffer.commandCount - 1, commandStartCycle, packet.words, 0);
+			this.commandBuffer.commandEnd - 1, commandStartCycle, packet.words, 0);
 		this.chargeCommand(packet.ticks, commandStartCycle);
 	}
 
@@ -1807,9 +1807,7 @@ export class GxGpu {
 		const width = gxGpuTransferWidth(sizeWord);
 		const height = gxGpuTransferHeight(sizeWord);
 		this.gp0ImageLoadWordsRemaining = ((width * height) + 1) >>> 1;
-		// Every later part adds a header of its own.
-		this.gp0ImageLoadCommandWordStart = this.commandBuffer.appendWords(packet.words, packet.wordCount,
-			this.gp0ImageLoadWordsRemaining + 3 * (height - 1));
+		this.gp0ImageLoadCommandWordStart = this.commandBuffer.appendWords(packet.words, packet.wordCount);
 		this.gp0ImageLoadCommandWordCount = packet.wordCount;
 		this.gp0ImageLoadCommandOpcode = packet.opcode;
 		this.gp0ImageLoadVramYAddressExtensionWord = this.vramYAddressExtensionWord;

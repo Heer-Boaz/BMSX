@@ -21,14 +21,14 @@ export function executeGxGpuSoftwareVramCommands(software: GxGpuSoftwareState, s
 	const commandSerial = commandBuffer.serial;
 	if (software.vramSnapshotSerial !== source.vramSnapshotSerial) {
 		loadGxGpuSoftwareVramBytes(software, source.vramSnapshotBytes);
-		software.processedCommandCount = 0;
+		software.processedCommandCount = commandBuffer.commandHead;
 		software.processedCommandSerial = commandSerial;
 		software.vramSnapshotSerial = source.vramSnapshotSerial;
 	} else if (software.processedCommandSerial !== commandSerial) {
-		software.processedCommandCount = 0;
+		software.processedCommandCount = commandBuffer.commandHead;
 		software.processedCommandSerial = commandSerial;
 	}
-	software.processedCommandCount = executeGxGpuSoftwareCommands(software, commandBuffer, software.processedCommandCount, commandLimit);
+	software.processedCommandCount = executeGxGpuSoftwareCommands(software, commandBuffer, software.processedCommandCount, commandBuffer.commandHead + commandLimit);
 	if (readback.claimReadback(commandLimit)) {
 		const readbackToken = readback.token;
 		let pixel = 0;
@@ -58,8 +58,9 @@ export function renderGxGpuSoftwareFrame(
 
 export function captureGxGpuVramSnapshot(software: GxGpuSoftwareState, gxGpu: GxGpu): void {
 	const output = gxGpu.readVramCaptureOutput();
-	executeGxGpuSoftwareVramCommands(software, output, output.commandBuffer.commandCount);
-	software.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(software.vramBytes, software.processedCommandCount);
+	const commandCount = output.commandBuffer.commandCount;
+	executeGxGpuSoftwareVramCommands(software, output, commandCount);
+	software.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(software.vramBytes, commandCount);
 }
 
 /** A history slot keeps rendered VRAM as the rasterizer holds it. */

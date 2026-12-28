@@ -2849,14 +2849,14 @@ export function executeGxGpuVramCommands(gx: WebGLGxGpuState, source: GxGpuVramS
 	const commandSerial = commandBuffer.serial;
 	if (gx.vramSnapshotSerial !== source.vramSnapshotSerial) {
 		uploadGxGpuVramSnapshot(gx, source.vramSnapshotBytes);
-		gx.processedCommandCount = 0;
+		gx.processedCommandCount = commandBuffer.commandHead;
 		gx.processedCommandSerial = commandSerial;
 		gx.vramSnapshotSerial = source.vramSnapshotSerial;
 	} else if (gx.processedCommandSerial !== commandSerial) {
-		gx.processedCommandCount = 0;
+		gx.processedCommandCount = commandBuffer.commandHead;
 		gx.processedCommandSerial = commandSerial;
 	}
-	executeNewGxGpuCommands(gx, commandBuffer, commandLimit);
+	executeNewGxGpuCommands(gx, commandBuffer, commandBuffer.commandHead + commandLimit);
 	completeGxGpuReadback(gx, commandLimit, source.readbackPort);
 }
 
@@ -2894,7 +2894,8 @@ function completeGxGpuReadback(gx: WebGLGxGpuState, commandLimit: number, readba
 }
 
 export function captureRenderedVramSnapshot(gx: WebGLGxGpuState, gxGpu: GxGpu, output: GxGpuVramSource): void {
-	executeGxGpuVramCommands(gx, output, output.commandBuffer.commandCount);
+	const commandCount = output.commandBuffer.commandCount;
+	executeGxGpuVramCommands(gx, output, commandCount);
 	const dirty = gx.snapshotDirtyRect;
 	if (dirty.right > dirty.left && dirty.bottom > dirty.top) {
 		const gl = gx.gl;
@@ -2914,7 +2915,7 @@ export function captureRenderedVramSnapshot(gx: WebGLGxGpuState, gxGpu: GxGpu, o
 		}
 		dirty.left = dirty.top = dirty.right = dirty.bottom = 0;
 	}
-	gx.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(gx.vramSnapshotScratch, gx.processedCommandCount);
+	gx.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(gx.vramSnapshotScratch, commandCount);
 }
 
 /** A history slot keeps rendered VRAM in a texture of its own. */

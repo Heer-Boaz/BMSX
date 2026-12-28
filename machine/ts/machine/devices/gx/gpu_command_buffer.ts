@@ -59,6 +59,7 @@ export type GxGpuCommandBufferState = {
 
 export type GxGpuCommandBufferView = {
 	readonly serial: number;
+	readonly commandHead: number;
 	readonly commandCount: number;
 	readonly presentCommandCount: number;
 	readonly wordCount: number;
@@ -257,10 +258,11 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 
 	private activateReadback(commandIndex: number): void {
 		const wordStart = this.commandWordStart[commandIndex];
-		this.readback.activate(this.words[wordStart + 1], this.words[wordStart + 2], commandIndex + 1, this.commandVramYAddressExtensionWord[commandIndex]);
+		this.readback.activate(this.words[wordStart + 1], this.words[wordStart + 2], this.commandCount, this.commandVramYAddressExtensionWord[commandIndex]);
 	}
 
 	private clearCommandState(): void {
+		this.commandHead = 0;
 		this.commandCount = 0;
 		this.presentCommandCount = 0;
 		this.wordHead = 0;
@@ -270,7 +272,10 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 	}
 
 	public serial = 0;
+	// Command and word counts describe the live suffix; draw indices stay absolute.
+	public commandHead = 0;
 	public commandCount = 0;
+	public get commandEnd(): number { return this.commandHead + this.commandCount; }
 	public presentCommandCount = 0;
 	public wordHead = 0;
 	public wordCount = 0;
@@ -314,8 +319,8 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		}
 		if (this.readback.phase === GX_GPU_READBACK_PENDING && this.readback.fenceCommandCount !== 0) {
 			this.commandCount = this.readback.fenceCommandCount - 1;
-			this.drawCount = this.commandDrawIndex[this.commandCount];
-			this.truncateWords(this.commandWordStart[this.commandCount]);
+			this.drawCount = this.commandDrawIndex[this.commandEnd];
+			this.truncateWords(this.commandWordStart[this.commandEnd]);
 			if (this.presentCommandCount > this.commandCount) {
 				this.presentCommandCount = this.commandCount;
 			}
@@ -327,24 +332,24 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 	}
 
 	public captureState(): GxGpuCommandBufferState {
-		const commandCount = this.commandCount;
+		const { commandHead, commandCount, commandEnd } = this;
 		const wordCount = this.wordCount;
 		return {
 			commandCount,
 			presentCommandCount: this.presentCommandCount,
 			wordCount,
-			commandKind: Array.from(this.commandKind.subarray(0, commandCount)),
-			commandOpcode: Array.from(this.commandOpcode.subarray(0, commandCount)),
-			commandWordStart: Array.from(this.commandWordStart.subarray(0, commandCount), (start) => start - this.wordHead),
-			commandWordCount: Array.from(this.commandWordCount.subarray(0, commandCount)),
-			commandDrawModeWord: Array.from(this.commandDrawModeWord.subarray(0, commandCount)),
-			commandVramYAddressExtensionWord: Array.from(this.commandVramYAddressExtensionWord.subarray(0, commandCount)),
-			commandTextureWindowWord: Array.from(this.commandTextureWindowWord.subarray(0, commandCount)),
-			commandDrawingAreaTopLeftWord: Array.from(this.commandDrawingAreaTopLeftWord.subarray(0, commandCount)),
-			commandDrawingAreaBottomRightWord: Array.from(this.commandDrawingAreaBottomRightWord.subarray(0, commandCount)),
-			commandDrawingOffsetWord: Array.from(this.commandDrawingOffsetWord.subarray(0, commandCount)),
-			commandMaskBitModeWord: Array.from(this.commandMaskBitModeWord.subarray(0, commandCount)),
-			commandSkippedLineParity: Array.from(this.commandSkippedLineParity.subarray(0, commandCount)),
+			commandKind: Array.from(this.commandKind.subarray(commandHead, commandEnd)),
+			commandOpcode: Array.from(this.commandOpcode.subarray(commandHead, commandEnd)),
+			commandWordStart: Array.from(this.commandWordStart.subarray(commandHead, commandEnd), (start) => start - this.wordHead),
+			commandWordCount: Array.from(this.commandWordCount.subarray(commandHead, commandEnd)),
+			commandDrawModeWord: Array.from(this.commandDrawModeWord.subarray(commandHead, commandEnd)),
+			commandVramYAddressExtensionWord: Array.from(this.commandVramYAddressExtensionWord.subarray(commandHead, commandEnd)),
+			commandTextureWindowWord: Array.from(this.commandTextureWindowWord.subarray(commandHead, commandEnd)),
+			commandDrawingAreaTopLeftWord: Array.from(this.commandDrawingAreaTopLeftWord.subarray(commandHead, commandEnd)),
+			commandDrawingAreaBottomRightWord: Array.from(this.commandDrawingAreaBottomRightWord.subarray(commandHead, commandEnd)),
+			commandDrawingOffsetWord: Array.from(this.commandDrawingOffsetWord.subarray(commandHead, commandEnd)),
+			commandMaskBitModeWord: Array.from(this.commandMaskBitModeWord.subarray(commandHead, commandEnd)),
+			commandSkippedLineParity: Array.from(this.commandSkippedLineParity.subarray(commandHead, commandEnd)),
 			words: Array.from(this.words.subarray(this.wordHead, this.wordEnd)),
 			// The image is VRAM, not state: a restored read-back fetches it again.
 			readbackPhase: this.readback.phase === GX_GPU_READBACK_IDLE ? GX_GPU_READBACK_IDLE : GX_GPU_READBACK_PENDING,
@@ -360,6 +365,7 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 
 	public restoreState(state: GxGpuCommandBufferState): void {
 		this.publishRevision();
+		this.commandHead = 0;
 		this.commandCount = state.commandCount;
 		this.presentCommandCount = state.presentCommandCount;
 		this.wordHead = 0;
@@ -391,48 +397,24 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 	}
 
 	public retireCommandsPreservingVram(retiredCommands: number): void {
-		if (retiredCommands === 0) {
-			return;
-		}
-		const oldCommandCount = this.commandCount;
-		const retiredDraws = retiredCommands === oldCommandCount ? this.drawCount : this.commandDrawIndex[retiredCommands];
-		const remainingDraws = this.drawCount - retiredDraws;
-		const nextWordHead = retiredCommands === oldCommandCount
-			? this.commandWordStart[retiredCommands - 1] + this.commandWordCount[retiredCommands - 1]
-			: this.commandWordStart[retiredCommands];
-		const remainingCommands = oldCommandCount - retiredCommands;
-		this.commandKind.copyWithin(0, retiredCommands, oldCommandCount);
-		this.commandOpcode.copyWithin(0, retiredCommands, oldCommandCount);
-		this.commandWordStart.copyWithin(0, retiredCommands, oldCommandCount);
-		this.commandWordCount.copyWithin(0, retiredCommands, oldCommandCount);
-		this.commandDrawModeWord.copyWithin(0, retiredCommands, oldCommandCount);
-		this.commandVramYAddressExtensionWord.copyWithin(0, retiredCommands, oldCommandCount);
-		this.commandTextureWindowWord.copyWithin(0, retiredCommands, oldCommandCount);
-		this.commandDrawingAreaTopLeftWord.copyWithin(0, retiredCommands, oldCommandCount);
-		this.commandDrawingAreaBottomRightWord.copyWithin(0, retiredCommands, oldCommandCount);
-		this.commandDrawingOffsetWord.copyWithin(0, retiredCommands, oldCommandCount);
-		this.commandMaskBitModeWord.copyWithin(0, retiredCommands, oldCommandCount);
-		this.commandSkippedLineParity.copyWithin(0, retiredCommands, oldCommandCount);
-		this.commandDrawIndex.copyWithin(0, retiredCommands, oldCommandCount);
-		for (let commandIndex = 0; commandIndex < remainingCommands; commandIndex += 1) {
-			this.commandDrawIndex[commandIndex] -= retiredDraws;
-		}
-		if (retiredDraws !== 0) {
-			this.drawVertexCount.copyWithin(0, retiredDraws, this.drawCount);
-			this.drawPositionStride.copyWithin(0, retiredDraws, this.drawCount);
-			this.drawColorStride.copyWithin(0, retiredDraws, this.drawCount);
-			this.drawSizeOffset.copyWithin(0, retiredDraws, this.drawCount);
-		}
-		this.drawCount = remainingDraws;
-		this.wordCount = this.wordEnd - nextWordHead;
-		this.wordHead = this.wordCount !== 0 ? nextWordHead : 0;
-		this.commandCount = remainingCommands;
+		if (retiredCommands === 0) return;
+		this.commandHead += retiredCommands;
+		this.commandCount -= retiredCommands;
+		// The word tail can contain an image load still receiving its payload.
+		const end = this.wordEnd;
+		this.wordHead = this.commandWordStart[this.commandHead - 1] + this.commandWordCount[this.commandHead - 1];
+		this.wordCount = end - this.wordHead;
 		this.presentCommandCount = retiredCommands < this.presentCommandCount
 			? this.presentCommandCount - retiredCommands
 			: 0;
 		this.readback.fenceCommandCount = retiredCommands < this.readback.fenceCommandCount
 			? this.readback.fenceCommandCount - retiredCommands
 			: 0;
+		// The browser backends consume the command bytes before returning.
+		if (this.commandCount !== 0) return;
+		this.commandHead = 0;
+		this.drawCount = 0;
+		if (this.wordCount === 0) this.wordHead = 0;
 		this.publishRevision();
 	}
 
@@ -453,14 +435,7 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		if (this.wordCount === 0) this.wordHead = 0;
 	}
 
-	public appendWords(words: Uint32Array, wordCount: number, incomingPayload = 0): number {
-		// Reclaim the consumed prefix only if the whole admitted packet will
-		// not fit in the physical tail.
-		if (this.wordEnd + wordCount + incomingPayload > GX_GPU_COMMAND_WORD_CAPACITY) {
-			this.words.copyWithin(0, this.wordHead, this.wordEnd);
-			for (let i = 0; i < this.commandCount; ++i) this.commandWordStart[i] -= this.wordHead;
-			this.wordHead = 0;
-		}
+	public appendWords(words: Uint32Array, wordCount: number): number {
 		const wordStart = this.wordEnd;
 		for (let index = 0; index < wordCount; ++index) this.words[wordStart + index] = words[index];
 		this.wordCount += wordCount;
@@ -481,7 +456,7 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		maskBitModeWord: number,
 		skippedLineParity: number,
 	): void {
-		const commandIndex = this.commandCount;
+		const commandIndex = this.commandEnd;
 		this.commandKind[commandIndex] = kind;
 		this.commandOpcode[commandIndex] = opcode;
 		this.commandWordStart[commandIndex] = wordStart;
@@ -495,11 +470,11 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		this.commandMaskBitModeWord[commandIndex] = maskBitModeWord >>> 0;
 		this.commandSkippedLineParity[commandIndex] = skippedLineParity;
 		this.appendDrawLayout(commandIndex);
-		this.commandCount = commandIndex + 1;
+		this.commandCount += 1;
 	}
 
 	public pushPreparedCommand(packet: GxGpuPacket, wordStart: number): void {
-		const index = this.commandCount++, state = packet.drawState;
+		const index = this.commandEnd, state = packet.drawState;
 		this.commandKind[index] = packet.kind;
 		this.commandOpcode[index] = packet.opcode;
 		this.commandWordStart[index] = wordStart;
@@ -520,6 +495,7 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 			this.drawColorStride[draw] = packet.colorStride;
 			this.drawSizeOffset[draw] = packet.sizeOffset;
 		}
+		this.commandCount += 1;
 		// A readback owns the port from the command that starts it.
 		if (packet.kind === GX_GPU_COMMAND_READ_VRAM_TO_CPU) this.activateReadback(index);
 	}
