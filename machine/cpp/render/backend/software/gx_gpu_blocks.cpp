@@ -84,6 +84,7 @@ void setupOpaqueTriangle(GxGpuSoftwareState& software) {
 	u16* const vram = software.vram.data();
 	for (u32 row = 0, count = spans.count; row < count; ++row) {
 		const auto edge = spans.edges[row];
+		if (edge.left == edge.right) continue;
 		u16* target = vram + gxGpuSoftwareVramIndex(software, edge.left, edge.y);
 		const u32 width = edge.right - edge.left;
 #if defined(__ARM_NEON) || defined(__SSE2__)
@@ -136,6 +137,7 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 	const u16 solid = flat ? spans.solid : 0u;
 	for (u32 row = 0; row < spans.count; ++row) {
 		const auto& edge = spans.edges[row];
+		if (edge.left == edge.right) continue;
 		const u32 x = edge.left & ~7u;
 		const u32 y = edge.y;
 		const u32 target = static_cast<u32>(gxGpuSoftwareVramIndex(software, x, y));

@@ -126,6 +126,7 @@ function setupOpaqueTriangle(software: GxGpuSoftwareState, check: boolean): void
 	const vram = software.vram;
 	const word = spans.solid | software.blocks.mask;
 	for (let row = 0; row < spans.count; ++row) {
+		if (spans.left[row] === spans.right[row]) continue;
 		const target = gxGpuSoftwareVramIndex(software, spans.left[row], spans.y[row]);
 		const end = target + spans.right[row] - spans.left[row];
 		if (check) {
@@ -152,6 +153,7 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 	const check = (state & GxGpuBlockState.CheckMask) ? 0x8000 : 0;
 	const dx = spans.dx;
 	for (let row = 0; row < spans.count; ++row) {
+		if (spans.left[row] === spans.right[row]) continue;
 		const x = spans.left[row] & ~7;
 		const y = spans.y[row];
 		const target = gxGpuSoftwareVramIndex(software, x, y);

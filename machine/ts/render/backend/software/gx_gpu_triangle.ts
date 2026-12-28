@@ -38,13 +38,29 @@ for (let height = 1; height < edgeReciprocal.length; ++height) {
 }
 
 class Edge {
-	public value = 0;
-	public step = 0;
-	public start(ax: number, ay: number, bx: number, by: number, top: number): void {
-		const height = by - ay;
+	private value = 0;
+	private step = 0;
+	private readonly xs = new Int32Array(4);
+
+	public start(a: Vertex, b: Vertex, shiftX: number, shiftY: number, top: number, stride: number): void {
+		const height = b.y - a.y;
 		const reciprocal = edgeReciprocal[height];
-		this.step = (bx - ax) * reciprocal;
-		this.value = (height * ax + height - 1) * reciprocal + (top - ay) * this.step;
+		const slope = (b.x - a.x) * reciprocal;
+		this.value = (height * (a.x + shiftX) + height - 1) * reciprocal + (top - a.y - shiftY) * slope;
+		this.step = stride * slope;
+	}
+
+	public nextFour(): Int32Array {
+		const first = this.value;
+		const second = first + this.step;
+		const pair = this.step + this.step;
+		this.value += pair + pair;
+		// Only nonnegative quotients survive the drawing-area clip.
+		this.xs[0] = (first / EDGE_UNIT) | 0;
+		this.xs[1] = (second / EDGE_UNIT) | 0;
+		this.xs[2] = ((first + pair) / EDGE_UNIT) | 0;
+		this.xs[3] = ((second + pair) / EDGE_UNIT) | 0;
+		return this.xs;
 	}
 }
 
@@ -52,6 +68,7 @@ export class GxGpuTriangleSpans {
 	public readonly vertices = [new Vertex(), new Vertex(), new Vertex(), new Vertex()];
 	public readonly major = new Edge();
 	public readonly minor = new Edge();
+	public readonly lower = new Edge();
 	public readonly uv = new Uint32Array(GX_GPU_TRIANGLE_UV_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES);
 	public readonly rgb = new Uint32Array(GX_GPU_TRIANGLE_COLOR_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES);
 	public readonly left = new Uint16Array(GX_GPU_MAX_PRIMITIVE_HEIGHT);
@@ -65,39 +82,51 @@ export class GxGpuTriangleSpans {
 	public count = 0;
 }
 
-function setupSpans(spans: GxGpuTriangleSpans, left: Edge, right: Edge, y: number, bottom: number,
-	firstX: number, lastX: number, skippedLineParity: number, interpolate: boolean): void {
+// Four physical scanlines (or four field lines) share edge advancement.
+// The exact row count excludes padding; clipped rows have equal endpoints.
+function setupSpans(spans: GxGpuTriangleSpans, a: Vertex, b: Vertex, c: Vertex, shiftX: number, shiftY: number,
+	y: number, bottom: number, stride: number, firstX: number, lastX: number, interpolate: boolean): void {
+	const majorLeft = (b.x - a.x) * (c.y - a.y) > (c.x - a.x) * (b.y - a.y);
+	const middle = b.y + shiftY;
+	const split = y < middle && middle < bottom;
+	const major = spans.major, minor = spans.minor, lower = spans.lower;
+	major.start(a, c, shiftX, shiftY, y, stride);
+	if (y < middle) minor.start(a, b, shiftX, shiftY, y, stride);
+	else minor.start(b, c, shiftX, shiftY, y, stride);
+	if (split) lower.start(b, c, shiftX, shiftY, y, stride);
 	const uv = spans.uv;
 	const rgb = spans.rgb;
-	const stride = skippedLineParity === GX_GPU_SKIPPED_LINE_NONE ? 1 : 2;
-	if ((y & 1) === skippedLineParity) {
-		++y;
-		left.value += left.step;
-		right.value += right.step;
+	const rows = spans.count;
+	let covered = false;
+	for (let row = 0; row < rows; row += 4) {
+		const longX = major.nextFour();
+		const shortX = minor.nextFour();
+		if (split) {
+			const alternate = lower.nextFour();
+			for (let lane = 0; lane < 4; ++lane) {
+				if (y + lane * stride >= middle) shortX[lane] = alternate[lane];
+			}
+		}
+		const left = majorLeft ? longX : shortX;
+		const right = majorLeft ? shortX : longX;
+		for (let lane = 0; lane < 4; ++lane, y += stride) {
+			const i = row + lane;
+			const x0 = Math.min(lastX, Math.max(firstX, left[lane]));
+			const x1 = Math.min(lastX, Math.max(firstX, right[lane]));
+			covered ||= x0 !== x1 && y < bottom;
+			spans.left[i] = x0;
+			spans.right[i] = x1;
+			spans.y[i] = y;
+			if (!interpolate) continue;
+			const x = x0 & ~7;
+			spans.uvrg[i * 4] = uv[0] + y * uv[4] + x * uv[2];
+			spans.uvrg[i * 4 + 1] = uv[1] + y * uv[5] + x * uv[3];
+			spans.uvrg[i * 4 + 2] = rgb[0] + y * rgb[6] + x * rgb[3];
+			spans.uvrg[i * 4 + 3] = rgb[1] + y * rgb[7] + x * rgb[4];
+			spans.blue[i] = rgb[2] + y * rgb[8] + x * rgb[5];
+		}
 	}
-	left.step *= stride;
-	right.step *= stride;
-	let nextBlue = rgb[2] + y * rgb[8];
-	const blueStep = stride * rgb[8];
-	for (; y < bottom; y += stride, left.value += left.step, right.value += right.step) {
-		const blue = nextBlue;
-		nextBlue += blueStep;
-		// Negative X is clipped at the viewport; only nonnegative quotients survive.
-		const x0 = Math.max(firstX, (left.value / EDGE_UNIT) | 0);
-		const x1 = Math.min(lastX, (right.value / EDGE_UNIT) | 0);
-		if (x0 >= x1) continue;
-		const row = spans.count++;
-		spans.left[row] = x0;
-		spans.right[row] = x1;
-		spans.y[row] = y;
-		if (!interpolate) continue;
-		const x = x0 & ~7;
-		spans.uvrg[row * 4] = uv[0] + y * uv[4] + x * uv[2];
-		spans.uvrg[row * 4 + 1] = uv[1] + y * uv[5] + x * uv[3];
-		spans.uvrg[row * 4 + 2] = rgb[0] + y * rgb[6] + x * rgb[3];
-		spans.uvrg[row * 4 + 3] = rgb[1] + y * rgb[7] + x * rgb[4];
-		spans.blue[row] = blue + x * rgb[5];
-	}
+	if (!covered) spans.count = 0;
 }
 
 function drawTriangle(software: GxGpuSoftwareState, commands: GxGpuCommandBufferView, index: number,
@@ -114,50 +143,41 @@ function drawTriangle(software: GxGpuSoftwareState, commands: GxGpuCommandBuffer
 	const right = Math.min(gxGpuDrawingAreaRightExclusive(tl, br), Math.max(a.x, b.x, c.x) + shiftX);
 	const top = Math.max(gxGpuDrawingAreaTop(tl, br, ext), Math.min(a.y, b.y, c.y) + shiftY);
 	const bottom = Math.min(gxGpuDrawingAreaBottomExclusive(tl, br, ext), Math.max(a.y, b.y, c.y) + shiftY);
-	if (left >= right || top >= bottom) return;
+	const skipped = commands.commandSkippedLineParity[index];
+	const lineShift = skipped === GX_GPU_SKIPPED_LINE_NONE ? 0 : 1;
+	const y = (top & 1) === skipped ? top + 1 : top;
+	if (left >= right || y >= bottom) return;
 
 	const spans = software.triangle;
+	spans.count = (bottom - y + lineShift) >> lineShift;
+	const interpolate = (state & (GxGpuBlockState.Texture | GxGpuBlockState.Shade)) !== 0;
+	// GX anchors its Q12 planes in command order, before Y sorting.
 	const uv = spans.uv;
 	const rgb = spans.rgb;
-	if (state & GxGpuBlockState.Texture) {
-		uv[0] = gxGpuTextureU(a.texture); uv[1] = gxGpuTextureV(a.texture);
-		uv[2] = gxGpuTextureU(b.texture); uv[3] = gxGpuTextureV(b.texture);
-		uv[4] = gxGpuTextureU(c.texture); uv[5] = gxGpuTextureV(c.texture);
-		gxGpuTriangleAttributePlane(uv, 0, GX_GPU_TRIANGLE_UV_COMPONENTS, determinant,
-			a.x + shiftX, a.y + shiftY, b.x + shiftX, b.y + shiftY, c.x + shiftX, c.y + shiftY);
-	}
-	if (state & GxGpuBlockState.Shade) {
-		rgb[0] = a.color & 255; rgb[1] = (a.color >>> 8) & 255; rgb[2] = (a.color >>> 16) & 255;
-		rgb[3] = b.color & 255; rgb[4] = (b.color >>> 8) & 255; rgb[5] = (b.color >>> 16) & 255;
-		rgb[6] = c.color & 255; rgb[7] = (c.color >>> 8) & 255; rgb[8] = (c.color >>> 16) & 255;
-		gxGpuTriangleAttributePlane(rgb, 0, GX_GPU_TRIANGLE_COLOR_COMPONENTS, determinant,
-			a.x + shiftX, a.y + shiftY, b.x + shiftX, b.y + shiftY, c.x + shiftX, c.y + shiftY);
+	if (interpolate) {
+		if (state & GxGpuBlockState.Texture) {
+			uv[0] = gxGpuTextureU(a.texture); uv[1] = gxGpuTextureV(a.texture);
+			uv[2] = gxGpuTextureU(b.texture); uv[3] = gxGpuTextureV(b.texture);
+			uv[4] = gxGpuTextureU(c.texture); uv[5] = gxGpuTextureV(c.texture);
+			gxGpuTriangleAttributePlane(uv, 0, GX_GPU_TRIANGLE_UV_COMPONENTS, determinant,
+				a.x + shiftX, a.y + shiftY, b.x + shiftX, b.y + shiftY, c.x + shiftX, c.y + shiftY);
+		}
+		if (state & GxGpuBlockState.Shade) {
+			rgb[0] = a.color & 255; rgb[1] = (a.color >>> 8) & 255; rgb[2] = (a.color >>> 16) & 255;
+			rgb[3] = b.color & 255; rgb[4] = (b.color >>> 8) & 255; rgb[5] = (b.color >>> 16) & 255;
+			rgb[6] = c.color & 255; rgb[7] = (c.color >>> 8) & 255; rgb[8] = (c.color >>> 16) & 255;
+			gxGpuTriangleAttributePlane(rgb, 0, GX_GPU_TRIANGLE_COLOR_COMPONENTS, determinant,
+				a.x + shiftX, a.y + shiftY, b.x + shiftX, b.y + shiftY, c.x + shiftX, c.y + shiftY);
+		}
+		spans.dx[0] = uv[2]; spans.dx[1] = uv[3];
+		spans.dx[2] = rgb[3]; spans.dx[3] = rgb[4];
+		spans.blueDx = rgb[5];
 	}
 	const flatColor = (state & (GxGpuBlockState.Modulate | GxGpuBlockState.Shade)) === GxGpuBlockState.Modulate ? a.color & 0xffffff : 0;
 	if (b.y < a.y) { const other = a; a = b; b = other; }
 	if (c.y < b.y) { const other = b; b = c; c = other; }
 	if (b.y < a.y) { const other = a; a = b; b = other; }
-	const majorLeft = (b.x - a.x) * (c.y - a.y) > (c.x - a.x) * (b.y - a.y);
-	spans.dx[0] = uv[2]; spans.dx[1] = uv[3];
-	spans.dx[2] = rgb[3]; spans.dx[3] = rgb[4];
-	spans.blueDx = rgb[5];
-	spans.count = 0;
-	const skipped = commands.commandSkippedLineParity[index];
-	const interpolate = (state & (GxGpuBlockState.Texture | GxGpuBlockState.Shade)) !== 0;
-	const major = spans.major;
-	const minor = spans.minor;
-	const middle = b.y + shiftY;
-	if (top < middle) {
-		major.start(a.x + shiftX, a.y + shiftY, c.x + shiftX, c.y + shiftY, top);
-		minor.start(a.x + shiftX, a.y + shiftY, b.x + shiftX, middle, top);
-		setupSpans(spans, majorLeft ? major : minor, majorLeft ? minor : major, top, Math.min(middle, bottom), left, right, skipped, interpolate);
-	}
-	if (middle < bottom) {
-		const first = Math.max(top, middle);
-		major.start(a.x + shiftX, a.y + shiftY, c.x + shiftX, c.y + shiftY, first);
-		minor.start(b.x + shiftX, middle, c.x + shiftX, c.y + shiftY, first);
-		setupSpans(spans, majorLeft ? major : minor, majorLeft ? minor : major, first, bottom, left, right, skipped, interpolate);
-	}
+	setupSpans(spans, a, b, c, shiftX, shiftY, y, bottom, 1 + lineShift, left, right, interpolate);
 	if (spans.count === 0) return;
 
 	software.blocks.select(software, state, flatColor, commands.commandMaskBitModeWord[index]);

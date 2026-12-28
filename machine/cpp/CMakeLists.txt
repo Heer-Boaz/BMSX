@@ -476,7 +476,10 @@ set_target_properties(bmsx_host_support PROPERTIES
 
 if(BMSX_SNESMINI_TARGET)
 	enable_language(ASM)
-	target_sources(bmsx_host_support PRIVATE render/backend/software/gx_gpu_blocks_arm.S)
+	target_sources(bmsx_host_support PRIVATE
+		render/backend/software/gx_gpu_blocks_arm.S
+		render/backend/software/gx_gpu_triangle_arm.S
+	)
 	target_compile_definitions(bmsx_host_support PRIVATE BMSX_PLATFORM_SNESMINI=1)
 endif()
 

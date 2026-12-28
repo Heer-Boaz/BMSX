@@ -7,9 +7,7 @@
 
 #include <algorithm>
 #include <bit>
-#if defined(__ARM_NEON)
-#include <arm_neon.h>
-#endif
+#include <cstddef>
 
 namespace bmsx {
 namespace {
@@ -33,69 +31,112 @@ constexpr auto kEdgeReciprocal = [] {
 }();
 
 struct Edge {
-	i64 value;
+	i64 x;
 	i64 step;
-	Edge(const Vertex& a, const Vertex& b, i32 top) {
+
+	void start(const Vertex& a, const Vertex& b, i32 top, i32 stride) {
 		const i32 height = b.y - a.y;
 		const i64 reciprocal = kEdgeReciprocal[height];
-		step = (b.x - a.x) * reciprocal;
-		value = (height * a.x + height - 1) * reciprocal + (top - a.y) * step;
+		const i64 slope = (b.x - a.x) * reciprocal;
+		x = (height * a.x + height - 1) * reciprocal + (top - a.y) * slope;
+		step = stride * slope;
+	}
+
+	std::array<i32, 4> nextFour() {
+		const i64 first = x;
+		const i64 second = x + step;
+		const i64 pair = step + step;
+		x += pair + pair;
+		return {
+			static_cast<i32>(first >> 32), static_cast<i32>(second >> 32),
+			static_cast<i32>((first + pair) >> 32), static_cast<i32>((second + pair) >> 32),
+		};
 	}
 };
 
 struct TrianglePlanes {
-	std::array<u32, GX_GPU_TRIANGLE_UV_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES> uv{};
-	std::array<u32, GX_GPU_TRIANGLE_COLOR_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES> rgb{};
+	std::array<u32, GX_GPU_TRIANGLE_UV_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES> uv;
+	std::array<u32, GX_GPU_TRIANGLE_COLOR_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES> rgb;
 };
 
+struct TriangleEdges {
+	Edge left, right, lower;
+	i32 firstX, lastX, y, bottom, stride, middle;
+};
+
+static_assert(GX_GPU_MAX_PRIMITIVE_HEIGHT % 4 == 0);
+
+#if defined(BMSX_PLATFORM_SNESMINI)
+enum class LowerEdge : u32 { None, Left, Right };
+static_assert(alignof(TriangleEdges) == 8 && sizeof(Edge) == 16);
+static_assert(offsetof(TriangleEdges, firstX) == 48 && offsetof(TriangleEdges, middle) == 68);
+static_assert(offsetof(TrianglePlanes, rgb) == 24);
+static_assert(sizeof(GxGpuTriangleSpan) == 6);
+static_assert(offsetof(GxGpuTriangleSpans, uvrg) == 3072 && offsetof(GxGpuTriangleSpans, blue) == 11264);
+static_assert(offsetof(GxGpuTriangleSpans, dx) == 13312 && offsetof(GxGpuTriangleSpans, blueDx) == 13328);
+static_assert(offsetof(GxGpuTriangleSpans, count) == 13336);
+extern "C" u32 bmsx_gx_setup_spans(GxGpuTriangleSpans*, const TriangleEdges*, const TrianglePlanes*, LowerEdge);
+#endif
+
+// Like gpu_neon's setup_spans_set_x4, both short edges advance alongside
+// the long edge. Select the lower one from the middle vertex's row onward.
+// Only the exact row count is consumed, including zero-width clipped spans.
 template<bool Interpolate>
 void setupSpans(GxGpuTriangleSpans& spans, const TrianglePlanes& planes,
-	Edge left, Edge right, i32 y, i32 bottom, i32 firstX, i32 lastX, i32 skippedLineParity) {
+	const Vertex& a, const Vertex& b, const Vertex& c, i32 y, i32 bottom, i32 stride, i32 firstX, i32 lastX) {
+	const bool majorLeft = (b.x - a.x) * (c.y - a.y) > (c.x - a.x) * (b.y - a.y);
+	const bool split = y < b.y && b.y < bottom;
+	TriangleEdges lines;
+	Edge& major = majorLeft ? lines.left : lines.right;
+	Edge& minor = majorLeft ? lines.right : lines.left;
+	Edge& lower = lines.lower;
+	major.start(a, c, y, stride);
+	if (y < b.y) minor.start(a, b, y, stride);
+	else minor.start(b, c, y, stride);
+	if (split) lower.start(b, c, y, stride);
+#if defined(BMSX_PLATFORM_SNESMINI)
+	lines.firstX = firstX;
+	lines.lastX = lastX;
+	lines.y = y;
+	lines.bottom = bottom;
+	lines.stride = stride;
+	lines.middle = b.y;
+	const auto side = !split ? LowerEdge::None : (majorLeft ? LowerEdge::Right : LowerEdge::Left);
+	if (!bmsx_gx_setup_spans(&spans, &lines, Interpolate ? &planes : nullptr, side)) spans.count = 0;
+#else
 	const auto& uv = planes.uv;
 	const auto& rgb = planes.rgb;
-	const i32 stride = skippedLineParity == GX_GPU_SKIPPED_LINE_NONE ? 1 : 2;
-	if ((y & 1) == skippedLineParity) {
-		++y;
-		left.value += left.step;
-		right.value += right.step;
+	const u32 rows = spans.count;
+	bool covered = false;
+	for (u32 row = 0; row < rows; row += 4) {
+		const auto longX = major.nextFour();
+		auto shortX = minor.nextFour();
+		if (split) {
+			const auto alternate = lower.nextFour();
+			for (i32 lane = 0; lane < 4; ++lane) {
+				if (y + lane * stride >= b.y) shortX[lane] = alternate[lane];
+			}
+		}
+		const auto& left = majorLeft ? longX : shortX;
+		const auto& right = majorLeft ? shortX : longX;
+		for (u32 lane = 0; lane < 4; ++lane, y += stride) {
+			const u32 i = row + lane;
+			const i32 x0 = std::clamp(left[lane], firstX, lastX);
+			const i32 x1 = std::clamp(right[lane], firstX, lastX);
+			covered |= (x0 != x1) & (y < bottom);
+			spans.edges[i] = {static_cast<u16>(x0), static_cast<u16>(x1), static_cast<u16>(y)};
+			if constexpr (Interpolate) {
+				const u32 x = static_cast<u32>(x0) & ~7u;
+				spans.uvrg[i] = {
+					uv[0] + y * uv[4] + x * uv[2], uv[1] + y * uv[5] + x * uv[3],
+					rgb[0] + y * rgb[6] + x * rgb[3], rgb[1] + y * rgb[7] + x * rgb[4],
+				};
+				spans.blue[i] = rgb[2] + y * rgb[8] + x * rgb[5];
+			}
+		}
 	}
-	left.step *= stride;
-	right.step *= stride;
-	// Step U,V,R,G as one vector down the two edges. Add the aligned
-	// horizontal displacement only for spans which survive clipping.
-#if defined(__ARM_NEON)
-	const uint32x4_t dx = vld1q_u32(spans.dx.data());
-	const auto vertical = vcombine_u32(vld1_u32(&uv[4]), vld1_u32(&rgb[6]));
-	const auto origin = vcombine_u32(vld1_u32(&uv[0]), vld1_u32(&rgb[0]));
-	auto next = vmlaq_n_u32(origin, vertical, y);
-	const auto dy = vmulq_n_u32(vertical, stride);
+	if (!covered) spans.count = 0;
 #endif
-	u32 nextBlue = rgb[2] + y * rgb[8];
-	const u32 blueStep = stride * rgb[8];
-	for (; y < bottom; y += stride, left.value += left.step, right.value += right.step) {
-#if defined(__ARM_NEON)
-		const auto uvrg = next;
-		next = vaddq_u32(next, dy);
-#endif
-		const u32 blue = nextBlue;
-		nextBlue += blueStep;
-		const i32 x0 = std::max(firstX, static_cast<i32>(left.value >> 32));
-		const i32 x1 = std::min(lastX, static_cast<i32>(right.value >> 32));
-		if (x0 >= x1) continue;
-		const u32 row = spans.count++;
-		spans.edges[row] = {static_cast<u16>(x0), static_cast<u16>(x1), static_cast<u16>(y)};
-		if constexpr (!Interpolate) continue;
-		const u32 x = static_cast<u32>(x0) & ~7u;
-#if defined(__ARM_NEON)
-		vst1q_u32(spans.uvrg[row].data(), vmlaq_n_u32(uvrg, dx, x));
-#else
-		spans.uvrg[row] = {
-			uv[0] + y * uv[4] + x * uv[2], uv[1] + y * uv[5] + x * uv[3],
-			rgb[0] + y * rgb[6] + x * rgb[3], rgb[1] + y * rgb[7] + x * rgb[4],
-		};
-#endif
-		spans.blue[row] = blue + x * rgb[5];
-	}
 }
 
 void drawTriangle(GxGpuSoftwareState& software, const GxGpuCommandStorage& commands, size_t index,
@@ -115,45 +156,39 @@ void drawTriangle(GxGpuSoftwareState& software, const GxGpuCommandStorage& comma
 	const i32 right = std::min<i32>(gxGpuDrawingAreaRightExclusive(tl, br), std::max({a.x, b.x, c.x}));
 	const i32 top = std::max<i32>(gxGpuDrawingAreaTop(tl, br, ext), std::min({a.y, b.y, c.y}));
 	const i32 bottom = std::min<i32>(gxGpuDrawingAreaBottomExclusive(tl, br, ext), std::max({a.y, b.y, c.y}));
-	if (left >= right || top >= bottom) return;
+	const i32 skipped = commands.commandSkippedLineParity[index];
+	const i32 lineShift = skipped != GX_GPU_SKIPPED_LINE_NONE;
+	const i32 y = top + ((top & 1) == skipped);
+	if (left >= right || y >= bottom) return;
+	auto& spans = software.triangle;
+	spans.count = (bottom - y + lineShift) >> lineShift;
+	const bool interpolate = (state & (GX_BLOCK_TEXTURE | GX_BLOCK_SHADE)) != 0;
 
 	// GX anchors its Q12 planes in command order, before Y sorting.
 	TrianglePlanes planes;
 	auto& uv = planes.uv;
 	auto& rgb = planes.rgb;
-	if (state & GX_BLOCK_TEXTURE) {
-		uv = {gxGpuTextureU(a.texture), gxGpuTextureV(a.texture),
-			gxGpuTextureU(b.texture), gxGpuTextureV(b.texture), gxGpuTextureU(c.texture), gxGpuTextureV(c.texture)};
-		gxGpuTriangleAttributePlane(uv.data(), 0, GX_GPU_TRIANGLE_UV_COMPONENTS, determinant, a.x, a.y, b.x, b.y, c.x, c.y);
-	}
-	if (state & GX_BLOCK_SHADE) {
-		rgb = {a.color & 255u, (a.color >> 8u) & 255u, (a.color >> 16u) & 255u,
-			b.color & 255u, (b.color >> 8u) & 255u, (b.color >> 16u) & 255u,
-			c.color & 255u, (c.color >> 8u) & 255u, (c.color >> 16u) & 255u};
-		gxGpuTriangleAttributePlane(rgb.data(), 0, GX_GPU_TRIANGLE_COLOR_COMPONENTS, determinant, a.x, a.y, b.x, b.y, c.x, c.y);
+	if (interpolate) {
+		if (state & GX_BLOCK_TEXTURE) {
+			uv = {gxGpuTextureU(a.texture), gxGpuTextureV(a.texture),
+				gxGpuTextureU(b.texture), gxGpuTextureV(b.texture), gxGpuTextureU(c.texture), gxGpuTextureV(c.texture)};
+			gxGpuTriangleAttributePlane(uv.data(), 0, GX_GPU_TRIANGLE_UV_COMPONENTS, determinant, a.x, a.y, b.x, b.y, c.x, c.y);
+		} else uv = {};
+		if (state & GX_BLOCK_SHADE) {
+			rgb = {a.color & 255u, (a.color >> 8u) & 255u, (a.color >> 16u) & 255u,
+				b.color & 255u, (b.color >> 8u) & 255u, (b.color >> 16u) & 255u,
+				c.color & 255u, (c.color >> 8u) & 255u, (c.color >> 16u) & 255u};
+			gxGpuTriangleAttributePlane(rgb.data(), 0, GX_GPU_TRIANGLE_COLOR_COMPONENTS, determinant, a.x, a.y, b.x, b.y, c.x, c.y);
+		} else rgb = {};
+		spans.dx = {uv[2], uv[3], rgb[3], rgb[4]};
+		spans.blueDx = rgb[5];
 	}
 	const u32 flatColor = (state & (GX_BLOCK_MODULATE | GX_BLOCK_SHADE)) == GX_BLOCK_MODULATE ? a.color & 0xffffffu : 0u;
 	if (b.y < a.y) std::swap(a, b);
 	if (c.y < b.y) std::swap(b, c);
 	if (b.y < a.y) std::swap(a, b);
-	const bool majorLeft = (b.x - a.x) * (c.y - a.y) > (c.x - a.x) * (b.y - a.y);
-	auto& spans = software.triangle;
-	spans.dx = {uv[2], uv[3], rgb[3], rgb[4]};
-	spans.blueDx = rgb[5];
-	spans.count = 0;
-	const i32 skipped = commands.commandSkippedLineParity[index];
-	auto emit = [&](const Vertex& from, const Vertex& to, i32 first, i32 end) {
-		const Edge major{a, c, first};
-		const Edge minor{from, to, first};
-		const auto& leftEdge = majorLeft ? major : minor;
-		const auto& rightEdge = majorLeft ? minor : major;
-		if (state & (GX_BLOCK_TEXTURE | GX_BLOCK_SHADE))
-			setupSpans<true>(spans, planes, leftEdge, rightEdge, first, end, left, right, skipped);
-		else
-			setupSpans<false>(spans, planes, leftEdge, rightEdge, first, end, left, right, skipped);
-	};
-	if (top < b.y) emit(a, b, top, std::min(b.y, bottom));
-	if (b.y < bottom) emit(b, c, std::max(top, b.y), bottom);
+	if (interpolate) setupSpans<true>(spans, planes, a, b, c, y, bottom, 1 + lineShift, left, right);
+	else setupSpans<false>(spans, planes, a, b, c, y, bottom, 1 + lineShift, left, right);
 	if (spans.count == 0) return;
 
 	auto& blocks = software.blocks;
