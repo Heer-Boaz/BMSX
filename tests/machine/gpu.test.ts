@@ -305,10 +305,34 @@ check('fill, upload, readback and copy', [
 			0x62000018, at(127, 91), at(4, 1), 0x62000008, at(64, 91), at(1, 1))
 			.peek(...row(90, 61, 62, 63, 64, 127, 128, 129), ...row(91, 62, 63, 64, 84, 127, 128, 129));
 	}, [2, 1, 2, 3, 66, 0x8060, 0x8060, 2, 3, 5, 0x60, 0x44, 0x45, 0x63]],
-	['an overlapping copy to the right runs from right to left', s => s
+	['a copy latches its source before writing, even across column 1023', s => s
 		.poke(1022, 20, 0x0011).poke(1023, 20, 0x0022).poke(0, 20, 0x0033).poke(1, 20, 0x0044)
 		.gp0(0x9f123456, 0x001403fe, 0x001403ff, 0x00010003).peek([1022, 20], [1023, 20], [0, 20], [1, 20]),
 		[0x0011, 0x0011, 0x0022, 0x0033]],
+	['each 128-word latch sees earlier writes, including the final one-word latch', s => s
+		.fill(0, 0, 0, 0, 20, 272, 1)
+		.poke(126, 20, 1).poke(127, 20, 2).poke(128, 20, 3).poke(129, 20, 4)
+		.poke(254, 20, 5).poke(255, 20, 6).poke(256, 20, 7)
+		.gp0(0x80000000, at(0, 20), at(1, 20), at(257, 1)).peek(...row(20, 127, 128, 129, 130, 255, 256, 257)),
+		[1, 2, 2, 4, 5, 6, 6]],
+	['a shift longer than one latch repeats at the shift distance', s => s
+		.fill(0, 0, 0, 32, 20, 400, 1)
+		.poke(32, 20, 1).poke(33, 20, 2).poke(160, 20, 3).poke(161, 20, 4)
+		.gp0(0x80000000, at(32, 20), at(161, 20), at(260, 1)).peek(...row(20, 161, 289, 290, 291, 418, 419, 420)),
+		[1, 3, 1, 2, 3, 1, 2]],
+	['a full-width copy sees the opposite edge only when the earlier latch has written it', s => {
+		for (const y of [20, 21]) s.fill(0, 0, 0, 0, y, 1023, 1).poke(0, y, 1).poke(1, y, 2).poke(1023, y, 3);
+		s.gp0(0x80000000, at(0, 20), at(1, 20), at(1024, 1),
+			0x80000000, at(1, 21), at(0, 21), at(1024, 1))
+			.peek(...row(20, 0, 1, 2), ...row(21, 0, 1022, 1023));
+	}, [3, 1, 2, 2, 3, 2]],
+	['a protected destination feeds the next latch without restarting at X wrap', s => s
+		.fill(0, 0, 0, 896, 20, 144, 1)
+		.poke(1022, 20, 0x11).poke(1023, 20, 0x22).poke(0, 20, 0x33).poke(2, 20, 0x55)
+		.poke(3, 20, 0x66).poke(4, 20, 0x8077).poke(5, 20, 0x88).poke(6, 20, 0x99).poke(7, 20, 0xaa)
+		.gp0(0xe6000003, 0x80000000, at(900, 20), at(902, 20), at(132, 1))
+		.peek(...row(20, 0, 1, 2, 4, 5, 6, 7, 8, 9)),
+		[0x8011, 0x8022, 0x8033, 0x8077, 0x8066, 0x8077, 0x8066, 0x8099, 0x80aa]],
 	['a copy one line down repeats its first line, and keeps a word the mask protects', s => {
 		for (const y of [511, 0, 1]) for (const x of [1023, 0, 1]) s.poke(x, y, 0);
 		s.poke(1023, 510, 0x0011).poke(0, 510, 0x0022).poke(1, 510, 0x0033).poke(0, 511, 0x8055)

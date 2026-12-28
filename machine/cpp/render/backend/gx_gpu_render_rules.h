@@ -192,55 +192,52 @@ inline bool gxGpuVramLogicalAreaOverlapsBounds(
 	return false;
 }
 
-inline bool gxGpuVramCopyNeedsChunking(
-	u32 sourceX,
-	u32 sourceY,
-	u32 targetX,
-	u32 targetY,
-	u32 width,
-	u32 height,
-	u32 vramYAddressExtensionWord,
-	u32 textureRowMask
-) {
-	constexpr u32 xAddressMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
-	const u32 yAddressMask = gxGpuVramYAddressMask(vramYAddressExtensionWord) & textureRowMask;
-	const u32 physicalSourceX = sourceX & xAddressMask;
-	const u32 physicalTargetX = targetX & xAddressMask;
-	const u32 physicalSourceY = sourceY & yAddressMask;
-	const u32 physicalTargetY = targetY & yAddressMask;
-	const u32 sourceToTargetX = (physicalTargetX - physicalSourceX) & xAddressMask;
-	const u32 targetToSourceX = (physicalSourceX - physicalTargetX) & xAddressMask;
-	const u32 sourceToTargetY = (physicalTargetY - physicalSourceY) & yAddressMask;
-	const u32 targetToSourceY = (physicalSourceY - physicalTargetY) & yAddressMask;
-	return physicalSourceY != physicalTargetY
-		&& (sourceToTargetX < width || targetToSourceX < width)
-		&& (sourceToTargetY < height || targetToSourceY < height);
-}
-
-inline u32 gxGpuVramCopyChunkHeight(
-	u32 sourceY,
-	u32 targetY,
-	u32 height,
-	u32 vramYAddressExtensionWord,
-	u32 textureRowMask
-) {
-	const u32 yAddressMask = gxGpuVramYAddressMask(vramYAddressExtensionWord) & textureRowMask;
-	const u32 physicalSourceY = sourceY & yAddressMask;
-	const u32 physicalTargetY = targetY & yAddressMask;
-	const u32 forwardRowDistance = (physicalTargetY - physicalSourceY) & yAddressMask;
-	const u32 backwardRowDistance = (physicalSourceY - physicalTargetY) & yAddressMask;
-	const u32 rowDistance = forwardRowDistance < backwardRowDistance
-		? forwardRowDistance
-		: backwardRowDistance;
-	return rowDistance < height ? rowDistance : height;
-}
-
 inline u32 gxGpuTransferX(u32 xyWord) {
 	return xyWord & 0x3ffu;
 }
 
 inline u32 gxGpuTransferY(u32 xyWord, u32 vramYAddressExtensionWord) {
 	return gxGpuVramYAddress(xyWord >> 16u, vramYAddressExtensionWord);
+}
+
+// Rows advance top to bottom. Within a row the next latch sees all earlier writes.
+// For a short right shift only latch boundaries expose feedback. For a longer
+// shift every overwritten source belongs to an earlier latch, so one whole
+// source-to-target distance can be read at a time.
+inline u32 gxGpuVramCopyRunWidth(u32 width, u32 distanceX, bool sameRow) {
+	return sameRow && distanceX != 0u ? std::min(width, std::max(distanceX, GX_GPU_VRAM_COPY_LATCH_WIDTH)) : width;
+}
+
+template <typename State, typename CopyArea>
+inline void submitGxGpuVramCopy(State& gx, const GxGpuCommandStorage& commandBuffer, size_t commandIndex,
+	u32 textureRowMask, CopyArea copyArea) {
+	const u32 wordStart = commandBuffer.commandWordStart[commandIndex];
+	const u32 sourceWord = commandBuffer.words[wordStart + 1u];
+	const u32 targetWord = commandBuffer.words[wordStart + 2u];
+	const u32 sizeWord = commandBuffer.words[wordStart + 3u];
+	const u32 ext = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
+	const u32 mask = commandBuffer.commandMaskBitModeWord[commandIndex];
+	const u32 sourceX = gxGpuTransferX(sourceWord);
+	const u32 sourceY = gxGpuTransferY(sourceWord, ext);
+	const u32 targetX = gxGpuTransferX(targetWord);
+	const u32 targetY = gxGpuTransferY(targetWord, ext);
+	const u32 width = gxGpuTransferWidth(sizeWord);
+	const u32 height = gxGpuTransferHeight(sizeWord);
+
+	// A GPU dispatch samples one frozen image. Split it only where a later
+	// source depends on an earlier destination, including across X/Y wrap.
+	constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
+	const u32 distanceX = (targetX - sourceX) & xMask;
+	const u32 distanceY = (targetY - sourceY) & gxGpuVramYAddressMask(ext) & textureRowMask;
+	const u32 runWidth = gxGpuVramCopyRunWidth(width, distanceX, distanceY == 0u);
+	const bool overlapX = distanceX < width || GX_GPU_VRAM_X_ADDRESS_PERIOD - distanceX < width;
+	const u32 runHeight = distanceY != 0u && overlapX ? distanceY : height;
+	for (u32 y = 0u; y < height; y += runHeight) {
+		for (u32 x = 0u; x < width; x += runWidth) {
+			copyArea(gx, (sourceX + x) & xMask, sourceY + y, (targetX + x) & xMask, targetY + y,
+				std::min(runWidth, width - x), std::min(runHeight, height - y), mask, ext);
+		}
+	}
 }
 
 inline u32 gxGpuTransferPixelWord(u32 payloadWord, u32 pixelIndex) {

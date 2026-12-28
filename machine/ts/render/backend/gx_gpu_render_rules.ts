@@ -1,10 +1,14 @@
+import type { GxGpuCommandBufferView } from '../../machine/devices/gx/gpu_command_buffer';
 import {
 	GX_GPU_DRAW_MODE_DITHER_ENABLED,
 	GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_X_FLIP,
 	GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_Y_FLIP,
 	GX_GPU_TEXTURE_MODE_PALETTE4,
 	GX_GPU_TEXTURE_MODE_PALETTE8,
+	GX_GPU_VRAM_COPY_LATCH_WIDTH,
 	gxGpuSigned11,
+	gxGpuTransferHeight,
+	gxGpuTransferWidth,
 	gxGpuTextureAttribute,
 } from 'bmsx-spec/gx/gp0';
 import {
@@ -198,53 +202,52 @@ export function gxGpuVramLogicalAreaOverlapsBounds(x: number, y: number, width: 
 	return false;
 }
 
-export function gxGpuVramCopyNeedsChunking(
-	sourceX: number,
-	sourceY: number,
-	targetX: number,
-	targetY: number,
-	width: number,
-	height: number,
-	vramYAddressExtensionWord: number,
-	textureRowMask: number,
-): boolean {
-	const yAddressMask = gxGpuVramYAddressMask(vramYAddressExtensionWord) & textureRowMask;
-	const xAddressMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1;
-	const physicalSourceX = sourceX & xAddressMask;
-	const physicalTargetX = targetX & xAddressMask;
-	const physicalSourceY = sourceY & yAddressMask;
-	const physicalTargetY = targetY & yAddressMask;
-	const sourceToTargetX = (physicalTargetX - physicalSourceX) & xAddressMask;
-	const targetToSourceX = (physicalSourceX - physicalTargetX) & xAddressMask;
-	const sourceToTargetY = (physicalTargetY - physicalSourceY) & yAddressMask;
-	const targetToSourceY = (physicalSourceY - physicalTargetY) & yAddressMask;
-	return physicalSourceY !== physicalTargetY
-		&& (sourceToTargetX < width || targetToSourceX < width)
-		&& (sourceToTargetY < height || targetToSourceY < height);
-}
-
-export function gxGpuVramCopyChunkHeight(
-	sourceY: number,
-	targetY: number,
-	height: number,
-	vramYAddressExtensionWord: number,
-	textureRowMask: number,
-): number {
-	const yAddressMask = gxGpuVramYAddressMask(vramYAddressExtensionWord) & textureRowMask;
-	const physicalSourceY = sourceY & yAddressMask;
-	const physicalTargetY = targetY & yAddressMask;
-	const sourceToTargetY = (physicalTargetY - physicalSourceY) & yAddressMask;
-	const targetToSourceY = (physicalSourceY - physicalTargetY) & yAddressMask;
-	const rowDistance = sourceToTargetY < targetToSourceY ? sourceToTargetY : targetToSourceY;
-	return rowDistance < height ? rowDistance : height;
-}
-
 export function gxGpuTransferX(xyWord: number): number {
 	return xyWord & 0x3ff;
 }
 
 export function gxGpuTransferY(xyWord: number, vramYAddressExtensionWord: number): number {
 	return gxGpuVramYAddress(xyWord >>> 16, vramYAddressExtensionWord);
+}
+
+// Rows advance top to bottom. Within a row the next latch sees all earlier writes.
+// For a short right shift only latch boundaries expose feedback. For a longer
+// shift every overwritten source belongs to an earlier latch, so one whole
+// source-to-target distance can be read at a time.
+export function gxGpuVramCopyRunWidth(width: number, distanceX: number, sameRow: boolean): number {
+	return sameRow && distanceX !== 0 ? Math.min(width, Math.max(distanceX, GX_GPU_VRAM_COPY_LATCH_WIDTH)) : width;
+}
+
+export function submitGxGpuVramCopy<State>(gx: State, commandBuffer: GxGpuCommandBufferView, commandIndex: number,
+	textureRowMask: number, copyArea: (gx: State, sourceX: number, sourceY: number, targetX: number, targetY: number,
+		width: number, height: number, maskBitModeWord: number, vramYAddressExtensionWord: number) => void): void {
+	const wordStart = commandBuffer.commandWordStart[commandIndex];
+	const sourceWord = commandBuffer.words[wordStart + 1];
+	const targetWord = commandBuffer.words[wordStart + 2];
+	const sizeWord = commandBuffer.words[wordStart + 3];
+	const ext = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
+	const mask = commandBuffer.commandMaskBitModeWord[commandIndex];
+	const sourceX = gxGpuTransferX(sourceWord);
+	const sourceY = gxGpuTransferY(sourceWord, ext);
+	const targetX = gxGpuTransferX(targetWord);
+	const targetY = gxGpuTransferY(targetWord, ext);
+	const width = gxGpuTransferWidth(sizeWord);
+	const height = gxGpuTransferHeight(sizeWord);
+
+	// A GPU dispatch samples one frozen image. Split it only where a later
+	// source depends on an earlier destination, including across X/Y wrap.
+	const xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1;
+	const distanceX = (targetX - sourceX) & xMask;
+	const distanceY = (targetY - sourceY) & gxGpuVramYAddressMask(ext) & textureRowMask;
+	const runWidth = gxGpuVramCopyRunWidth(width, distanceX, distanceY === 0);
+	const overlapX = distanceX < width || GX_GPU_VRAM_X_ADDRESS_PERIOD - distanceX < width;
+	const runHeight = distanceY !== 0 && overlapX ? distanceY : height;
+	for (let y = 0; y < height; y += runHeight) {
+		for (let x = 0; x < width; x += runWidth) {
+			copyArea(gx, (sourceX + x) & xMask, sourceY + y, (targetX + x) & xMask, targetY + y,
+				Math.min(runWidth, width - x), Math.min(runHeight, height - y), mask, ext);
+		}
+	}
 }
 
 export function gxGpuTransferPixelWord(payloadWord: number, pixelIndex: number): number {

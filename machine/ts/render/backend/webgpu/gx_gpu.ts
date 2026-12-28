@@ -1,3 +1,4 @@
+import { GX_GPU_TRANSFER_BOUNDS, GX_GPU_TRANSFER_WORDS, prepareGxGpuTransfer } from '../gx_gpu_transfer';
 import { GxGpuDirtyRegions } from '../gx_gpu_dirty_regions';
 import type { GxGpu } from '../../../machine/devices/gx/gpu';
 import type { GxGpuDeviceOutput } from '../../../machine/devices/gx/device_output';
@@ -88,8 +89,7 @@ import {
 	gxGpuTriangleAttributeSignedStep,
 	gxGpuVramLogicalAreaOverlapsBounds,
 	gxGpuVertexY,
-	gxGpuVramCopyChunkHeight,
-	gxGpuVramCopyNeedsChunking,
+	submitGxGpuVramCopy,
 	gxGpuVramWrappedHeight,
 	gxGpuVramWrappedWidth,
 } from '../gx_gpu_render_rules';
@@ -98,7 +98,6 @@ import {
 	GX_GPU_VRAM_Y_ADDRESS_PERIOD,
 	GX_GPU_VRAM_Y_ADDRESS_EXTENSION_BIT,
 	gxGpuVramYAddress,
-	gxGpuVramYAddressMask,
 } from 'bmsx-spec/gx/vram';
 import type { RenderGraphPassContext, RenderPassStateRegistry } from '../backend';
 import type { RenderPassLibrary } from '../pass/library';
@@ -133,10 +132,6 @@ const GX_GPU_TEXTURED_FLOAT_CAPACITY = GX_GPU_COMMAND_CAPACITY * GX_GPU_POLYGON_
 const GX_GPU_TEXTURE_PAGE_COORD_SIZE = 256;
 const GX_GPU_TEXTURE_PAGE_4BIT_WIDTH_WORDS = 64;
 const GX_GPU_TEXTURE_PAGE_8BIT_WIDTH_WORDS = 128;
-const GX_GPU_TRANSFER_VERTEX_FLOATS = 4;
-const GX_GPU_TRANSFER_VERTICES_PER_SEGMENT = 6;
-const GX_GPU_TRANSFER_SEGMENTS_PER_ROW = 3;
-const GX_GPU_TRANSFER_FLOAT_CAPACITY = GX_GPU_TRANSFER_MAX_HEIGHT * GX_GPU_TRANSFER_SEGMENTS_PER_ROW * GX_GPU_TRANSFER_VERTICES_PER_SEGMENT * GX_GPU_TRANSFER_VERTEX_FLOATS;
 const GX_GPU_RAW_VRAM_BYTES_PER_PIXEL = 4;
 const GX_GPU_CPU_UPLOAD_BYTES_PER_PIXEL = 2;
 const GX_GPU_CPU_UPLOAD_ROW_BYTES = GX_GPU_VRAM_X_ADDRESS_PERIOD * GX_GPU_CPU_UPLOAD_BYTES_PER_PIXEL;
@@ -208,7 +203,6 @@ export type WebGpuGxGpuState = {
 	texturedUvPlane: Uint32Array;
 	colorPlane: Uint32Array;
 	texturedTextureSource: Uint16Array;
-	transferVertices: Float32Array;
 	primitiveUniformScratch: Uint32Array;
 	primitiveUniformFloatScratch: Float32Array;
 	texturedUniformScratch: Uint32Array;
@@ -296,7 +290,6 @@ export type WebGpuGxGpuState = {
 	solidVertexBuffer: GPUBuffer;
 	lineVertexBuffer: GPUBuffer;
 	texturedVertexBuffer: GPUBuffer;
-	transferVertexBuffer: GPUBuffer;
 	primitiveUniformBuffer: GPUBuffer;
 	texturedUniformBuffer: GPUBuffer;
 	transferUniformBuffer: GPUBuffer;
@@ -304,7 +297,6 @@ export type WebGpuGxGpuState = {
 	solidVertexByteOffset: number;
 	lineVertexByteOffset: number;
 	texturedVertexByteOffset: number;
-	transferVertexByteOffset: number;
 	primitiveUniformByteOffset: number;
 	texturedUniformByteOffset: number;
 	transferUniformByteOffset: number;
@@ -351,10 +343,9 @@ function createPrimitiveBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
 function createTransferBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
 	return device.createBindGroupLayout({
 		entries: [
-			{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: true } },
+			{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: true } },
 			{ binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
 			{ binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-			{ binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
 		],
 	});
 }
@@ -370,14 +361,13 @@ function createBindGroup(device: GPUDevice, layout: GPUBindGroupLayout, uniformB
 	});
 }
 
-function createTransferBindGroup(device: GPUDevice, layout: GPUBindGroupLayout, uniformBuffer: GPUBuffer, uniformByteLength: number, sourceView: GPUTextureView, vramView: GPUTextureView, sampler: GPUSampler): GPUBindGroup {
+function createTransferBindGroup(device: GPUDevice, layout: GPUBindGroupLayout, uniformBuffer: GPUBuffer, uniformByteLength: number, sourceView: GPUTextureView, vramView: GPUTextureView): GPUBindGroup {
 	return device.createBindGroup({
 		layout,
 		entries: [
 			{ binding: 0, resource: { buffer: uniformBuffer, size: uniformByteLength } },
 			{ binding: 1, resource: sourceView },
 			{ binding: 2, resource: vramView },
-			{ binding: 3, resource: sampler },
 		],
 	});
 }
@@ -387,7 +377,7 @@ function createPipeline(
 	label: string,
 	module: GPUShaderModule,
 	bindGroupLayout: GPUBindGroupLayout,
-	vertexBuffer: GPUVertexBufferLayout,
+	vertexBuffer: GPUVertexBufferLayout | null,
 	targetFormat: GPUTextureFormat,
 	vertexEntryPoint: string,
 	fragmentEntryPoint: string,
@@ -460,12 +450,11 @@ function bootstrapGxGpuPass(backend: WebGPUBackend): void {
 	const texturedUvPlane = new Uint32Array(GX_GPU_TEXTURED_UV_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES);
 	const colorPlane = new Uint32Array(GX_GPU_COLOR_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES);
 	const texturedTextureSource = new Uint16Array(4);
-	const transferVertices = new Float32Array(GX_GPU_TRANSFER_FLOAT_CAPACITY);
 	const primitiveUniformScratch = new Uint32Array(8);
 	const primitiveUniformFloatScratch = new Float32Array(primitiveUniformScratch.buffer);
 	const texturedUniformScratch = new Uint32Array(16);
 	const texturedUniformFloatScratch = new Float32Array(texturedUniformScratch.buffer);
-	const transferUniformScratch = new Uint32Array(8);
+	const transferUniformScratch = new Uint32Array(GX_GPU_TRANSFER_WORDS);
 	const scanoutUniformScratch = new Uint32Array(GX_GPU_SCANOUT_UNIFORM_BUFFER_BYTES >> 2);
 	const readbackUniformScratch = new Uint32Array(GX_GPU_READBACK_UNIFORM_BYTES >> 2);
 	const dynamicUniformOffsets = new Uint32Array(1);
@@ -567,20 +556,14 @@ function bootstrapGxGpuPass(backend: WebGPUBackend): void {
 			{ shaderLocation: 7, offset: GX_GPU_FIXED_TEXTURED_TEXTURE_SOURCE_FLOAT_OFFSET * 4, format: 'uint16x4' },
 		],
 	}, 'rgba8unorm', 'vs_fixed', 'fs_fixed', vramVertexConstants, vramFragmentConstants);
-	const transferPipeline = createPipeline(device, 'gx_gpu_transfer', transferModule, transferLayout, {
-		arrayStride: GX_GPU_TRANSFER_VERTEX_FLOATS * 4,
-		attributes: [
-			{ shaderLocation: 0, offset: 0, format: 'float32x2' },
-			{ shaderLocation: 1, offset: 2 * 4, format: 'float32x2' },
-		],
-	}, 'rgba8unorm', 'vs_main', 'fs_main', vramVertexConstants, vramFragmentConstants);
-	const cpuUploadPipeline = createPipeline(device, 'gx_gpu_cpu_upload', transferModule, transferLayout, {
-		arrayStride: GX_GPU_TRANSFER_VERTEX_FLOATS * 4,
-		attributes: [
-			{ shaderLocation: 0, offset: 0, format: 'float32x2' },
-			{ shaderLocation: 1, offset: 2 * 4, format: 'float32x2' },
-		],
-	}, 'rgba8unorm', 'vs_main', 'fs_cpu_upload', vramVertexConstants, vramFragmentConstants);
+	const transferVertexConstants = {
+		gxGpuVramXAddressPeriod: GX_GPU_VRAM_X_ADDRESS_PERIOD,
+		gxGpuVramTextureRows: vramTextureRows,
+	};
+	const transferPipeline = createPipeline(device, 'gx_gpu_transfer', transferModule, transferLayout, null,
+		'rgba8unorm', 'vs_main', 'fs_main', transferVertexConstants, { cpuUpload: 0 });
+	const cpuUploadPipeline = createPipeline(device, 'gx_gpu_cpu_upload', transferModule, transferLayout, null,
+		'rgba8unorm', 'vs_main', 'fs_main', transferVertexConstants, { cpuUpload: 1 });
 	const sourceBlend: GPUBlendState = {
 		color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
 		alpha: { srcFactor: 'one', dstFactor: 'zero', operation: 'add' },
@@ -649,11 +632,10 @@ function bootstrapGxGpuPass(backend: WebGPUBackend): void {
 	const solidVertexBuffer = device.createBuffer({ size: solidVertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
 	const lineVertexBuffer = device.createBuffer({ size: lineVertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
 	const texturedVertexBuffer = device.createBuffer({ size: texturedVertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-	const transferVertexBuffer = device.createBuffer({ size: transferVertices.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
 	const vramAliasBandCount = GX_GPU_VRAM_Y_ADDRESS_PERIOD / vramTextureRows;
 	const primitiveUniformBuffer = device.createBuffer({ size: GX_GPU_UNIFORM_BUFFER_BYTES * vramAliasBandCount, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 	const texturedUniformBuffer = device.createBuffer({ size: GX_GPU_UNIFORM_BUFFER_BYTES * vramAliasBandCount, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-	const transferUniformBuffer = device.createBuffer({ size: GX_GPU_UNIFORM_BUFFER_BYTES * vramAliasBandCount, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+	const transferUniformBuffer = device.createBuffer({ size: GX_GPU_UNIFORM_BUFFER_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 	const scanoutUniformBuffer = device.createBuffer({ size: GX_GPU_SCANOUT_UNIFORM_BUFFER_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 	const gpureadUniformBuffer = device.createBuffer({ size: GX_GPU_READBACK_UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 	const vramReadbackBuffer = device.createBuffer({ size: vramRawByteCount, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -678,7 +660,6 @@ function bootstrapGxGpuPass(backend: WebGPUBackend): void {
 		texturedUvPlane,
 		colorPlane,
 		texturedTextureSource,
-		transferVertices,
 		primitiveUniformScratch,
 		primitiveUniformFloatScratch,
 		texturedUniformScratch,
@@ -792,7 +773,6 @@ function bootstrapGxGpuPass(backend: WebGPUBackend): void {
 		solidVertexBuffer,
 		lineVertexBuffer,
 		texturedVertexBuffer,
-		transferVertexBuffer,
 		primitiveUniformBuffer,
 		texturedUniformBuffer,
 		transferUniformBuffer,
@@ -800,15 +780,14 @@ function bootstrapGxGpuPass(backend: WebGPUBackend): void {
 		solidVertexByteOffset: 0,
 		lineVertexByteOffset: 0,
 		texturedVertexByteOffset: 0,
-		transferVertexByteOffset: 0,
 		primitiveUniformByteOffset: 0,
 		texturedUniformByteOffset: 0,
 		transferUniformByteOffset: 0,
 		solidBindGroup: createBindGroup(device, primitiveLayout, primitiveUniformBuffer, primitiveUniformScratch.byteLength, vramSampleView, sampler),
 		lineBindGroup: createBindGroup(device, primitiveLayout, primitiveUniformBuffer, primitiveUniformScratch.byteLength, vramSampleView, sampler),
 		texturedBindGroup: createBindGroup(device, primitiveLayout, texturedUniformBuffer, texturedUniformScratch.byteLength, vramSampleView, sampler),
-		transferFromSampleBindGroup: createTransferBindGroup(device, transferLayout, transferUniformBuffer, transferUniformScratch.byteLength, vramSampleView, vramSampleView, sampler),
-		transferFromUploadBindGroup: createTransferBindGroup(device, transferLayout, transferUniformBuffer, transferUniformScratch.byteLength, cpuUploadView, vramSampleView, sampler),
+		transferFromSampleBindGroup: createTransferBindGroup(device, transferLayout, transferUniformBuffer, transferUniformScratch.byteLength, vramSampleView, vramSampleView),
+		transferFromUploadBindGroup: createTransferBindGroup(device, transferLayout, transferUniformBuffer, transferUniformScratch.byteLength, cpuUploadView, vramSampleView),
 		scanoutBindGroup: createBindGroup(device, primitiveLayout, scanoutUniformBuffer, GX_GPU_SCANOUT_UNIFORM_BYTES, vramView, sampler),
 		scanoutTargetView: vramView,
 		scanoutUniformPcrtcRevision: 0,
@@ -1209,33 +1188,6 @@ function appendTexturedRectangle(gx: WebGpuGxGpuState, commandBuffer: GxGpuComma
 	for (let vertex = vertexFloatCount; vertex < offset; vertex += GX_GPU_TEXTURED_VERTEX_FLOATS)
 		for (let component = 0; component < gx.texturedUvPlane.length; ++component)
 			gx.texturedVertexWords[vertex + 5 + component] = gx.texturedUvPlane[component];
-	return offset;
-}
-
-function appendTransferTriangle(gx: WebGpuGxGpuState, vertexFloatCount: number, x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, sourceOffsetX: number, sourceOffsetY: number): number {
-	let offset = vertexFloatCount;
-	offset = writeTransferVertex(gx.transferVertices, offset, GX_GPU_TRANSFER_VERTEX_FLOATS, x0, y0, sourceOffsetX, sourceOffsetY);
-	offset = writeTransferVertex(gx.transferVertices, offset, GX_GPU_TRANSFER_VERTEX_FLOATS, x1, y1, sourceOffsetX, sourceOffsetY);
-	offset = writeTransferVertex(gx.transferVertices, offset, GX_GPU_TRANSFER_VERTEX_FLOATS, x2, y2, sourceOffsetX, sourceOffsetY);
-	return offset;
-}
-
-function writeTransferVertex(vertices: Float32Array, offset: number, vertexFloatStride: number, x: number, y: number, sourceOffsetX: number, sourceOffsetY: number): number {
-	vertices[offset] = x;
-	vertices[offset + 1] = y;
-	vertices[offset + 2] = sourceOffsetX;
-	vertices[offset + 3] = sourceOffsetY;
-	return offset + vertexFloatStride;
-}
-
-function appendTransferQuad(gx: WebGpuGxGpuState, vertexFloatCount: number, x: number, y: number, width: number, height: number, u: number, v: number): number {
-	const x1 = x + width;
-	const y1 = y + height;
-	const sourceOffsetX = u - x;
-	const sourceOffsetY = v - y;
-	let offset = vertexFloatCount;
-	offset = appendTransferTriangle(gx, offset, x, y, x1, y, x, y1, sourceOffsetX, sourceOffsetY);
-	offset = appendTransferTriangle(gx, offset, x, y1, x1, y, x1, y1, sourceOffsetX, sourceOffsetY);
 	return offset;
 }
 
@@ -2052,113 +2004,34 @@ function flushTexturedCommands(gx: WebGpuGxGpuState, commandBuffer: GxGpuCommand
 	return 0;
 }
 
-function renderTransferCommands(gx: WebGpuGxGpuState,
-	vertexFloatCount: number,
-	bindGroup: GPUBindGroup,
-	maskBitModeWord: number,
-	syncSampleBetweenAliasBands: boolean,
-	pipeline: GPURenderPipeline,
-): void {
-	if (vertexFloatCount === 0) return;
-	gx.transferUniformScratch[0] = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord) ? 1 : 0;
-	gx.transferUniformScratch[1] = gxGpuMaskBitSetWhileDrawing(maskBitModeWord) ? 1 : 0;
-	gx.transferUniformScratch[2] = 0;
-	const uniformByteOffset = gx.transferUniformByteOffset;
-	const vertexByteOffset = gx.transferVertexByteOffset;
-	const backend = gx.backend;
-	backend.device.queue.writeBuffer(gx.transferUniformBuffer, uniformByteOffset, gx.transferUniformScratch);
-	backend.device.queue.writeBuffer(gx.transferVertexBuffer, vertexByteOffset, gx.transferVertices.buffer, gx.transferVertices.byteOffset, vertexFloatCount * 4);
-	gx.transferUniformByteOffset += GX_GPU_UNIFORM_SLOT_BYTES;
-	if (gx.vramTextureRows !== GX_GPU_VRAM_Y_ADDRESS_PERIOD) {
-		for (let logicalYBase = gx.vramTextureRows;
-			logicalYBase < GX_GPU_VRAM_Y_ADDRESS_PERIOD;
-			logicalYBase += gx.vramTextureRows) {
-			gx.transferUniformScratch[2] = logicalYBase;
-			backend.device.queue.writeBuffer(
-				gx.transferUniformBuffer,
-				gx.transferUniformByteOffset,
-				gx.transferUniformScratch,
-			);
-			gx.transferUniformByteOffset += GX_GPU_UNIFORM_SLOT_BYTES;
-		}
-	}
-	gx.transferVertexByteOffset += vertexFloatCount * 4;
-	const encoder = gx.activeEncoder!;
-	if (gx.vramTextureRows === GX_GPU_VRAM_Y_ADDRESS_PERIOD) {
-		const pass = encoder.beginRenderPass(gx.vramDrawPassDescriptor);
-		pass.setPipeline(pipeline);
-		gx.dynamicUniformOffsets[0] = uniformByteOffset;
-		pass.setBindGroup(0, bindGroup, gx.dynamicUniformOffsets);
-		pass.setVertexBuffer(0, gx.transferVertexBuffer, vertexByteOffset, vertexFloatCount * 4);
-		pass.draw(vertexFloatCount / GX_GPU_TRANSFER_VERTEX_FLOATS, 1, 0, 0);
-		pass.end();
-	} else {
-		const transferSegmentFloats = GX_GPU_TRANSFER_VERTICES_PER_SEGMENT * GX_GPU_TRANSFER_VERTEX_FLOATS;
-		for (let vertexFloatStart = 0;
-			vertexFloatStart < vertexFloatCount;
-			vertexFloatStart += transferSegmentFloats) {
-			const left = gx.transferVertices[vertexFloatStart];
-			const top = gx.transferVertices[vertexFloatStart + 1];
-			const right = gx.transferVertices[vertexFloatStart + GX_GPU_TRANSFER_VERTEX_FLOATS];
-			const bottom = gx.transferVertices[vertexFloatStart + GX_GPU_TRANSFER_VERTEX_FLOATS * 2 + 1];
-			let logicalYBase = top & ~backend.gxGpuVramTextureRowMask;
-			while (logicalYBase < bottom) {
-				const logicalTop = top > logicalYBase ? top : logicalYBase;
-				const logicalBottomEdge = logicalYBase + gx.vramTextureRows;
-				const logicalBottom = bottom < logicalBottomEdge ? bottom : logicalBottomEdge;
-				const physicalTop = logicalTop - logicalYBase;
-				const physicalBottom = logicalBottom - logicalYBase;
-				if (syncSampleBetweenAliasBands) {
-					syncGxGpuSampleTextureArea(gx, left, physicalTop, right, physicalBottom);
-				}
-				const pass = encoder.beginRenderPass(gx.vramDrawPassDescriptor);
-				pass.setViewport(0, -logicalYBase, GX_GPU_VRAM_X_ADDRESS_PERIOD, GX_GPU_VRAM_Y_ADDRESS_PERIOD, 0, 1);
-				pass.setScissorRect(left, physicalTop, right - left, logicalBottom - logicalTop);
-				pass.setPipeline(pipeline);
-				gx.dynamicUniformOffsets[0] = uniformByteOffset
-					+ (logicalYBase / gx.vramTextureRows) * GX_GPU_UNIFORM_SLOT_BYTES;
-				pass.setBindGroup(0, bindGroup, gx.dynamicUniformOffsets);
-				pass.setVertexBuffer(0, gx.transferVertexBuffer, vertexByteOffset, vertexFloatCount * 4);
-				pass.draw(
-					GX_GPU_TRANSFER_VERTICES_PER_SEGMENT,
-					1,
-					vertexFloatStart / GX_GPU_TRANSFER_VERTEX_FLOATS,
-					0,
-				);
-				pass.end();
-				markGxGpuSampleTextureDirtyArea(gx, left, physicalTop, right, physicalBottom);
-				logicalYBase += gx.vramTextureRows;
-			}
-		}
-	}
-	backend.accountUpload('vertex', vertexFloatCount * 4);
+// Writes to a reused upload texture or uniform page must follow the commands
+// that sampled the previous contents. A single copying command may need many
+// draws when it reads back its own output.
+function submitGxGpuTransferBatch(gx: WebGpuGxGpuState): void {
+	const device = gx.backend.device;
+	gx.submitCommandBuffers[0] = gx.activeEncoder!.finish();
+	device.queue.submit(gx.submitCommandBuffers);
+	gx.activeEncoder = device.createCommandEncoder();
+	gx.transferUniformByteOffset = 0;
 }
 
-function appendCpuToVramRows(gx: WebGpuGxGpuState,
-	x: number,
-	y: number,
-	sourceRowStart: number,
-	rowWidth: number,
-	rowCount: number,
-	transferVertexFloatCount: number,
-	vramYAddressExtensionWord: number,
-): number {
-	let targetY = gxGpuVramYAddress(y + sourceRowStart, vramYAddressExtensionWord);
-	let remainingRows = rowCount;
-	while (remainingRows !== 0) {
-		const runHeight = gxGpuVramWrappedHeight(targetY, remainingRows, vramYAddressExtensionWord, gx.backend.gxGpuVramTextureRowMask);
-		let targetRunX = x;
-		let remainingWidth = rowWidth;
-		while (remainingWidth !== 0) {
-			const runWidth = gxGpuVramWrappedWidth(targetRunX, remainingWidth);
-			transferVertexFloatCount = appendTransferQuad(gx, transferVertexFloatCount, targetRunX, targetY, runWidth, runHeight, targetRunX, targetY);
-			remainingWidth -= runWidth;
-			targetRunX = (targetRunX + runWidth) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1);
-		}
-		remainingRows -= runHeight;
-		targetY = gxGpuVramYAddress(targetY + runHeight, vramYAddressExtensionWord);
+function renderTransferCommands(gx: WebGpuGxGpuState, count: number, bindGroup: GPUBindGroup, pipeline: GPURenderPipeline): void {
+	const words = gx.transferUniformScratch;
+	if (gxGpuMaskBitCheckBeforeDraw(words[7])) {
+		for (let i = GX_GPU_TRANSFER_BOUNDS; i < count; i += 4)
+			syncGxGpuSampleTextureArea(gx, words[i], words[i + 1], words[i + 2], words[i + 3]);
 	}
-	return transferVertexFloatCount;
+	if (gx.transferUniformByteOffset === GX_GPU_UNIFORM_BUFFER_BYTES) submitGxGpuTransferBatch(gx);
+	gx.backend.device.queue.writeBuffer(gx.transferUniformBuffer, gx.transferUniformByteOffset, words, 0, count);
+	const pass = gx.activeEncoder!.beginRenderPass(gx.vramDrawPassDescriptor);
+	pass.setPipeline(pipeline);
+	gx.dynamicUniformOffsets[0] = gx.transferUniformByteOffset;
+	pass.setBindGroup(0, bindGroup, gx.dynamicUniformOffsets);
+	pass.draw(6, (count - GX_GPU_TRANSFER_BOUNDS) >> 2);
+	pass.end();
+	gx.transferUniformByteOffset += GX_GPU_UNIFORM_SLOT_BYTES;
+	for (let i = GX_GPU_TRANSFER_BOUNDS; i < count; i += 4)
+		markGxGpuSampleTextureDirtyArea(gx, words[i], words[i + 1], words[i + 2], words[i + 3]);
 }
 
 function uploadCpuToVram(gx: WebGpuGxGpuState, commandBuffer: GxGpuCommandBufferView, commandIndex: number): void {
@@ -2173,128 +2046,19 @@ function uploadCpuToVram(gx: WebGpuGxGpuState, commandBuffer: GxGpuCommandBuffer
 	const uploadedPixels = gxGpuTransferEmittedPixelCount(width, height, commandBuffer.commandWordCount[commandIndex]);
 	const fullRows = (uploadedPixels - (uploadedPixels % width)) / width;
 	const lastRowWidth = uploadedPixels % width;
-	const uploadHeight = fullRows + (lastRowWidth !== 0 ? 1 : 0);
-	const payloadWordStart = wordStart + 3;
-	const maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
-	let transferVertexFloatCount = 0;
-	const device = gx.backend.device;
-	gx.submitCommandBuffers[0] = gx.activeEncoder!.finish();
-	device.queue.submit(gx.submitCommandBuffers);
-	gx.activeEncoder = device.createCommandEncoder();
-	uploadCpuToVramPayload(gx, commandBuffer, payloadWordStart, uploadedPixels);
-	if (fullRows !== 0) {
-		transferVertexFloatCount = appendCpuToVramRows(gx, x, y, 0, width, fullRows, transferVertexFloatCount, vramYAddressExtensionWord);
-	}
-	if (lastRowWidth !== 0) {
-		transferVertexFloatCount = appendCpuToVramRows(gx, x, y, fullRows, lastRowWidth, 1, transferVertexFloatCount, vramYAddressExtensionWord);
-	}
-	if (gxGpuMaskBitCheckBeforeDraw(maskBitModeWord)) syncGxGpuSampleTextureLogicalArea(gx, x, y, width, uploadHeight, vramYAddressExtensionWord);
-	gx.transferUniformScratch[4] = x;
-	gx.transferUniformScratch[5] = y;
-	gx.transferUniformScratch[6] = width;
-	gx.transferUniformScratch[7] = gxGpuVramYAddressMask(vramYAddressExtensionWord) + 1;
-	renderTransferCommands(gx,
-		transferVertexFloatCount,
-		gx.transferFromUploadBindGroup,
-		maskBitModeWord,
-		gxGpuMaskBitCheckBeforeDraw(maskBitModeWord),
-		gx.cpuUploadPipeline,
-	);
-	if (gx.vramTextureRows === GX_GPU_VRAM_Y_ADDRESS_PERIOD) {
-		if (fullRows !== 0) markGxGpuSampleTextureDirtyLogicalArea(gx, x, y, width, fullRows, vramYAddressExtensionWord);
-		if (lastRowWidth !== 0) markGxGpuSampleTextureDirtyLogicalArea(gx, x, y + fullRows, lastRowWidth, 1, vramYAddressExtensionWord);
-	}
+	submitGxGpuTransferBatch(gx);
+	uploadCpuToVramPayload(gx, commandBuffer, wordStart + 3, uploadedPixels);
+	const count = prepareGxGpuTransfer(gx.transferUniformScratch, 0, 0, x, y, width, fullRows, lastRowWidth,
+		commandBuffer.commandMaskBitModeWord[commandIndex], vramYAddressExtensionWord, gx.backend.gxGpuVramTextureRowMask);
+	renderTransferCommands(gx, count, gx.transferFromUploadBindGroup, gx.cpuUploadPipeline);
 }
 
-function copyVramToVramArea(gx: WebGpuGxGpuState, sourceX: number, sourceY: number, targetX: number, targetY: number, width: number, height: number, maskBitModeWord: number, vramYAddressExtensionWord: number): void {
-	let transferVertexFloatCount = 0;
-	let runSourceY = gxGpuVramYAddress(sourceY, vramYAddressExtensionWord);
-	let runTargetY = gxGpuVramYAddress(targetY, vramYAddressExtensionWord);
-	let remainingHeight = height;
-	while (remainingHeight !== 0) {
-		const sourceRunHeight = gxGpuVramWrappedHeight(runSourceY, remainingHeight, vramYAddressExtensionWord, gx.backend.gxGpuVramTextureRowMask);
-		const targetRunHeight = gxGpuVramWrappedHeight(runTargetY, remainingHeight, vramYAddressExtensionWord, gx.backend.gxGpuVramTextureRowMask);
-		const runHeight = sourceRunHeight < targetRunHeight ? sourceRunHeight : targetRunHeight;
-		syncGxGpuSampleTextureLogicalArea(gx, sourceX, runSourceY, width, runHeight, vramYAddressExtensionWord);
-		if (gxGpuMaskBitCheckBeforeDraw(maskBitModeWord)) syncGxGpuSampleTextureLogicalArea(gx, targetX, runTargetY, width, runHeight, vramYAddressExtensionWord);
-		runSourceY = gxGpuVramYAddress(runSourceY + runHeight, vramYAddressExtensionWord);
-		runTargetY = gxGpuVramYAddress(runTargetY + runHeight, vramYAddressExtensionWord);
-		remainingHeight -= runHeight;
-	}
-	runSourceY = gxGpuVramYAddress(sourceY, vramYAddressExtensionWord);
-	runTargetY = gxGpuVramYAddress(targetY, vramYAddressExtensionWord);
-	remainingHeight = height;
-	while (remainingHeight !== 0) {
-		const sourceRunHeight = gxGpuVramWrappedHeight(runSourceY, remainingHeight, vramYAddressExtensionWord, gx.backend.gxGpuVramTextureRowMask);
-		const targetRunHeight = gxGpuVramWrappedHeight(runTargetY, remainingHeight, vramYAddressExtensionWord, gx.backend.gxGpuVramTextureRowMask);
-		const runHeight = sourceRunHeight < targetRunHeight ? sourceRunHeight : targetRunHeight;
-		let runSourceX = sourceX;
-		let runTargetX = targetX;
-		let remainingWidth = width;
-		while (remainingWidth !== 0) {
-			const sourceRunWidth = gxGpuVramWrappedWidth(runSourceX, remainingWidth);
-			const targetRunWidth = gxGpuVramWrappedWidth(runTargetX, remainingWidth);
-			const runWidth = sourceRunWidth < targetRunWidth ? sourceRunWidth : targetRunWidth;
-			transferVertexFloatCount = appendTransferQuad(gx, transferVertexFloatCount, runTargetX, runTargetY, runWidth, runHeight, runSourceX, runSourceY);
-			runSourceX = (runSourceX + runWidth) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1);
-			runTargetX = (runTargetX + runWidth) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1);
-			remainingWidth -= runWidth;
-		}
-		runSourceY = gxGpuVramYAddress(runSourceY + runHeight, vramYAddressExtensionWord);
-		runTargetY = gxGpuVramYAddress(runTargetY + runHeight, vramYAddressExtensionWord);
-		remainingHeight -= runHeight;
-	}
-	renderTransferCommands(gx,
-		transferVertexFloatCount,
-		gx.transferFromSampleBindGroup,
-		maskBitModeWord,
-		true,
-		gx.transferPipeline,
-	);
-	if (gx.vramTextureRows === GX_GPU_VRAM_Y_ADDRESS_PERIOD) {
-		markGxGpuSampleTextureDirtyLogicalArea(gx, targetX, targetY, width, height, vramYAddressExtensionWord);
-	}
-}
-
-function copyVramToVram(gx: WebGpuGxGpuState, commandBuffer: GxGpuCommandBufferView, commandIndex: number): void {
-	const wordStart = commandBuffer.commandWordStart[commandIndex];
-	const sourceWord = commandBuffer.words[wordStart + 1];
-	const targetWord = commandBuffer.words[wordStart + 2];
-	const sizeWord = commandBuffer.words[wordStart + 3];
-	const vramYAddressExtensionWord = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
-	const sourceX = gxGpuTransferX(sourceWord);
-	const sourceY = gxGpuTransferY(sourceWord, vramYAddressExtensionWord);
-	const targetX = gxGpuTransferX(targetWord);
-	const targetY = gxGpuTransferY(targetWord, vramYAddressExtensionWord);
-	const width = gxGpuTransferWidth(sizeWord);
-	const height = gxGpuTransferHeight(sizeWord);
-	const maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
-	if (gxGpuVramCopyNeedsChunking(
-		sourceX,
-		sourceY,
-		targetX,
-		targetY,
-		width,
-		height,
-		vramYAddressExtensionWord,
-		gx.backend.gxGpuVramTextureRowMask,
-	)) {
-		const chunkHeight = gxGpuVramCopyChunkHeight(
-			sourceY,
-			targetY,
-			height,
-			vramYAddressExtensionWord,
-			gx.backend.gxGpuVramTextureRowMask,
-		);
-		for (let chunkTargetY = targetY; chunkTargetY < targetY + height; chunkTargetY += chunkHeight) {
-			const chunkSourceY = sourceY + (chunkTargetY - targetY);
-			const remainingHeight = targetY + height - chunkTargetY;
-			const currentChunkHeight = chunkHeight < remainingHeight ? chunkHeight : remainingHeight;
-			copyVramToVramArea(gx, sourceX, chunkSourceY, targetX, chunkTargetY, width, currentChunkHeight, maskBitModeWord, vramYAddressExtensionWord);
-		}
-		return;
-	}
-	copyVramToVramArea(gx, sourceX, sourceY, targetX, targetY, width, height, maskBitModeWord, vramYAddressExtensionWord);
+function copyVramToVramArea(gx: WebGpuGxGpuState, sourceX: number, sourceY: number, targetX: number, targetY: number,
+	width: number, height: number, maskBitModeWord: number, vramYAddressExtensionWord: number): void {
+	syncGxGpuSampleTextureLogicalArea(gx, sourceX, sourceY, width, height, vramYAddressExtensionWord);
+	const count = prepareGxGpuTransfer(gx.transferUniformScratch, sourceX, sourceY, targetX, targetY, width, height, 0,
+		maskBitModeWord, vramYAddressExtensionWord, gx.backend.gxGpuVramTextureRowMask);
+	renderTransferCommands(gx, count, gx.transferFromSampleBindGroup, gx.transferPipeline);
 }
 
 function appendSolidCommandVertices(gx: WebGpuGxGpuState, commandBuffer: GxGpuCommandBufferView, commandIndex: number, vertexFloatCount: number): number {
@@ -2402,7 +2166,6 @@ function executeNewGxGpuCommands(gx: WebGpuGxGpuState,
 	gx.solidVertexByteOffset = 0;
 	gx.lineVertexByteOffset = 0;
 	gx.texturedVertexByteOffset = 0;
-	gx.transferVertexByteOffset = 0;
 	gx.primitiveUniformByteOffset = 0;
 	gx.texturedUniformByteOffset = 0;
 	gx.transferUniformByteOffset = 0;
@@ -2625,7 +2388,7 @@ function executeNewGxGpuCommands(gx: WebGpuGxGpuState,
 			}
 			case GX_GPU_COMMAND_COPY_VRAM_TO_VRAM:
 				if (solidVertexFloatCount !== 0) solidVertexFloatCount = flushSolidCommands(gx, solidVertexFloatCount);
-				copyVramToVram(gx, commandBuffer, commandIndex);
+				submitGxGpuVramCopy(gx, commandBuffer, commandIndex, gx.backend.gxGpuVramTextureRowMask, copyVramToVramArea);
 				break;
 			case GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM:
 				if (solidVertexFloatCount !== 0) solidVertexFloatCount = flushSolidCommands(gx, solidVertexFloatCount);

@@ -699,46 +699,6 @@ void copyVramToVramArea(OpenGLES2GxGpuState& gx,
 	renderTransferCommands(gx, gx.vramSampleTexture, GLES2_TEXTURE_UNIT_GX_SAMPLE, maskBitModeWord);
 }
 
-void copyVramToVram(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commandBuffer, u32 commandIndex) {
-	const u32 wordStart = commandBuffer.commandWordStart[commandIndex];
-	const u32 sourceWord = commandBuffer.words[wordStart + 1u];
-	const u32 targetWord = commandBuffer.words[wordStart + 2u];
-	const u32 sizeWord = commandBuffer.words[wordStart + 3u];
-	const u32 vramYAddressExtensionWord = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
-	const u32 sourceX = gxGpuTransferX(sourceWord);
-	const u32 sourceY = gxGpuTransferY(sourceWord, vramYAddressExtensionWord);
-	const u32 targetX = gxGpuTransferX(targetWord);
-	const u32 targetY = gxGpuTransferY(targetWord, vramYAddressExtensionWord);
-	const u32 width = gxGpuTransferWidth(sizeWord);
-	const u32 height = gxGpuTransferHeight(sizeWord);
-	const u32 maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
-	if (gxGpuVramCopyNeedsChunking(
-		sourceX,
-		sourceY,
-		targetX,
-		targetY,
-		width,
-		height,
-		vramYAddressExtensionWord,
-		gx.vramTextureRowMask
-	)) {
-		const u32 chunkHeight = gxGpuVramCopyChunkHeight(
-			sourceY,
-			targetY,
-			height,
-			vramYAddressExtensionWord,
-			gx.vramTextureRowMask);
-		for (u32 chunkTargetY = targetY; chunkTargetY < targetY + height; chunkTargetY += chunkHeight) {
-			const u32 chunkSourceY = sourceY + (chunkTargetY - targetY);
-			const u32 remainingHeight = targetY + height - chunkTargetY;
-			const u32 currentChunkHeight = chunkHeight < remainingHeight ? chunkHeight : remainingHeight;
-			copyVramToVramArea(gx, sourceX, chunkSourceY, targetX, chunkTargetY, width, currentChunkHeight, maskBitModeWord, vramYAddressExtensionWord);
-		}
-		return;
-	}
-	copyVramToVramArea(gx, sourceX, sourceY, targetX, targetY, width, height, maskBitModeWord, vramYAddressExtensionWord);
-}
-
 void writeTransferUniforms(GxGpuTransferProgram& program, i32 sourceTextureUnit, const GLES2Texture& source, u32 maskBitModeWord) {
 	if (program.sourceTextureUnit != sourceTextureUnit) {
 		glUniform1i(program.sourceUniform, sourceTextureUnit);
@@ -899,7 +859,7 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 			if (batch.state.material == GxGpuMaterial::Transfer) {
 				const u32 index = batch.transferIndex;
 				if (commandBuffer.commandKind[index] == GX_GPU_COMMAND_COPY_VRAM_TO_VRAM)
-					copyVramToVram(gx, commandBuffer, index);
+					submitGxGpuVramCopy(gx, commandBuffer, index, gx.vramTextureRowMask, copyVramToVramArea);
 				else
 					uploadCpuToVram(gx, commandBuffer, index);
 				++i;

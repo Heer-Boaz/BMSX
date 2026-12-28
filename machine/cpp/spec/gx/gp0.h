@@ -58,6 +58,8 @@ constexpr u32 GX_GPU_BLEND_MODE_BACKGROUND_MINUS_FOREGROUND = 2u;
 constexpr u32 GX_GPU_BLEND_MODE_BACKGROUND_PLUS_QUARTER_FOREGROUND = 3u;
 constexpr u32 GX_GPU_TRANSFER_MAX_WIDTH = 1024u;
 constexpr u32 GX_GPU_TRANSFER_MAX_HEIGHT = 512u;
+// GP0(80h) latches this many VRAM words before writing each part of a row.
+constexpr u32 GX_GPU_VRAM_COPY_LATCH_WIDTH = 128u;
 constexpr size_t GX_GPU_TRANSFER_MAX_PIXEL_COUNT = static_cast<size_t>(GX_GPU_TRANSFER_MAX_WIDTH) * static_cast<size_t>(GX_GPU_TRANSFER_MAX_HEIGHT);
 constexpr size_t GX_GPU_TRANSFER_MAX_BYTE_COUNT = GX_GPU_TRANSFER_MAX_PIXEL_COUNT * 2u;
 
