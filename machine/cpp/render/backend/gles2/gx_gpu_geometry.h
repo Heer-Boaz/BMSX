@@ -2,6 +2,7 @@
 
 #include "machine/devices/gx/gpu_command_storage.h"
 #include "render/backend/gles2/gx_gpu_vram_rect.h"
+#include "render/backend/gx_gpu_dirty_regions.h"
 
 #include <cstddef>
 
@@ -62,8 +63,15 @@ struct GxGpuPrimitiveBatch {
 };
 
 struct GxGpuTextureRead {
-	u16 x, y, width, height;
-	u16 clutX, clutY, clutWidth;
+	// A page spans at most 16 cell rows; a palette spans one.
+	u64 columns;
+	u16 rows;
+	u8 firstRow, clutRow, clutColumn, clutCount;
+
+	GxGpuVramCells texels() const { return {columns, static_cast<u64>(rows) << firstRow}; }
+	GxGpuVramCells palette() const {
+		return {std::rotl((u64{1} << clutCount) - 1u, clutColumn), u64{1} << clutRow};
+	}
 };
 
 // One packed vertex stream and one u16 index stream, across all batches.

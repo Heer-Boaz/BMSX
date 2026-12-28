@@ -61,7 +61,7 @@ void GxGpuDrawTargets::prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 wid
 		for (const auto& bounds : area) {
 			if (!gxGpuPhysicalVramRectsOverlap(entry.bounds, bounds)) continue;
 			const auto damage = gxGpuPhysicalVramIntersection(entry.bounds, bounds);
-			entry.dirty.mark(damage.left, damage.top, damage.right, damage.bottom);
+			entry.dirty.mark(GxGpuVramCells::rectangle(damage.left, damage.top, damage.right, damage.bottom, m_base->height - 1u));
 			emit(damage);
 		}
 		if (transfer.quadCount != first)

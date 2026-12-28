@@ -129,7 +129,6 @@ struct OpenGLES2GxGpuState {
 	GLuint scanoutFieldShowProgram = 0;
 	GLuint readbackProgram = 0;
 	GLES2Texture vramTexture{};
-	GLES2Texture vramSampleTexture{};
 	GxGpuDrawTargets drawTargets;
 	std::array<GLES2Texture, kGxGpuCpuUploadPageCount> cpuUploadTextures{};
 	GxGpuCpuUploadGeneration cpuUploadGeneration{};
@@ -260,10 +259,9 @@ void initGxGpu(OpenGLES2Backend& backend) {
 
 	// A render target, texture source and upload page all carry the same
 	// sixteen bits. Only GP0 transfers and machine snapshots use GX bit order.
-	initializeGxGpuTexture(gx, gx.vramTexture, GLES2_TEXTURE_UNIT_GX_SCANOUT, kGxGpuVramXAddressPeriod, gx.vramTextureRows, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1);
 	// Both axes are power-of-two. Let the nearest sampler wrap the texture
 	// page and CLUT addresses, including upper Y aliases on 512-row devices.
-	initializeGxGpuTexture(gx, gx.vramSampleTexture, GLES2_TEXTURE_UNIT_GX_SAMPLE, kGxGpuVramXAddressPeriod,
+	initializeGxGpuTexture(gx, gx.vramTexture, GLES2_TEXTURE_UNIT_GX_SAMPLE, kGxGpuVramXAddressPeriod,
 		gx.vramTextureRows, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, {.wrapS = GL_REPEAT, .wrapT = GL_REPEAT, .srgb = false});
 	for (u32 i = 0u; i < gx.cpuUploadTextures.size(); ++i)
 		initializeGxGpuTexture(gx, gx.cpuUploadTextures[i], GLES2_TEXTURE_UNIT_GX_TRANSFER,
@@ -307,8 +305,7 @@ void initGxGpu(OpenGLES2Backend& backend) {
 	glGenBuffers(1, &gx.scanoutVertexBuffer);
 	gx.backend->drawState.bindBuffer(GL_ARRAY_BUFFER, gx.scanoutVertexBuffer);
 	glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(kGxGpuScanoutVertices.size() * sizeof(f32)), kGxGpuScanoutVertices.data(), GL_STATIC_DRAW);
-	gx.drawTargets.initialize(backend, gx.vramTexture, gx.vramFramebuffer,
-		gx.vramSampleTexture, gx.scanoutVertexBuffer);
+	gx.drawTargets.initialize(backend, gx.vramTexture, gx.vramFramebuffer, gx.scanoutVertexBuffer);
 
 	auto& transfer = gx.transferProgram;
 	transfer.sourceUniform = glGetUniformLocation(transfer.id, "u_source");
@@ -338,9 +335,8 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 	backend.drawState.invalidate();
 	OpenGLES2GxGpuState& gx = *backend.m_gx_gpu;
 	if (gx.generation == backend.contextGeneration()) {
-		const std::array<GLuint, 7> textures{
+		const std::array<GLuint, 6> textures{
 			gx.vramTexture.id,
-			gx.vramSampleTexture.id,
 			gx.cpuUploadTextures[0].id,
 			gx.cpuUploadTextures[1].id,
 			gx.cpuUploadTextures[2].id,
@@ -591,19 +587,22 @@ void uploadCpuToVram(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& command
 		elapsedNanoseconds);
 }
 
-void copyVramToVramArea(OpenGLES2GxGpuState& gx,
-	u32 sourceX,
-	u32 sourceY,
-	u32 targetX,
-	u32 targetY,
-	u32 width,
-	u32 height,
-	u32 maskBitModeWord,
-	u32 vramYAddressExtensionWord) {
-	gx.drawTargets.synchronizeSourceLogical(sourceX, sourceY, width, height, vramYAddressExtensionWord);
-	gx.drawTargets.prepareCopy(gx.transfer, sourceX, sourceY, targetX, targetY,
-		width, height, vramYAddressExtensionWord);
-	renderTransferCommands(gx, gx.vramSampleTexture, GLES2_TEXTURE_UNIT_GX_SAMPLE, maskBitModeWord);
+void copyVramToVram(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commands, u32 index) {
+	// Keep the write attachment apart from the source sampler for every
+	// latch, even when the two rectangles overlap or cross a VRAM seam.
+	submitGxGpuVramCopy(commands, index, gx.vramTextureRowMask,
+		[&](u32 x, u32 y, u32 width, u32 height, u32 ext) {
+			gx.drawTargets.selectCopy(x, y, width, height, ext);
+		},
+		[&](u32 sx, u32 sy, u32 x, u32 y, u32 width, u32 height, u32 mask, u32 ext) {
+			visitGxGpuVramRects(sx, sy, width, height, ext, gx.vramTextureRows, [&](const auto& source) {
+				gx.inputReads.mark(GxGpuVramCells::rectangle(source.left, source.top, source.right, source.bottom,
+					gx.vramTextureRowMask));
+			});
+			gx.drawTargets.synchronizeSource(gx.inputReads);
+			gx.drawTargets.prepareCopy(gx.transfer, sx, sy, x, y, width, height, ext);
+			renderTransferCommands(gx, gx.vramTexture, GLES2_TEXTURE_UNIT_GX_SAMPLE, mask);
+		});
 }
 
 void writeTransferUniforms(GxGpuTransferProgram& program, i32 sourceTextureUnit, const GLES2Texture& source, u32 maskBitModeWord) {
@@ -666,10 +665,15 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 	auto& draw = gx.backend->drawState;
 	const auto* indices = reinterpret_cast<const void*>(batch.firstIndex * sizeof(u16));
 	draw.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, gx.indexBuffer);
+	// A primitive crossing the installed Y seam still samples one image.
+	// Selecting another attachment between bands could publish its first
+	// half to the base before the second half has read its source.
+	const bool wrapped = rect.bottom > firstBand + gx.vramTextureRows;
+	gx.drawTargets.select({rect.left, wrapped ? 0 : rect.top - firstBand,
+		rect.right, wrapped ? gx.vramTextureRows : rect.bottom - firstBand});
 	for (i32 band = firstBand; band < rect.bottom; band += gx.vramTextureRows) {
 		const GxGpuVramCopyRect physical{rect.left, std::max(rect.top, band) - band,
 			rect.right, std::min(rect.bottom, band + gx.vramTextureRows) - band};
-		gx.drawTargets.select(physical);
 		gx.drawTargets.bind(band);
 		draw.disable(GLES2Capability::DepthTest);
 		draw.depthMask(GL_FALSE);
@@ -678,7 +682,7 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 		program.bind(*gx.backend, batch, target, gx.vertexBuffer);
 		if (textured || (shaderBlend && read == GLES2FramebufferRead::Sample)) {
 			gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SAMPLE);
-			gx.backend->bindTexture2D(&gx.vramSampleTexture);
+			gx.backend->bindTexture2D(&gx.vramTexture);
 		}
 		if (barrier) {
 			gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_DESTINATION);
@@ -719,29 +723,26 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 // binding the first target; do not interrupt a tile pass for each sprite.
 u32 synchronizePrimitiveInputs(OpenGLES2GxGpuState& gx, u32 first) {
 	const auto& geometry = gx.geometry;
-	bool reads = false;
+	const bool dirty = gx.drawTargets.hasDirtyTargets();
 	u32 next = first;
 	do {
 		const auto& batch = geometry.batches[next++];
+		if (!dirty) continue;
 		const auto& state = batch.state;
 		if (state.renderMode == GxGpuRenderMode::ShaderBlend && gx.backend->framebufferRead() == GLES2FramebufferRead::Sample) {
-			reads = true;
 			for (const auto& bounds : std::span{geometry.bounds}.subspan(batch.firstPrimitive, batch.primitiveCount))
-				gx.inputReads.markLogical(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
-					state.yAddressWord, gx.vramTextureRowMask);
+				gx.inputReads.mark(GxGpuVramCells::rectangle(bounds.left, bounds.top, bounds.right, bounds.bottom,
+					gx.vramTextureRowMask));
 		}
 		if (state.material != GxGpuMaterial::Solid) {
-			reads = true;
 			for (const auto& read : std::span{geometry.reads}.subspan(batch.firstPrimitive, batch.primitiveCount)) {
-				gx.inputReads.markLogical(read.x, read.y, read.width, read.height, state.yAddressWord, gx.vramTextureRowMask);
-				if (read.clutWidth) gx.inputReads.markLogical(read.clutX, read.clutY, read.clutWidth, 1u,
-					state.yAddressWord, gx.vramTextureRowMask);
+				gx.inputReads.mark(read.texels());
+				if (read.clutCount) gx.inputReads.mark(read.palette());
 			}
 		}
 	} while (next < geometry.batchCount && geometry.batches[next].state.material != GxGpuMaterial::Transfer &&
 		!geometry.batches[next].readBarrier);
-	if (reads) gx.inputReads.consume(0, 0, kGxGpuVramXAddressPeriod, gx.vramTextureRows,
-		[&](i32 left, i32 top, i32 right, i32 bottom) { gx.drawTargets.synchronizeSource({left, top, right, bottom}); });
+	if (!gx.inputReads.empty()) gx.drawTargets.synchronizeSource(gx.inputReads);
 	return next;
 }
 
@@ -769,7 +770,7 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 			if (batch.state.material == GxGpuMaterial::Transfer) {
 				const u32 index = batch.transferIndex;
 				if (commandBuffer.commandKind[index] == GX_GPU_COMMAND_COPY_VRAM_TO_VRAM)
-					submitGxGpuVramCopy(gx, commandBuffer, index, gx.vramTextureRowMask, copyVramToVramArea);
+					copyVramToVram(gx, commandBuffer, index);
 				else
 					uploadCpuToVram(gx, commandBuffer, index);
 				++i;

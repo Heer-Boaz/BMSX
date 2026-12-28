@@ -272,6 +272,17 @@ check('texture sources between primitives', [
 		.poke(2, 80, 0x3333).gp0(0x6d000000, at(308, 0), 0x143f1100)
 		.peek(...row(0, 300, 301, 302, 303, 304, 305, 306, 307, 308)),
 		[0x1111, 0x2222, 0x1111, 0x2222, 0x2222, 0x1111, 0x2222, 0x1111, 0x3333]],
+	['wrapped window cells and a wrapping palette independently see writes between sprites', s => {
+		s.area(0, 0, 319, 255).gp0(0xe100048f, 0xe2024094, 0x60000000, at(0, 0), at(320, 256))
+			.poke(47, 255, 0x1211).poke(0, 255, 0x1413).poke(47, 32, 0x1413).poke(0, 32, 0x1211)
+			.poke(1, 80, 0x1111).poke(2, 80, 0x2222).poke(3, 80, 0x3333).poke(4, 80, 0x4444);
+		// E2 maps U=254..257 to 222,223,128,129 on page 15, and V=255,0 to 255,32.
+		// Indices 17..20 in the palette at (1008,80) reach X=1..4.
+		const sample = (x: number) => s.gp0(0x65000000, at(x, 0), 0x143ffffe, at(4, 2));
+		sample(300).gp0(0x68204090, at(47, 255), 0x68280098, at(0, 32));
+		sample(304).gp0(0x680000f8, at(3, 80));
+		sample(308).peek(...row(0, 300, 301, 302, 304, 305, 306, 310), ...row(1, 302, 303, 306, 307, 308, 310));
+	}, [0x1111, 0x2222, 0x3333, 0x2222, 0x1111, 0x3333, 31, 0x1111, 0x2222, 0x3333, 0x4444, 31, 31]],
 	['a primitive sees its original texture and palette even as it overwrites them', s => s
 		.area(0, 0, 255, 127).gp0(0xe1000400)
 		.poke(1, 64, 0x1111).poke(2, 64, 0x2222).poke(3, 64, 0x3333).poke(4, 64, 0x4444)
@@ -378,6 +389,11 @@ check('fill, upload, readback and copy', [
 		.poke(1022, 20, 0x0011).poke(1023, 20, 0x0022).poke(0, 20, 0x0033).poke(1, 20, 0x0044)
 		.gp0(0x9f123456, 0x001403fe, 0x001403ff, 0x00010003).peek([1022, 20], [1023, 20], [0, 20], [1, 20]),
 		[0x0011, 0x0011, 0x0022, 0x0033]],
+	['one copy latches all four corners before writing through both VRAM seams', s => s
+		.poke(1022, 511, 1).poke(1023, 511, 2).poke(0, 511, 3)
+		.poke(1022, 0, 4).poke(1023, 0, 5).poke(0, 0, 6)
+		.gp0(0x80000000, at(1022, 511), at(1023, 511), at(3, 2))
+		.peek(...row(511, 1023, 0, 1), ...row(0, 1023, 0, 1)), [1, 2, 3, 4, 5, 6]],
 	['each 128-word latch sees earlier writes, including the final one-word latch', s => s
 		.fill(0, 0, 0, 0, 20, 272, 1)
 		.poke(126, 20, 1).poke(127, 20, 2).poke(128, 20, 3).poke(129, 20, 4)

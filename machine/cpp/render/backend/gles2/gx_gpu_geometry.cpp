@@ -76,7 +76,7 @@ struct Emitter {
 	GxGpuGeometry& geometry;
 	const u32 rowMask;
 	const bool coherentFetch;
-	GxGpuVramCopyRect writes{};
+	GxGpuDirtyRegions writes{};
 	GxGpuBatchState state{};
 	GxGpuVramCopyRect clip{};
 	GxGpuTextureSource source{};
@@ -84,21 +84,16 @@ struct Emitter {
 
 	u16* admit(const GxGpuVramCopyRect& draw, u32 count, const GxGpuTextureRead& read = {}) {
 		const bool textured = state.material != GxGpuMaterial::Solid;
-		const auto overlaps = [&](u32 x, u32 y, u32 width, u32 height) {
-			return gxGpuVramLogicalAreaOverlapsBounds(x, y, width, height, writes.left, writes.top,
-				writes.right, writes.bottom, state.yAddressWord, rowMask);
-		};
+		const auto damage = GxGpuVramCells::rectangle(draw.left, draw.top, draw.right, draw.bottom, rowMask);
 		// Only sampled destinations need an ordering barrier. Coherent
 		// framebuffer fetch and fixed blending see the preceding fragment.
-		bool barrier = state.renderMode == GxGpuRenderMode::ShaderBlend && !coherentFetch &&
-			overlaps(draw.left, draw.top, draw.right - draw.left, draw.bottom - draw.top);
+		bool barrier = state.renderMode == GxGpuRenderMode::ShaderBlend && !coherentFetch && writes.overlaps(damage);
 		if (textured) {
-			barrier |= overlaps(read.x, read.y, read.width, read.height) ||
-				(read.clutWidth && overlaps(read.clutX, read.clutY, read.clutWidth, 1u));
+			barrier |= writes.overlaps(read.texels()) || (read.clutCount && writes.overlaps(read.palette()));
 			geometry.reads[geometry.primitiveCount] = read;
 		}
-		if (barrier) writes = {};
-		includeGxGpuVramCopyRect(writes, draw);
+		if (barrier) writes.clear();
+		writes.mark(damage);
 
 		GxGpuPrimitiveBatch* batch = geometry.batchCount ? &geometry.batches[geometry.batchCount - 1u] : nullptr;
 		// Keep opaque and transparent passes ordered at overlapping texels.
@@ -153,15 +148,35 @@ struct Emitter {
 		}
 	}
 
+	// Project an inclusive UV interval onto physical cells, not onto a
+	// bounding box. U/V wrap at 256 before E2 replaces individual bits.
+	// Combining the two halves for each replaced bit also handles windows
+	// with holes, independently of sprite length or direction.
+	static u32 textureAxis(i32 low, i32 high, u32 shift, u32 andBits, u32 orBits) {
+		const u32 period = 256u >> shift;
+		const u32 first = (static_cast<u32>(low) & 255u) >> shift;
+		const u32 n = std::min(period, static_cast<u32>((high >> shift) - (low >> shift) + 1));
+		const u32 span = ((1u << n) - 1u) << first;
+		u32 cells = (span | (span >> period)) & ((1u << period) - 1u);
+		constexpr u32 halves[] = {0x5555u, 0x3333u, 0x0f0fu, 0x00ffu};
+		for (u32 mask = (~andBits & 255u) >> shift; mask; mask &= mask - 1u) {
+			const u32 bit = std::countr_zero(mask);
+			cells = (cells | (cells >> (1u << bit))) & halves[bit];
+		}
+		return cells << (orBits >> shift);
+	}
+
 	GxGpuTextureRead textureRead(i32 u0, i32 v0, i32 u1, i32 v1) const {
-		if ((state.textureWindow & 31u) || u0 < 0 || u1 >= 256) { u0 = 0; u1 = 255; }
-		if ((state.textureWindow & (31u << 5u)) || v0 < 0 || v1 >= 256) { v0 = 0; v1 = 255; }
-		const u32 shift = gxGpuTextureWordShift(state.textureMode);
-		const u32 clutWidth = state.textureMode == 0u ? GX_GPU_CLUT_4BIT_WORDS
-			: state.textureMode == 1u ? GX_GPU_CLUT_8BIT_WORDS : 0u;
-		return {static_cast<u16>(source.pageX + (u0 >> shift)), static_cast<u16>(source.pageY + v0),
-			static_cast<u16>((u1 >> shift) - (u0 >> shift) + 1), static_cast<u16>(v1 - v0 + 1),
-			source.clutX, source.clutY, static_cast<u16>(clutWidth)};
+		constexpr u32 shift = GxGpuVramCells::kShift;
+		const u32 window = state.textureWindow;
+		const u32 columns = textureAxis(u0, u1, shift + gxGpuTextureWordShift(state.textureMode),
+			gxGpuTextureWindowAndX(window), gxGpuTextureWindowOrX(window));
+		const u32 rows = textureAxis(v0, v1, shift, gxGpuTextureWindowAndY(window), gxGpuTextureWindowOrY(window));
+		const u32 clutWidth = state.textureMode == GX_GPU_TEXTURE_MODE_PALETTE4 ? GX_GPU_CLUT_4BIT_WORDS
+			: state.textureMode == GX_GPU_TEXTURE_MODE_PALETTE8 ? GX_GPU_CLUT_8BIT_WORDS : 0u;
+		return {std::rotl(static_cast<u64>(columns), source.pageX >> shift), static_cast<u16>(rows),
+			static_cast<u8>((source.pageY & rowMask) >> shift), static_cast<u8>((source.clutY & rowMask) >> shift),
+			static_cast<u8>(source.clutX >> shift), static_cast<u8>(clutWidth >> shift)};
 	}
 
 	void solidRectangle(const GxGpuVramCopyRect& draw, u32 color) {
@@ -341,7 +356,7 @@ void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32
 			auto& batch = batches[batchCount++];
 			batch.state.material = GxGpuMaterial::Transfer;
 			batch.transferIndex = commandIndex;
-			emitter.writes = {};
+			emitter.writes.clear();
 			continue;
 		}
 		const auto* words = commands.words.data() + commands.commandWordStart[commandIndex];

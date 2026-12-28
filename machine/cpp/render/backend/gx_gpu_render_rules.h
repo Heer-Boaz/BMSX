@@ -208,9 +208,9 @@ inline u32 gxGpuVramCopyRunWidth(u32 width, u32 distanceX, bool sameRow) {
 	return sameRow && distanceX != 0u ? std::min(width, std::max(distanceX, GX_GPU_VRAM_COPY_LATCH_WIDTH)) : width;
 }
 
-template <typename State, typename CopyArea>
-inline void submitGxGpuVramCopy(State& gx, const GxGpuCommandStorage& commandBuffer, size_t commandIndex,
-	u32 textureRowMask, CopyArea copyArea) {
+template <typename SelectTarget, typename CopyArea>
+inline void submitGxGpuVramCopy(const GxGpuCommandStorage& commandBuffer, size_t commandIndex,
+	u32 textureRowMask, SelectTarget selectTarget, CopyArea copyArea) {
 	const u32 wordStart = commandBuffer.commandWordStart[commandIndex];
 	const u32 sourceWord = commandBuffer.words[wordStart + 1u];
 	const u32 targetWord = commandBuffer.words[wordStart + 2u];
@@ -224,6 +224,8 @@ inline void submitGxGpuVramCopy(State& gx, const GxGpuCommandStorage& commandBuf
 	const u32 width = gxGpuTransferWidth(sizeWord);
 	const u32 height = gxGpuTransferHeight(sizeWord);
 
+	selectTarget(targetX, targetY, width, height, ext);
+
 	// A GPU dispatch samples one frozen image. Split it only where a later
 	// source depends on an earlier destination, including across X/Y wrap.
 	constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
@@ -234,7 +236,7 @@ inline void submitGxGpuVramCopy(State& gx, const GxGpuCommandStorage& commandBuf
 	const u32 runHeight = distanceY != 0u && overlapX ? distanceY : height;
 	for (u32 y = 0u; y < height; y += runHeight) {
 		for (u32 x = 0u; x < width; x += runWidth) {
-			copyArea(gx, (sourceX + x) & xMask, sourceY + y, (targetX + x) & xMask, targetY + y,
+			copyArea((sourceX + x) & xMask, sourceY + y, (targetX + x) & xMask, targetY + y,
 				std::min(runWidth, width - x), std::min(runHeight, height - y), mask, ext);
 		}
 	}

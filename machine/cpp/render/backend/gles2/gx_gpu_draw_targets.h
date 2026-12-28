@@ -10,8 +10,8 @@ namespace bmsx {
 struct GxGpuBatchState;
 
 // All targets store native RGB5_A1. Each disjoint region owns its words
-// until eviction. Scanout and GPUREAD see the owners directly. Texture
-// and sampled half-blend reads share one view of the demanded VRAM cells.
+// until eviction. Scanout and GPUREAD see the owners directly. Sampling
+// reads the base, resolving only demanded cells still owned by a target.
 class GxGpuDrawTargets {
 public:
 	static constexpr size_t kRegionCount = 2;
@@ -23,11 +23,12 @@ public:
 	static constexpr i32 kViewportExtent = GX_GPU_VERTEX_COORD_PERIOD * 2;
 
 	void initialize(OpenGLES2Backend& backend,
-		GLES2Texture& base, GLuint baseFramebuffer, GLES2Texture& baseSample, GLuint vertices);
+		GLES2Texture& base, GLuint baseFramebuffer, GLuint vertices);
 	void shutdown();
 	void bindOpaque(u32 maskBitMode);
 	void bindHardwareBlend(const GxGpuBatchState& state);
 	void select(const GxGpuVramCopyRect& bounds);
+	void selectCopy(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
 	void markDrawn(const GxGpuVramCopyRect& bounds);
 	void markWritten(const GxGpuVramCopyRect& bounds);
 
@@ -49,8 +50,8 @@ public:
 	void prepareCopy(Transfer& transfer, u32 sourceX, u32 sourceY, u32 x, u32 y, u32 width,
 		u32 height, u32 yAddressWord);
 
-	void synchronizeSource(const GxGpuVramCopyRect& bounds);
-	void synchronizeSourceLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
+	bool hasDirtyTargets() const;
+	void synchronizeSource(GxGpuDirtyRegions& demand);
 	void resolveAll();
 	void replace(bool fromSnapshot);
 	GxGpuVramCopyRect takeSnapshotDamage() { return std::exchange(m_snapshotDirty, {}); }
@@ -75,7 +76,7 @@ private:
 		bool valid = false;
 	};
 	void allocate(Entry& entry, i32 width, i32 height);
-	void materialize(Entry& entry);
+	void materialize(Entry& entry, const GxGpuDirtyRegions* demand = nullptr);
 	void invalidate(const GxGpuVramCopyRect& bounds);
 	template<class Emit>
 	void prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 width, u32 rows,
@@ -85,15 +86,14 @@ private:
 
 	OpenGLES2Backend* m_backend = nullptr;
 	GLES2Texture* m_base = nullptr;
-	GLuint m_baseFramebuffer = 0, m_sampleFramebuffer = 0, m_vertices = 0;
+	GLuint m_baseFramebuffer = 0, m_vertices = 0;
 	GxGpuVramCopyRect m_baseBounds{}, m_snapshotDirty{};
-	GxGpuDirtyRegions m_sourceDirty;
 	std::array<Entry, kRegionCount> m_entries{};
 	GLuint m_copyProgram = 0;
 	GLint m_region = -1;
 	size_t m_current = 0;
 	u64 m_clock = 0, m_revision = 1;
-	u64 m_selections = 0, m_resizes = 0, m_resolves = 0, m_sampleCopies = 0;
+	u64 m_selections = 0, m_resizes = 0, m_resolves = 0;
 };
 
 } // namespace bmsx

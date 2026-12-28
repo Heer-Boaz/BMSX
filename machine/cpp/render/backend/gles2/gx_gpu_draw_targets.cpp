@@ -8,19 +8,15 @@
 namespace bmsx {
 
 void GxGpuDrawTargets::initialize(OpenGLES2Backend& backend,
-	GLES2Texture& base, GLuint baseFramebuffer, GLES2Texture& baseSample, GLuint vertices) {
+	GLES2Texture& base, GLuint baseFramebuffer, GLuint vertices) {
 	m_backend = &backend; m_base = &base; m_baseFramebuffer = baseFramebuffer;
 	m_baseBounds = {0, 0, base.width, base.height};
-	m_sourceDirty.mark(0, 0, base.width, base.height);
 	const GLES2AttributeBinding bindings[]{{0, "a_position"}};
 	m_copyProgram = backend.buildProgram(kGxGpuCacheCopyVertexShader, kGxGpuCacheCopyFragmentShader,
 		"gx_vram_copy", nullptr, bindings);
 	m_region = glGetUniformLocation(m_copyProgram, "u_region");
 	backend.drawState.useProgram(m_copyProgram);
 	glUniform1i(glGetUniformLocation(m_copyProgram, "u_source"), 0);
-	glGenFramebuffers(1, &m_sampleFramebuffer);
-	backend.drawState.bindFramebuffer(m_sampleFramebuffer);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, baseSample.id, 0);
 	m_vertices = vertices;
 	for (auto& entry : m_entries) {
 		glGenTextures(1, &entry.color.id);
@@ -62,14 +58,21 @@ void GxGpuDrawTargets::copy(GLES2Texture& source, GLuint framebuffer,
 	glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
-void GxGpuDrawTargets::materialize(Entry& entry) {
-	entry.dirty.consume(entry.bounds.left, entry.bounds.top, entry.bounds.right, entry.bounds.bottom,
+void GxGpuDrawTargets::materialize(Entry& entry, const GxGpuDirtyRegions* demand) {
+	entry.dirty.consume(demand,
 		[&](i32 left, i32 top, i32 right, i32 bottom) {
 			copy(entry.color, m_baseFramebuffer,
 				left - entry.bounds.left, top - entry.bounds.top, left, top,
 				right - left, bottom - top);
 			++m_resolves;
 		});
+}
+
+static GxGpuVramCopyRect allocationRegion(const GxGpuVramCopyRect& bounds) {
+	// Allocation granularity, not a guest-coordinate conversion. Physical
+	// extents remain within the installed, 64-pixel-aligned storage domain.
+	return {bounds.left & ~63, bounds.top & ~63,
+		(bounds.right + 63) & ~63, (bounds.bottom + 63) & ~63};
 }
 
 void GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds) {
@@ -80,10 +83,7 @@ void GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds) {
 			m_current = i; entry.used = ++m_clock; return;
 		}
 	}
-	// Allocation granularity, not a guest-coordinate conversion. Physical
-	// extents remain within the installed, 64-pixel-aligned storage domain.
-	const GxGpuVramCopyRect region{bounds.left & ~63, bounds.top & ~63,
-		(bounds.right + 63) & ~63, (bounds.bottom + 63) & ~63};
+	const auto region = allocationRegion(bounds);
 	invalidate(region);
 	m_current = !m_entries[0].valid ? 0 : (!m_entries[1].valid ? 1 : (m_entries[0].used <= m_entries[1].used ? 0 : 1));
 	auto& entry = m_entries[m_current];
@@ -95,41 +95,61 @@ void GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds) {
 	++m_revision;
 }
 
+void GxGpuDrawTargets::selectCopy(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord) {
+	// All destination pieces must be resident before latching a source.
+	// Keep the larger gap out of the allocation if both axes wrap: two
+	// physical owners suffice even for four separate corner rectangles.
+	GxGpuVramCopyRect first, last, extent;
+	visitGxGpuVramRects(x, y, width, height, yAddressWord, m_base->height, [&](const auto& rect) {
+		if (!extent.right) first = rect;
+		last = rect;
+		includeGxGpuVramCopyRect(extent, rect);
+	});
+	const auto start = allocationRegion(first), end = allocationRegion(last);
+	const i32 gapX = start.left - end.right, gapY = start.top - end.bottom;
+	if (gapX <= 0 && gapY <= 0) {
+		select(extent);
+		return;
+	}
+	auto a = extent, b = extent;
+	if (gapX * (extent.bottom - extent.top) > gapY * (extent.right - extent.left)) {
+		a.left = first.left;
+		b.right = last.right;
+	} else {
+		a.top = first.top;
+		b.bottom = last.bottom;
+	}
+	// A larger resident covering a but only part of b would be evicted
+	// while selecting b. Replace it first, before either strip is written.
+	for (const auto& entry : m_entries) {
+		if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, a)
+			&& gxGpuPhysicalVramRectsOverlap(entry.bounds, b)) {
+			std::swap(a, b);
+			break;
+		}
+	}
+	select(a);
+	if (!gxGpuPhysicalVramRectContains(bounds(), b)) select(b);
+}
+
 void GxGpuDrawTargets::markWritten(const GxGpuVramCopyRect& bounds) {
 	includeGxGpuVramCopyRect(m_snapshotDirty, bounds);
-	m_sourceDirty.mark(bounds.left, bounds.top, bounds.right, bounds.bottom);
 }
 
 void GxGpuDrawTargets::markDrawn(const GxGpuVramCopyRect& bounds) {
 	markWritten(bounds);
 	auto& entry = m_entries[m_current];
-	entry.dirty.mark(bounds.left, bounds.top, bounds.right, bounds.bottom);
+	entry.dirty.mark(GxGpuVramCells::rectangle(bounds.left, bounds.top, bounds.right, bounds.bottom, m_base->height - 1u));
 }
 
-void GxGpuDrawTargets::synchronizeSource(const GxGpuVramCopyRect& bounds) {
-	// Copy changed cells straight from the owning region. Cache edges align
-	// to whole cells, so the remaining runs all belong to the base texture.
-	for (auto& entry : m_entries) {
-		const auto& region = entry.bounds;
-		if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(region, bounds)) continue;
-		const auto demand = gxGpuPhysicalVramIntersection(region, bounds);
-		m_sourceDirty.consume(demand.left, demand.top, demand.right, demand.bottom,
-			[&](i32 x, i32 y, i32 endX, i32 endY) {
-				copy(entry.color, m_sampleFramebuffer, x - region.left, y - region.top, x, y, endX - x, endY - y);
-				++m_sampleCopies;
-			});
-		if (gxGpuPhysicalVramRectContains(region, bounds)) return;
-	}
-	m_sourceDirty.consume(bounds.left, bounds.top, bounds.right, bounds.bottom,
-		[&](i32 x, i32 y, i32 endX, i32 endY) {
-			copy(*m_base, m_sampleFramebuffer, x, y, x, y, endX - x, endY - y);
-			++m_sampleCopies;
-		});
+bool GxGpuDrawTargets::hasDirtyTargets() const {
+	for (const auto& entry : m_entries) if (!entry.dirty.empty()) return true;
+	return false;
 }
 
-void GxGpuDrawTargets::synchronizeSourceLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord) {
-	visitGxGpuVramRects(x, y, width, height, yAddressWord, m_base->height,
-		[&](const GxGpuVramCopyRect& region) { synchronizeSource(region); });
+void GxGpuDrawTargets::synchronizeSource(GxGpuDirtyRegions& demand) {
+	for (auto& entry : m_entries) if (entry.valid) materialize(entry, &demand);
+	demand.clear();
 }
 
 void GxGpuDrawTargets::invalidate(const GxGpuVramCopyRect& bounds) {
@@ -147,7 +167,6 @@ void GxGpuDrawTargets::resolveAll() {
 
 void GxGpuDrawTargets::replace(bool fromSnapshot) {
 	for (auto& entry : m_entries) { entry.valid = false; entry.dirty.clear(); }
-	m_sourceDirty.mark(0, 0, m_base->width, m_base->height);
 	m_snapshotDirty = fromSnapshot ? GxGpuVramCopyRect{} : m_baseBounds;
 	++m_revision;
 }
@@ -225,13 +244,12 @@ void GxGpuDrawTargets::bindHardwareBlend(const GxGpuBatchState& state) {
 
 void GxGpuDrawTargets::shutdown() {
 	glDeleteProgram(m_copyProgram);
-	glDeleteFramebuffers(1, &m_sampleFramebuffer);
 	m_backend->drawState.invalidate();
 	m_backend->invalidateTextureBindingCache();
 	if (m_backend->profilesGxUploads()) std::fprintf(stderr,
-		"[gx-cache] selections=%llu resizes=%llu resolves=%llu sample_copies=%llu\n",
+		"[gx-cache] selections=%llu resizes=%llu resolves=%llu\n",
 		static_cast<unsigned long long>(m_selections), static_cast<unsigned long long>(m_resizes),
-		static_cast<unsigned long long>(m_resolves), static_cast<unsigned long long>(m_sampleCopies));
+		static_cast<unsigned long long>(m_resolves));
 	for (auto& entry : m_entries) {
 		glDeleteTextures(1, &entry.color.id);
 		glDeleteFramebuffers(1, &entry.framebuffer);
