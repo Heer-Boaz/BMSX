@@ -105,7 +105,6 @@ export interface PointerInputHandler extends InputHandler {
 }
 
 export interface GamepadInputHandler extends InputHandler {
-	get gamepadIndex(): number;
 	writeInputControllerPadSnapshot(snapshot: InputControllerPadSnapshot): void;
 	applyVibrationEffect(durationMs: number, intensity: number): void;
 	get supportsVibrationEffect(): boolean;

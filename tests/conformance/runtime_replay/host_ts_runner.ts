@@ -221,24 +221,54 @@ async function main(): Promise<void> {
 	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'cancel returns to the root page');
 	snapshot('options');
 
-	// A pad that moves to another player while it holds the direction must not move back by itself.
-	const firstPad = input.getPlayerInput(1).inputHandlers.gamepad;
+	// The controls page lists every device below its player; left and right move a device to another player.
 	input.connectInputDevice({ id: 'gamepad:1', kind: 'gamepad', gamepadIndex: 1, label: 'SECOND PAD', vibrationInitialization: null, supportsVibration: false, setVibration() {} });
-	await press('down');
-	const portRevision = input.controllerPortRevision;
+	const devicePlayers = () => input.playerDevices.map(device => device.playerIndex);
+	const openControls = async () => { await press('down'); await press('right'); };
+	assert.deepEqual(devicePlayers(), [1, 1, 2], 'the first pad joins the keyboard at player 1, the next pad takes a free player');
+	await openControls(); snapshot('controls');
+	await press('down'); await press('down');
 	const heldId = pressId++;
 	input.inputButton('gamepad:0', 'right', true, 1, clock.now() + 1, heldId);
 	for (let count = 0; count < 40; count += 1) await frame();
 	input.inputButton('gamepad:0', 'right', false, 0, clock.now() + 1, heldId);
 	await frame();
-	assert.equal(input.controllerPortRevision, portRevision + 1, 'a held direction changes the player device once');
-	assert.equal(input.getPlayerInput(2).inputHandlers.gamepad, firstPad);
+	assert.deepEqual(devicePlayers(), [1, 2, 2], 'a pad that holds the direction moves itself once');
 	await press('left');
-	assert.equal(input.getPlayerInput(1).inputHandlers.gamepad, firstPad, 'the next press changes it again');
+	assert.deepEqual(devicePlayers(), [1, 1, 2], 'the moved pad still works the menu, and the selection followed it');
+	await press('down'); await press('down'); await press('left');
+	assert.deepEqual(devicePlayers(), [1, 1, 1], 'one player can have the keyboard and two pads');
+	snapshot('controls-shared');
+	await tapKeys('F10');
+
+	const pads = () => {
+		input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext.Normal);
+		return guestInput.pads.map(pad => pad.buttons);
+	};
+	const button = (pad: number, code: string, down: boolean) => input.inputButton(`gamepad:${pad}`, code, down, +down, clock.now() + 1, pressId++);
+	const A = 1 << InputControllerGamepadButtonBit.A;
+	button(0, 'a', true); button(1, 'a', true); await frame();
+	assert.deepEqual(pads(), [A, 0, 0, 0], 'both pads play for player 1');
+	button(0, 'a', false); await frame();
+	assert.deepEqual(pads(), [A, 0, 0, 0], 'a button stays down while the other pad holds it');
+	button(1, 'a', false); await frame();
+	assert.deepEqual(pads(), [0, 0, 0, 0]);
+	input.inputAxis2('gamepad:0', 'ls', -0.5, 0, clock.now() + 1);
+	input.inputAxis2('gamepad:1', 'ls', 0.125, 0, clock.now() + 1);
+	await frame(); pads();
+	assert.equal(guestInput.pads[0].axesQ16[InputControllerGamepadAxis.LeftX] | 0, -FIX16_ONE / 2, 'the stick that is pushed furthest counts');
+	input.inputAxis2('gamepad:0', 'ls', 0, 0, clock.now() + 1);
+	input.inputAxis2('gamepad:1', 'ls', 0, 0, clock.now() + 1);
+	button(0, 'a', true); button(1, 'b', true); await frame();
+	input.disconnectInputDevice('gamepad:1'); await frame();
+	assert.deepEqual(pads(), [A, 0, 0, 0], 'a pad that is unplugged takes only its own buttons with it');
+	button(0, 'a', false); await frame();
 
 	// The keyboard can play for player 3, who has no pad, while the host keeps its keys.
-	for (let count = 0; count < 4; count += 1) await press('down');
-	await press('right'); await press('right');
+	await tapKeys('F10');
+	await openControls();
+	await press('down'); await press('right'); await press('right');
+	assert.deepEqual(devicePlayers(), [3, 1]);
 	await tapKeys('F10');
 	assert.equal(menu.executionMode, HostMenuExecution.Live, 'F10 closes the menu');
 	const playerKeysId = pressId++;
@@ -256,11 +286,12 @@ async function main(): Promise<void> {
 	await frame();
 	await tapKeys('F10');
 	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'the keyboard of another player still opens the menu');
-	for (let count = 0; count < 5; count += 1) await press('down');
+	await openControls();
+	for (let count = 0; count < 4; count += 1) await press('down');
 	await press('left'); await press('left');
+	assert.deepEqual(devicePlayers(), [1, 1]);
 	await tapKeys('F10');
 	assert.equal(menu.executionMode, HostMenuExecution.Live);
-	input.disconnectInputDevice('gamepad:1');
 	await assertOptionsPause();
 	for (let count = 0; count < 75 && runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK) === 0; count += 1) await frame();
 	assert.equal(runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK), 1 << 4);

@@ -2,7 +2,6 @@ import { Input } from './manager';
 import { ButtonRepeat } from './button_repeat';
 import { INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT, InputControllerGamepadAxis, InputControllerGamepadButtonBit } from 'bmsx-machine/machine/devices/input/contracts';
 import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
-import type { GamepadInput } from './gamepad';
 import type { KeyInputEvent } from './text';
 
 export const enum HostUiInputSource { None = 0, Keyboard = 1, Gamepad = 2, LeftStick = 4, Pointer = 8 }
@@ -45,7 +44,7 @@ export class HostUiInput {
 	private readonly blocked = new Uint32Array(SOURCE_COUNT);
 	private readonly pressedEdges = new Uint32Array(SOURCE_COUNT);
 	private readonly repeatEdges = new Uint32Array(SOURCE_COUNT);
-	private readonly gamepads = new Array<GamepadInput | null>(SOURCE_COUNT).fill(null);
+	private playerDeviceRevision = 0;
 	private readonly repeats: ButtonRepeat[] = Array.from({ length: SOURCE_COUNT * BUTTON_COUNT }, () => new ButtonRepeat());
 
 	public constructor(private readonly input: Input, private readonly presenter: VideoPresenter) {}
@@ -96,15 +95,17 @@ export class HostUiInput {
 			}
 		}
 		this.updateButtons(0, keyboardButtons, currentTimeMs, clock.frameDurationMs, clock.pollFrame);
+		if (this.playerDeviceRevision !== this.input.playerDeviceRevision) {
+			// A pad that moves to another player keeps its held buttons; they are not presses there.
+			this.playerDeviceRevision = this.input.playerDeviceRevision;
+			let held = 0;
+			for (let player = 1; player < SOURCE_COUNT; player += 1) held |= this.buttons[player];
+			for (let player = 1; player < SOURCE_COUNT; player += 1) this.blocked[player] |= held;
+		}
 		for (let player = 1; player < SOURCE_COUNT; player += 1) {
 			const gamepad = this.input.getPlayerInput(player).inputHandlers.gamepad;
-			if (gamepad !== this.gamepads[player]) {
-				// A pad that moves to another player keeps its held buttons; they are not presses there.
-				this.gamepads[player] = gamepad;
-				this.blocked[player] = ALL_BUTTONS;
-			}
 			let buttons = 0;
-			if ((this.sources & HostUiInputSource.Gamepad) !== 0 && gamepad !== null) {
+			if ((this.sources & HostUiInputSource.Gamepad) !== 0) {
 				buttons = gamepad.physicalGamepadButtonsWord();
 				if ((this.sources & HostUiInputSource.LeftStick) !== 0) {
 					const x = gamepad.physicalGamepadAxisWord(InputControllerGamepadAxis.LeftX) | 0;
@@ -192,7 +193,6 @@ export class HostUiInput {
 		if ((leaving & HostUiInputSource.Gamepad) !== 0) {
 			for (let player = 0; player < Input.PLAYERS_MAX; player += 1) {
 				const gamepad = this.input.getPlayerInput(player + 1).inputHandlers.gamepad;
-				if (gamepad === null) continue;
 				this.exitCapturedGamepadButtons[player] |= gamepad.physicalGamepadButtonsWord();
 				if (this.exitCapturedGamepadButtons[player] !== 0) this.exitCapturedSources |= HostUiInputSource.Gamepad;
 			}
@@ -219,11 +219,11 @@ export class HostUiInput {
 			for (let player = 0; player < Input.PLAYERS_MAX; player += 1) {
 				if (this.exitCapturedGamepadButtons[player] === 0) continue;
 				const gamepad = this.input.getPlayerInput(player + 1).inputHandlers.gamepad;
-				this.exitCapturedGamepadButtons[player] &= gamepad === null ? 0 : gamepad.physicalGamepadButtonsWord();
+				this.exitCapturedGamepadButtons[player] &= gamepad.physicalGamepadButtonsWord();
 				const buttons = this.exitCapturedGamepadButtons[player];
 				retained |= buttons;
 				if ((this.sources & HostUiInputSource.Gamepad) !== 0) continue;
-				if (buttons !== 0) gamepad!.consumeGamepadButtons(buttons);
+				if (buttons !== 0) gamepad.consumeGamepadButtons(buttons);
 			}
 			if (retained === 0) this.exitCapturedSources &= ~HostUiInputSource.Gamepad;
 		}
@@ -249,7 +249,7 @@ export class HostUiInput {
 
 	private consumeSources(sources: HostUiInputSource, keyboardButtons: number): void {
 		if ((sources & HostUiInputSource.Gamepad) !== 0) {
-			for (let player = 1; player < SOURCE_COUNT; player += 1) this.input.getPlayerInput(player).inputHandlers.gamepad?.consumeAllInput();
+			for (let player = 1; player < SOURCE_COUNT; player += 1) this.input.getPlayerInput(player).inputHandlers.gamepad.consumeAllInput();
 		}
 		if ((sources & HostUiInputSource.Keyboard) !== 0) {
 			const keyboard = this.input.getPlayerInput(1).inputHandlers.keyboard!;

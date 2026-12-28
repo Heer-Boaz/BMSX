@@ -79,9 +79,6 @@ export function handleBehaviorLensGamepadInput(
 ): boolean {
 	const view = input.view;
 	const gamepad = playerInput.inputHandlers.gamepad;
-	if (gamepad === null) {
-		return false;
-	}
 	if (playerInput.controlButtonRepeatEdge('up', 'gamepad')) {
 		gamepad.consumeButton('up');
 		controller.executeNavigation(group, input, view.presentation.kind === 'state-graph' ? 'previous' : 'up');

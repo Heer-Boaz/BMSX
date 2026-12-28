@@ -79,9 +79,6 @@ export function handleScenarioLabGamepadInput(
 	commands: IdeCommandController,
 ): boolean {
 	const gamepad = playerInput.inputHandlers.gamepad;
-	if (gamepad === null) {
-		return false;
-	}
 	for (let index = 0; index < scenarioLabGamepadNavigationBindings.length; index += 1) {
 		const binding = scenarioLabGamepadNavigationBindings[index];
 		if (playerInput.controlButtonRepeatEdge(binding.button, 'gamepad')) {

@@ -365,7 +365,6 @@ export class WorkbenchPropertyInspector<Element extends InspectedProperty> imple
 
 	private handleGamepad(input: PlayerInput): boolean {
 		const gamepad = input.inputHandlers.gamepad;
-		if (gamepad === null) return false;
 		const back = gamepad.getButtonState('b');
 		if (back.justpressed && !back.consumed) { gamepad.consumeButton('b'); this.close(); return true; }
 		for (const button of PAD_NAVIGATION) if (input.controlButtonRepeatEdge(button, 'gamepad')) {

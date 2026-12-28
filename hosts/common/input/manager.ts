@@ -1,4 +1,4 @@
-import { GamepadInput } from './gamepad';
+import { GamepadSource } from './gamepad';
 import type {
 	ButtonId,
 	ButtonState,
@@ -82,28 +82,31 @@ export function makeButtonState(partialState?: Partial<ButtonState>): ButtonStat
 	return { pressed, justpressed, justreleased, waspressed, wasreleased, repeatpressed, repeatcount, consumed, presstime, timestamp, pressedAtMs, releasedAtMs, pressId, value, value2d };
 }
 
+/** A device that plays for one player. A player can have several; every connected one has a player. */
+export type PlayerDevice = {
+	readonly label: string;
+	/** Null for the keyboard, which the host keeps reading itself. */
+	readonly gamepad: GamepadSource | null;
+	playerIndex: number;
+};
+
 type GamepadDeviceBinding = {
-	handler: GamepadInput;
 	source: 'gamepad';
-	assignedPlayer: number | null;
-	device: GamepadDevice;
+	playerDevice: PlayerDevice & { readonly gamepad: GamepadSource };
 };
 
 type KeyboardDeviceBinding = {
 	handler: KeyboardInput;
 	source: 'keyboard';
-	assignedPlayer: number;
 	deviceId: string;
 };
 
-type DeviceBinding =
-	| KeyboardDeviceBinding
-	| {
-		handler: PointerInput;
-		source: 'pointer';
-		assignedPlayer: number;
-	}
-	| GamepadDeviceBinding;
+type PointerDeviceBinding = {
+	handler: PointerInput;
+	source: 'pointer';
+};
+
+type DeviceBinding = KeyboardDeviceBinding | PointerDeviceBinding | GamepadDeviceBinding;
 
 /**
  * Represents the Input class, which manages player inputs and gamepad assignments.
@@ -131,20 +134,21 @@ export class Input implements InputControllerInputSource, InputEventSink {
 	private playerInputs: PlayerInput[] = [];
 
 	private readonly deviceBindings = new Map<string, DeviceBinding>();
-	private readonly deviceBindingList: DeviceBinding[] = [];
 	private readonly keyboardInput: KeyboardInput;
 	private editingInput: TextInputHost | undefined;
 	private foregroundInput: HostUiInput | undefined;
 	private foregroundExclusive = false;
 	private readonly editingInputListeners = new Set<() => void>();
 	private readonly inputControllerPointerHandlers: PointerInput[] = [];
-	public readonly connectedGamepads: GamepadInput[] = [];
-	public controllerPortRevision = 0;
 	/**
 	 * The player that the physical keyboard plays in the guest. Player 1 owns the console's keyboard;
 	 * for another player the keys drive that player's pad. Host controls keep reading the keyboard itself.
 	 */
-	public keyboardPlayerIndex = Input.DEFAULT_KEYBOARD_PLAYER_INDEX;
+	private readonly keyboardDevice: PlayerDevice = { label: 'KEYBOARD', gamepad: null, playerIndex: Input.DEFAULT_KEYBOARD_PLAYER_INDEX };
+	/** Every device that plays, in the order of connection. */
+	public readonly playerDevices: PlayerDevice[] = [this.keyboardDevice];
+	/** Changes when a player device comes, goes or moves to another player. */
+	public playerDeviceRevision = 0;
 	public readonly gamepadPortRemaps: readonly GamepadPortRemap[] = [
 		new GamepadPortRemap(),
 		new GamepadPortRemap(),
@@ -195,20 +199,23 @@ export class Input implements InputControllerInputSource, InputEventSink {
 	public resetInput(deviceId?: string): void {
 		if (deviceId !== undefined) {
 			const binding = this.deviceBindings.get(deviceId)!;
-			if (binding.assignedPlayer !== null && binding.source !== 'pointer') {
-				this.globalShortcuts.cancelControlShortcutSource(binding.assignedPlayer,
-					binding.source === 'keyboard' ? ControlSource.Keyboard : ControlSource.Gamepad);
-			}
-			if (binding.source === 'keyboard') {
-				this.editingInput?.cancelInput();
-				binding.handler.disconnectSource(binding.deviceId);
-			}
-			else {
-				binding.handler.reset();
-				if (binding.source === 'pointer') {
+			switch (binding.source) {
+				case 'keyboard':
+					this.globalShortcuts.cancelControlShortcutSource(Input.DEFAULT_KEYBOARD_PLAYER_INDEX, ControlSource.Keyboard);
+					this.editingInput?.cancelInput();
+					binding.handler.disconnectSource(binding.deviceId);
+					break;
+				case 'gamepad': {
+					const { playerIndex, gamepad } = binding.playerDevice;
+					this.globalShortcuts.cancelControlShortcutSource(playerIndex, ControlSource.Gamepad);
+					this.getPlayerInput(playerIndex).inputHandlers.gamepad.resetSource(gamepad);
+					break;
+				}
+				case 'pointer':
+					binding.handler.reset();
 					for (const recipient of this.inputRecipients) recipient.pointerContribution.cancel();
 					this.editingInput?.cancelPointerInput();
-				}
+					break;
 			}
 			return;
 		}
@@ -221,11 +228,6 @@ export class Input implements InputControllerInputSource, InputEventSink {
 			if (!player) continue;
 			player.reset();
 		}
-		for (let i = 0; i < this.deviceBindingList.length; i += 1) {
-			const binding = this.deviceBindingList[i];
-			if (binding.assignedPlayer) continue;
-			binding.handler.reset();
-		}
 		for (const recipient of this.inputRecipients) recipient.pointerContribution.cancel();
 		// A lost source is already all-up when the editing owner ends its route.
 		// Unlike a foreground takeover, it leaves no physical hold to drain.
@@ -233,8 +235,8 @@ export class Input implements InputControllerInputSource, InputEventSink {
 	}
 
 	public cancelPointerButtons(deviceId: string, buttons: number, timestamp: number): void {
-		const pointer = this.deviceBindings.get(deviceId)!.handler as PointerInput;
-		pointer.cancelButtons(buttons, timestamp);
+		const binding = this.deviceBindings.get(deviceId) as PointerDeviceBinding;
+		binding.handler.cancelButtons(buttons, timestamp);
 	}
 
 	private hostSupervisorRequestLine = false;
@@ -332,7 +334,7 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		startingGamepadIndex: number,
 	) {
 		for (let index = 0; index < Input.PLAYERS_MAX; index += 1) {
-			this.playerInputs[index] = new PlayerInput(index + 1, this.frameDurationMs);
+			this.playerInputs[index] = new PlayerInput(index + 1, this.frameDurationMs, this.clock);
 		}
 		this.globalShortcuts = new GlobalShortcutRegistry(this);
 		const defaultPlayerIndex = Input.DEFAULT_KEYBOARD_PLAYER_INDEX;
@@ -350,11 +352,8 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		const pointer = new PointerInput(this.clock, 'pointer:0');
 		player.inputHandlers['keyboard'] = keyboard;
 		player.inputHandlers['pointer'] = pointer;
-		const keyboardBinding: DeviceBinding = { handler: keyboard, source: 'keyboard', assignedPlayer: defaultPlayerIndex, deviceId: 'keyboard:0' };
-		const pointerBinding: DeviceBinding = { handler: pointer, source: 'pointer', assignedPlayer: defaultPlayerIndex };
-		this.deviceBindings.set('keyboard:0', keyboardBinding);
-		this.deviceBindings.set('pointer:0', pointerBinding);
-		this.deviceBindingList.push(keyboardBinding, pointerBinding);
+		this.deviceBindings.set('keyboard:0', { handler: keyboard, source: 'keyboard', deviceId: 'keyboard:0' });
+		this.deviceBindings.set('pointer:0', { handler: pointer, source: 'pointer' });
 		this.inputControllerPointerHandlers.push(pointer);
 		const devices = inputSource.devices();
 		if (startingGamepadIndex >= 0) {
@@ -537,15 +536,22 @@ export class Input implements InputControllerInputSource, InputEventSink {
 			case 'pointer':
 				binding.handler.ingestButton(code, down, value, timestamp, pressId);
 				break;
-			case 'gamepad':
-				binding.handler.ingestButton(code, down, value, timestamp, pressId);
+			case 'gamepad': {
+				const { playerIndex, gamepad } = binding.playerDevice;
+				this.getPlayerInput(playerIndex).inputHandlers.gamepad.ingestButton(gamepad, code, down, value, timestamp, pressId);
 				break;
+			}
 		}
 	}
 
 	private routeAxis1(binding: DeviceBinding, code: string, x: number, timestamp: number): void {
-		if (binding.source === 'pointer' || binding.source === 'gamepad') {
+		if (binding.source === 'pointer') {
 			binding.handler.ingestAxis1(code, x, timestamp);
+			return;
+		}
+		if (binding.source === 'gamepad') {
+			const { playerIndex, gamepad } = binding.playerDevice;
+			this.getPlayerInput(playerIndex).inputHandlers.gamepad.ingestAxis1(gamepad, code as 'lt' | 'rt', x, timestamp);
 		}
 	}
 
@@ -555,7 +561,8 @@ export class Input implements InputControllerInputSource, InputEventSink {
 			return;
 		}
 		if (binding.source === 'gamepad') {
-			binding.handler.ingestAxis2(code, x, y, timestamp);
+			const { playerIndex, gamepad } = binding.playerDevice;
+			this.getPlayerInput(playerIndex).inputHandlers.gamepad.ingestAxis2(gamepad, code as 'ls' | 'rs', x, y, timestamp);
 		}
 	}
 
@@ -563,47 +570,26 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		if (this.deviceBindings.has(device.id)) {
 			return;
 		}
-		const defaultPlayerIndex = Input.DEFAULT_KEYBOARD_PLAYER_INDEX;
-		if (device.kind === 'gamepad') {
-			const handler = new GamepadInput(
-				this.clock,
-				device.id,
-				device,
-			);
-			const binding: GamepadDeviceBinding = { handler, source: 'gamepad', assignedPlayer: null, device };
-			this.deviceBindings.set(device.id, binding);
-			this.deviceBindingList.push(binding);
-			this.connectedGamepads.push(handler);
-			if (device.vibrationInitialization) {
-				this.pendingVibrationDevices.push(device);
-			}
-			let assigned = false;
-			for (let index = 0; index < this.playerInputs.length; index += 1) {
-				if (this.playerInputs[index].inputHandlers.gamepad === null) {
-					this.assignGamepadToPlayer(handler, index + 1);
-					assigned = true;
-					break;
-				}
-			}
-			if (!assigned) {
-				this.controllerPortRevision += 1;
-			}
-			return;
-		}
 		switch (device.kind) {
-			case 'keyboard': {
-				const handler = this.keyboardInput;
-				const binding: DeviceBinding = { handler, source: 'keyboard', assignedPlayer: defaultPlayerIndex, deviceId: device.id };
-				this.deviceBindings.set(device.id, binding);
-				this.deviceBindingList.push(binding);
+			case 'gamepad': {
+				const free = this.playerInputs.findIndex(player => !player.inputHandlers.gamepad.connected);
+				const playerDevice = { label: device.label, gamepad: new GamepadSource(device), playerIndex: free < 0 ? Input.PLAYERS_MAX : free + 1 };
+				this.deviceBindings.set(device.id, { source: 'gamepad', playerDevice });
+				this.playerDevices.push(playerDevice);
+				this.getPlayerInput(playerDevice.playerIndex).inputHandlers.gamepad.attach(playerDevice.gamepad);
+				if (device.vibrationInitialization) {
+					this.pendingVibrationDevices.push(device);
+				}
+				this.playerDeviceRevision += 1;
 				return;
 			}
+			case 'keyboard':
+				this.deviceBindings.set(device.id, { handler: this.keyboardInput, source: 'keyboard', deviceId: device.id });
+				return;
 			case 'pointer':
 			case 'touch': {
 				const handler = new PointerInput(this.clock, device.id);
-				const binding: DeviceBinding = { handler, source: 'pointer', assignedPlayer: defaultPlayerIndex };
-				this.deviceBindings.set(device.id, binding);
-				this.deviceBindingList.push(binding);
+				this.deviceBindings.set(device.id, { handler, source: 'pointer' });
 				this.inputControllerPointerHandlers.push(handler);
 				return;
 			}
@@ -615,50 +601,27 @@ export class Input implements InputControllerInputSource, InputEventSink {
 	public disconnectInputDevice(deviceId: string): void {
 		const binding = this.deviceBindings.get(deviceId);
 		if (!binding) return;
-		if (binding.assignedPlayer !== null && binding.source !== 'pointer') {
-			this.globalShortcuts.cancelControlShortcutSource(binding.assignedPlayer,
-				binding.source === 'keyboard' ? ControlSource.Keyboard : ControlSource.Gamepad);
-		}
-		let vacatedPlayer = 0;
-		if (binding.source === 'gamepad') {
-			if (binding.assignedPlayer) {
-				vacatedPlayer = binding.assignedPlayer;
-				this.getPlayerInput(binding.assignedPlayer).setGamepad(null);
-			}
-			const vibrationIndex = this.pendingVibrationDevices.indexOf(binding.device);
-			if (vibrationIndex >= 0) {
-				this.pendingVibrationDevices.splice(vibrationIndex, 1);
-			}
-		}
-		if (binding.source === 'keyboard') {
-			binding.handler.disconnectSource(binding.deviceId);
-		} else {
-			binding.handler.reset();
-		}
 		this.deviceBindings.delete(deviceId);
-		const bindingIndex = this.deviceBindingList.indexOf(binding);
-		this.deviceBindingList.splice(bindingIndex, 1);
-		if (binding.source === 'gamepad') {
-			const gamepadIndex = this.connectedGamepads.indexOf(binding.handler);
-			this.connectedGamepads.splice(gamepadIndex, 1);
-		}
-		if (binding.source === 'pointer') {
-			const handlerIndex = this.inputControllerPointerHandlers.indexOf(binding.handler);
-			this.inputControllerPointerHandlers.splice(handlerIndex, 1);
-		}
-		let reassigned = false;
-		if (vacatedPlayer !== 0) {
-			for (let index = 0; index < this.deviceBindingList.length; index += 1) {
-				const waiting = this.deviceBindingList[index];
-				if (waiting.source === 'gamepad' && waiting.assignedPlayer === null) {
-					this.assignGamepadToPlayer(waiting.handler, vacatedPlayer);
-					reassigned = true;
-					break;
+		switch (binding.source) {
+			case 'keyboard':
+				this.globalShortcuts.cancelControlShortcutSource(Input.DEFAULT_KEYBOARD_PLAYER_INDEX, ControlSource.Keyboard);
+				binding.handler.disconnectSource(binding.deviceId);
+				return;
+			case 'gamepad': {
+				const { playerDevice } = binding;
+				this.detachGamepad(playerDevice.gamepad, playerDevice.playerIndex);
+				this.playerDevices.splice(this.playerDevices.indexOf(playerDevice), 1);
+				const vibrationIndex = this.pendingVibrationDevices.indexOf(playerDevice.gamepad.device);
+				if (vibrationIndex >= 0) {
+					this.pendingVibrationDevices.splice(vibrationIndex, 1);
 				}
+				this.playerDeviceRevision += 1;
+				return;
 			}
-		}
-		if (binding.source === 'gamepad' && !reassigned) {
-			this.controllerPortRevision += 1;
+			case 'pointer':
+				binding.handler.reset();
+				this.inputControllerPointerHandlers.splice(this.inputControllerPointerHandlers.indexOf(binding.handler), 1);
+				return;
 		}
 	}
 
@@ -724,8 +687,9 @@ export class Input implements InputControllerInputSource, InputEventSink {
 			this.samplePadSnapshot(pad, snapshot, captured);
 		}
 		// The supervisor's terminal always types on the keyboard.
-		if (!captured && !supervisor && this.keyboardPlayerIndex !== Input.DEFAULT_KEYBOARD_PLAYER_INDEX) {
-			this.keyboardInput.writeInputControllerPadPlay(snapshot.keyWords, snapshot.pads[this.keyboardPlayerIndex - 1]);
+		const keyboardPlayerIndex = this.keyboardDevice.playerIndex;
+		if (!captured && !supervisor && keyboardPlayerIndex !== Input.DEFAULT_KEYBOARD_PLAYER_INDEX) {
+			this.keyboardInput.writeInputControllerPadPlay(snapshot.keyWords, snapshot.pads[keyboardPlayerIndex - 1]);
 		}
 	}
 
@@ -743,8 +707,7 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		for (let axis = 0; axis < INPUT_CONTROLLER_PAD_AXIS_COUNT; axis += 1) {
 			padSnapshot.axesQ16[axis] = 0;
 		}
-		const handler = this.playerInputs[pad].inputHandlers['gamepad'];
-		if (!handler) return;
+		const handler = this.playerInputs[pad].inputHandlers.gamepad;
 		if (handler.supportsVibrationEffect) {
 			snapshot.rumbleSupportMask = (snapshot.rumbleSupportMask | (1 << pad)) >>> 0;
 		}
@@ -764,26 +727,22 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		return this.globalShortcuts;
 	}
 
-	public assignGamepadToPlayer(gamepad: GamepadInput, playerIndex: number): void {
-		const binding = this.deviceBindings.get(gamepad.deviceId)! as GamepadDeviceBinding;
-		if (binding.assignedPlayer === playerIndex) {
-			return;
+	public movePlayerDevice(device: PlayerDevice, playerIndex: number): void {
+		if (device.gamepad !== null) {
+			this.detachGamepad(device.gamepad, device.playerIndex);
+			this.globalShortcuts.cancelControlShortcutSource(playerIndex, ControlSource.Gamepad);
+			const target = this.getPlayerInput(playerIndex);
+			target.inputHandlers.gamepad.attach(device.gamepad);
+			target.resetGamepadRepeats();
 		}
-		const target = this.getPlayerInput(playerIndex);
-		const displaced = target.inputHandlers.gamepad;
-		const sourcePlayer = binding.assignedPlayer;
+		device.playerIndex = playerIndex;
+		this.playerDeviceRevision += 1;
+	}
+
+	private detachGamepad(gamepad: GamepadSource, playerIndex: number): void {
 		this.globalShortcuts.cancelControlShortcutSource(playerIndex, ControlSource.Gamepad);
-		if (sourcePlayer !== null) {
-			this.globalShortcuts.cancelControlShortcutSource(sourcePlayer, ControlSource.Gamepad);
-			this.getPlayerInput(sourcePlayer).setGamepad(displaced);
-		} else if (displaced !== null) {
-			this.deviceBindings.get(displaced.deviceId)!.assignedPlayer = null;
-		}
-		if (displaced !== null && sourcePlayer !== null) {
-			this.deviceBindings.get(displaced.deviceId)!.assignedPlayer = sourcePlayer;
-		}
-		target.setGamepad(gamepad);
-		binding.assignedPlayer = playerIndex;
-		this.controllerPortRevision += 1;
+		const player = this.getPlayerInput(playerIndex);
+		player.inputHandlers.gamepad.detach(gamepad);
+		player.resetGamepadRepeats();
 	}
 }

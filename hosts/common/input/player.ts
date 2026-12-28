@@ -7,9 +7,10 @@ import {
 	type ButtonState,
 	type InputHandlerSource,
 } from './models';
-import type { GamepadInput } from './gamepad';
+import { GamepadInput } from './gamepad';
 import type { KeyboardInput } from './keyboard';
 import type { PointerInput } from './pointer';
+import type { HostClock } from '../clock';
 
 type ControlInputSource = 'keyboard' | 'gamepad';
 
@@ -21,15 +22,11 @@ type ControlInputSource = 'keyboard' | 'gamepad';
 export class PlayerInput {
 	public frameDurationMs = 1000 / 60;
 
-	/** Input handlers keyed by source (keyboard / gamepad / pointer), or null if unbound. */
-	public inputHandlers: {
+	/** Input handlers keyed by source. The host reads its keyboard and pointer at player 1, whoever they play for. */
+	public readonly inputHandlers: {
 		keyboard: KeyboardInput | null;
-		gamepad: GamepadInput | null;
+		readonly gamepad: GamepadInput;
 		pointer: PointerInput | null;
-	} = {
-		keyboard: null,
-		gamepad: null,
-		pointer: null,
 	};
 
 	private readonly rawActionRepeatRecords: { [source in InputHandlerSource]: Map<ButtonId, ButtonRepeat> } = {
@@ -46,10 +43,7 @@ export class PlayerInput {
 	private frameCounter = 0;
 
 	public applyInputControllerVibrationEffect(durationMs: number, intensity: number): void {
-		const gamepad = this.inputHandlers.gamepad;
-		if (gamepad?.supportsVibrationEffect) {
-			gamepad.applyVibrationEffect(durationMs, intensity);
-		}
+		this.inputHandlers.gamepad.applyVibrationEffect(durationMs, intensity);
 	}
 
 	public get modifiers(): KeyModifier {
@@ -126,8 +120,7 @@ export class PlayerInput {
 		this.controlRepeatRecords.gamepad.clear();
 	}
 
-	public setGamepad(gamepadInput: GamepadInput | null): void {
-		this.inputHandlers['gamepad'] = gamepadInput;
+	public resetGamepadRepeats(): void {
 		this.rawActionRepeatRecords.gamepad.clear();
 		this.controlRepeatRecords.gamepad.clear();
 	}
@@ -154,8 +147,9 @@ export class PlayerInput {
 		return record;
 	}
 
-	public constructor(public playerIndex: number, frameDurationMs: number) {
+	public constructor(public playerIndex: number, frameDurationMs: number, clock: HostClock) {
 		this.frameDurationMs = frameDurationMs;
+		this.inputHandlers = { keyboard: null, gamepad: new GamepadInput(clock), pointer: null };
 		this.reset();
 	}
 
