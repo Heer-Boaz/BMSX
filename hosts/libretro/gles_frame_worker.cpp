@@ -205,7 +205,7 @@ bool GlesFrameWorker::run(f64 deltaTime) {
 	m_work = Work::Frame;
 	m_hostDeltaMs = deltaTime * 1000.0;
 	m_overlayPresent = m_overlayMenu.livePresentationRequired(m_presenter);
-	m_captureUsage = m_presenter.showResourceUsageGizmo && !m_overlayMenu.active();
+	m_captureUsage = m_presenter.presentToBackbuffer && m_presenter.showResourceUsageGizmo && !m_overlayMenu.active();
 	m_consumed.advance(m_readSequence);
 	bool presented = false;
 	for (;;) {
@@ -226,7 +226,7 @@ bool GlesFrameWorker::run(f64 deltaTime) {
 				case Operation::Present:
 					if (job.presentation.commitFrame || job.commands.first != job.commands.end)
 						m_backend.executeGxGpuCommands(job.commands);
-					m_overlayMenu.queueLiveOverlayCommands(m_presenter, 1.0 / deltaTime, job.usage);
+					if (m_overlayPresent) m_overlayMenu.queueLiveOverlayCommands(m_presenter, 1.0 / deltaTime, job.usage);
 					m_presentation.present(m_presenter, job.presentation);
 					presented = true;
 					break;

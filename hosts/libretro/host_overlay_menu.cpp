@@ -386,6 +386,7 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 		const auto& bounds = presenter.visibleViewportBounds;
 		timeline.update(static_cast<i32>(bounds.left + 6), static_cast<i32>(bounds.bottom) - HostRewindTimeline::height(timelineFont) - 6,
 			static_cast<i32>(bounds.right) - 6, timelineFont);
+		if (!presenter.presentToBackbuffer) return;
 		const auto& commands = timeline.frame();
 		presenter.hostOverlayQueue.publishHostMenuFrame(HostOverlayFrame{
 			static_cast<i32>(presenter.displayedViewportSize.x), static_cast<i32>(presenter.displayedViewportSize.y),
@@ -442,6 +443,8 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 		0.0f,
 	};
 	m_optionLineHeight = lineHeight;
+	// Input uses the layout on the next poll, even if this frame is hidden.
+	if (!presenter.presentToBackbuffer) return;
 	m_panelRect.area = RectBounds{left, top - topBezel, left + boxWidth, boxTop + boxHeight, 920.0f};
 	queueCommand(rectKind, Host2DRef{.rect = &m_panelRect});
 	m_titleGlyphs.font = font;
@@ -470,9 +473,13 @@ bool HostOverlayMenu::queueFrameOverlayCommands(Runtime& runtime, VideoPresenter
 		queueRenderCommands(runtime, presenter, rewind);
 		return true;
 	}
+	// A held presentation still advances the frame clock. Only a visible
+	// overlay should demand a scanout page from the frontend.
+	if (!livePresentationRequired(presenter)) return false;
 	HostResourceUsage usage{};
-	if (presenter.showResourceUsageGizmo) usage = HostResourceUsage::capture(runtime);
-	return queueLiveOverlayCommands(presenter, hostFps, usage);
+	if (presenter.presentToBackbuffer && presenter.showResourceUsageGizmo) usage = HostResourceUsage::capture(runtime);
+	queueLiveOverlayCommands(presenter, hostFps, usage);
+	return true;
 }
 
 HostResourceUsage HostResourceUsage::capture(const Runtime& runtime) {
@@ -487,15 +494,15 @@ bool HostOverlayMenu::livePresentationRequired(const VideoPresenter& presenter) 
 	return m_page == Page::Keyboard || m_showFps || presenter.showResourceUsageGizmo;
 }
 
-bool HostOverlayMenu::queueLiveOverlayCommands(VideoPresenter& presenter, f64 hostFps, const HostResourceUsage& usage) {
+void HostOverlayMenu::queueLiveOverlayCommands(VideoPresenter& presenter, f64 hostFps, const HostResourceUsage& usage) {
 	if (m_page == Page::Keyboard) {
 		m_keyboard.view.queueRenderCommands(presenter);
-		return true;
+		return;
 	}
+	if (!presenter.presentToBackbuffer) return;
 	clearRenderCommands(presenter);
 	const Host2DKind rectKind = Host2DKind::Rect;
 	const Host2DKind itemsKind = Host2DKind::Glyphs;
-	bool queued = false;
 	BFont* font = presenter.default_font;
 	if (m_showFps) {
 		const i32 fpsTenths = static_cast<i32>((hostFps * 10.0) + 0.5);
@@ -513,7 +520,6 @@ bool HostOverlayMenu::queueLiveOverlayCommands(VideoPresenter& presenter, f64 ho
 		m_fpsGlyphs.x = presenter.visibleViewportBounds.right - 8.0f - static_cast<f32>(m_fpsTextWidth);
 		m_fpsGlyphs.y = presenter.visibleViewportBounds.top + 8.0f;
 		queueCommand(itemsKind, Host2DRef{.glyphs = &m_fpsGlyphs});
-		queued = true;
 	}
 	if (presenter.showResourceUsageGizmo) {
 		layoutUsageGizmo(presenter.visibleViewportBounds);
@@ -546,12 +552,8 @@ bool HostOverlayMenu::queueLiveOverlayCommands(VideoPresenter& presenter, f64 ho
 			queueCommand(itemsKind, Host2DRef{.glyphs = &label});
 			queueCommand(itemsKind, Host2DRef{.glyphs = &percent});
 		}
-		queued = true;
 	}
-	if (queued) {
-		publishRenderCommands(presenter);
-	}
-	return queued;
+	publishRenderCommands(presenter);
 }
 
 void HostOverlayMenu::layoutUsageGizmo(const RectBounds& bounds) {

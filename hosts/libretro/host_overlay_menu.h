@@ -57,7 +57,7 @@ public:
 	void queueRenderCommands(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind);
 	bool queueFrameOverlayCommands(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind, f64 hostFps);
 	bool livePresentationRequired(const VideoPresenter& presenter) const;
-	bool queueLiveOverlayCommands(VideoPresenter& presenter, f64 hostFps, const HostResourceUsage& usage);
+	void queueLiveOverlayCommands(VideoPresenter& presenter, f64 hostFps, const HostResourceUsage& usage);
 	bool active() const { return m_page != Page::Closed; }
 	HostMenuExecution executionMode() const;
 

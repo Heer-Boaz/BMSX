@@ -135,7 +135,6 @@ void HostOnScreenKeyboard::queueRenderCommands(VideoPresenter& presenter) {
 		}
 		m_layout_width = -1;
 	}
-	if (m_model.revision() != m_renderedRevision) { m_renderedRevision = m_model.revision(); updateKeyColors(); }
 	const auto& bounds = presenter.visibleViewportBounds;
 	const f32 width = bounds.right - bounds.left;
 	if (m_layout_left != bounds.left || m_layout_top != bounds.top || m_layout_bottom != bounds.bottom
@@ -144,6 +143,8 @@ void HostOnScreenKeyboard::queueRenderCommands(VideoPresenter& presenter) {
 		m_layout_width = width; m_layout_font = presenter.default_font; layoutKeys(presenter);
 	}
 	m_publishedRows = m_model.rows();
+	if (!presenter.presentToBackbuffer) return;
+	if (m_model.revision() != m_renderedRevision) { m_renderedRevision = m_model.revision(); updateKeyColors(); }
 	presenter.hostOverlayQueue.clearHostMenuFrame();
 	presenter.hostOverlayQueue.publishHostMenuFrame(HostOverlayFrame{
 		static_cast<i32>(presenter.displayedViewportSize.x), static_cast<i32>(presenter.displayedViewportSize.y),
