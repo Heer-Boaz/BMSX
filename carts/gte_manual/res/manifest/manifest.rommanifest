@@ -1,4 +1,5 @@
 shortname: gte_manual
 title: GTE Manual Example
+buttons: []
 hardware:
     - type: rom

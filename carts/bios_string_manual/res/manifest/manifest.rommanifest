@@ -1,4 +1,5 @@
 shortname: bios_string_manual
 title: BIOS String Operations Manual
+buttons: []
 hardware:
     - type: rom

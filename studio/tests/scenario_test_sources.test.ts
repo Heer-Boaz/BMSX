@@ -28,7 +28,7 @@ test('a suite runs from the workspace without changing the game ROM or its index
 	t.after(() => rm(directory, { recursive: true, force: true }));
 	const resources = join(directory, 'res');
 	await mkdir(resources);
-	await writeFile(join(resources, 'manifest.rommanifest'), 'shortname: fresh\ntitle: First scenario\nhardware:\n  - type: rom\n');
+	await writeFile(join(resources, 'manifest.rommanifest'), 'shortname: fresh\ntitle: First scenario\nbuttons: []\nhardware:\n  - type: rom\n');
 	await writeFile(join(directory, 'entry.lua'), 'module<entry>\nwhile true do await interrupt end');
 	const output = join(directory, 'dist');
 	await stageUnit(await captureBios({ projectRoot: 'machine/bios', optLevel: 3 }, () => {}), output, () => {});

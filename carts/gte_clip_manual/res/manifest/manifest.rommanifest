@@ -1,4 +1,5 @@
 shortname: gte_clip_manual
 title: GTE Near Plane Manual Example
+buttons: []
 hardware:
     - type: rom

@@ -1,4 +1,5 @@
 shortname: bios_format_manual
 title: BIOS String Formatting Manual
+buttons: []
 hardware:
     - type: rom

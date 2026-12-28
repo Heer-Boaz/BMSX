@@ -1,4 +1,5 @@
 shortname: gpu_coverage_manual
 title: GPU Coverage Manual Example
+buttons: []
 hardware:
     - type: rom

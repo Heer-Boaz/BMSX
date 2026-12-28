@@ -1,4 +1,5 @@
 shortname: renderhwtest
 title: Render HW Test
+buttons: []
 hardware:
     - type: rom

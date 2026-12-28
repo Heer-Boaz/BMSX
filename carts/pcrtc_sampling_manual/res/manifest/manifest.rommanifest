@@ -1,4 +1,5 @@
 shortname: pcrtc_sampling_manual
 title: PCRTC Source Sampling Manual Example
+buttons: []
 hardware:
     - type: rom

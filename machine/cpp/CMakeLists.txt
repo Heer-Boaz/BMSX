@@ -244,10 +244,6 @@ configure_file(
 	@ONLY
 )
 
-add_library(bmsx_binary_codec STATIC
-	common/serializer/binencoder.cpp
-)
-
 add_library(bmsx_number_format STATIC common/number_format.cpp)
 
 add_library(bmsx_blua32_spec STATIC
@@ -260,9 +256,7 @@ add_library(bmsx_rom_image STATIC
 	spec/rompack/manifest.cpp
 )
 
-target_link_libraries(bmsx_rom_image PUBLIC bmsx_binary_codec)
-
-foreach(target bmsx_binary_codec bmsx_number_format bmsx_blua32_spec bmsx_rom_image)
+foreach(target bmsx_number_format bmsx_blua32_spec bmsx_rom_image)
 	set_target_properties(${target} PROPERTIES
 		POSITION_INDEPENDENT_CODE ON
 	)
@@ -391,7 +385,7 @@ target_include_directories(bmsx_core PUBLIC
 )
 
 target_include_directories(bmsx_core SYSTEM PRIVATE ../../third_party/fast_float/include)
-target_link_libraries(bmsx_core PUBLIC Threads::Threads bmsx_binary_codec bmsx_number_format bmsx_blua32_spec)
+target_link_libraries(bmsx_core PUBLIC Threads::Threads bmsx_number_format bmsx_blua32_spec)
 if(WIN32)
 	target_link_libraries(bmsx_core PUBLIC mincore)
 endif()
@@ -562,7 +556,6 @@ if(BMSX_BUILD_LIBRETRO OR BMSX_BUILD_TESTS)
 	)
 
 	target_link_libraries(bmsx_rom_tooling PUBLIC
-		bmsx_binary_codec
 		bmsx_rom_image
 	)
 
@@ -768,7 +761,6 @@ endif()
 # ======================================================================# Installation
 # ======================================================================
 install(TARGETS
-	bmsx_binary_codec
 	bmsx_rom_image
 	bmsx_core
 	bmsx_host_support

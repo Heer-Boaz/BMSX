@@ -47,13 +47,18 @@ function test_controls.pressed()
 	return pressed
 end
 
-local show_buttons<const> = function(row, column, pad, buttons, changed)
+-- Show the changed buttons on a line, those in `buttons` lit up.
+function test_controls.show_buttons(row, column, buttons, changed)
 	for bit = 0, 15 do
 		if (changed & (1 << bit)) ~= 0 then
-			terminal.write_at(row + pad, column + value_column + button_columns[bit], button_labels[bit + 1],
+			terminal.write_at(row, column + button_columns[bit], button_labels[bit + 1],
 				(buttons & (1 << bit)) ~= 0 and terminal.palette_text or terminal.palette_ghost)
 		end
 	end
+end
+
+local show_pad<const> = function(row, column, pad, buttons, changed)
+	test_controls.show_buttons(row + pad, column + value_column, buttons, changed)
 	shown_buttons[pad] = buttons
 end
 
@@ -77,7 +82,7 @@ end
 function test_controls.show(row, column)
 	for pad = 0, pad_count - 1 do
 		terminal.write_at(row + pad, column, string.format('PAD%d', pad + 1), terminal.palette_accent)
-		show_buttons(row, column, pad, pad_words[pad * pad_stride], 0xffff)
+		show_pad(row, column, pad, pad_words[pad * pad_stride], 0xffff)
 	end
 	terminal.write_at(row + key_row, column, 'KEYS', terminal.palette_accent)
 	show_keys(row, column)
@@ -87,7 +92,7 @@ function test_controls.update(row, column)
 	for pad = 0, pad_count - 1 do
 		local buttons<const> = pad_words[pad * pad_stride]
 		if buttons ~= shown_buttons[pad] then
-			show_buttons(row, column, pad, buttons, buttons ~ shown_buttons[pad])
+			show_pad(row, column, pad, buttons, buttons ~ shown_buttons[pad])
 		end
 	end
 	for index = 0, 7 do

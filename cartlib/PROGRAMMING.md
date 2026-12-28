@@ -1519,6 +1519,7 @@ Create `res/manifest/manifest.rommanifest` with these complete contents:
 ```yaml
 shortname: gte_cue_manual
 title: GTE Depth Cue Manual Example
+buttons: []
 hardware:
     - type: rom
 ```
@@ -1792,6 +1793,7 @@ Create `res/manifest/manifest.rommanifest` with the complete contents below:
 ```yaml
 shortname: gte_clip_manual
 title: GTE Near Plane Manual Example
+buttons: []
 hardware:
     - type: rom
 ```

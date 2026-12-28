@@ -139,7 +139,7 @@ export function encodeRom(prefix: RomPrefixLayout | undefined, part: LinkedRomIm
 			throw new Error(`ROM payload (${end} bytes) exceeds the ${SYSTEM_ROM_SIZE}-byte system ROM window by ${end - SYSTEM_ROM_SIZE} bytes.`);
 		}
 	} else {
-		assertCartridgePackageFitsHardware(end, header, prefix.manifest.hardware);
+		assertCartridgePackageFitsHardware(end, header, prefix.manifest.romPresent);
 	}
 	const bytes = new Uint8Array(end);
 	writeCartRomHeader(bytes, header);

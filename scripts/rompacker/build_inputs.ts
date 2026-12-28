@@ -6,7 +6,8 @@ import { readdir, stat } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { load as parseYaml } from 'js-yaml';
 import { requireObject } from 'bmsx-common/serializer/binencoder';
-import { parseCartManifest, type CartManifest } from 'bmsx-spec/rompack/manifest';
+import type { CartManifest } from 'bmsx-spec/rompack/manifest';
+import { parseCartManifest } from '../../toolchain/ts/rompack/cart_manifest';
 import { resolveReadPath, type FileAccess } from '../lib/file_access';
 import { PROJECT_EXCLUDED_DIRECTORIES } from '../../toolchain/ts/lua/source_paths';
 

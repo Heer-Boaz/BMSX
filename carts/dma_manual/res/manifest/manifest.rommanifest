@@ -1,4 +1,5 @@
 shortname: dma_manual
 title: DMA Manual Example
+buttons: []
 hardware:
     - type: rom

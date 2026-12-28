@@ -1,4 +1,5 @@
 shortname: memory_fault_manual
 title: Memory Fault Manual
+buttons: []
 hardware:
     - type: rom

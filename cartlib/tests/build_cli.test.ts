@@ -15,7 +15,7 @@ test('a build with cartlib publishes external source-free resources as the cartr
 	const outputRoot = join(root, 'output');
 	await mkdir(join(resourceRoot, 'manifest'), { recursive: true });
 	await writeFile(join(resourceRoot, 'manifest', 'manifest.rommanifest'),
-		'shortname: system\ntitle: External data probe\nhardware:\n    - type: rom\n    - type: mailbox\n');
+		'shortname: system\ntitle: External data probe\nbuttons: []\nhardware:\n    - type: rom\n    - type: mailbox\n');
 	await writeFile(join(projectRoot, 'package.json'), CART_PACKAGE);
 	const probeBytes = Buffer.from('external-probe');
 	await writeFile(join(resourceRoot, 'probe.bin'), probeBytes);
@@ -31,7 +31,7 @@ test('a build with cartlib publishes external source-free resources as the cartr
 	await access(join(outputRoot, 'system', 'bmsx-bios.d', 'index.bin'));
 	const packageBytes = await readFile(join(outputRoot, 'system.rom'));
 	const image = parseCartridgePackage(packageBytes);
-	assert.deepEqual(image.manifest.hardware, [{ type: 'rom' }, { type: 'mailbox' }]);
+	assert.deepEqual(image.manifest, { title: 'External data probe', buttons: 0, romPresent: true, ramByteCount: null, mailboxPresent: true });
 	assert.equal(image.header.blua32StartupFunctionAddress, 0, 'data alone links into an image with nothing to start');
 	// The export is the build: the ROM with its index and attachments in its companion folder.
 	const index = await parseCartridgeIndex(packageBytes, await readFile(join(outputRoot, 'system.d', 'index.bin')),

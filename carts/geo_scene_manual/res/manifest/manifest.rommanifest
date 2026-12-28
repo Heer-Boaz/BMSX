@@ -1,4 +1,5 @@
 shortname: geo_scene_manual
 title: GEO Docking Scene Manual
+buttons: []
 hardware:
     - type: rom

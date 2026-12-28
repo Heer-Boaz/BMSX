@@ -1,4 +1,5 @@
 shortname: bricklane
 title: bricklane
+buttons: [left, right, touch]
 hardware:
   - type: rom

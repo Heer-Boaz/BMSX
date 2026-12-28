@@ -7,12 +7,12 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { promisify } from 'node:util';
 import { decodeHTML } from 'entities';
-import { encodeBinary } from 'bmsx-common/serializer/binencoder';
 import { CART_ROM_HEADER_SIZE } from 'bmsx-spec/bmsx/rom_package';
 import { BROWSER_ICONS } from '../../scripts/products/browser_icons';
 import { packageBrowserGame } from '../../scripts/products/browser_package';
 import { cartDistribution } from '../../scripts/products/cart_distribution';
 import { PLAYER_INPUT_TRACE_SCRIPT, PLAYER_MANIFEST, renderPlayerPage } from '../../scripts/products/player_page';
+import { encodeCartManifest } from '../../toolchain/ts/rompack/cart_manifest';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -25,7 +25,7 @@ async function fixture(t: TestContext) {
 	await mkdir(join(distribution, 'system'), { recursive: true });
 	await mkdir(host);
 	const title = 'Piet & "Test" $& {{BMSX_SYSTEM_ROM}}';
-	const manifest = encodeBinary({ title, hardware: [{ type: 'rom' }] });
+	const manifest = encodeCartManifest({ title, buttons: 0, romPresent: true, ramByteCount: null, mailboxPresent: false });
 	const cart = new Uint8Array(CART_ROM_HEADER_SIZE + manifest.byteLength);
 	writeCartRomHeader(cart, {
 		headerSize: CART_ROM_HEADER_SIZE, manifestOffset: CART_ROM_HEADER_SIZE, manifestLength: manifest.byteLength,

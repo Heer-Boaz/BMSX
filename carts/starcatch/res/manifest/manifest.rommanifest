@@ -1,4 +1,5 @@
 shortname: starcatch
 title: Starcatch
+buttons: [up, down, left, right, a, touch]
 hardware:
     - type: rom

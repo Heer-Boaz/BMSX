@@ -1,4 +1,5 @@
 shortname: cartlib_test
 title: Cartlib Test
+buttons: []
 hardware:
     - type: rom

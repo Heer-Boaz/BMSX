@@ -5,7 +5,6 @@ import {
 import {
 	decodeCartManifest,
 	type CartManifest,
-	type CartridgeDeviceConfig,
 } from './manifest';
 import { CART_ROM_SIZE, SYSTEM_ROM_SIZE } from '../bmsx/memory_map';
 import { CART_PACKAGE_MAX_BYTE_COUNT } from '../bmsx/rom_package';
@@ -31,19 +30,13 @@ export function parseSystemRomImage(bytes: Uint8Array): RomImage {
 export function assertCartridgePackageFitsHardware(
 	byteCount: number,
 	header: CartRomHeader,
-	hardware: readonly CartridgeDeviceConfig[],
+	romPresent: boolean,
 ): void {
 	if (byteCount > CART_PACKAGE_MAX_BYTE_COUNT) {
 		throw new Error(`Cartridge package exceeds its ${CART_PACKAGE_MAX_BYTE_COUNT}-byte format limit.`);
 	}
-	let romPresent = false;
-	for (let index = 0; index < hardware.length; index += 1) {
-		if (hardware[index]!.type === 'rom') {
-			romPresent = true;
-			if (byteCount > CART_ROM_SIZE) {
-				throw new Error(`Cartridge ROM device exceeds its ${CART_ROM_SIZE}-byte address window.`);
-			}
-		}
+	if (romPresent && byteCount > CART_ROM_SIZE) {
+		throw new Error(`Cartridge ROM device exceeds its ${CART_ROM_SIZE}-byte address window.`);
 	}
 	if (!romPresent && (
 		header.blua32ImageOffset !== 0
@@ -59,7 +52,7 @@ export function assertCartridgePackageFitsHardware(
 export function parseCartridgePackage(bytes: Uint8Array): CartridgePackage {
 	const header = parseCartHeader(bytes);
 	const manifest = decodeCartManifest(bytes, header);
-	assertCartridgePackageFitsHardware(bytes.byteLength, header, manifest.hardware);
+	assertCartridgePackageFitsHardware(bytes.byteLength, header, manifest.romPresent);
 	return {
 		bytes,
 		header,

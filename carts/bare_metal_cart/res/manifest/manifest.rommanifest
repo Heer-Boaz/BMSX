@@ -1,4 +1,5 @@
 shortname: bare_metal_cart
 title: Bare Metal Cart
+buttons: []
 hardware:
     - type: rom

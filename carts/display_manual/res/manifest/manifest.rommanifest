@@ -1,4 +1,5 @@
 shortname: display_manual
 title: Shared Display Storage Manual
+buttons: []
 hardware:
     - type: rom

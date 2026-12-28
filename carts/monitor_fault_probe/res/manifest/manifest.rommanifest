@@ -1,4 +1,5 @@
 shortname: monitor_fault_probe
 title: Monitor Fault Probe
+buttons: []
 hardware:
     - type: rom

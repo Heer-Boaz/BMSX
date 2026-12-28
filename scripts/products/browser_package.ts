@@ -30,7 +30,7 @@ export async function packageBrowserGame(cart: CartDistribution, options: {
 		await mkdir(join(mediaOutput, 'system'), { recursive: true });
 		await writeFile(join(mediaOutput, systemRom), bios);
 		await writeFile(join(mediaOutput, cartRom), rom);
-		const title = parseCartridgePackage(rom).manifest.title ?? cart.target;
+		const title = parseCartridgePackage(rom).manifest.title;
 		// The cart's build publishes its own icons in its artwork folder; the host's serve otherwise.
 		const icons = BROWSER_ICONS.map(file => existsSync(join(cart.attachments, 'artwork', file))
 			? { file, path: join(cart.attachments, 'artwork', file) } : { file, path: join(host, file) });

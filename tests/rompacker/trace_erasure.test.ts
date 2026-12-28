@@ -17,7 +17,7 @@ test('the O3 cartridge erases trace payloads without changing execution', async 
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-trace-'));
 	afterTest(t, () => rm(root, { recursive: true, force: true }));
 	const entry = join(root, 'entry.lua');
-	await writeFile(join(root, 'fixture.rommanifest'), 'shortname: fixture\nhardware:\n  - type: rom\n');
+	await writeFile(join(root, 'fixture.rommanifest'), 'shortname: fixture\ntitle: Fixture\nbuttons: []\nhardware:\n  - type: rom\n');
 	await writeFile(entry, `module<entry>
 local count = 0
 blua32.trace_sink((function() count = count + 1; return {} end)(), 'event.emit', {})

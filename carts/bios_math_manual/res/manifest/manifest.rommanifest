@@ -1,4 +1,5 @@
 shortname: bios_math_manual
 title: BIOS Math Manual
+buttons: []
 hardware:
     - type: rom

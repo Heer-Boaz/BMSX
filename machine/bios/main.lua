@@ -23,6 +23,8 @@ local cart_rom_magic<const> = 0x58534d42
 local cart_rom_boot_header_size<const> = 52
 local cart_rom_magic_index<const> = 0
 local cart_rom_header_size_index<const> = 1
+local cart_manifest_offset_index<const> = 2
+local cart_manifest_length_index<const> = 3
 local cart_blua32_image_index<const> = 8
 local cart_blua32_startup_index<const> = 10
 local cart_status<const>: *word = 0x08010420
@@ -30,12 +32,17 @@ local cart_fault<const>: *word = 0x08010424
 local cart_fault_address<const>: *word = 0x08010428
 local cart_rom_byte_count<const>: *word = 0x08010444
 local cart_rom<const>: *word = 0x10000000
+local cart_manifest_buttons_index<const> = 0
+local cart_manifest_title_offset<const> = 12
 local irq_vblank<const> = 0x0004
 local irq_dma_done<const> = 0x0001
 local boot_delay_frames<const> = 50
 local boot_countdown_frames_per_tenth<const> = 5
 local boot_frames_per_picture<const> = boot_delay_frames // test_picture.count
 local panel_text_column<const> = test_picture.panel_column + 2
+local system_row<const> = test_picture.panel_row + 1
+local title_row<const> = test_picture.panel_row + 3
+local buttons_row<const> = test_picture.panel_row + 5
 local verdict_row<const> = test_picture.panel_row + 7
 local detail_row<const> = test_picture.panel_row + 9
 local countdown_row<const> = test_picture.panel_row + 9
@@ -84,6 +91,14 @@ local cart_not_bootable<const> = function(reason)
 	return 0
 end
 
+-- The cartridge's title, and the pad buttons it uses lit up between the others.
+local show_manifest<const> = function()
+	local manifest<const>: *word = cart_rom + cart_rom[cart_manifest_offset_index]
+	report(title_row, string.from_bytes(manifest + cart_manifest_title_offset,
+		cart_rom[cart_manifest_length_index] - cart_manifest_title_offset), terminal.palette_accent)
+	test_controls.show_buttons(buttons_row, panel_text_column, manifest[cart_manifest_buttons_index], 0xffff)
+end
+
 -- Reset inserted the cart and checked its image: report the verdict once.
 -- Returns the cart's startup function, or 0 when nothing boots.
 local scan_cartridge<const> = function()
@@ -102,6 +117,7 @@ local scan_cartridge<const> = function()
 		or cart_rom[cart_blua32_startup_index] == 0 then
 		return cart_not_bootable()
 	end
+	show_manifest()
 	report(verdict_row, 'CARTRIDGE READY', terminal.palette_text)
 	return cart_rom[cart_blua32_startup_index]
 end
@@ -109,7 +125,7 @@ end
 local open_boot_screen<const> = function()
 	terminal.open(terminal_layout.width, terminal_layout.height)
 	clear_panel()
-	report(test_picture.panel_row + 2, 'BMSX SYSTEM ROM', terminal.palette_text)
+	report(system_row, 'BMSX SYSTEM ROM', terminal.palette_text)
 	*boot_startup = scan_cartridge()
 	show_line(hint_row, 'SELECT/TAB: TEST SCREEN', terminal.palette_ghost)
 	*boot_frame = 0

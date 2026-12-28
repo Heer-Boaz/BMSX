@@ -28,7 +28,7 @@ RomImage parseSystemRomImage(const u8* buffer, size_t size);
 void assertCartridgePackageFitsHardware(
 	size_t byteCount,
 	const CartRomHeader& header,
-	std::span<const CartridgeDeviceConfig> hardware
+	bool romPresent
 );
 CartridgePackage parseCartridgePackage(const u8* buffer, size_t size);
 

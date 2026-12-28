@@ -283,6 +283,9 @@ reserved on its own. Any enabled IRQ can wake the CPU. If a cart uses DMA or aud
 interrupts too, wait for the condition set by the relevant handler before advancing
 the game. Cartlib does not count frames or schedule catch-up updates.
 
+The manifest names the pad buttons the cart uses in `buttons` (`[]` when it uses none), which the BIOS shows on
+its boot screen with the `title`, so the title is at most 40 printable ASCII characters.
+
 The manifest's `shortname` names the cart, and the build writes `dist/<cart>.rom` with its companion folder `dist/<cart>.d/`:
 the build's `index.bin` for development tools (includes sources, not for distribution)
 and the files attached to it: those its dependencies' builds attach (cartlib's `resources.bin`) and the

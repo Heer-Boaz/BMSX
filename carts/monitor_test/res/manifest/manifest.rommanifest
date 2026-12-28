@@ -1,4 +1,5 @@
 shortname: monitor_test
 title: Monitor Test
+buttons: []
 hardware:
     - type: rom

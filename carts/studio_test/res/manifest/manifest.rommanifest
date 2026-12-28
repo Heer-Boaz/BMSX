@@ -1,4 +1,5 @@
 shortname: studio_test
 title: Studio Integration Test
+buttons: []
 hardware:
     - type: rom

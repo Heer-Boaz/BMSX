@@ -1,4 +1,5 @@
 shortname: model_pass_test
 title: Model Pass Test
+buttons: []
 hardware:
     - type: rom

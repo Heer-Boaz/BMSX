@@ -1,4 +1,5 @@
 shortname: memory_manual
 title: Memory Manual Example
+buttons: []
 hardware:
     - type: rom

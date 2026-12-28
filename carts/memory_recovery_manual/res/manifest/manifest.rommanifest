@@ -1,4 +1,5 @@
 shortname: memory_recovery_manual
 title: Memory Recovery Manual
+buttons: []
 hardware:
   - type: rom

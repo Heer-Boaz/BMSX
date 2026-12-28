@@ -1,4 +1,5 @@
 shortname: bios_os_manual
 title: BIOS OS Manual
+buttons: []
 hardware:
     - type: rom

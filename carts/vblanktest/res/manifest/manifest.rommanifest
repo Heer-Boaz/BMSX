@@ -1,4 +1,5 @@
 shortname: vblanktest
 title: VBLANK Test
+buttons: []
 hardware:
     - type: rom

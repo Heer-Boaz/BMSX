@@ -10,7 +10,7 @@ import { compileCart, runProgram } from '../helpers/machine_program';
 import { afterTest } from '../helpers/test_cleanup';
 
 const PROBE = 0x12345678;
-const MANIFEST = 'shortname: probe\ntitle: Object probe\nhardware:\n    - type: rom\n';
+const MANIFEST = 'shortname: probe\ntitle: Object probe\nbuttons: []\nhardware:\n    - type: rom\n';
 // A dependency's own build: it links the objects its package holds, and publishes a note beside the ROM.
 const DEPENDENCY_BUILD = `#!/usr/bin/env node
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';

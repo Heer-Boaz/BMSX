@@ -11,7 +11,7 @@ import { CART_RESOURCES_FILE } from '../../tools/resources';
 export const CART_PACKAGE = JSON.stringify({ dependencies: { cartlib: '*' } });
 export const THIS_CARTLIB = ['--override', `cartlib=${process.cwd()}`];
 
-const MANIFEST = 'shortname: cart\ntitle: Test cart\nhardware:\n    - type: rom\n';
+const MANIFEST = 'shortname: cart\ntitle: Test cart\nbuttons: []\nhardware:\n    - type: rom\n';
 
 /** A cart project holding these resource files (paths below `res`), built with bmsx-build as a
  * cart project that depends on this cartlib builds: the exported ROM, its index and its resources. */

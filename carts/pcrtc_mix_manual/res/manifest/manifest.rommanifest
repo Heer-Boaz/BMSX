@@ -1,4 +1,5 @@
 shortname: pcrtc_mix_manual
 title: PCRTC Composition Manual Example
+buttons: []
 hardware:
     - type: rom

@@ -1,4 +1,5 @@
 shortname: emptycart
 title: Empty Cart
+buttons: []
 hardware:
     - type: rom

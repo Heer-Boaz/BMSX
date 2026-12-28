@@ -1,4 +1,5 @@
 shortname: input_manual
 title: Input Controller Manual
+buttons: [a, b, x, y, lb, rb, lt, rt, select, start, ls, rs, up, down, left, right, home, touch]
 hardware:
     - type: rom

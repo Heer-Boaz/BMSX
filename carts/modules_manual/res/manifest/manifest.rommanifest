@@ -1,4 +1,5 @@
 shortname: modules_manual
 title: BLua Modules Manual
+buttons: []
 hardware:
     - type: rom

@@ -1,4 +1,5 @@
 shortname: pcrtc_window_manual
 title: PCRTC Source and Window Manual Example
+buttons: []
 hardware:
     - type: rom

@@ -1,4 +1,5 @@
 shortname: apu_manual
 title: APU Manual Example
+buttons: []
 hardware:
     - type: rom

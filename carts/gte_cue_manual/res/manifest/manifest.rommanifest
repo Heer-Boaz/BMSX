@@ -1,4 +1,5 @@
 shortname: gte_cue_manual
 title: GTE Depth Cue Manual Example
+buttons: []
 hardware:
     - type: rom

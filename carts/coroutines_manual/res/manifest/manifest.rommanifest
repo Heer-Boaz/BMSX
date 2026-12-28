@@ -1,4 +1,5 @@
 shortname: coroutines_manual
 title: Protected Calls and Coroutines Manual
+buttons: []
 hardware:
     - type: rom

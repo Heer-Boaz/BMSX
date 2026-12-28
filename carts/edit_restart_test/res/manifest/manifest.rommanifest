@@ -1,4 +1,5 @@
 shortname: edit_restart_test
 title: Edit Restart Test
+buttons: []
 hardware:
     - type: rom

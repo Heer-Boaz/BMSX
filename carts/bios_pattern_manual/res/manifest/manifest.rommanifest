@@ -1,4 +1,5 @@
 shortname: bios_pattern_manual
 title: BIOS String Patterns Manual
+buttons: []
 hardware:
     - type: rom

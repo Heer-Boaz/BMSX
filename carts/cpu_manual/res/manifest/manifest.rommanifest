@@ -1,4 +1,5 @@
 shortname: cpu_manual
 title: CPU Programming Manual
+buttons: []
 hardware:
     - type: rom

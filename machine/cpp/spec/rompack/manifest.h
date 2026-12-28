@@ -3,31 +3,21 @@
 #include "common/primitives.h"
 #include "spec/rompack/format.h"
 
+#include <cstddef>
 #include <optional>
 #include <span>
-#include <string>
-#include <variant>
-#include <vector>
+#include <string_view>
 
 namespace bmsx {
 
-struct CartridgeRomDeviceConfig {};
-
-struct CartridgeRamDeviceConfig {
-	u32 bytes = 0u;
-};
-
-struct CartridgeMailboxDeviceConfig {};
-
-using CartridgeDeviceConfig = std::variant<
-	CartridgeRomDeviceConfig,
-	CartridgeRamDeviceConfig,
-	CartridgeMailboxDeviceConfig
->;
-
 struct CartManifest {
-	std::optional<std::string> title;
-	std::vector<CartridgeDeviceConfig> hardware;
+	// Borrows the package bytes.
+	std::string_view title;
+	// The pad buttons the cartridge uses, as bits of the pad-buttons word.
+	u32 buttons = 0u;
+	bool romPresent = false;
+	std::optional<size_t> ramByteCount;
+	bool mailboxPresent = false;
 };
 
 CartManifest decodeCartManifest(

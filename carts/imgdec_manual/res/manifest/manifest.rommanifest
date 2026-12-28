@@ -1,4 +1,5 @@
 shortname: imgdec_manual
 title: IMGDEC Manual Example
+buttons: []
 hardware:
     - type: rom

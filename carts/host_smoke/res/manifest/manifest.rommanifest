@@ -1,4 +1,5 @@
 shortname: host_smoke
 title: Host Smoke
+buttons: []
 hardware:
     - type: rom

@@ -28,10 +28,10 @@ const ROOT = join(process.cwd(), 'tmp', 'data-only-cartridge-test');
 const EXECUTABLE_ROOT = join(process.cwd(), 'tmp', 'executable-without-rom-test');
 const MANIFEST: CartManifest = {
 	title: 'Data cartridge',
-	hardware: [
-		{ type: 'ram', bytes: 256 },
-		{ type: 'mailbox' },
-	],
+	buttons: 0,
+	romPresent: false,
+	ramByteCount: 256,
+	mailboxPresent: true,
 };
 const EMPTY_HEADER: CartRomHeader = {
 	headerSize: CART_ROM_HEADER_SIZE,
@@ -60,22 +60,22 @@ test('cartridge package bounds and executable metadata follow declared hardware'
 	assert.doesNotThrow(() => assertCartridgePackageFitsHardware(
 		CART_ROM_SIZE + 1,
 		EMPTY_HEADER,
-		MANIFEST.hardware,
+		false,
 	));
 	assert.throws(() => assertCartridgePackageFitsHardware(
 		CART_ROM_SIZE + 1,
 		EMPTY_HEADER,
-		[{ type: 'rom' }],
+		true,
 	));
 	assert.throws(() => assertCartridgePackageFitsHardware(
 		CART_PACKAGE_MAX_BYTE_COUNT + 1,
 		EMPTY_HEADER,
-		MANIFEST.hardware,
+		false,
 	), /format limit/);
 	assert.throws(() => assertCartridgePackageFitsHardware(
 		CART_ROM_HEADER_SIZE,
 		{ ...EMPTY_HEADER, blua32ImageOffset: CART_ROM_HEADER_SIZE },
-		MANIFEST.hardware,
+		false,
 	), /requires an installed ROM device/);
 });
 
@@ -85,7 +85,7 @@ test('the CLI links a cartridge named bmsx-bios to a separate BIOS ROM', async t
 	const projectRoot = join(root, 'project');
 	const outputRoot = join(root, 'output');
 	await mkdir(join(projectRoot, 'res', 'manifest'), { recursive: true });
-	await writeFile(join(projectRoot, 'res', 'manifest', 'manifest.rommanifest'), 'shortname: bmsx-bios\ntitle: External source probe\nhardware:\n    - type: rom\n');
+	await writeFile(join(projectRoot, 'res', 'manifest', 'manifest.rommanifest'), 'shortname: bmsx-bios\ntitle: External source probe\nbuttons: []\nhardware:\n    - type: rom\n');
 	await writeFile(join(projectRoot, 'entry.lua'), 'module<entry>\nreturn 1\n');
 	const result = spawnSync(process.execPath, [
 		'--import', 'tsx', 'scripts/rompacker/rompacker.ts',
@@ -133,7 +133,7 @@ test('a cartridge of data alone links its data objects into an image with nothin
 			generatedLuaModules: [], optLevel: 3, dataObjects: [object],
 			prefix: layoutRomPrefix(manifest), ramByteCount: 0x00400000, domain: 'cart', biosImports: TEST_BIOS_IMPORTS,
 		});
-		const withRom: CartManifest = { ...MANIFEST, hardware: [{ type: 'rom' }, ...MANIFEST.hardware] };
+		const withRom: CartManifest = { ...MANIFEST, romPresent: true };
 		const { index: indexBytes } = await writeLuaRom('data-only', build(withRom), {
 			prefix: layoutRomPrefix(withRom), outputDirectory: ROOT });
 		const rom = await readFile(join(ROOT, 'data-only.rom'));

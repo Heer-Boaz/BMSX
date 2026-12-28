@@ -24,6 +24,7 @@ import {
 	type CartRomHeader,
 } from 'bmsx-spec/rompack/format';
 import type { CartManifest } from 'bmsx-spec/rompack/manifest';
+import { cartButtonNames } from '../../toolchain/ts/rompack/cart_manifest';
 import type { RomBuildIndex } from '../../toolchain/ts/rompack/rom_index';
 
 /** A ROM with its own build's index, and the BIOS base its image links against. */
@@ -39,7 +40,8 @@ export type InspectedRom = {
 
 /** The manifest, with the project its build names when the index is there. */
 export function manifestDescription(rom: InspectedRom): string {
-	return JSON.stringify(rom.index === null ? { manifest: rom.manifest } : { project_root_path: rom.index.projectRootPath, manifest: rom.manifest }, null, 2);
+	const manifest = rom.manifest === null ? null : { ...rom.manifest, buttons: cartButtonNames(rom.manifest.buttons) };
+	return JSON.stringify(rom.index === null ? { manifest } : { project_root_path: rom.index.projectRootPath, manifest }, null, 2);
 }
 
 function luaSourceLookup(index: RomBuildIndex): Map<string, string> {

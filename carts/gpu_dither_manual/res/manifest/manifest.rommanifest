@@ -1,4 +1,5 @@
 shortname: gpu_dither_manual
 title: GPU Dither Manual Example
+buttons: []
 hardware:
     - type: rom
