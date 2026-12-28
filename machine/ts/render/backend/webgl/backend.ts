@@ -48,12 +48,14 @@ export class WebGLBackend implements GPUBackend {
 	private boundUniformBuffers: (WebGLBuffer | null)[] = [];
 	private boundUniformBufferOffsets = new Int32Array(16).fill(-1);
 	private boundUniformBufferSizes = new Int32Array(16).fill(-1);
+	private readonly uniformBufferAlignment: number;
 	get context(): WebGL2RenderingContext { return this.gl; }
 	public readonly gxGpuVramTextureRows: number;
 	public readonly gxGpuVramTextureRowMask: number;
 	public readonly gxGpuVramPhysicalWordMask: number;
 	private gxGpuState: WebGLGxGpuState;
 	constructor(readonly gl: WebGL2RenderingContext, gxGpuVramBytes: number) {
+		this.uniformBufferAlignment = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number;
 		this.gxGpuVramTextureRows = gxGpuVramBytes / GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT;
 		this.gxGpuVramTextureRowMask = this.gxGpuVramTextureRows - 1;
 		this.gxGpuVramPhysicalWordMask = (gxGpuVramBytes >>> 1) - 1;
@@ -86,15 +88,30 @@ export class WebGLBackend implements GPUBackend {
 		this.overlay = null;
 	}
 
-	executeGxGpuPresentation(output: GxGpuDeviceOutput, state: GxGpuPipelineState, target: WebGLTexture | null): void {
+	executeGxGpuPresentation(output: GxGpuDeviceOutput, state: GxGpuPipelineState, commit: boolean, quantize: boolean): WebGLTexture | null {
 		const gx = this.gxGpuState;
+		if (commit) gx.targets.regions.pinnedDisplay = -1;
 		executeGxGpuVramCommands(gx, output, output.commandBuffer.presentCommandCount);
-		if (target !== null) gx.scanout.draw(this.colorTargets.get(target), state.width, state.height, output.pcrtcScanout);
+		if (!commit) return null;
+		const scanout = output.pcrtcScanout;
+		if (scanout.outputWidth === state.width && scanout.outputHeight === state.height) {
+			const texture = gx.display.select(scanout, quantize);
+			if (texture !== null) return texture;
+		}
+		gx.display.release();
+		const target = (state.target ??= this.createColorTexture(state.width, state.height, false)) as WebGLTexture;
+		gx.scanout.draw(this.colorTargets.get(target), state.width, state.height, scanout);
+		return target;
+	}
+
+	releaseGxGpuDisplay(): void {
+		this.gxGpuState.display.release();
 	}
 
 	renderDeviceQuantize(state: DeviceQuantizePipelineState): void {
 		this.deviceQuantize ??= new WebGLDeviceQuantize(this);
 		this.deviceQuantize.draw(state, this.colorTargets.get(state.targetColorTex as WebGLTexture));
+		this.gxGpuState.display.release();
 	}
 
 	presentTexture(texture: WebGLTexture): void {
@@ -141,12 +158,19 @@ export class WebGLBackend implements GPUBackend {
 		gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
 	}
 
-	async readColorTexture(handle: WebGLTexture, width: number, height: number): Promise<Uint8Array<ArrayBuffer>> {
+	async readColorTexture(handle: WebGLTexture, state: GxGpuPipelineState): Promise<Uint8Array<ArrayBuffer>> {
 		const gl = this.gl;
+		const { width, height } = state;
 		const pixels = new Uint8Array(width * height * 4);
-		gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.colorTargets.get(handle));
+		if (handle === this.gxGpuState.display.texture) {
+			// Materialize the retained view only for a requested game screenshot.
+			const target = (state.target ??= this.createColorTexture(width, height, false)) as WebGLTexture;
+			this.display.draw(handle, undefined, this.colorTargets.get(target));
+		} else {
+			gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.colorTargets.get(handle));
+		}
 		gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-		gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 		const words = new Uint32Array(pixels.buffer);
 		for (let top = 0, bottom = words.length - width; top < bottom; top += width, bottom -= width) {
 			for (let x = 0; x < width; ++x) {
@@ -279,6 +303,10 @@ export class WebGLBackend implements GPUBackend {
 			}
 		}
 		this.gl.deleteBuffer(buffer);
+	}
+	uniformBufferStride(byteSize: number): number {
+		const alignment = this.uniformBufferAlignment;
+		return byteSize + (alignment - byteSize % alignment) % alignment;
 	}
 	createUniformBuffer(byteSize: number, usage: 'static' | 'dynamic'): WebGLBuffer {
 		const gl = this.gl;

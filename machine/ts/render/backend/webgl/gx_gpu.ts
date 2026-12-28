@@ -5,6 +5,7 @@ import type { GxGpuCommandBufferView } from '../../../machine/devices/gx/gpu_com
 import { GxGpuDirtyRegions } from '../gx_gpu_dirty_regions';
 import { GxGpuGeometry, GxGpuMaterial } from '../gx_gpu_geometry';
 import type { WebGLBackend } from './backend';
+import { GxGpuDisplay } from './gx_gpu_display';
 import { WebGLGxGpuDrawTargets } from './gx_gpu_draw_targets';
 import { GxGpuRasterPrograms } from './gx_gpu_raster_program';
 import { GxGpuReadback } from './gx_gpu_readback';
@@ -20,6 +21,7 @@ export class WebGLGxGpuState {
 	readonly transfer: WebGLGxGpuTransfer;
 	readonly readback: GxGpuReadback;
 	readonly scanout: GxGpuScanout;
+	readonly display: GxGpuDisplay;
 	vramSerial = 0n;
 	processedCommandSerial = 0;
 	processedCommandCount = 0;
@@ -36,10 +38,12 @@ export class WebGLGxGpuState {
 		const vertex = backend.compileShader(gl.VERTEX_SHADER, fullscreenVertex, 'gx_gpu_fullscreen', 'vs');
 		this.readback = new GxGpuReadback(this.targets, vertex);
 		this.scanout = new GxGpuScanout(this.targets, vertex, defines);
+		this.display = new GxGpuDisplay(this.targets, vertex);
 		gl.deleteShader(vertex);
 	}
 
 	dispose(): void {
+		this.display.destroy();
 		this.scanout.destroy();
 		this.readback.destroy();
 		this.transfer.destroy();

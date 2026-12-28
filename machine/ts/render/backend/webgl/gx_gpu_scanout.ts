@@ -22,8 +22,7 @@ export class GxGpuScanout {
 
 	constructor(private readonly targets: WebGLGxGpuDrawTargets, vertex: WebGLShader, defines: string) {
 		const backend = targets.backend, gl = backend.gl;
-		const alignment = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) as number;
-		this.slotBytes = CIRCUIT_BYTES + (alignment - CIRCUIT_BYTES % alignment) % alignment;
+		this.slotBytes = backend.uniformBufferStride(CIRCUIT_BYTES);
 		const stride = this.slotBytes >> 2;
 		this.upload = new Uint32Array(stride + (CIRCUIT_BYTES >> 2));
 		this.circuits = [this.upload.subarray(0, CIRCUIT_BYTES >> 2), this.upload.subarray(stride)];

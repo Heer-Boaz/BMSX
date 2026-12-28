@@ -2,6 +2,7 @@ import { crtNoiseTextureBytes, CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT } from '../nois
 import { RGBA8_LINEAR_TEXTURE_PARAMS, TEXTURE_WRAP_REPEAT } from '../../../backend/texture_params';
 import type { CRTPipelineState } from '../../../presentation_chain';
 import type { WebGLBackend } from '../../../backend/webgl/backend';
+import { buildGxGpuDisplayProgram } from '../../../backend/webgl/gx_gpu_display';
 import type { VideoPresenter } from '../../../video_presenter';
 import { TEXTURE_UNIT_POST_PROCESSING_SOURCE, TEXTURE_UNIT_CRT_NOISE } from '../../../backend/webgl/constants';
 import crtFragment from './shaders/crt.frag.glsl';
@@ -31,10 +32,10 @@ export class WebGLDisplay {
 
 	constructor(private readonly backend: WebGLBackend, private readonly presenter: VideoPresenter) {
 		const gl = backend.gl;
-		this.present = backend.buildProgram(fullscreenVertex, presentFragment, 'Present');
+		this.present = buildGxGpuDisplayProgram(backend, fullscreenVertex, presentFragment, 'Present');
 		backend.useProgram(this.present);
 		gl.uniform1i(gl.getUniformLocation(this.present, 'u_texture'), TEXTURE_UNIT_POST_PROCESSING_SOURCE);
-		const crt = this.crt = backend.buildProgram(crtVertex, crtFragment, 'CRT');
+		const crt = this.crt = buildGxGpuDisplayProgram(backend, crtVertex, crtFragment, 'CRT');
 		backend.useProgram(crt);
 		gl.uniform1i(gl.getUniformLocation(crt, 'u_texture'), TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 		gl.uniform1i(gl.getUniformLocation(crt, 'u_noise'), TEXTURE_UNIT_CRT_NOISE);
@@ -61,7 +62,7 @@ export class WebGLDisplay {
 		});
 	}
 
-	public draw(source: WebGLTexture, state?: CRTPipelineState): void {
+	public draw(source: WebGLTexture, state?: CRTPipelineState, target: WebGLFramebuffer | null = null): void {
 		const backend = this.backend, gl = backend.gl;
 		backend.useProgram(state === undefined ? this.present : this.crt);
 		if (state !== undefined) {
@@ -89,7 +90,8 @@ export class WebGLDisplay {
 			gl.uniform1f(this.blurIntensity, opts.blurIntensity);
 			gl.uniform3f(this.glowColor, opts.glowColor[0], opts.glowColor[1], opts.glowColor[2]);
 		}
-		backend.drawFullscreen(source, null, this.presenter.canvasSize.x, this.presenter.canvasSize.y);
+		const size = target === null ? this.presenter.canvasSize : this.presenter.offscreenCanvasSize;
+		backend.drawFullscreen(source, target, size.x, size.y);
 	}
 
 	public dispose(): void {

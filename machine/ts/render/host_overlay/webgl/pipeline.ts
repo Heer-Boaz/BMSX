@@ -5,6 +5,7 @@ import type { HostOverlayFrame } from '../overlay_queue';
 import type { Host2DPipelineState } from '../../presentation_chain';
 import { RGBA8_LINEAR_TEXTURE_PARAMS, RGBA8_SRGB_TEXTURE_PARAMS } from '../../backend/texture_params';
 import type { WebGLBackend } from '../../backend/webgl/backend';
+import { buildGxGpuDisplayProgram } from '../../backend/webgl/gx_gpu_display';
 import {
 	HOST_OVERLAY_INSTANCE_FLOAT_BYTES,
 	HOST_OVERLAY_INSTANCE_FLOATS,
@@ -75,7 +76,7 @@ function bindInstanceStart(backend: WebGLBackend, state: HostOverlayRuntime, sta
 
 export function createHostOverlay(backend: WebGLBackend): HostOverlayRuntime {
 	const gl = backend.gl;
-	const program = backend.buildProgram(vertexShaderCode, fragmentShaderCode, 'HostOverlay');
+	const program = buildGxGpuDisplayProgram(backend, vertexShaderCode, fragmentShaderCode, 'HostOverlay');
 	const stream = new HostOverlayQuadStream();
 	const vao = backend.createVertexArray();
 	const cornerBuffer = backend.createVertexBuffer(UNIT_QUAD_CORNERS, 'static');

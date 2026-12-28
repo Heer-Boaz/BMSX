@@ -1,6 +1,8 @@
 #version 300 es
 precision highp float;
 
+#include "gx_gpu_display.glsl"
+
 uniform sampler2D u_texture0;
 uniform sampler2D u_frame;
 uniform sampler2D u_glyph;
@@ -15,7 +17,7 @@ out vec4 outputColor;
 void main() {
 	vec4 texColor = vec4(1.0);
 	if (v_texture_kind == 1u) texColor = texture(u_texture0, v_texcoord);
-	if (v_texture_kind == 2u) texColor = vec4(texture(u_frame, vec2(v_texcoord.x, 1.0 - v_texcoord.y)).rgb, 1.0);
+	if (v_texture_kind == 2u) texColor = vec4(gxDisplayPixel(u_frame, vec2(v_texcoord.x, 1.0 - v_texcoord.y)), 1.0);
 	if (v_texture_kind == 3u) texColor = texture(u_frame, v_texcoord);
 	// Coverage is linear alpha, not filtered RGB multiplied by alpha twice.
 	if (v_texture_kind == 5u) texColor = vec4(1.0, 1.0, 1.0, texture(u_glyph, v_texcoord).a);

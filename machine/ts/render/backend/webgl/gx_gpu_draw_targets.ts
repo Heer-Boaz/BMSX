@@ -1,5 +1,5 @@
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
-import { GX_GPU_DRAW_TARGET_COUNT as BASE, GxGpuDrawTargets } from '../gx_gpu_draw_targets';
+import { GX_GPU_DISPLAY_TARGET as DISPLAY, GX_GPU_DRAW_TARGET_COUNT as BASE, GxGpuDrawTargets } from '../gx_gpu_draw_targets';
 import { GxGpuMaterial, GxGpuRenderMode, type GxGpuBatchState } from '../gx_gpu_geometry';
 import { gxGpuMaskBitCheckBeforeDraw } from '../gx_gpu_render_rules';
 import { RGBA8_LINEAR_TEXTURE_PARAMS } from '../texture_params';
@@ -10,7 +10,7 @@ import words from './shaders/gx_gpu_words.glsl';
 
 export class WebGLGxGpuDrawTargets {
 	readonly regions: GxGpuDrawTargets;
-	private readonly colors: WebGLTexture[] = [];
+	readonly colors: WebGLTexture[] = [];
 	private readonly framebuffers: WebGLFramebuffer[] = [];
 	private readTarget = -1;
 	private drawTarget = -1;
@@ -19,16 +19,16 @@ export class WebGLGxGpuDrawTargets {
 	constructor(readonly backend: WebGLBackend) {
 		const gl = backend.gl;
 		backend.setActiveTexture(0);
-		for (let i = 0; i <= BASE; ++i) {
+		for (let i = 0; i <= DISPLAY; ++i) {
 			const texture = gl.createTexture();
 			backend.bindTexture2D(texture);
 			glSetTexture2DParams(gl, RGBA8_LINEAR_TEXTURE_PARAMS);
 			this.colors.push(texture);
 			this.framebuffers.push(backend.createRenderTarget(texture));
+			if (i === BASE) gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB5_A1, GX_GPU_VRAM_X_ADDRESS_PERIOD, backend.gxGpuVramTextureRows);
 		}
-		gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB5_A1, GX_GPU_VRAM_X_ADDRESS_PERIOD, backend.gxGpuVramTextureRows);
 		this.regions = new GxGpuDrawTargets(backend.gxGpuVramTextureRows,
-			this.allocate.bind(this), this.copy.bind(this), this.clear.bind(this));
+			this.allocate.bind(this), this.copy.bind(this), this.clear.bind(this), this.swapDisplay.bind(this));
 	}
 
 	destroy(): void {
@@ -38,6 +38,17 @@ export class WebGLGxGpuDrawTargets {
 
 	get base(): WebGLTexture { return this.colors[BASE]; }
 	get baseFramebuffer(): WebGLFramebuffer { return this.framebuffers[BASE]; }
+	get displayFramebuffer(): WebGLFramebuffer { return this.framebuffers[DISPLAY]; }
+
+	private swapDisplay(target: number): void {
+		// The presentation chain still holds this texture, including on hidden commits.
+		const color = this.colors[target], framebuffer = this.framebuffers[target];
+		this.colors[target] = this.colors[DISPLAY];
+		this.framebuffers[target] = this.framebuffers[DISPLAY];
+		this.colors[DISPLAY] = color;
+		this.framebuffers[DISPLAY] = framebuffer;
+		this.readTarget = this.drawTarget = -1;
+	}
 
 	private allocate(target: number, width: number, height: number): void {
 		const backend = this.backend, gl = backend.gl;

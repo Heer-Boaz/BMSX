@@ -33,7 +33,5 @@ void main() {
 #endif
 	uint address = (sourceY * uint(GX_GPU_VRAM_X_ADDRESS_PERIOD) + sourceX) & GX_GPU_VRAM_PHYSICAL_WORD_MASK;
 	vec4 pixel = gxVramPixel(ivec2(address % uint(GX_GPU_VRAM_X_ADDRESS_PERIOD), address / uint(GX_GPU_VRAM_X_ADDRESS_PERIOD)));
-	ivec3 color5 = gxColor5(pixel);
-	vec3 rgb = vec3((color5 << 3) | (color5 >> 2)) * (1.0 / 255.0);
-	outputColor = vec4(rgb, max(pixel.a, float(u_circuit[3].z)));
+	outputColor = vec4(gxDisplayRgb(pixel), max(pixel.a, float(u_circuit[3].z)));
 }

@@ -1,6 +1,8 @@
 #version 300 es
 precision highp float;
 
+#include "gx_gpu_display.glsl"
+
 uniform sampler2D u_texture;
 uniform sampler2D u_noise;
 uniform vec2 u_resolution;
@@ -26,7 +28,7 @@ out vec4 outputColor;
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);
 
 void main() {
-	vec3 center = texture(u_texture, v_texcoord).rgb;
+	vec3 center = gxDisplayPixel(u_texture, v_texcoord);
 	vec3 color = center;
 	if (u_enableColorBleed) color += u_colorBleed;
 
@@ -34,8 +36,8 @@ void main() {
 	// footprint. Edges retain detail and carry the red/blue separation.
 	float edge = 0.0;
 	if (u_enableBlur || u_enableFringing || u_enableScanlines || u_enableAperture) {
-		vec3 left = texture(u_texture, v_left).rgb;
-		vec3 right = texture(u_texture, v_right).rgb;
+		vec3 left = gxDisplayPixel(u_texture, v_left);
+		vec3 right = gxDisplayPixel(u_texture, v_right);
 		vec3 blurred = (left + right) * 0.25 + center * 0.5;
 		edge = smoothstep(0.01, 0.05, abs(dot(center - blurred, LUMA)));
 		if (u_enableBlur) color = mix(color, blurred, u_blurIntensity * (1.0 - 0.75 * edge));

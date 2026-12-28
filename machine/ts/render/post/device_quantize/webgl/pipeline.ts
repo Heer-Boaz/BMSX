@@ -1,5 +1,6 @@
 import type { DeviceQuantizePipelineState } from '../../../presentation_chain';
 import type { WebGLBackend } from '../../../backend/webgl/backend';
+import { buildGxGpuDisplayProgram } from '../../../backend/webgl/gx_gpu_display';
 import { TEXTURE_UNIT_DEVICE_QUANTIZE_LUT, TEXTURE_UNIT_POST_PROCESSING_SOURCE } from '../../../backend/webgl/constants';
 import { RGBA8_LINEAR_TEXTURE_PARAMS } from '../../../backend/texture_params';
 import fragment from './shaders/device_quantize.frag.glsl';
@@ -14,7 +15,7 @@ export class WebGLDeviceQuantize {
 
 	constructor(private readonly backend: WebGLBackend) {
 		const gl = backend.gl;
-		this.program = backend.buildProgram(vertex, fragment, 'DeviceQuantize');
+		this.program = buildGxGpuDisplayProgram(backend, vertex, fragment, 'DeviceQuantize');
 		backend.useProgram(this.program);
 		this.resolution = gl.getUniformLocation(this.program, 'u_resolution');
 		gl.uniform1i(gl.getUniformLocation(this.program, 'u_texture'), TEXTURE_UNIT_POST_PROCESSING_SOURCE);
