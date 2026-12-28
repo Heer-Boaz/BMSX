@@ -72,11 +72,50 @@ struct DrawVertex {
 	u32 uv;
 };
 
+// A sampled destination can touch a previous cell without reading any
+// of its written words (e.g. adjacent translucent strips). Refine those
+// candidates using the physical columns and rows already drawn. Build the
+// two masks only on a cell hit, visiting each admitted rectangle once.
+struct SampledDestination {
+	using Axis = std::array<u64, GX_GPU_VRAM_X_ADDRESS_PERIOD / 64u>;
+	Axis columns{}, rows{};
+	u32 first = 0, next = 0;
+
+	static bool visit(Axis& axis, u32 low, u32 end, u32 addressMask, bool write) {
+		for (u32 base = low & ~63u; base < end; base += 64u) {
+			const auto span = GxGpuVramCells::span(std::max(low, base) - base, std::min(end - base, 64u));
+			u64& words = axis[(base & addressMask) >> 6u];
+			if (write) words |= span;
+			else if (words & span) return true;
+		}
+		return false;
+	}
+
+	bool overlaps(const GxGpuGeometry& geometry, const GxGpuVramCopyRect& draw, u32 rowMask) {
+		// Common feedback needs no projection. A cell hit guarantees at
+		// least one earlier draw; disjoint logical bands can still alias.
+		if (gxGpuPhysicalVramRectsOverlap(geometry.bounds[geometry.primitiveCount - 1u], draw)) return true;
+		constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
+		for (; next < geometry.primitiveCount; ++next) {
+			const auto& bounds = geometry.bounds[next];
+			visit(columns, bounds.left, bounds.right, xMask, true);
+			visit(rows, bounds.top, bounds.bottom, rowMask, true);
+		}
+		return visit(rows, draw.top, draw.bottom, rowMask, false) && visit(columns, draw.left, draw.right, xMask, false);
+	}
+
+	void clear(u32 start) {
+		if (first != next) { columns = {}; rows = {}; }
+		first = next = start;
+	}
+};
+
 struct Emitter {
 	GxGpuGeometry& geometry;
 	const u32 rowMask;
 	const bool coherentFetch;
 	GxGpuDirtyRegions writes{};
+	SampledDestination destination{};
 	GxGpuBatchState state{};
 	GxGpuVramCopyRect clip{};
 	GxGpuTextureSource source{};
@@ -85,14 +124,19 @@ struct Emitter {
 	u16* admit(const GxGpuVramCopyRect& draw, u32 count, const GxGpuTextureRead& read = {}) {
 		const bool textured = state.material != GxGpuMaterial::Solid;
 		const auto damage = GxGpuVramCells::rectangle(draw.left, draw.top, draw.right, draw.bottom, rowMask);
-		// Only sampled destinations need an ordering barrier. Coherent
-		// framebuffer fetch and fixed blending see the preceding fragment.
-		bool barrier = state.renderMode == GxGpuRenderMode::ShaderBlend && !coherentFetch && writes.overlaps(damage);
+		bool barrier = false;
 		if (textured) {
-			barrier |= writes.overlaps(read.texels()) || (read.clutCount && writes.overlaps(read.palette()));
+			barrier = writes.overlaps(read.texels()) || (read.clutCount && writes.overlaps(read.palette()));
 			geometry.reads[geometry.primitiveCount] = read;
 		}
-		if (barrier) writes.clear();
+		// Only sampled destinations need an ordering barrier. Coherent
+		// framebuffer fetch and fixed blending see the preceding fragment.
+		if (!barrier && state.renderMode == GxGpuRenderMode::ShaderBlend && !coherentFetch)
+			barrier = writes.overlaps(damage) && destination.overlaps(geometry, draw, rowMask);
+		if (barrier) {
+			writes.clear();
+			destination.clear(geometry.primitiveCount);
+		}
 		writes.mark(damage);
 
 		GxGpuPrimitiveBatch* batch = geometry.batchCount ? &geometry.batches[geometry.batchCount - 1u] : nullptr;
@@ -357,6 +401,7 @@ void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32
 			batch.state.material = GxGpuMaterial::Transfer;
 			batch.transferIndex = commandIndex;
 			emitter.writes.clear();
+			emitter.destination.clear(primitiveCount);
 			continue;
 		}
 		const auto* words = commands.words.data() + commands.commandWordStart[commandIndex];
