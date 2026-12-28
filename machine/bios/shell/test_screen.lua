@@ -35,7 +35,7 @@ end
 
 local report<const> = function(test, value)
 	local index<const> = test - 1
-	local text<const> = string.format('%08X', value)
+	local text<const> = string.format('%08XH', value)
 	print(test_names[test] .. ' ' .. text)
 	terminal.write_at(result_row + (index >> 1), text_column + (index & 1) * column_width + value_offset, text, terminal.palette_text)
 end

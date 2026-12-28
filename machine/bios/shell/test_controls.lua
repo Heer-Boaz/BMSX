@@ -14,7 +14,7 @@ local key_tab<const> = 0x0800
 -- Below and to the right of the place where the rows are shown.
 local key_row<const> = pad_count
 local value_column<const> = 5
-local shown_key_count<const> = 11
+local shown_key_count<const> = 9
 
 test_controls.next = 1
 test_controls.start = 2
@@ -62,12 +62,12 @@ local show_keys<const> = function(row, column)
 	local shown = 0
 	for usage = 0, 255 do
 		if (key_words[usage >> 5] & (1 << (usage & 31))) ~= 0 and shown < shown_key_count then
-			terminal.write_at(row + key_row, column + value_column + shown * 3, string.format('%02X', usage), terminal.palette_text)
+			terminal.write_at(row + key_row, column + value_column + shown * 4, string.format('%02XH', usage), terminal.palette_text)
 			shown = shown + 1
 		end
 	end
 	for index = shown, shown_key_count - 1 do
-		terminal.write_at(row + key_row, column + value_column + index * 3, '  ', terminal.palette_text)
+		terminal.write_at(row + key_row, column + value_column + index * 4, '   ', terminal.palette_text)
 	end
 	for index = 0, 7 do
 		shown_keys[index] = key_words[index]

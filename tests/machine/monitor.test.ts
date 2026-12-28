@@ -133,7 +133,7 @@ test('the test screen gives the same results in TypeScript and C++, and boots th
 	// Tab opens it during the countdown; it runs every test once and Tab then repeats one picture.
 	const script = new ConsoleScript().wait(10).key('Tab', 160).key('Tab', 60).key('Enter', 60);
 	const transcript = consoleSession('dist/monitor_test.rom', script);
-	const tests = new Map([...after(transcript, 'TEST SCREEN').matchAll(/^([A-Z]+) ([0-9A-F]{8})$/gm)].map(([, name, value]) => [name, value]));
+	const tests = new Map([...after(transcript, 'TEST SCREEN').matchAll(/^([A-Z]+) ([0-9A-F]{8}H)$/gm)].map(([, name, value]) => [name, value]));
 	assert.deepEqual([...tests.keys()].sort(), ['BLENDING', 'FLOAT', 'INTEGER', 'LINES', 'RECTANGLE', 'SHADING', 'SOUND', 'TEXTURE']);
 	assert.equal(new Set(tests.values()).size, tests.size, 'every test has its own result');
 	assert.match(transcript, /\nMONITOR TEST RUNNING\n$/);
