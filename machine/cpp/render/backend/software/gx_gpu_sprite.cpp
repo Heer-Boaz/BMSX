@@ -286,8 +286,10 @@ void setupIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite)
 			auto indices = vld1_u8(source);
 			if constexpr (Flip) indices = vrev64_u8(indices);
 			if constexpr (FourBit) {
-				const uint8x8x2_t pixels = {{vtbl2_u8(low, indices), vtbl2_u8(high, indices)}};
-				vst2_u8(reinterpret_cast<u8*>(block.samples), pixels);
+				// Interleave the CLUT bytes in registers. A VST2 pair made
+				// from independent table results spills on ARMv7 GCC.
+				const auto pixels = vzip_u8(vtbl2_u8(low, indices), vtbl2_u8(high, indices));
+				vst1q_u8(reinterpret_cast<u8*>(block.samples), vcombine_u8(pixels.val[0], pixels.val[1]));
 			} else {
 				vst1_u8(block.colors[0], indices);
 			}
