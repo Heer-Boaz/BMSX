@@ -105,7 +105,7 @@ test('the request line opens the monitor on a running cart; commands, Lua, the p
 
 	// The second request leaves the monitor: the cart runs on and prints what LUA gave it.
 	// The third opens it again; REBOOT starts the console from the boot screen.
-	assert.match(after(transcript, 'QUIT'), /^RESUMED\nBMSX BIOS MONITOR\nBMSX SYSTEM ROM\n[^]*\nCARTRIDGE READY\nMONITOR TEST RUNNING\n$/);
+	assert.match(after(transcript, 'QUIT'), /^RESUMED\nBMSX BIOS MONITOR\nBMSX SYSTEM ROM\n[^]*CARTRIDGE READY\nMONITOR TEST RUNNING\n$/);
 });
 
 test('the monitor capitalizes code on screen, not strings, comments or output', () => {
@@ -127,4 +127,14 @@ test('the monitor capitalizes code on screen, not strings, comments or output', 
 		assert.deepEqual(cells(0, input.lastIndexOf('MiXeD'), 5), mixed);
 	});
 	assert.ok(transcript.endsWith(literal + '\n'));
+});
+
+test('the test screen gives the same results in TypeScript and C++, and boots the cart on Enter', () => {
+	// Tab opens it during the countdown; it runs every test once and Tab then repeats one picture.
+	const script = new ConsoleScript().wait(10).key('Tab', 160).key('Tab', 60).key('Enter', 60);
+	const transcript = consoleSession('dist/monitor_test.rom', script);
+	const tests = new Map([...after(transcript, 'TEST SCREEN').matchAll(/^([A-Z]+) ([0-9A-F]{8})$/gm)].map(([, name, value]) => [name, value]));
+	assert.deepEqual([...tests.keys()].sort(), ['BLENDING', 'FLOAT', 'INTEGER', 'LINES', 'RECTANGLE', 'SHADING', 'SOUND', 'TEXTURE']);
+	assert.equal(new Set(tests.values()).size, tests.size, 'every test has its own result');
+	assert.match(transcript, /\nMONITOR TEST RUNNING\n$/);
 });

@@ -306,7 +306,7 @@ int main(int argc, char** argv) {
 				stream.write(rgb, 3);
 			}
 		};
-		for (int count = 0; count < 75 && runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK) == 0; ++count) frame();
+		for (int count = 0; count < 75 && runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK) != 1u << 4; ++count) frame();
 		require(runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK) == 1u << 4, "fixture has a live APU voice");
 		const auto tapKeys = [&](std::initializer_list<unsigned> keys) {
 			for (bool down : {true, false}) {

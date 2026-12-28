@@ -293,7 +293,7 @@ async function main(): Promise<void> {
 	await tapKeys('F10');
 	assert.equal(menu.executionMode, HostMenuExecution.Live);
 	await assertOptionsPause();
-	for (let count = 0; count < 75 && runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK) === 0; count += 1) await frame();
+	for (let count = 0; count < 75 && runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK) !== 1 << 4; count += 1) await frame();
 	assert.equal(runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK), 1 << 4);
 	rewind.service(false);
 	rewind.service(true);

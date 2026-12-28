@@ -1,0 +1,101 @@
+-- The controls on the test screen: the buttons that work the screen, and a row for each pad and
+-- one for the keyboard on which everything that is held lights up.
+local terminal<const> = require('tty/terminal')
+
+local test_controls<const> = {}
+local key_words<const>: *word = 0x0800006c
+local pad_words<const>: *word = 0x0800009c
+local pad_stride<const> = 7
+local pad_count<const> = 4
+local button_select<const> = 0x0100
+local button_start<const> = 0x0200
+local key_enter<const> = 0x0100
+local key_tab<const> = 0x0800
+-- Below and to the right of the place where the rows are shown.
+local key_row<const> = pad_count
+local value_column<const> = 5
+local shown_key_count<const> = 11
+
+test_controls.next = 1
+test_controls.start = 2
+
+-- By pad button bit.
+local button_labels<const> = { 'A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'SE', 'ST', 'LS', 'RS', '^', 'v', '<', '>' }
+rodata button_columns: u8[16] = { 4, 5, 6, 7, 9, 12, 15, 18, 21, 24, 27, 30, 0, 1, 2, 3 }
+
+bss held_controls: word
+bss shown_buttons: word[pad_count]
+bss shown_keys: word[8]
+
+-- What is held now does not count as pressed until it was released.
+function test_controls.open()
+	*held_controls = test_controls.next | test_controls.start
+end
+
+-- The controls that went down since the last call.
+function test_controls.pressed()
+	local held = 0
+	for pad = 0, pad_count - 1 do
+		local buttons<const> = pad_words[pad * pad_stride]
+		if (buttons & button_select) ~= 0 then held = held | test_controls.next end
+		if (buttons & button_start) ~= 0 then held = held | test_controls.start end
+	end
+	if (key_words[1] & key_tab) ~= 0 then held = held | test_controls.next end
+	if (key_words[1] & key_enter) ~= 0 then held = held | test_controls.start end
+	local pressed<const> = held & ~*held_controls
+	*held_controls = held
+	return pressed
+end
+
+local show_buttons<const> = function(row, column, pad, buttons, changed)
+	for bit = 0, 15 do
+		if (changed & (1 << bit)) ~= 0 then
+			terminal.write_at(row + pad, column + value_column + button_columns[bit], button_labels[bit + 1],
+				(buttons & (1 << bit)) ~= 0 and terminal.palette_text or terminal.palette_ghost)
+		end
+	end
+	shown_buttons[pad] = buttons
+end
+
+-- The held keys, by their key code.
+local show_keys<const> = function(row, column)
+	local shown = 0
+	for usage = 0, 255 do
+		if (key_words[usage >> 5] & (1 << (usage & 31))) ~= 0 and shown < shown_key_count then
+			terminal.write_at(row + key_row, column + value_column + shown * 3, string.format('%02X', usage), terminal.palette_text)
+			shown = shown + 1
+		end
+	end
+	for index = shown, shown_key_count - 1 do
+		terminal.write_at(row + key_row, column + value_column + index * 3, '  ', terminal.palette_text)
+	end
+	for index = 0, 7 do
+		shown_keys[index] = key_words[index]
+	end
+end
+
+function test_controls.show(row, column)
+	for pad = 0, pad_count - 1 do
+		terminal.write_at(row + pad, column, string.format('PAD%d', pad + 1), terminal.palette_accent)
+		show_buttons(row, column, pad, pad_words[pad * pad_stride], 0xffff)
+	end
+	terminal.write_at(row + key_row, column, 'KEYS', terminal.palette_accent)
+	show_keys(row, column)
+end
+
+function test_controls.update(row, column)
+	for pad = 0, pad_count - 1 do
+		local buttons<const> = pad_words[pad * pad_stride]
+		if buttons ~= shown_buttons[pad] then
+			show_buttons(row, column, pad, buttons, buttons ~ shown_buttons[pad])
+		end
+	end
+	for index = 0, 7 do
+		if key_words[index] ~= shown_keys[index] then
+			show_keys(row, column)
+			return
+		end
+	end
+end
+
+return test_controls

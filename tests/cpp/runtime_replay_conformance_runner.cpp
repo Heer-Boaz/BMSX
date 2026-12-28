@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
 			return bmsx::captureRuntimeSaveState(runtime, std::move(storage));
 		};
 		runtime.boot();
-		for (int frame = 0; frame < 75 && observeReplay(runtime).voices == 0; ++frame) tick();
+		for (int frame = 0; frame < 75 && observeReplay(runtime).voices != 1u << 4; ++frame) tick();
 		const auto booted = observeReplay(runtime);
 		require(booted.domain == 0 && booted.voices == (1u << 4), "fixture has started the APU voice");
 		bool pendingLookup = false;
