@@ -7,7 +7,9 @@ import { createCrtPassState, writeCrtPassState } from './post/crt/state';
 import { DeviceQuantizeMode } from './post/device_quantize/mode';
 import { DEVICE_QUANTIZE_LUTS, type DeviceQuantizeLuts } from './post/device_quantize/lut';
 
-export type GxGpuPipelineState = { width: number; height: number };
+// Only a composited display needs a full-size output texture. A direct
+// display borrows its texture from the backend instead.
+export type GxGpuPipelineState = { width: number; height: number; target: TextureHandle | null };
 
 export interface CRTPipelineOptions {
 	applyNoise: boolean;
@@ -51,12 +53,10 @@ export type Host2DPipelineState = {
 	frameHeight: number;
 };
 
-/** The final scanout stage writes the retained image. Only the device LUT needs a separate input. */
 export class PresentationChain {
 	private readonly backend: GPUBackend;
-	private scanout: TextureHandle = null;
 	private retained: TextureHandle = null;
-	private readonly gx: GxGpuPipelineState = { width: 0, height: 0 };
+	private readonly gx: GxGpuPipelineState = { width: 0, height: 0, target: null };
 	private readonly crt = createCrtPassState();
 	private readonly quantize: DeviceQuantizePipelineState = {
 		targetColorTex: null, width: 0, height: 0, colorTex: null, luts: null, configurationRevision: -1,
@@ -76,9 +76,10 @@ export class PresentationChain {
 	}
 
 	public releaseTargets(): void {
-		if (this.scanout !== null) this.backend.destroyTexture(this.scanout);
+		this.backend.releaseGxGpuDisplay?.();
+		if (this.gx.target !== null) this.backend.destroyTexture(this.gx.target);
 		if (this.quantize.targetColorTex !== null) this.backend.destroyTexture(this.quantize.targetColorTex);
-		this.scanout = null;
+		this.gx.target = null;
 		this.retained = null;
 		this.quantize.colorTex = null;
 		this.quantize.targetColorTex = null;
@@ -88,21 +89,20 @@ export class PresentationChain {
 
 	public async capture(): Promise<RgbaImage> {
 		const { width, height } = this.gx;
-		return { width, height, pixels: await this.backend.readColorTexture(this.retained, width, height) };
+		return { width, height, pixels: await this.backend.readColorTexture(this.retained, this.gx) };
 	}
 
 	public execute(output: GxGpuDeviceOutput, commit: boolean, frameIndex: number): void {
 		const { presenter, backend, gx, quantize } = this;
 		const width = gx.width = presenter.offscreenCanvasSize.x;
 		const height = gx.height = presenter.offscreenCanvasSize.y;
-		if (this.scanout === null) this.scanout = this.retained = backend.createColorTexture(width, height, !commit);
-		backend.executeGxGpuPresentation(output, gx, commit ? this.scanout : null);
+		const mode = presenter.deviceQuantizeMode;
+		const display = backend.executeGxGpuPresentation(output, gx, commit, mode !== DeviceQuantizeMode.None);
 		if (commit) {
-			this.retained = this.scanout;
-			const mode = presenter.deviceQuantizeMode;
+			this.retained = display;
 			if (mode !== DeviceQuantizeMode.None) {
 				if (quantize.targetColorTex === null) quantize.targetColorTex = backend.createColorTexture(width, height, false);
-				quantize.colorTex = this.scanout;
+				quantize.colorTex = display;
 				quantize.width = width;
 				quantize.height = height;
 				quantize.luts = DEVICE_QUANTIZE_LUTS[mode - DeviceQuantizeMode.Rgb565];
@@ -110,6 +110,9 @@ export class PresentationChain {
 				backend.renderDeviceQuantize(quantize);
 				this.retained = quantize.targetColorTex;
 			}
+		} else if (this.retained === null) {
+			// A hold before the first commit displays opaque black.
+			this.retained = gx.target = backend.createColorTexture(width, height, true);
 		}
 
 		if (presenter.crtActive && backend.renderCRT !== undefined) {

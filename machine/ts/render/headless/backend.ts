@@ -126,10 +126,13 @@ export class HeadlessGPUBackend implements GPUBackend {
 		return new Uint8Array(target.buffer);
 	}
 
-	executeGxGpuPresentation(output: GxGpuDeviceOutput, state: GxGpuPipelineState, target: HeadlessTexture | null): void {
+	executeGxGpuPresentation(output: GxGpuDeviceOutput, state: GxGpuPipelineState, commit: boolean): HeadlessTexture | null {
 		const software = this.gxGpuSoftware;
 		executeGxGpuSoftwareVramCommands(software, output, output.commandBuffer.presentCommandCount);
-		if (target !== null) scanoutGxGpuSoftwareVram(software, state, output.pcrtcScanout, target.words);
+		if (!commit) return null;
+		const target = (state.target ??= this.createColorTexture(state.width, state.height, false)) as HeadlessTexture;
+		scanoutGxGpuSoftwareVram(software, state, output.pcrtcScanout, target.words);
+		return target;
 	}
 
 	renderDeviceQuantize(state: DeviceQuantizePipelineState): void {

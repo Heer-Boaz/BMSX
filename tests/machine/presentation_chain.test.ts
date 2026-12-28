@@ -31,10 +31,10 @@ class LifecycleBackend extends HeadlessGPUBackend {
 		assert.ok(this.live.delete(texture));
 	}
 
-	override executeGxGpuPresentation(...args: Parameters<HeadlessGPUBackend['executeGxGpuPresentation']>): void {
+	override executeGxGpuPresentation(...args: Parameters<HeadlessGPUBackend['executeGxGpuPresentation']>): HeadlessTexture | null {
 		++this.submissions;
-		if (args[2] !== null) ++this.scanouts;
-		super.executeGxGpuPresentation(...args);
+		if (args[2]) ++this.scanouts;
+		return super.executeGxGpuPresentation(...args);
 	}
 
 	override renderDeviceQuantize(state: Parameters<HeadlessGPUBackend['renderDeviceQuantize']>[0]): void {

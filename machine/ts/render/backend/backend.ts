@@ -15,13 +15,14 @@ export interface GPUBackend {
 	createColorTexture(width: number, height: number, clear: boolean): TextureHandle;
 	destroyTexture(handle: TextureHandle): void;
 	/** An owned top-down, opaque RGBA8 copy of the game image, before host effects. */
-	readColorTexture(handle: TextureHandle, width: number, height: number): Promise<Uint8Array<ArrayBuffer>>;
+	readColorTexture(handle: TextureHandle, state: GxGpuPipelineState): Promise<Uint8Array<ArrayBuffer>>;
 
 	resizePresentationTarget(width: number, height: number): void;
 	initializePresentation(presenter: VideoPresenter): void;
 	releasePresentation(): void;
-	/** Submit the selected GP0 interval even on a hold. Only a commit has a scanout target. */
-	executeGxGpuPresentation(output: GxGpuDeviceOutput, state: GxGpuPipelineState, target: TextureHandle | null): void;
+	/** Always submit GP0. A commit returns the displayed texture, borrowed until the next commit. */
+	executeGxGpuPresentation(output: GxGpuDeviceOutput, state: GxGpuPipelineState, commit: boolean, quantize: boolean): TextureHandle | null;
+	releaseGxGpuDisplay?(): void;
 	renderDeviceQuantize(state: DeviceQuantizePipelineState): void;
 	presentTexture(texture: TextureHandle): void;
 	renderCRT?(state: CRTPipelineState): void;

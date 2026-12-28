@@ -10,7 +10,7 @@ type DeviceOutput = Parameters<VideoPresenter['present']>[0];
 
 /** A backend with a CRT pass; these frames draw nothing. */
 class CrtBackend extends HeadlessGPUBackend {
-	override executeGxGpuPresentation(): void {}
+	override executeGxGpuPresentation(): null { return null; }
 	renderCRT(): void {}
 }
 
@@ -49,7 +49,7 @@ test('the presentation target has the host scale only while the CRT draws', () =
 
 test('a backend without a CRT presents at the scanout size', () => {
 	class CopyBackend extends HeadlessGPUBackend {
-		override executeGxGpuPresentation(): void {}
+		override executeGxGpuPresentation(): null { return null; }
 	}
 	const { presenter, presented } = present(new CopyBackend(PSX_MACHINE_SPEC.gxGpuVramBytes));
 	assert.equal(presenter.crt_postprocessing_enabled, true);

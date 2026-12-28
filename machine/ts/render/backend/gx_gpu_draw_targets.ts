@@ -1,4 +1,5 @@
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
+import { GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1, type GxGpuPcrtcScanout } from '../../machine/devices/gx/gpu_pcrtc';
 import { GxGpuDirtyRegions, GxGpuVramCells } from './gx_gpu_dirty_regions';
 import type { GxGpuGeometry, GxGpuPrimitiveBatch } from './gx_gpu_geometry';
 import type { GxGpuTransfer } from './gx_gpu_transfer';
@@ -10,6 +11,9 @@ import {
 // Slots 0 and 1 own disjoint physical rectangles. The base follows them
 // in the backend's attachment table and is the only texture sampled by draws.
 export const GX_GPU_DRAW_TARGET_COUNT = 2;
+// Spare backing, not a third VRAM owner. The first write to a borrowed
+// texture exchanges its backing with this slot for the rest of the hold.
+export const GX_GPU_DISPLAY_TARGET = GX_GPU_DRAW_TARGET_COUNT + 1;
 
 type Copy = (source: number, target: number, sourceX: number, sourceY: number,
 	targetX: number, targetY: number, width: number, height: number) => void;
@@ -42,6 +46,11 @@ export class GxGpuDrawTargets {
 	readonly entries: Entry[];
 	current = 0;
 	revision = 1;
+	pinnedDisplay = -1;
+	displayX = 0;
+	displayY = 0;
+	private spareWidth = 0;
+	private spareHeight = 0;
 	private clock = 0;
 	private readonly snapshotDirty = new GxGpuVramCopyRect();
 	private readonly region = new GxGpuVramCopyRect();
@@ -54,8 +63,54 @@ export class GxGpuDrawTargets {
 	constructor(private readonly physicalRows: number,
 		private readonly allocate: (index: number, width: number, height: number) => void,
 		private readonly copy: Copy,
-		private readonly clear: (index: number, word: number) => void) {
+		private readonly clear: (index: number, word: number) => void,
+		private readonly swapDisplay: (index: number) => void) {
 		this.entries = [new Entry(0, copy), new Entry(1, copy)];
+	}
+
+	// Find the texture containing the entire display (or the current
+	// interlaced field). A wrapped or split source needs PCRTC composition.
+	findDisplay(scanout: GxGpuPcrtcScanout): number {
+		if (scanout.compositionPath !== GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1) return -1;
+		const circuit = scanout.circuits[0], rect = this.physical;
+		const address = circuit.linearFieldSourceY * GX_GPU_VRAM_X_ADDRESS_PERIOD + circuit.framebufferX;
+		rect.left = address & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1);
+		rect.top = ((address / GX_GPU_VRAM_X_ADDRESS_PERIOD) | 0) & (this.physicalRows - 1);
+		rect.right = rect.left + scanout.outputWidth;
+		rect.bottom = rect.top + (circuit.fieldDisplayLineCount - 1) * circuit.linearFieldSourceRowStep + 1;
+		if (rect.right > GX_GPU_VRAM_X_ADDRESS_PERIOD || rect.bottom > this.physicalRows) return -1;
+		for (let i = 0; i < this.entries.length; ++i) {
+			const entry = this.entries[i];
+			if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(entry.bounds, rect)) continue;
+			if (!gxGpuPhysicalVramRectContains(entry.bounds, rect)) return -1;
+			this.displayX = rect.left - entry.bounds.left;
+			this.displayY = rect.top - entry.bounds.top;
+			return i;
+		}
+		this.displayX = rect.left;
+		this.displayY = rect.top;
+		return GX_GPU_DRAW_TARGET_COUNT;
+	}
+
+	private acquire(index: number, width: number, height: number, preserve: boolean): void {
+		const entry = this.entries[index];
+		if (this.pinnedDisplay === index) {
+			this.swapDisplay(index);
+			const w = this.spareWidth, h = this.spareHeight;
+			this.spareWidth = entry.width;
+			this.spareHeight = entry.height;
+			entry.width = w;
+			entry.height = h;
+			this.pinnedDisplay = -1;
+		}
+		// Storage only grows. On the first partial write after a hold copy
+		// the active rectangle, never the padding or the entire VRAM.
+		if (entry.width < width || entry.height < height) {
+			entry.width = Math.max((width + 63) & ~63, entry.width);
+			entry.height = Math.max((height + 63) & ~63, entry.height);
+			this.allocate(index, entry.width, entry.height);
+		}
+		if (preserve) this.copy(GX_GPU_DISPLAY_TARGET, index, 0, 0, 0, 0, width, height);
 	}
 
 	select(bounds: GxGpuVramCopyRect, overwrite = false): boolean {
@@ -65,7 +120,12 @@ export class GxGpuDrawTargets {
 			if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, bounds)) {
 				this.current = i;
 				entry.used = ++this.clock;
-				return overwrite && gxGpuPhysicalVramRectContains(bounds, entry.bounds);
+				const clear = overwrite && gxGpuPhysicalVramRectContains(bounds, entry.bounds);
+				if (this.pinnedDisplay === i) {
+					const b = entry.bounds;
+					this.acquire(i, b.right - b.left, b.bottom - b.top, !clear);
+				}
+				return clear;
 			}
 		}
 
@@ -86,13 +146,7 @@ export class GxGpuDrawTargets {
 		const entry = entries[this.current];
 		if (entry.valid) entry.dirty.consume(null, entry.materialize);
 		const width = region.right - region.left, height = region.bottom - region.top;
-		// Only the active rectangle participates in scanout/GPUREAD; keep
-		// the largest storage along each axis when ownership changes.
-		if (entry.width < width || entry.height < height) {
-			entry.width = Math.max((width + 63) & ~63, entry.width);
-			entry.height = Math.max((height + 63) & ~63, entry.height);
-			this.allocate(this.current, entry.width, entry.height);
-		}
+		this.acquire(this.current, width, height, false);
 		entry.bounds.left = region.left;
 		entry.bounds.top = region.top;
 		entry.bounds.right = region.right;
@@ -274,6 +328,10 @@ export class GxGpuDrawTargets {
 			for (let j = 0; j < this.pieceCount; ++j) {
 				const b = this.pieces[j];
 				if (!gxGpuPhysicalVramRectsOverlap(entry.bounds, b)) continue;
+				if (this.pinnedDisplay === i) {
+					const e = entry.bounds;
+					this.acquire(i, e.right - e.left, e.bottom - e.top, true);
+				}
 				const damage = gxGpuPhysicalVramIntersection(this.damage, entry.bounds, b);
 				entry.dirty.markRectangle(damage.left, damage.top, damage.right, damage.bottom, this.physicalRows - 1);
 				if (sourceOffset === null) transfer.emitCopy(damage);

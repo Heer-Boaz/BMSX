@@ -206,8 +206,7 @@ export function runProgram(program: Program, frames = 200): { outcome: ProgramOu
 	if (program.picture) {
 		// What the headless host's video pass does with the output the PCRTC latched at VBlank.
 		const output = gxGpu.readDeviceOutput(), { outputWidth: width, outputHeight: height } = output.pcrtcScanout;
-		const texture = video.createColorTexture(width, height, false);
-		video.executeGxGpuPresentation(output, { width, height }, texture);
+		const texture = video.executeGxGpuPresentation(output, { width, height, target: null }, true);
 		picture = { width, height, pixels: texture.words };
 		// FNV-1a over the pixel words, low byte first.
 		let hash = 0x811c9dc5;
