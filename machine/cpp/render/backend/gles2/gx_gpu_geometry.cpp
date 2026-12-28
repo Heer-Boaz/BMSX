@@ -438,7 +438,6 @@ void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32
 	for (; commandIndex < limit && primitiveCount + maxSpriteQuads <= emitter.primitiveLimit && batchCount <= kCapacity - 4u
 		&& vertexBytes + maxSpriteQuads * 4u * sizeof(GxGpuTexturedVertex) <= kVertexBytes; ++commandIndex) {
 		const u8 kind = commands.commandKind[commandIndex];
-		if (kind == GX_GPU_COMMAND_READ_VRAM_TO_CPU) continue;
 		if (kind == GX_GPU_COMMAND_COPY_VRAM_TO_VRAM || kind == GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM) {
 			auto& batch = batches[batchCount++];
 			batch.state.material = GxGpuMaterial::Transfer;

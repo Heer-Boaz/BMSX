@@ -6,6 +6,7 @@
 #endif
 #include "render/backend/gles2/texture_units.h"
 #include "render/presentation_chain.h"
+#include "render/backend/gx_gpu_command_range.h"
 #include "render/backend/software/gx_gpu_execution.h"
 #include "render/backend/software/gx_gpu_scanout.h"
 #include "render/backend/software/gx_gpu_state.h"
@@ -164,27 +165,25 @@ void OpenGLES2Backend::renderGxGpuScanout(const GxGpuPipelineState& state,
 
 void OpenGLES2Backend::executeGxGpuPresentation(const GxGpuDeviceOutput& output) {
 	invalidateContextState();
-	executeGxGpuSoftwareVramCommands(m_gx_gpu->software, output, output.commandBuffer.presentCommandCount, gxUploadProfile());
+	executeGxGpuCommands({output, output.commandBuffer.presentCommandCount});
 }
 
-void OpenGLES2Backend::executeGxGpuCommands(const GxGpuCommandRange& commands, const GxGpuReadbackRequest*) {
+void OpenGLES2Backend::executeGxGpuCommands(const GxGpuCommandRange& commands) {
 	executeGxGpuSoftwareCommandRange(m_gx_gpu->software, commands, gxUploadProfile());
 }
 
 void OpenGLES2Backend::executeGxGpuReadback(GxGpu& gxGpu) {
 	const auto& output = gxGpu.readDeviceOutput();
-	executeGxGpuSoftwareVramCommands(m_gx_gpu->software, output, output.readbackPort.fenceCommandCount(), gxUploadProfile());
-	if (output.readbackPort.fenceCommandCount() != 0u) gxGpu.retireExecutedCommands();
+	const size_t count = output.commandBuffer.commandCount;
+	if (count != 0u) executeGxGpuCommands({output, count});
+	output.readbackPort.completeReadback();
+	gxGpu.retireExecutedCommands();
 }
 
 void OpenGLES2Backend::executeGxGpuCommandDrain(GxGpu& gxGpu) {
 	const auto& output = gxGpu.readDeviceOutput();
-	executeGxGpuSoftwareVramCommands(m_gx_gpu->software, output, output.commandBuffer.commandCount, gxUploadProfile());
+	executeGxGpuCommands({output, output.commandBuffer.commandCount});
 	gxGpu.retireExecutedCommands();
-}
-
-void OpenGLES2Backend::finishGxGpuReadbacks() {
-	// The software datapath publishes GPUREAD synchronously.
 }
 
 void OpenGLES2Backend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {

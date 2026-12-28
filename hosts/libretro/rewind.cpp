@@ -104,7 +104,6 @@ void HostRewind::setRecordingEnabled(bool enabled) {
 }
 
 void HostRewind::restore() {
-	presenter.backend().finishGxGpuReadbacks();
 	if (request == RewindRequest::Seek) {
 		request = RewindRequest::None;
 		presenter.backend().restoreGxGpuVramCheckpoint(runtime.history.beginSeek(requestedCycles));
@@ -145,7 +144,6 @@ void HostRewind::service(bool collect) {
 		else backend.executeGxGpuReadback(gpu);
 		runtime.frameScheduler.synchronizeBackendService(runtime);
 	}
-	if (gpu.backendServiceBlocksMachine()) return;
 	switch (request) {
 		case RewindRequest::Seek:
 			restore();
@@ -222,14 +220,14 @@ void HostRewind::service(bool collect) {
 				afterSeek = RewindRequest::None;
 			}
 			if (result == HistorySeekResult::Complete || result == HistorySeekResult::Stopped) presentationPending = true;
-			if (gpu.backendServiceBlocksMachine() || std::chrono::steady_clock::now() >= deadline) break;
+			if (std::chrono::steady_clock::now() >= deadline) break;
 		}
 		runtime.machine.audioController.synchronizeOutput().clear();
 		runtime.machine.systemDebugTransmit.clearOutput();
 		// Reconstruction updates machine VRAM, never the displayed game image.
 		runtime.frameScheduler.clearPendingTickCompletion();
 	}
-	if (presentationPending && !gpu.backendServiceBlocksMachine()) {
+	if (presentationPending) {
 		presentation.requestRestoredPresentation();
 		presentationPending = false;
 	}

@@ -6,7 +6,7 @@ import {
 } from 'bmsx-spec/gx/gp0';
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD, GX_GPU_VRAM_Y_ADDRESS_PERIOD, gxGpuVramYAddress } from 'bmsx-spec/gx/vram';
 import {
-	GX_GPU_COMMAND_CAPACITY, GX_GPU_COMMAND_READ_VRAM_TO_CPU, GX_GPU_COMMAND_COPY_VRAM_TO_VRAM,
+	GX_GPU_COMMAND_CAPACITY, GX_GPU_COMMAND_COPY_VRAM_TO_VRAM,
 	GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM, GX_GPU_COMMAND_DRAW_LINE, GX_GPU_COMMAND_DRAW_POLYLINE,
 	GX_GPU_COMMAND_DRAW_POLYGON, GX_GPU_COMMAND_DRAW_RECTANGLE, GX_GPU_COMMAND_FILL_RECTANGLE,
 	GX_GPU_SKIPPED_LINE_NONE, type GxGpuCommandBufferView,
@@ -607,7 +607,6 @@ export class GxGpuGeometry {
 			&& this.batchCount <= CAPACITY - 4
 			&& this.vertexBytes + MAX_SPRITE_QUADS * 4 * GX_GPU_WIDE_VERTEX_BYTES <= this.vertices.byteLength; ++this.commandIndex) {
 			const index = this.commandIndex, kind = commands.commandKind[index];
-			if (kind === GX_GPU_COMMAND_READ_VRAM_TO_CPU) continue;
 			if (kind === GX_GPU_COMMAND_COPY_VRAM_TO_VRAM || kind === GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM) {
 				const batch = this.batches[this.batchCount++];
 				batch.state.material = GxGpuMaterial.Transfer;

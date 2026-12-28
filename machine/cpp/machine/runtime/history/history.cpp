@@ -145,7 +145,7 @@ HistorySeekResult RuntimeHistory::advanceSeek(i64 cycleGrant) {
 		mode = HistoryMode::Reviewing;
 		return HistorySeekResult::Complete;
 	}
-	if (runtime.machine.gxGpu.backendServicePending() || runtime.machine.gxGpu.backendServiceBlocksMachine()) return HistorySeekResult::BackendPending;
+	if (runtime.machine.gxGpu.backendServicePending()) return HistorySeekResult::BackendPending;
 	// A grant can pay for an indivisible instruction already executed without advancing the clock.
 	if (runtime.machine.scheduler.currentNowCycles() != before
 		|| (budgetBefore < 0 && runtime.frameScheduler.remainingCycleBudget(runtime) > budgetBefore)) return HistorySeekResult::Progressed;

@@ -92,17 +92,25 @@ void GlesFrameWorker::executeFrame(f64 hostDeltaMs) {
 			gpu.retirePublishedCommands();
 		} else if (output.readbackPort.phase() == GX_GPU_READBACK_PENDING) {
 			auto& readback = output.readbackPort;
-			const size_t count = readback.fenceCommandCount();
+			const size_t count = output.commandBuffer.commandCount;
+#if BMSX_GLES2_SOFTWARE_GX
+			// Software writes the same VRAM that the guest port reads. Only
+			// unpublished writes need another descriptor.
+			if (count != 0u) {
+				auto& job = reserve(Operation::Commands);
+				job.commands = {output, count};
+				publish();
+			}
+#else
 			auto& job = reserve(Operation::Readback);
 			job.commands = {output, count};
 			job.readback = readback.request();
-			// Publish DREQ only after all VRAM writes through the read fence.
-			const u32 token = readback.token();
-			readback.claimReadback(count);
 			publish();
+#endif
+			// Publish DREQ only after all VRAM writes through the read fence.
 			synchronize();
-			readback.completeReadback(token);
-			if (count != 0u) gpu.retireExecutedCommands();
+			readback.completeReadback();
+			gpu.retireExecutedCommands();
 			gpu.completePublishedCommands();
 		}
 		scheduler.synchronizeBackendService(m_runtime);
@@ -202,9 +210,11 @@ bool GlesFrameWorker::run(f64 deltaTime) {
 				case Operation::Commands:
 					m_backend.executeGxGpuCommands(job.commands);
 					break;
+#if !BMSX_GLES2_SOFTWARE_GX
 				case Operation::Readback:
-					m_backend.executeGxGpuCommands(job.commands, &job.readback);
+					m_backend.executeGxGpuReadback(job.commands, job.readback);
 					break;
+#endif
 				case Operation::Rumble:
 					m_rumbleApplied = m_input.applyFrontendRumble(job.rumblePort, job.rumbleStrength);
 					break;

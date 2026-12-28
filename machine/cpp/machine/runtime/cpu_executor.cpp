@@ -22,7 +22,7 @@ bool CpuExecutionState::runStoppedCpu(Runtime& runtime, FrameState& frameState) 
 	auto& gxGpu = runtime.machine.gxGpu;
 	auto& system = runtime.machine.systemController;
 	bool tickCompleted = runDueRuntimeTimers(runtime);
-	if (gxGpu.backendServiceBlocksMachine()) {
+	if (gxGpu.backendServicePending()) {
 		return tickCompleted;
 	}
 	if (!cpu.isHaltedUntilIrq() && !system.cpuHeld() && !runtime.machine.dmaController.cpuBusHeld()) {
@@ -51,7 +51,7 @@ bool CpuExecutionState::runStoppedCpu(Runtime& runtime, FrameState& frameState) 
 			const i64 cyclesToTarget = nextDeadline - scheduler.nowCycles();
 			if (cyclesToTarget <= 0) {
 				tickCompleted = runDueRuntimeTimers(runtime);
-				if (gxGpu.backendServiceBlocksMachine()) {
+				if (gxGpu.backendServicePending()) {
 					return tickCompleted;
 				}
 				continue;
@@ -61,7 +61,7 @@ bool CpuExecutionState::runStoppedCpu(Runtime& runtime, FrameState& frameState) 
 			const int idleCycles = static_cast<int>(idleBudget);
 			frameState.cycleBudgetRemaining -= idleCycles;
 			tickCompleted = advanceRuntimeTime(runtime, idleCycles);
-			if (gxGpu.backendServiceBlocksMachine()) {
+			if (gxGpu.backendServicePending()) {
 				return tickCompleted;
 			}
 			continue;
@@ -143,7 +143,7 @@ CpuExecutionState::CpuSliceResult CpuExecutionState::runSlice(
 	bool tickCompleted = runDueRuntimeTimers(runtime);
 	while (frameState.cycleBudgetRemaining > 0
 		&& !tickCompleted
-		&& !machine.gxGpu.backendServiceBlocksMachine()
+		&& !machine.gxGpu.backendServicePending()
 		&& !machine.systemController.cpuHeld()) {
 		if (cpu.isMemoryWriteBlocked() || machine.dmaController.cpuBusHeld()) {
 			const i64 nextDeadline = scheduler.nextDeadline();
@@ -236,7 +236,7 @@ bool settleTime(Runtime& runtime, i64 targetCycle) {
 	// time an instruction accepted before the next device deadline.
 	while (scheduler.nowCycles() < targetCycle) {
 		if constexpr (Run == ClockRun::RetainedCpu) {
-			if (runtime.machine.gxGpu.backendServiceBlocksMachine()) break;
+			if (runtime.machine.gxGpu.backendServicePending()) break;
 		}
 		if constexpr (Run != ClockRun::Devices) {
 			// At VBlank the beam publishes the exact spacing to its next

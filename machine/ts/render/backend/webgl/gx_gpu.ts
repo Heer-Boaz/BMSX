@@ -90,7 +90,6 @@ export function executeGxGpuVramCommands(gx: WebGLGxGpuState, source: GxGpuDevic
 		if (gx.processedCommandCount < limit) executeNewGxGpuCommands(gx, commands, limit);
 		gx.targets.end();
 	}
-	gx.readback.complete(source.readbackPort, commandLimit);
 }
 
 export function captureRenderedVramSnapshot(gx: WebGLGxGpuState, gxGpu: GxGpu, output: GxGpuDeviceOutput): void {

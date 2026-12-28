@@ -91,8 +91,10 @@ public:
 	void executeGxGpuPresentation(const GxGpuDeviceOutput& output) override;
 	void executeGxGpuCommandDrain(GxGpu& gxGpu) override;
 	void executeGxGpuReadback(GxGpu& gxGpu) override;
-	void executeGxGpuCommands(const GxGpuCommandRange& commands, const GxGpuReadbackRequest* readback = nullptr);
-	void finishGxGpuReadbacks() override;
+	void executeGxGpuCommands(const GxGpuCommandRange& commands);
+#if !BMSX_GLES2_SOFTWARE_GX
+	void executeGxGpuReadback(const GxGpuCommandRange& commands, const GxGpuReadbackRequest& readback);
+#endif
 	void captureGxGpuVramSnapshot(GxGpu& gxGpu) override;
 	void captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) override;
 	void restoreGxGpuVramCheckpoint(size_t slot) override;

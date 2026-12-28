@@ -5,7 +5,6 @@ import type { GxGpuSoftwareState } from './gx_gpu_state';
 
 export function executeGxGpuSoftwareVramCommands(software: GxGpuSoftwareState, source: GxGpuDeviceOutput, commandLimit: number): void {
 	const commandBuffer = source.commandBuffer;
-	const readback = source.readbackPort;
 	const commandSerial = commandBuffer.serial;
 	if (software.vramSerial !== source.vramSerial) {
 		if (software.vram !== source.vram) {
@@ -21,7 +20,6 @@ export function executeGxGpuSoftwareVramCommands(software: GxGpuSoftwareState, s
 		software.processedCommandSerial = commandSerial;
 	}
 	software.processedCommandCount = executeGxGpuSoftwareCommands(software, commandBuffer, software.processedCommandCount, commandBuffer.commandHead + commandLimit);
-	if (readback.claimReadback(commandLimit)) readback.completeReadback(readback.token);
 }
 
 export function captureGxGpuVramSnapshot(software: GxGpuSoftwareState, gxGpu: GxGpu): void {

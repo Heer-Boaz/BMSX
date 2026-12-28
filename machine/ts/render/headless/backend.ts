@@ -178,8 +178,10 @@ export class HeadlessGPUBackend implements GPUBackend {
 
 	executeGxGpuReadback(gxGpu: GxGpu): void {
 		const output = gxGpu.readDeviceOutput();
-		executeGxGpuSoftwareVramCommands(this.gxGpuSoftware, output, output.readbackPort.fenceCommandCount);
-		if (output.readbackPort.fenceCommandCount) gxGpu.retireExecutedCommands();
+		const count = output.commandBuffer.commandCount;
+		if (count) executeGxGpuSoftwareVramCommands(this.gxGpuSoftware, output, count);
+		output.readbackPort.completeReadback();
+		gxGpu.retireExecutedCommands();
 	}
 
 	finishGxGpuReadbacks(): void { /* GPUREAD completes synchronously on this backend. */ }

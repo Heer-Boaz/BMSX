@@ -21,10 +21,7 @@ constexpr size_t GX_GPU_IMAGE_LOAD_HELD_WORD_COUNT = 3u + GX_GPU_TRANSFER_MAX_WI
 // Below both thresholds a whole image load fits.
 constexpr size_t GX_GPU_COMMAND_DRAIN_THRESHOLD = GX_GPU_COMMAND_CAPACITY - GX_GPU_IMAGE_LOAD_MAX_COMMAND_COUNT;
 constexpr size_t GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD = GX_GPU_COMMAND_WORD_CAPACITY - GX_GPU_IMAGE_LOAD_MAX_WORD_COUNT;
-constexpr u8 GX_GPU_READBACK_IDLE = 0u;
-constexpr u8 GX_GPU_READBACK_PENDING = 1u;
-constexpr u8 GX_GPU_READBACK_SUBMITTED = 2u;
-constexpr u8 GX_GPU_READBACK_READY = 3u;
+
 // Append-only GP0 arena. Command and word counts describe the live suffix.
 // Publication hands out immutable intervals; the producer can append after
 // them but cannot reuse those slots until the renderer releases the arena.
@@ -82,15 +79,6 @@ struct GxGpuCommandStorage {
 			? gxGpuRectangleSize(opcode, words[commandWordStart[index] + commandWordCount[index] - 1u]) : 0u;
 		++drawCount;
 	}
-};
-
-// The renderer synchronizes this physical footprint before the device publishes readiness.
-struct GxGpuReadbackRequest {
-	u32 x;
-	u32 y;
-	u32 width;
-	u32 height;
-	u32 vramYAddressExtensionWord;
 };
 
 } // namespace bmsx

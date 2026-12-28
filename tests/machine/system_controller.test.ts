@@ -1,6 +1,6 @@
 import { cartridgeCard } from '../helpers/cartridge';
 import { GX_GPU_GP0_VRAM_TO_CPU_FIRST } from 'bmsx-spec/gx/gp0';
-import { GX_GPU_READBACK_IDLE, GX_GPU_READBACK_READY } from 'bmsx-machine/machine/devices/gx/gpu_command_buffer';
+import { GX_GPU_STATUS_READY_TO_SEND_VRAM } from 'bmsx-machine/machine/devices/gx/gpu';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -165,6 +165,62 @@ test('supervisor fault capture is published only at the firmware presentation bo
 	assert.equal(memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_SEQUENCE), 1);
 });
 
+test('a read-only GP0(C0) waits at the current rendering cursor without committing a frame', () => {
+	const images = linkRawTestBlua32Pair(makeExecutionSelectorSystemSource(), makeClosureCartSource(1, 'read_only.lua', true));
+	const runtime = createSystemResetRuntime(images.systemRomBytes, images.cartRomBytes);
+	runtime.boot();
+	const { gxGpu: gpu, scheduler } = runtime.machine;
+	const video = new HeadlessGPUBackend(runtime.model.gxGpuVramBytes);
+	gpu.presentReadyFrameOnVblankEdge();
+	gpu.retirePresentedCommands();
+	const { vram, commandBuffer } = gpu.readDeviceOutput();
+	const first = (vram[0] | vram[1] << 16) >>> 0;
+	const now = scheduler.nowCycles;
+	for (const word of [0xc0000000, 0, 0x00010001]) gpu.writeGp0(word);
+	assert.equal(commandBuffer.commandCount, 0);
+	assert.equal(commandBuffer.wordCount, 0);
+	assert.equal(gpu.captureState().pendingCommandCycles, 1);
+	video.captureGxGpuVramCheckpoint(gpu, 0);
+	gpu.presentReadyFrameOnVblankEdge();
+	assert.equal(gpu.lastFrameCommitted(), false);
+	assert.equal(gpu.backendServicePending(), true);
+	video.executeGxGpuReadback(gpu);
+	assert.equal(gpu.backendServicePending(), false);
+	assert.equal(scheduler.nowCycles, now);
+	assert.equal(gpu.captureState().pendingCommandCycles, 1);
+	assert.equal(gpu.readGp0(), first);
+	gpu.presentReadyFrameOnVblankEdge();
+	assert.equal(gpu.lastFrameCommitted(), false);
+});
+
+test('a pending GPUREAD can be saved, captured or aborted without losing previous writes', () => {
+	const images = linkRawTestBlua32Pair(makeExecutionSelectorSystemSource(), makeClosureCartSource(1, 'pending_read.lua', true));
+	const runtime = createSystemResetRuntime(images.systemRomBytes, images.cartRomBytes);
+	runtime.boot();
+	const { gxGpu: gpu, scheduler, memory } = runtime.machine;
+	const video = new HeadlessGPUBackend(runtime.model.gxGpuVramBytes);
+	for (const word of [0xa0000000, 0, 0x00010002, 0x1234abcd, 0xc0000000, 0, 0x00010002]) gpu.writeGp0(word);
+	const deadline = scheduler.nowCycles + gpu.captureState().pendingCommandCycles;
+	scheduler.advanceTo(deadline);
+	gpu.onService(deadline);
+	assert.equal(gpu.backendServicePending(), true);
+	assert.equal(gpu.readDeviceOutput().commandBuffer.commandCount, 1);
+	const save = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
+	video.captureGxGpuVramSnapshot(gpu);
+	assert.equal(gpu.readDeviceOutput().commandBuffer.commandCount, 0);
+	assert.equal(gpu.backendServicePending(), true);
+	video.executeGxGpuReadback(gpu);
+	assert.equal(gpu.readGp0(), 0x1234abcd);
+	applyRuntimeSaveState(runtime, decodeRuntimeSaveState(save, memory.ramByteCount(), runtime.model.gxGpuVramBytes));
+	assert.equal(gpu.backendServicePending(), true);
+	gpu.writeGp1(0x01000000);
+	assert.equal(gpu.backendServicePending(), false);
+	assert.equal(gpu.readDeviceOutput().commandBuffer.commandCount, 1);
+	video.captureGxGpuVramSnapshot(gpu);
+	assert.equal(gpu.readDeviceOutput().vram[0], 0xabcd);
+	assert.equal(gpu.readDeviceOutput().vram[1], 0x1234);
+});
+
 test('an unread GPUREAD continues from VRAM after the supervisor leaves, also across a save state', () => {
 	const images = linkRawTestBlua32Pair(makeExecutionSelectorSystemSource(), makeClosureCartSource(1, 'readback_fault.lua', true));
 	const runtime = createSystemResetRuntime(images.systemRomBytes, images.cartRomBytes);
@@ -185,14 +241,14 @@ test('an unread GPUREAD continues from VRAM after the supervisor leaves, also ac
 	gpu.onService(readbackDeadline);
 	video.executeGxGpuReadback(gpu);
 	assert.equal(machine.scheduler.nowCycles, readbackDeadline);
-	assert.equal(gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_READY);
+	assert.equal(gpu.readStatus() & GX_GPU_STATUS_READY_TO_SEND_VRAM, GX_GPU_STATUS_READY_TO_SEND_VRAM);
 	assert.equal(gpu.readGp0(), first);
 	memory.writeMappedU32LE(IO_SYS_CONTROL, SYS_CONTROL_SUPERVISOR_FAULT);
 	assert.equal(machine.systemController.cpuHeld(), true);
 	machine.systemController.onService();
 	assert.equal(machine.systemController.cpuHeld(), false);
 	assert.notEqual(memory.readMappedU32LE(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_ACTIVE, 0);
-	assert.equal(gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_IDLE);
+	assert.equal(gpu.readStatus() & GX_GPU_STATUS_READY_TO_SEND_VRAM, 0);
 	applyRuntimeSaveState(runtime, decodeRuntimeSaveState(
 		encodeRuntimeSaveState(captureRuntimeSaveState(runtime)),
 		memory.ramByteCount(), vram.byteLength,
@@ -204,7 +260,7 @@ test('an unread GPUREAD continues from VRAM after the supervisor leaves, also ac
 	assert.equal(gpu.readGp0(), acrossRows);
 	assert.equal(gpu.readGp0(), last);
 	assert.equal(gpu.readGp0(), last);
-	assert.equal(gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_IDLE);
+	assert.equal(gpu.readStatus() & GX_GPU_STATUS_READY_TO_SEND_VRAM, 0);
 });
 
 test('a save during GPUREAD does not replay the drawing that supplied its pixels', () => {
@@ -226,7 +282,7 @@ test('a save during GPUREAD does not replay the drawing that supplied its pixels
 	applyRuntimeSaveState(runtime, save);
 	video.executeGxGpuReadback(gpu);
 	assert.equal(gpu.readGp0(), 2);
-	assert.equal(gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_IDLE);
+	assert.equal(gpu.readStatus() & GX_GPU_STATUS_READY_TO_SEND_VRAM, 0);
 });
 
 test('a nested supervisor fault preserves the latched exit request', () => {

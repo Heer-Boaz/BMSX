@@ -1,5 +1,5 @@
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddressMask } from 'bmsx-spec/gx/vram';
-import type { GxGpuReadbackPortView } from '../../../machine/devices/gx/gpu_command_buffer';
+import type { GxGpuReadbackPortView } from '../../../machine/devices/gx/gpu_readback';
 import { GxGpuVramCopyRect, GxGpuVramReadLayout } from '../gx_gpu_vram_rect';
 import { RGBA8_LINEAR_TEXTURE_PARAMS } from '../texture_params';
 import { glSetTexture2DParams } from './gl_resources';
@@ -66,11 +66,11 @@ export class GxGpuReadback {
 		gl.pixelStorei(gl.PACK_ROW_LENGTH, 0);
 	}
 
-	complete(port: GxGpuReadbackPortView, commandLimit: number): void {
-		if (!port.claimReadback(commandLimit)) return;
-		const mask = gxGpuVramYAddressMask(port.vramYAddressExtensionWord) & this.targets.backend.gxGpuVramTextureRowMask;
-		this.read(port.x, port.y, port.readWidth, port.height, mask);
-		port.completeReadback(port.token);
+	complete(port: GxGpuReadbackPortView): void {
+		const state = port.state;
+		const mask = gxGpuVramYAddressMask(state.vramYAddressExtensionWord) & this.targets.backend.gxGpuVramTextureRowMask;
+		this.read(state.x, state.y, port.readWidth, state.height, mask);
+		port.completeReadback();
 	}
 
 	captureSnapshot(): void {

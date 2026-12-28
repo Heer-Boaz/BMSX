@@ -9,8 +9,8 @@ import { WebGPUDeviceQuantize } from '../../post/device_quantize/webgpu/pipeline
 import type { CRTPipelineState, DeviceQuantizePipelineState, GxGpuPipelineState, Host2DPipelineState } from '../../presentation_chain';
 import type { GPUBackend } from '../backend';
 import {
-	captureGxGpuVramCheckpoint, captureRenderedVramSnapshot, executeGxGpuVramCommands,
-	recordGxGpuVramCommands, serviceGxGpuReadback, WebGpuGxGpuState,
+	captureGxGpuVramCheckpoint, captureRenderedVramSnapshot,
+	recordGxGpuVramCommands, WebGpuGxGpuState,
 } from './gx_gpu';
 
 export class WebGPUBackend implements GPUBackend {
@@ -120,7 +120,7 @@ export class WebGPUBackend implements GPUBackend {
 
 	executeGxGpuPresentation(output: GxGpuDeviceOutput, _state: GxGpuPipelineState, target: GPUTexture | null): void {
 		const gx = this.gxGpuState;
-		recordGxGpuVramCommands(gx, output, output.commandBuffer.presentCommandCount, false);
+		recordGxGpuVramCommands(gx, output, output.commandBuffer.presentCommandCount);
 		if (target !== null) gx.scanout.draw(target, output.pcrtcScanout);
 	}
 
@@ -156,12 +156,13 @@ export class WebGPUBackend implements GPUBackend {
 
 	executeGxGpuCommandDrain(gxGpu: GxGpu): void {
 		const output = gxGpu.readDeviceOutput();
-		executeGxGpuVramCommands(this.gxGpuState, output, output.commandBuffer.commandCount);
+		recordGxGpuVramCommands(this.gxGpuState, output, output.commandBuffer.commandCount);
+		this.gxGpuState.targets.stream.submit();
 		gxGpu.retireExecutedCommands();
 	}
 
 	executeGxGpuReadback(gxGpu: GxGpu): void {
-		serviceGxGpuReadback(this.gxGpuState, gxGpu, gxGpu.readDeviceOutput());
+		this.gxGpuState.serviceReadback(gxGpu);
 	}
 
 	async finishGxGpuReadbacks(): Promise<void> {

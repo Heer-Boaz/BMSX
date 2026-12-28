@@ -370,14 +370,6 @@ template<class Writer> void writeGxGpuCommandBufferState(Writer& writer, const G
 	writer.bytes(state.commandSkippedLineParity);
 	writer.u32(static_cast<u32>(state.words.size()));
 	writer.u32s(state.words);
-	writer.u8(state.readbackPhase);
-	writer.u64(state.readbackFenceCommandCount);
-	writer.u32(state.readbackX);
-	writer.u32(state.readbackY);
-	writer.u32(state.readbackVramYAddressExtensionWord);
-	writer.u32(state.readbackWidth);
-	writer.u32(state.readbackHeight);
-	writer.u32(state.readbackPixelCursor);
 }
 
 GxGpuCommandBufferState readGxGpuCommandBufferState(BinaryReader& reader) {
@@ -398,14 +390,6 @@ GxGpuCommandBufferState readGxGpuCommandBufferState(BinaryReader& reader) {
 	state.commandMaskBitModeWord = reader.u32s(reader.u32());
 	state.commandSkippedLineParity = reader.bytes(reader.u32());
 	state.words = reader.u32s(reader.u32());
-	state.readbackPhase = reader.u8();
-	state.readbackFenceCommandCount = reader.u64();
-	state.readbackX = reader.u32();
-	state.readbackY = reader.u32();
-	state.readbackVramYAddressExtensionWord = reader.u32();
-	state.readbackWidth = reader.u32();
-	state.readbackHeight = reader.u32();
-	state.readbackPixelCursor = reader.u32();
 	return state;
 }
 
@@ -465,6 +449,30 @@ GxGpuRegisterContextState readGxGpuRegisterContextState(BinaryReader& reader) {
 	return state;
 }
 
+template<class Writer> void writeGxGpuReadbackState(Writer& writer, const GxGpuReadbackState& state) {
+	writer.u8(state.phase);
+	writer.u32(state.x);
+	writer.u32(state.y);
+	writer.u32(state.vramYAddressExtensionWord);
+	writer.u32(state.width);
+	writer.u32(state.height);
+	writer.u32(state.column);
+	writer.u32(state.row);
+}
+
+GxGpuReadbackState readGxGpuReadbackState(BinaryReader& reader) {
+	GxGpuReadbackState state;
+	state.phase = reader.u8();
+	state.x = reader.u32();
+	state.y = reader.u32();
+	state.vramYAddressExtensionWord = reader.u32();
+	state.width = reader.u32();
+	state.height = reader.u32();
+	state.column = reader.u32();
+	state.row = reader.u32();
+	return state;
+}
+
 template<class Writer> void writeGxGpuIngressContextState(Writer& writer, const GxGpuIngressContextState& state) {
 	writer.u32(state.gp0CommandTargetWordCount);
 	writer.u32(static_cast<u32>(state.gp0CommandWords.size()));
@@ -485,14 +493,7 @@ template<class Writer> void writeGxGpuIngressContextState(Writer& writer, const 
 	writer.u32(state.gp0PolylineNextColorWord);
 	writer.u32(static_cast<u32>(state.commandBufferWords.size()));
 	writer.u32s(state.commandBufferWords);
-	writer.u8(state.readbackPhase);
-	writer.u64(state.readbackFenceCommandCount);
-	writer.u32(state.readbackX);
-	writer.u32(state.readbackY);
-	writer.u32(state.readbackVramYAddressExtensionWord);
-	writer.u32(state.readbackWidth);
-	writer.u32(state.readbackHeight);
-	writer.u32(state.readbackPixelCursor);
+	writeGxGpuReadbackState(writer, state.readback);
 	writer.u32(static_cast<u32>(state.gp0FifoWords.size()));
 	writer.u32s(state.gp0FifoWords);
 	writer.u32(static_cast<u32>(state.gp0DmaIngressWords.size()));
@@ -518,14 +519,7 @@ GxGpuIngressContextState readGxGpuIngressContextState(BinaryReader& reader) {
 	state.gp0PolylinePositionWord = reader.u32();
 	state.gp0PolylineNextColorWord = reader.u32();
 	state.commandBufferWords = reader.u32s(reader.u32());
-	state.readbackPhase = reader.u8();
-	state.readbackFenceCommandCount = reader.u64();
-	state.readbackX = reader.u32();
-	state.readbackY = reader.u32();
-	state.readbackVramYAddressExtensionWord = reader.u32();
-	state.readbackWidth = reader.u32();
-	state.readbackHeight = reader.u32();
-	state.readbackPixelCursor = reader.u32();
+	state.readback = readGxGpuReadbackState(reader);
 	state.gp0FifoWords = reader.u32s(reader.u32());
 	state.gp0DmaIngressWords = reader.u32s(reader.u32());
 	return state;
@@ -613,6 +607,7 @@ template<class Writer> void writeGxGpuState(Writer& writer, const GxGpuState& st
 	writeGxGpuRegisterContextState(writer, state.userContext);
 	writeGxGpuIngressContextState(writer, state.userIngressContext);
 	writeGxGpuCommandBufferState(writer, state.commandBuffer);
+	writeGxGpuReadbackState(writer, state.readback);
 }
 
 GxGpuState readGxGpuState(BinaryReader& reader) {
@@ -667,6 +662,7 @@ GxGpuState readGxGpuState(BinaryReader& reader) {
 	state.userContext = readGxGpuRegisterContextState(reader);
 	state.userIngressContext = readGxGpuIngressContextState(reader);
 	state.commandBuffer = readGxGpuCommandBufferState(reader);
+	state.readback = readGxGpuReadbackState(reader);
 	return state;
 }
 

@@ -21,6 +21,7 @@ import type { SystemControllerState } from '../../devices/system/controller';
 import type { SystemDebugTransmitState } from '../../devices/system/debug_transmit';
 import type { GxGpuIngressContextState, GxGpuRegisterContextState, GxGpuState } from '../../devices/gx/gpu';
 import type { GxGpuCommandBufferState } from '../../devices/gx/gpu_command_buffer';
+import type { GxGpuReadbackState } from '../../devices/gx/gpu_readback';
 import type { GxGpuPcrtcState } from '../../devices/gx/gpu_pcrtc';
 import type { GxGteState } from '../../devices/gx/gte';
 import type { MemoryBusState } from '../../memory/memory';
@@ -396,14 +397,6 @@ function writeGxGpuCommandBufferState(writer: BinarySink, state: GxGpuCommandBuf
 	writer.u8s(state.commandSkippedLineParity);
 	writer.u32(state.words.length);
 	writer.u32s(state.words);
-	writer.u8(state.readbackPhase);
-	writer.u64(state.readbackFenceCommandCount);
-	writer.u32(state.readbackX);
-	writer.u32(state.readbackY);
-	writer.u32(state.readbackVramYAddressExtensionWord);
-	writer.u32(state.readbackWidth);
-	writer.u32(state.readbackHeight);
-	writer.u32(state.readbackPixelCursor);
 }
 
 function readGxGpuCommandBufferState(reader: BinaryReader): GxGpuCommandBufferState {
@@ -424,14 +417,6 @@ function readGxGpuCommandBufferState(reader: BinaryReader): GxGpuCommandBufferSt
 		commandMaskBitModeWord: reader.u32s(reader.u32()),
 		commandSkippedLineParity: reader.u8s(reader.u32()),
 		words: reader.u32s(reader.u32()),
-		readbackPhase: reader.u8(),
-		readbackFenceCommandCount: reader.u64(),
-		readbackX: reader.u32(),
-		readbackY: reader.u32(),
-		readbackVramYAddressExtensionWord: reader.u32(),
-		readbackWidth: reader.u32(),
-		readbackHeight: reader.u32(),
-		readbackPixelCursor: reader.u32(),
 	};
 }
 
@@ -491,6 +476,30 @@ function readGxGpuRegisterContextState(reader: BinaryReader): GxGpuRegisterConte
 	};
 }
 
+function writeGxGpuReadbackState(writer: BinarySink, state: GxGpuReadbackState): void {
+	writer.u8(state.phase);
+	writer.u32(state.x);
+	writer.u32(state.y);
+	writer.u32(state.vramYAddressExtensionWord);
+	writer.u32(state.width);
+	writer.u32(state.height);
+	writer.u32(state.column);
+	writer.u32(state.row);
+}
+
+function readGxGpuReadbackState(reader: BinaryReader): GxGpuReadbackState {
+	return {
+		phase: reader.u8(),
+		x: reader.u32(),
+		y: reader.u32(),
+		vramYAddressExtensionWord: reader.u32(),
+		width: reader.u32(),
+		height: reader.u32(),
+		column: reader.u32(),
+		row: reader.u32(),
+	};
+}
+
 function writeGxGpuIngressContextState(writer: BinarySink, state: GxGpuIngressContextState): void {
 	writer.u32(state.gp0CommandTargetWordCount);
 	writer.u32(state.gp0CommandWords.length);
@@ -511,14 +520,7 @@ function writeGxGpuIngressContextState(writer: BinarySink, state: GxGpuIngressCo
 	writer.u32(state.gp0PolylineNextColorWord);
 	writer.u32(state.commandBufferWords.length);
 	writer.u32s(state.commandBufferWords);
-	writer.u8(state.readbackPhase);
-	writer.u64(state.readbackFenceCommandCount);
-	writer.u32(state.readbackX);
-	writer.u32(state.readbackY);
-	writer.u32(state.readbackVramYAddressExtensionWord);
-	writer.u32(state.readbackWidth);
-	writer.u32(state.readbackHeight);
-	writer.u32(state.readbackPixelCursor);
+	writeGxGpuReadbackState(writer, state.readback);
 	writer.u32(state.gp0FifoWords.length);
 	writer.u32s(state.gp0FifoWords);
 	writer.u32(state.gp0DmaIngressWords.length);
@@ -544,14 +546,7 @@ function readGxGpuIngressContextState(reader: BinaryReader): GxGpuIngressContext
 		gp0PolylinePositionWord: reader.u32(),
 		gp0PolylineNextColorWord: reader.u32(),
 		commandBufferWords: reader.u32s(reader.u32()),
-		readbackPhase: reader.u8(),
-		readbackFenceCommandCount: reader.u64(),
-		readbackX: reader.u32(),
-		readbackY: reader.u32(),
-		readbackVramYAddressExtensionWord: reader.u32(),
-		readbackWidth: reader.u32(),
-		readbackHeight: reader.u32(),
-		readbackPixelCursor: reader.u32(),
+		readback: readGxGpuReadbackState(reader),
 		gp0FifoWords: reader.u32s(reader.u32()),
 		gp0DmaIngressWords: reader.u32s(reader.u32()),
 	};
@@ -639,6 +634,7 @@ function writeGxGpuState(writer: BinarySink, state: GxGpuState): void {
 	writeGxGpuRegisterContextState(writer, state.userContext);
 	writeGxGpuIngressContextState(writer, state.userIngressContext);
 	writeGxGpuCommandBufferState(writer, state.commandBuffer);
+	writeGxGpuReadbackState(writer, state.readback);
 }
 
 function readGxGpuState(reader: BinaryReader): GxGpuState {
@@ -693,6 +689,7 @@ function readGxGpuState(reader: BinaryReader): GxGpuState {
 		userContext: readGxGpuRegisterContextState(reader),
 		userIngressContext: readGxGpuIngressContextState(reader),
 		commandBuffer: readGxGpuCommandBufferState(reader),
+		readback: readGxGpuReadbackState(reader),
 	};
 }
 

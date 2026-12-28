@@ -1,20 +1,12 @@
 #pragma once
 
 #include "machine/devices/gx/gpu_command_storage.h"
-#include "spec/bmsx/io.h"
-#include "machine/devices/dma/controller.h"
-#include "spec/gx/gp0.h"
-#include "spec/gx/vram.h"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
-#include <span>
 #include <vector>
 
 namespace bmsx {
-
-class GxGpu;
 
 struct GxGpuCommandBufferState {
 	size_t commandCount = 0u;
@@ -33,161 +25,6 @@ struct GxGpuCommandBufferState {
 	std::vector<u32> commandMaskBitModeWord;
 	std::vector<u8> commandSkippedLineParity;
 	std::vector<u32> words;
-	u8 readbackPhase = GX_GPU_READBACK_IDLE;
-	size_t readbackFenceCommandCount = 0u;
-	u32 readbackX = 0u;
-	u32 readbackY = 0u;
-	u32 readbackVramYAddressExtensionWord = 0u;
-	u32 readbackWidth = 0u;
-	u32 readbackHeight = 0u;
-	u32 readbackPixelCursor = 0u;
-};
-
-struct GxGpuReadbackContext {
-	u8 phase = GX_GPU_READBACK_IDLE;
-	size_t fenceCommandCount = 0u;
-	u32 x = 0u;
-	u32 y = 0u;
-	u32 vramYAddressExtensionWord = 0u;
-	u32 width = 0u;
-	u32 height = 0u;
-	u32 pixelCursor = 0u;
-
-	void clear() {
-		phase = GX_GPU_READBACK_IDLE;
-		fenceCommandCount = 0u;
-		x = 0u;
-		y = 0u;
-		vramYAddressExtensionWord = 0u;
-		width = 0u;
-		height = 0u;
-		pixelCursor = 0u;
-	}
-};
-
-class GxGpuReadbackPort {
-public:
-	explicit GxGpuReadbackPort(DmaController& dmaController)
-		: m_dmaController(dmaController) {
-	}
-
-	u8 phase() const { return m_phase; }
-	size_t fenceCommandCount() const { return m_fenceCommandCount; }
-	u32 token() const { return m_token; }
-	GxGpuReadbackRequest request() const {
-		// The last GPUREAD word also fetches the next column of an odd transfer.
-		return {m_x, m_y, m_width + (m_width & m_height & 1u), m_height, m_vramYAddressExtensionWord};
-	}
-	void setDmaReadEnabled(bool enabled) {
-		m_dmaReadEnabled = enabled;
-		updateDmaRequest();
-	}
-
-	bool claimReadback(size_t commandCount) {
-		if (m_phase != GX_GPU_READBACK_PENDING || commandCount != m_fenceCommandCount) {
-			return false;
-		}
-		m_phase = GX_GPU_READBACK_SUBMITTED;
-		return true;
-	}
-
-	void completeReadback(u32 token) {
-		if (m_phase == GX_GPU_READBACK_SUBMITTED && m_token == token) {
-			// Only a restored transfer can resume in the middle of a row.
-			m_row = m_pixelCursor ? m_pixelCursor / m_width : 0u;
-			m_column = m_pixelCursor - m_row * m_width;
-			m_phase = GX_GPU_READBACK_READY;
-			updateDmaRequest();
-		}
-	}
-
-	// The supervisor boundary switches the read-back registers. The image stays in
-	// VRAM: an unread one is fetched again when its context is live.
-	void swapContext(GxGpuReadbackContext& context) {
-		if (m_phase == GX_GPU_READBACK_READY) m_phase = GX_GPU_READBACK_PENDING;
-		std::swap(m_phase, context.phase);
-		std::swap(m_fenceCommandCount, context.fenceCommandCount);
-		std::swap(m_x, context.x);
-		std::swap(m_y, context.y);
-		std::swap(m_vramYAddressExtensionWord, context.vramYAddressExtensionWord);
-		std::swap(m_width, context.width);
-		std::swap(m_height, context.height);
-		std::swap(m_pixelCursor, context.pixelCursor);
-		m_token += 1u;
-		updateDmaRequest();
-	}
-
-private:
-	friend class GxGpu;
-	friend struct GxGpuCommandBuffer;
-
-	u32 readWord(std::span<const u16> vram) {
-		constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
-		const u32 yMask = gxGpuVramYAddressMask(m_vramYAddressExtensionWord)
-			& static_cast<u32>(vram.size() / GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u);
-		u32 word = 0u;
-		for (u32 shift = 0u; shift < 32u; shift += 16u) {
-			const u32 x = (m_x + m_column) & xMask;
-			const u32 row = ((m_y + m_row) & yMask) * GX_GPU_VRAM_X_ADDRESS_PERIOD;
-			word |= static_cast<u32>(vram[row + x]) << shift;
-			++m_pixelCursor;
-			if (++m_column != m_width) continue;
-			m_column = 0u;
-			if (++m_row != m_height) continue;
-			// A partial pair still drives both halves, wrapping X on the same line.
-			if (!shift) word |= static_cast<u32>(vram[row + ((x + 1u) & xMask)]) << 16u;
-			reset();
-			return word;
-		}
-		if (m_dmaReadEnabled) updateDmaRequest();
-		return word;
-	}
-
-	void activate(u32 positionWord, u32 sizeWord, size_t fenceCommandCount, u32 vramYAddressExtensionWord) {
-		m_x = positionWord & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u);
-		m_vramYAddressExtensionWord = vramYAddressExtensionWord;
-		m_y = gxGpuVramYAddress(positionWord >> 16u, vramYAddressExtensionWord);
-		m_width = gxGpuTransferWidth(sizeWord);
-		m_height = gxGpuTransferHeight(sizeWord);
-		m_pixelCursor = 0u;
-		m_fenceCommandCount = fenceCommandCount;
-		m_token += 1u;
-		m_phase = GX_GPU_READBACK_PENDING;
-		updateDmaRequest();
-	}
-
-	void reset() {
-		m_phase = GX_GPU_READBACK_IDLE;
-		m_fenceCommandCount = 0u;
-		m_x = 0u;
-		m_y = 0u;
-		m_vramYAddressExtensionWord = 0u;
-		m_width = 0u;
-		m_height = 0u;
-		m_pixelCursor = 0u;
-		m_token += 1u;
-		updateDmaRequest();
-	}
-
-	void updateDmaRequest() {
-		const u32 words = m_dmaReadEnabled && m_phase == GX_GPU_READBACK_READY
-			? (m_width * m_height - m_pixelCursor + 1u) >> 1u : 0u;
-		m_dmaController.setEndpointCapacity(DmaEndpoint::GpuRead, words);
-	}
-
-	u8 m_phase = GX_GPU_READBACK_IDLE;
-	size_t m_fenceCommandCount = 0u;
-	u32 m_x = 0u;
-	u32 m_y = 0u;
-	u32 m_vramYAddressExtensionWord = 0u;
-	u32 m_width = 0u;
-	u32 m_height = 0u;
-	u32 m_pixelCursor = 0u;
-	u32 m_row = 0u;
-	u32 m_column = 0u;
-	u32 m_token = 0u;
-	bool m_dmaReadEnabled = false;
-	DmaController& m_dmaController;
 };
 
 struct GxGpuCommandBuffer : GxGpuCommandStorage {
@@ -199,13 +36,10 @@ private:
 		serial = nextSerial;
 	}
 
-	void activateReadback(size_t commandIndex) {
-		const size_t wordStart = commandWordStart[commandIndex];
-		readback.activate(words[wordStart + 1u], words[wordStart + 2u], commandCount, commandVramYAddressExtensionWord[commandIndex]);
-	}
-
-	void clearCommandState(bool published) {
-		// RESET and GP1 can discard ingress while earlier work is still being
+public:
+	void reset(bool published) {
+		publishRevision();
+		// Reset can discard ingress while earlier work is still being
 		// read. Only the unpublished suffix is writable in that case.
 		if (!published || commandHead == 0u) {
 			commandHead = 0u;
@@ -217,36 +51,6 @@ private:
 		commandCount = 0u;
 		presentCommandCount = 0u;
 		wordCount = 0u;
-		readback.reset();
-	}
-
-public:
-	explicit GxGpuCommandBuffer(DmaController& dmaController)
-		: readback(dmaController) {
-	}
-
-	GxGpuReadbackPort readback;
-
-	void reset(bool published) {
-		publishRevision();
-		clearCommandState(published);
-	}
-
-	void abortReadbackAndQueuedCommands(bool published) {
-		if (readback.m_phase == GX_GPU_READBACK_IDLE) {
-			return;
-		}
-		if (readback.m_phase == GX_GPU_READBACK_PENDING && readback.m_fenceCommandCount != 0u) {
-			commandCount = readback.m_fenceCommandCount - 1u;
-			drawCount = commandDrawIndex[commandEnd()];
-			truncateWords(commandWordStart[commandEnd()]);
-			if (presentCommandCount > commandCount) {
-				presentCommandCount = commandCount;
-			}
-			readback.reset();
-			return;
-		}
-		reset(published);
 	}
 
 	GxGpuCommandBufferState captureState() const {
@@ -268,15 +72,6 @@ public:
 		state.commandMaskBitModeWord.assign(commandMaskBitModeWord.data() + commandHead, commandMaskBitModeWord.data() + commandEnd());
 		state.commandSkippedLineParity.assign(commandSkippedLineParity.data() + commandHead, commandSkippedLineParity.data() + commandEnd());
 		state.words.assign(words.data() + wordHead, words.data() + wordEnd());
-		// The image is VRAM, not state: a restored read-back fetches it again.
-		state.readbackPhase = readback.m_phase == GX_GPU_READBACK_IDLE ? GX_GPU_READBACK_IDLE : GX_GPU_READBACK_PENDING;
-		state.readbackFenceCommandCount = readback.m_fenceCommandCount;
-		state.readbackX = readback.m_x;
-		state.readbackY = readback.m_y;
-		state.readbackVramYAddressExtensionWord = readback.m_vramYAddressExtensionWord;
-		state.readbackWidth = readback.m_width;
-		state.readbackHeight = readback.m_height;
-		state.readbackPixelCursor = readback.m_pixelCursor;
 		return state;
 	}
 
@@ -304,15 +99,6 @@ public:
 			commandSkippedLineParity[index] = state.commandSkippedLineParity[index];
 			appendDrawLayout(index);
 		}
-		readback.m_phase = state.readbackPhase;
-		readback.m_fenceCommandCount = state.readbackFenceCommandCount;
-		readback.m_x = state.readbackX;
-		readback.m_y = state.readbackY;
-		readback.m_vramYAddressExtensionWord = state.readbackVramYAddressExtensionWord;
-		readback.m_width = state.readbackWidth;
-		readback.m_height = state.readbackHeight;
-		readback.m_pixelCursor = state.readbackPixelCursor;
-		readback.m_token += 1u;
 	}
 
 	void retireCommandsPreservingVram(size_t retiredCommands) {
@@ -326,9 +112,6 @@ public:
 		presentCommandCount = retiredCommands < presentCommandCount
 			? presentCommandCount - retiredCommands
 			: 0u;
-		readback.m_fenceCommandCount = retiredCommands < readback.m_fenceCommandCount
-			? readback.m_fenceCommandCount - retiredCommands
-			: 0u;
 	}
 
 	// Only the acknowledged, empty streams wrap. A live tail keeps absolute
@@ -339,18 +122,6 @@ public:
 		drawCount = 0u;
 		if (wordCount == 0u) wordHead = 0u;
 		publishRevision();
-	}
-
-	void sealCommandsForPresentation() {
-		if (readback.m_phase != GX_GPU_READBACK_IDLE) {
-			presentCommandCount = readback.m_fenceCommandCount;
-		} else {
-			presentCommandCount = commandCount;
-		}
-	}
-
-	bool hasUnretiredPresentCommands() const {
-		return presentCommandCount != 0u;
 	}
 
 	void truncateWords(size_t end) {
@@ -388,38 +159,6 @@ public:
 			drawRectangleSize[drawCount] = packet.rectangleSize;
 			++drawCount;
 		}
-		++commandCount;
-		// A readback owns the port from the command that starts it.
-		if (packet.kind == GX_GPU_COMMAND_READ_VRAM_TO_CPU) activateReadback(index);
-	}
-
-	void pushCommand(
-		u8 kind,
-		u8 opcode,
-		size_t wordStart,
-		u32 commandWords,
-		u32 drawModeWord,
-		u32 vramYAddressExtensionWord,
-		u32 textureWindowWord,
-		u32 drawingAreaTopLeftWord,
-		u32 drawingAreaBottomRightWord,
-		u32 drawingOffsetWord,
-		u32 maskBitModeWord,
-		u8 skippedLineParity) {
-		const size_t commandIndex = commandEnd();
-		commandKind[commandIndex] = kind;
-		commandOpcode[commandIndex] = opcode;
-		commandWordStart[commandIndex] = static_cast<u32>(wordStart);
-		commandWordCount[commandIndex] = commandWords;
-		commandDrawModeWord[commandIndex] = drawModeWord;
-		commandVramYAddressExtensionWord[commandIndex] = vramYAddressExtensionWord;
-		commandTextureWindowWord[commandIndex] = textureWindowWord;
-		commandDrawingAreaTopLeftWord[commandIndex] = drawingAreaTopLeftWord;
-		commandDrawingAreaBottomRightWord[commandIndex] = drawingAreaBottomRightWord;
-		commandDrawingOffsetWord[commandIndex] = drawingOffsetWord;
-		commandMaskBitModeWord[commandIndex] = maskBitModeWord;
-		commandSkippedLineParity[commandIndex] = skippedLineParity;
-		appendDrawLayout(commandIndex);
 		++commandCount;
 	}
 };

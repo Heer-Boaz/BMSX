@@ -64,7 +64,6 @@ public:
 	virtual void executeGxGpuCommandDrain(GxGpu& gxGpu) = 0;
 	virtual void executeGxGpuReadback(GxGpu& gxGpu) = 0;
 	// Complete callbacks writing machine-owned readback buffers before replacement.
-	virtual void finishGxGpuReadbacks() = 0;
 	// Download rendered VRAM into the machine's snapshot bytes, for a save state.
 	virtual void captureGxGpuVramSnapshot(GxGpu& gxGpu) = 0;
 	// Keep rendered VRAM in a history slot, where the backend holds VRAM. Nothing is downloaded.
@@ -119,7 +118,6 @@ public:
 	void executeGxGpuPresentation(const GxGpuDeviceOutput& output) override;
 	void executeGxGpuCommandDrain(GxGpu& gxGpu) override;
 	void executeGxGpuReadback(GxGpu& gxGpu) override;
-	void finishGxGpuReadbacks() override;
 	void captureGxGpuVramSnapshot(GxGpu& gxGpu) override;
 	void captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) override;
 	void restoreGxGpuVramCheckpoint(size_t slot) override;

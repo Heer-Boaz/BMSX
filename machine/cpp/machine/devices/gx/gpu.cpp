@@ -35,11 +35,11 @@ GxGpu::GxGpu(
 	, m_irq(irq)
 	, m_scheduler(scheduler)
 	, m_dmaController(dmaController)
-	, m_commandBuffer(dmaController)
+	, m_readback(dmaController)
 	, m_vram(vramByteCount >> 1u)
 	, m_deviceOutput(
 		m_commandBuffer,
-		m_commandBuffer.readback,
+		m_readback,
 		m_pcrtc.presentWords(),
 		m_pcrtc.timing,
 		m_pcrtc.scanout,
@@ -69,6 +69,7 @@ void GxGpu::reset() {
 	// previously submitted VRAM accesses until it acknowledges the fence.
 	m_vramPowerOnPending = m_backendSubmissionPending;
 	if (!m_vramPowerOnPending) powerOnVram();
+	m_busyUntilCycle = 0;
 	clearGp0CommandState();
 	m_scanoutInterlacedField = 0u;
 	m_scanoutInterlacedDisplayField = 0u;
@@ -117,7 +118,7 @@ void GxGpu::storeLiveRegisterContext(GxGpuRegisterContextState& context) const {
 }
 
 void GxGpu::loadLiveRegisterContext(const GxGpuRegisterContextState& context) {
-	m_commandBuffer.readback.setDmaReadEnabled(false);
+	m_readback.setDmaReadEnabled(false);
 	m_gp0Word = context.gp0Word;
 	m_gp1Word = context.gp1Word;
 	m_displayModeWord = context.displayModeWord;
@@ -166,7 +167,7 @@ void GxGpu::clearIngressContext(GxGpuIngressContextBank& context) {
 	context.commandBufferWordCount = 0u;
 	context.gp0Fifo.reset();
 	context.gp0DmaIngress.reset();
-	context.readback.clear();
+	context.readback = {};
 }
 
 void GxGpu::storeLiveIngressContext(GxGpuIngressContextBank& context) {
@@ -193,7 +194,7 @@ void GxGpu::storeLiveIngressContext(GxGpuIngressContextBank& context) {
 		m_commandBuffer.wordCount, context.commandBufferWords.begin());
 	std::swap(m_gp0Fifo, context.gp0Fifo);
 	std::swap(m_gp0DmaIngress, context.gp0DmaIngress);
-	m_commandBuffer.readback.swapContext(context.readback);
+	m_readback.swapContext(context.readback);
 }
 
 void GxGpu::loadLiveIngressContext(GxGpuIngressContextBank& context) {
@@ -219,7 +220,7 @@ void GxGpu::loadLiveIngressContext(GxGpuIngressContextBank& context) {
 	std::copy(context.commandBufferWords.begin(), context.commandBufferWords.begin() + static_cast<std::ptrdiff_t>(context.commandBufferWordCount), m_commandBuffer.words.begin());
 	std::swap(m_gp0Fifo, context.gp0Fifo);
 	std::swap(m_gp0DmaIngress, context.gp0DmaIngress);
-	m_commandBuffer.readback.swapContext(context.readback);
+	m_readback.swapContext(context.readback);
 }
 
 GxGpuIngressContextState GxGpu::captureIngressContext(const GxGpuIngressContextBank& context) const {
@@ -243,14 +244,7 @@ GxGpuIngressContextState GxGpu::captureIngressContext(const GxGpuIngressContextB
 	state.commandBufferWords.assign(context.commandBufferWords.begin(), context.commandBufferWords.begin() + static_cast<std::ptrdiff_t>(context.commandBufferWordCount));
 	state.gp0FifoWords = context.gp0Fifo.captureWords();
 	state.gp0DmaIngressWords = context.gp0DmaIngress.captureWords();
-	state.readbackPhase = context.readback.phase;
-	state.readbackFenceCommandCount = context.readback.fenceCommandCount;
-	state.readbackX = context.readback.x;
-	state.readbackY = context.readback.y;
-	state.readbackVramYAddressExtensionWord = context.readback.vramYAddressExtensionWord;
-	state.readbackWidth = context.readback.width;
-	state.readbackHeight = context.readback.height;
-	state.readbackPixelCursor = context.readback.pixelCursor;
+	state.readback = context.readback;
 	return state;
 }
 
@@ -276,19 +270,11 @@ void GxGpu::restoreIngressContext(GxGpuIngressContextBank& context, const GxGpuI
 	std::copy(state.commandBufferWords.begin(), state.commandBufferWords.end(), context.commandBufferWords.begin());
 	context.gp0Fifo.restoreWords(state.gp0FifoWords);
 	context.gp0DmaIngress.restoreWords(state.gp0DmaIngressWords);
-	context.readback.phase = state.readbackPhase;
-	context.readback.fenceCommandCount = state.readbackFenceCommandCount;
-	context.readback.x = state.readbackX;
-	context.readback.y = state.readbackY;
-	context.readback.vramYAddressExtensionWord = state.readbackVramYAddressExtensionWord;
-	context.readback.width = state.readbackWidth;
-	context.readback.height = state.readbackHeight;
-	context.readback.pixelCursor = state.readbackPixelCursor;
+	context.readback = state.readback;
 }
 
 void GxGpu::resetTransientContext() {
-	m_gp0Fifo.reset();
-	m_gp0DmaIngress.reset();
+	m_busyUntilCycle = 0;
 	m_commandBuffer.reset(m_backendSubmissionPending);
 	clearGp0CommandState();
 	m_gpuReadWord = 0u;
@@ -316,7 +302,7 @@ void GxGpu::resetGpuRegisters() {
 	m_gp1Word = 0u;
 	m_displayModeWord = GX_GPU_RESET_DISPLAY_MODE_WORD;
 	m_statusWord = GX_GPU_STATUS_RESET_WORD;
-	m_commandBuffer.readback.setDmaReadEnabled(false);
+	m_readback.setDmaReadEnabled(false);
 	m_drawModeWord = 0u;
 	m_textureWindowWord = 0u;
 	m_drawingAreaTopLeftWord = 0u;
@@ -386,11 +372,12 @@ GxGpuState GxGpu::captureState() {
 	state.userContext = m_userContext;
 	state.userIngressContext = captureIngressContext(m_userIngressContext);
 	state.commandBuffer = m_commandBuffer.captureState();
+	state.readback = m_readback.captureState();
 	return state;
 }
 
 void GxGpu::restoreState(const GxGpuState& state) {
-	m_commandBuffer.readback.setDmaReadEnabled(false);
+	m_readback.setDmaReadEnabled(false);
 	m_gp0Word = state.gp0Word;
 	m_gp1Word = state.gp1Word;
 	m_displayModeWord = state.displayModeWord;
@@ -442,6 +429,7 @@ void GxGpu::restoreState(const GxGpuState& state) {
 	m_userContext = state.userContext;
 	restoreIngressContext(m_userIngressContext, state.userIngressContext);
 	m_commandBuffer.restoreState(state.commandBuffer);
+	m_readback.m_state = state.readback;
 	m_busyUntilCycle = m_scheduler.currentNowCycles() + state.pendingCommandCycles;
 	resumeGp0PipelineAfterLoad();
 	rescheduleDeviceService();
@@ -455,7 +443,7 @@ void GxGpu::restoreDeviceSignals() {
 	publishGp0DmaRequest();
 	if (((m_statusWord & GX_GPU_STATUS_DMA_DIRECTION_MASK) >> GX_GPU_STATUS_DMA_DIRECTION_SHIFT)
 		== GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU) {
-		m_commandBuffer.readback.setDmaReadEnabled(true);
+		m_readback.setDmaReadEnabled(true);
 	}
 }
 
@@ -495,8 +483,8 @@ bool GxGpu::reachSupervisorFence() {
 	const i64 nowCycles = m_scheduler.currentNowCycles();
 	emitImageLoadLines(nowCycles);
 	return nowCycles >= m_busyUntilCycle
-		&& (m_commandBuffer.readback.phase() == GX_GPU_READBACK_IDLE
-			|| m_commandBuffer.readback.phase() == GX_GPU_READBACK_READY)
+		&& (m_readback.phase() == GX_GPU_READBACK_IDLE
+			|| m_readback.phase() == GX_GPU_READBACK_READY)
 		&& m_commandBuffer.commandCount == 0u
 		&& !m_backendSubmissionPending;
 }
@@ -546,10 +534,10 @@ u32 GxGpu::readGp0(MappedBusSignals busSignals) {
 	synchronizeCommandExecution(nowCycles);
 	const bool dmaRead = (busSignals & MAPPED_BUS_MASTER_DMA) != 0u;
 	if ((dmaRead || !m_dmaController.ownsEndpoint(DmaEndpoint::GpuRead))
-		&& m_commandBuffer.readback.phase() == GX_GPU_READBACK_READY) {
-		m_gpuReadWord = m_commandBuffer.readback.readWord(m_vram);
+		&& m_readback.phase() == GX_GPU_READBACK_READY) {
+		m_gpuReadWord = m_readback.readWord(m_vram);
 		// Queued words wait for the last word of the transfer.
-		if (m_commandBuffer.readback.phase() == GX_GPU_READBACK_IDLE) {
+		if (m_readback.phase() == GX_GPU_READBACK_IDLE) {
 			drainGp0Pipeline(nowCycles);
 			rescheduleDeviceService();
 		}
@@ -598,7 +586,7 @@ void GxGpu::writeGp0(u32 word, MappedBusSignals busSignals) {
 	if ((dmaWrite && !m_gp0DmaIngress.empty()) || m_supervisorIngressQuiesceRequested) publishGp0DmaRequest();
 	notifySupervisorBoundary();
 	// A backend fence raised by a CPU store ends the slice at that store.
-	if (backendServiceBlocksMachine()) m_scheduler.requestYieldForEarlierDeadline(nowCycles);
+	if (backendServicePending()) m_scheduler.requestYieldForEarlierDeadline(nowCycles);
 }
 
 // Queued words are examined again by the next service after a load.
@@ -647,7 +635,7 @@ void GxGpu::consumeDmaIngress(i64 nowCycles, u32 directImageWords) {
 				// An empty, runnable execution FIFO consumes payload at this same
 				// edge. Keep the counted stream, without copying through each slot.
 				const bool consumingImage = m_gp0Fifo.empty() && m_gp0ImageLoadWordsRemaining != 0u
-					&& m_commandBuffer.readback.phase() == GX_GPU_READBACK_IDLE;
+					&& m_readback.phase() == GX_GPU_READBACK_IDLE;
 				const size_t words = std::min({m_gp0DmaIngress.count(),
 					consumingImage ? static_cast<size_t>(m_gp0ImageLoadWordsRemaining) : m_gp0Fifo.free(),
 					static_cast<size_t>(m_gp0Ingress.wordsRemaining)});
@@ -701,8 +689,7 @@ void GxGpu::copyDrawState(GxGpuDrawState& state) const {
 	state.drawingAreaBottomRightWord = m_drawingAreaBottomRightWord;
 	state.drawingOffsetWord = m_drawingOffsetWord;
 	state.maskBitModeWord = m_maskBitModeWord;
-	const u32 interlace = GX_GPU_STATUS_VERTICAL_RESOLUTION | GX_GPU_STATUS_VERTICAL_INTERLACE;
-	state.skippedLineParity = (m_statusWord & interlace) == interlace
+	state.skippedLineParity = (m_statusWord & GX_GPU_STATUS_SKIP_ACTIVE_FIELD_MASK) == GX_GPU_STATUS_SKIP_ACTIVE_FIELD_WORD
 		? static_cast<u8>(m_scanoutActiveLineLsb) : GX_GPU_SKIPPED_LINE_NONE;
 }
 
@@ -738,7 +725,7 @@ bool GxGpu::admitGp0Command(i64 nowCycles, bool barrier) {
 
 void GxGpu::consumeGp0Fifo(i64 nowCycles) {
 	m_gp0ResumeCycle = -1;
-	while (m_commandBuffer.readback.phase() == GX_GPU_READBACK_IDLE && !m_gp0Fifo.empty()) {
+	while (m_readback.phase() == GX_GPU_READBACK_IDLE && !m_gp0Fifo.empty()) {
 		if (m_gp0ImageLoadWordsRemaining != 0u) {
 			consumeImageLoadWords(m_gp0Fifo, std::min(m_gp0Fifo.count(), static_cast<size_t>(m_gp0ImageLoadWordsRemaining)), nowCycles);
 			continue;
@@ -981,9 +968,9 @@ void GxGpu::presentReadyFrameOnVblankEdge() {
 	latchPresentationRegisters();
 	// The picture shows the lines of an image load that is still being received.
 	emitImageLoadLines(m_scheduler.currentNowCycles());
-	m_commandBuffer.sealCommandsForPresentation();
+	m_commandBuffer.presentCommandCount = m_commandBuffer.commandCount;
 	m_lastFrameCommitted = m_vramPresentationPending
-		|| m_commandBuffer.hasUnretiredPresentCommands()
+		|| m_commandBuffer.presentCommandCount != 0u
 		|| scanoutStateChanged;
 	m_pcrtcPresentationPending = false;
 	if (m_presentationObserver.latched != nullptr) {
@@ -999,8 +986,10 @@ void GxGpu::retirePresentedCommands() {
 }
 
 void GxGpu::retireExecutedCommands() {
-	retireCommandPrefix(m_commandBuffer.commandCount);
-	m_vramPresentationPending = true;
+	if (m_commandBuffer.commandCount != 0u) {
+		retireCommandPrefix(m_commandBuffer.commandCount);
+		m_vramPresentationPending = true;
+	}
 	notifySupervisorBoundary();
 }
 
@@ -1075,7 +1064,7 @@ void GxGpu::clearGp0CommandState() {
 	m_gp0DmaIngress.reset();
 	m_gp0Fifo.reset();
 	clearGp0IngressState();
-	m_busyUntilCycle = 0;
+	m_readback.reset();
 	m_gp0ResumeCycle = -1;
 	m_executionPacket.words.fill(0u);
 	m_gp0CommandWordCount = 0u;
@@ -1086,19 +1075,9 @@ void GxGpu::clearGp0CommandState() {
 }
 
 void GxGpu::clearGp0Fifo(i64 nowCycles) {
-	m_gp0DmaIngress.reset();
-	m_gp0Fifo.reset();
-	clearGp0IngressState();
+	// Accepted work keeps its time and its place in VRAM. Drop only ingress.
 	flushImageLoadToVram(nowCycles);
-	m_commandBuffer.abortReadbackAndQueuedCommands(m_backendSubmissionPending);
-	// Accepted work keeps its time; only the queue is dropped.
-	m_gp0ResumeCycle = -1;
-	m_executionPacket.words.fill(0u);
-	m_gp0CommandWordCount = 0u;
-	m_gp0CommandTargetWordCount = 0u;
-	clearImageLoadState();
-	clearPolylineState();
-	rescheduleDeviceService();
+	clearGp0CommandState();
 }
 
 void GxGpu::clearGp0IngressState() {
@@ -1128,10 +1107,9 @@ void GxGpu::clearImageLoadState() {
 void GxGpu::finishImageLoadToVram(i64 nowCycles) {
 	const i64 commandStartCycle = std::max(m_busyUntilCycle, nowCycles);
 	pushImageLoadCommand(m_gp0ImageLoadCommandWordCount, commandStartCycle);
-	copyDrawState(m_projectedDrawState);
 	chargeCommand(
 		gxGpuPacketTicks(GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM, m_gp0ImageLoadCommandOpcode, m_commandBuffer.words.data(),
-			m_gp0ImageLoadCommandWordStart, 0u, 1u, 0u, m_projectedDrawState),
+			m_gp0ImageLoadCommandWordStart, 0u, 1u, 0u, m_executionPacket.drawState),
 		commandStartCycle);
 	clearImageLoadState();
 }
@@ -1165,21 +1143,15 @@ void GxGpu::emitImageLoadLines(i64 nowCycles) {
 
 void GxGpu::pushImageLoadCommand(u32 commandWordCount, i64 commandStartCycle) {
 	const size_t wordStart = m_gp0ImageLoadCommandWordStart;
-	m_commandBuffer.pushCommand(
-		GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM,
-		m_gp0ImageLoadCommandOpcode,
-		wordStart,
-		commandWordCount,
-		m_drawModeWord,
-		m_gp0ImageLoadVramYAddressExtensionWord,
-		m_textureWindowWord,
-		m_drawingAreaTopLeftWord,
-		m_drawingAreaBottomRightWord,
-		m_drawingOffsetWord,
-		m_maskBitModeWord,
-		m_skippedLineParity);
+	auto& packet = m_executionPacket;
+	packet.kind = GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM;
+	packet.opcode = m_gp0ImageLoadCommandOpcode;
+	packet.wordCount = commandWordCount;
+	copyDrawState(packet.drawState);
+	packet.drawState.vramYAddressExtensionWord = m_gp0ImageLoadVramYAddressExtensionWord;
+	m_commandBuffer.pushPreparedCommand(packet, wordStart);
 	if (m_operationObserver.emitted != nullptr) {
-		m_operationObserver.emitted(m_operationObserver.context, m_commandBuffer, m_commandBuffer.commandEnd() - 1u, commandStartCycle,
+		m_operationObserver.emitted(m_operationObserver.context, packet.kind, packet.opcode, packet.drawState, commandStartCycle,
 			std::span<const u32>(m_commandBuffer.words.data() + wordStart, commandWordCount));
 	}
 }
@@ -1258,10 +1230,14 @@ bool GxGpu::commandBufferDrainRequired() const {
 
 void GxGpu::emitPreparedGp0Command(const GxGpuPacket& packet, i64 nowCycles) {
 	const i64 commandStartCycle = std::max(m_busyUntilCycle, nowCycles);
-	const size_t wordStart = m_commandBuffer.appendWords(packet.words.data(), packet.wordCount);
-	m_commandBuffer.pushPreparedCommand(packet, wordStart);
+	if (packet.kind == GX_GPU_COMMAND_READ_VRAM_TO_CPU) {
+		m_readback.activate(packet.words[1], packet.words[2], packet.drawState.vramYAddressExtensionWord);
+	} else {
+		const size_t wordStart = m_commandBuffer.appendWords(packet.words.data(), packet.wordCount);
+		m_commandBuffer.pushPreparedCommand(packet, wordStart);
+	}
 	if (m_operationObserver.emitted != nullptr) {
-		m_operationObserver.emitted(m_operationObserver.context, m_commandBuffer, m_commandBuffer.commandEnd() - 1u,
+		m_operationObserver.emitted(m_operationObserver.context, packet.kind, packet.opcode, packet.drawState,
 			commandStartCycle, std::span<const u32>(packet.words.data(), packet.wordCount));
 	}
 	chargeCommand(packet.ticks, commandStartCycle);
@@ -1300,7 +1276,6 @@ void GxGpu::updateDrawModeStatusBits() {
 	m_statusWord = (m_statusWord & ~(GX_GPU_DRAW_MODE_GPUSTAT_MASK | GX_GPU_STATUS_TEXTURE_PAGE_Y_HIGH))
 		| (m_drawModeWord & GX_GPU_DRAW_MODE_GPUSTAT_MASK)
 		| texturePageYHigh;
-	updateSkippedLineParity();
 }
 
 void GxGpu::writeMaskBitModeWord(u32 word) {
@@ -1336,21 +1311,21 @@ void GxGpu::writeDmaDirectionWord(u32 word) {
 	const u32 dmaDirection = word & 0x3u;
 	if (previousDmaDirection == GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU
 		&& dmaDirection != GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU) {
-		m_commandBuffer.readback.setDmaReadEnabled(false);
+		m_readback.setDmaReadEnabled(false);
 	}
 	const u32 dmaDirectionBits = dmaDirection << GX_GPU_STATUS_DMA_DIRECTION_SHIFT;
 	m_statusWord = (m_statusWord & ~GX_GPU_STATUS_DMA_DIRECTION_MASK) | dmaDirectionBits;
 	publishGp0DmaRequest();
 	if (previousDmaDirection != GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU
 		&& dmaDirection == GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU) {
-		m_commandBuffer.readback.setDmaReadEnabled(true);
+		m_readback.setDmaReadEnabled(true);
 	}
 }
 
 // Sample idle, ready and DREQ at the read edge, not on every GP0 write.
 u32 GxGpu::gpuStat() const {
 	u32 status = m_statusWord & ~(GX_GPU_STATUS_COMMAND_STATE_MASK | GX_GPU_STATUS_DMA_DATA_REQUEST);
-	const u8 phase = m_commandBuffer.readback.phase();
+	const u8 phase = m_readback.phase();
 	if (gp0IngressOpen()) status |= GX_GPU_STATUS_READY_TO_RECEIVE_DMA;
 	if (phase == GX_GPU_READBACK_READY) status |= GX_GPU_STATUS_READY_TO_SEND_VRAM;
 	const u32 direction = (status & GX_GPU_STATUS_DMA_DIRECTION_MASK) >> GX_GPU_STATUS_DMA_DIRECTION_SHIFT;
@@ -1398,10 +1373,7 @@ int GxGpu::scanoutLine() const {
 }
 
 void GxGpu::updateScanoutStatusBits() {
-	if (!m_pcrtc.timing.running) {
-		updateSkippedLineParity();
-		return;
-	}
+	if (!m_pcrtc.timing.running) return;
 	m_scanoutInterlacedField = m_pcrtc.field();
 	m_scanoutInterlacedDisplayField = m_scanoutInterlacedField;
 	u32 scanoutBits = 0u;
@@ -1422,13 +1394,6 @@ void GxGpu::updateScanoutStatusBits() {
 		scanoutBits |= GX_GPU_STATUS_INTERLACED_FIELD;
 	}
 	m_statusWord = (m_statusWord & ~GX_GPU_STATUS_SCANOUT_MASK) | scanoutBits;
-	updateSkippedLineParity();
-}
-
-void GxGpu::updateSkippedLineParity() {
-	m_skippedLineParity = (m_statusWord & GX_GPU_STATUS_SKIP_ACTIVE_FIELD_MASK) == GX_GPU_STATUS_SKIP_ACTIVE_FIELD_WORD
-		? static_cast<u8>(m_scanoutActiveLineLsb)
-		: GX_GPU_SKIPPED_LINE_NONE;
 }
 
 void GxGpu::updateDisplayModeStatusBits() {
@@ -1479,7 +1444,7 @@ void GxGpu::writeGp0PrefixThunk(void* context, const u32* words, u32 count) {
 		&& gpu.m_gp0Ingress.phase == GX_GPU_GP0_INGRESS_IMAGE_PAYLOAD
 		&& gpu.m_gp0Ingress.wordsRemaining > count
 		&& gpu.m_gp0ImageLoadWordsRemaining > count
-		&& gpu.m_commandBuffer.readback.phase() == GX_GPU_READBACK_IDLE) {
+		&& gpu.m_readback.phase() == GX_GPU_READBACK_IDLE) {
 		std::copy_n(words, count, gpu.m_commandBuffer.words.data() + gpu.m_commandBuffer.wordEnd());
 		gpu.m_gp0DmaImagePrefixWords = count;
 	} else {

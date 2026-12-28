@@ -20,7 +20,7 @@ i64 FrameSchedulerState::remainingCycleBudget(const Runtime& runtime) const {
 }
 
 bool FrameSchedulerState::canRunScheduledUpdate(const Runtime& runtime) const {
-	if (runtime.history.executionPaused() || runtime.machine.gxGpu.backendServiceBlocksMachine()) return false;
+	if (runtime.history.executionPaused() || runtime.machine.gxGpu.backendServicePending()) return false;
 	if (runtime.machine.scheduler.acceptedCpuCycles() != 0) return true;
 	return (runtime.frameLoop.frameActive && runtime.frameLoop.frameState.cycleBudgetRemaining > 0)
 		|| m_carriedCycleBudget > 0
@@ -39,14 +39,14 @@ i64 FrameSchedulerState::takeScheduledCycleBudget(const Runtime& runtime) {
 
 FrameSchedulerState::Pulse FrameSchedulerState::beginScheduledExecution(Runtime& runtime, f64 hostDeltaMs) {
 	if (runtime.history.executionPaused()) return Pulse::Blocked;
-	const bool backendBlocked = runtime.machine.gxGpu.backendServiceBlocksMachine();
+	const bool backendBlocked = runtime.machine.gxGpu.backendServicePending();
 	if (!backendBlocked && !m_backendServiceSuspended) accumulateHostTime(hostDeltaMs);
 	m_backendServiceSuspended = backendBlocked;
 	return backendBlocked ? Pulse::Blocked : Pulse::Ready;
 }
 
 void FrameSchedulerState::synchronizeBackendService(Runtime& runtime) {
-	m_backendServiceSuspended = runtime.machine.gxGpu.backendServiceBlocksMachine();
+	m_backendServiceSuspended = runtime.machine.gxGpu.backendServicePending();
 }
 
 void FrameSchedulerState::clearQueuedTime() {
@@ -266,7 +266,7 @@ bool FrameSchedulerState::runDevicesToNextLogicalTick(Runtime& runtime, i64 cycl
 	auto& scheduler = runtime.machine.scheduler;
 	if (scheduler.acceptedCpuCycles() != 0) settleAcceptedCpuTime(runtime);
 	else runDueRuntimeTimers(runtime);
-	while (lastTickSequence == previous && state.cycleBudgetRemaining > 0 && !runtime.machine.gxGpu.backendServiceBlocksMachine()) {
+	while (lastTickSequence == previous && state.cycleBudgetRemaining > 0 && !runtime.machine.gxGpu.backendServicePending()) {
 		const i64 deadline = scheduler.nextDeadline();
 		if (deadline == std::numeric_limits<i64>::max()) break;
 		const i64 cycles = std::min({deadline - scheduler.nowCycles(), state.cycleBudgetRemaining, static_cast<i64>(MAX_CPU_SLICE_CYCLES)});

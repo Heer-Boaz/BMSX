@@ -1,4 +1,5 @@
-import type { GxGpuCommandBufferView, GxGpuReadbackPortView } from './gpu_command_buffer';
+import type { GxGpuCommandBufferView } from './gpu_command_buffer';
+import type { GxGpuReadbackPortView } from './gpu_readback';
 import type { GxGpuPcrtcScanout, GxGpuPcrtcTiming } from './gpu_pcrtc';
 
 export type GxGpuDeviceOutput = Readonly<{

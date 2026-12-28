@@ -329,8 +329,9 @@ export class WebGLBackend implements GPUBackend {
 	}
 	executeGxGpuReadback(gxGpu: GxGpu): void {
 		const output = gxGpu.readDeviceOutput();
-		executeGxGpuVramCommands(this.gxGpuState, output, output.readbackPort.fenceCommandCount);
-		if (output.readbackPort.fenceCommandCount) gxGpu.retireExecutedCommands();
+		executeGxGpuVramCommands(this.gxGpuState, output, output.commandBuffer.commandCount);
+		this.gxGpuState.readback.complete(output.readbackPort);
+		gxGpu.retireExecutedCommands();
 	}
 	finishGxGpuReadbacks(): void { /* GPUREAD completes synchronously on this backend. */ }
 	captureGxGpuVramSnapshot(gxGpu: GxGpu): void {

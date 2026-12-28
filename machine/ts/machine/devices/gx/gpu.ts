@@ -1,6 +1,6 @@
 import { Gp0StreamCursor, Gp0WordAdmission, GX_GPU_GP0_INGRESS_COMMAND, GX_GPU_GP0_INGRESS_IMAGE_PAYLOAD, gp0CommandWordCountForOpcode, gxGpuGp0OpcodeIsNop } from './gp0_stream';
-import { GxGpuPacket, type GxGpuDrawState, GX_GPU_DRAW_MODE_MASK, GX_GPU_MASK_BIT_MODE_MASK } from './gpu_packet';
-export { GX_GPU_DRAW_MODE_MASK, GX_GPU_TEXTURE_WINDOW_MASK, GX_GPU_DRAWING_AREA_MASK, GX_GPU_DRAWING_OFFSET_MASK, GX_GPU_MASK_BIT_MODE_MASK } from './gpu_packet';
+import { GxGpuPacket, type GxGpuDrawState, GX_GPU_COMMAND_READ_VRAM_TO_CPU, GX_GPU_DRAW_MODE_MASK, GX_GPU_MASK_BIT_MODE_MASK } from './gpu_packet';
+export { type GxGpuDrawState, GX_GPU_DRAW_MODE_MASK, GX_GPU_TEXTURE_WINDOW_MASK, GX_GPU_DRAWING_AREA_MASK, GX_GPU_DRAWING_OFFSET_MASK, GX_GPU_MASK_BIT_MODE_MASK } from './gpu_packet';
 import { DmaEndpoint } from '../dma/endpoints';
 import type { CPU } from '../../cpu/cpu';
 import {
@@ -40,16 +40,19 @@ import {
 	GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM,
 	GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD,
 	GX_GPU_IMAGE_LOAD_HELD_WORD_COUNT,
+	GX_GPU_SKIPPED_LINE_NONE,
+	GxGpuCommandBuffer,
+	type GxGpuCommandBufferState,
+} from './gpu_command_buffer';
+import {
 	GX_GPU_READBACK_IDLE,
 	GX_GPU_READBACK_PENDING,
 	GX_GPU_READBACK_READY,
 	GX_GPU_READBACK_SUBMITTED,
-	GX_GPU_SKIPPED_LINE_NONE,
-	GxGpuCommandBuffer,
 	GxGpuReadbackContext,
-	type GxGpuCommandBufferState,
-	type GxGpuCommandBufferView,
-} from './gpu_command_buffer';
+	GxGpuReadbackPort,
+	type GxGpuReadbackState,
+} from './gpu_readback';
 import {
 	GX_GPU_COMMAND_RUN_AHEAD_CYCLES,
 	gxGpuPacketTicks, prepareGpuPacket,
@@ -212,14 +215,7 @@ export type GxGpuIngressContextState = {
 	commandBufferWords: number[];
 	gp0FifoWords: number[];
 	gp0DmaIngressWords: number[];
-	readbackPhase: number;
-	readbackFenceCommandCount: number;
-	readbackX: number;
-	readbackY: number;
-	readbackVramYAddressExtensionWord: number;
-	readbackWidth: number;
-	readbackHeight: number;
-	readbackPixelCursor: number;
+	readback: GxGpuReadbackState;
 };
 
 type GxGpuIngressContextBank = {
@@ -298,16 +294,17 @@ export type GxGpuState = {
 	userContext: GxGpuRegisterContextState;
 	userIngressContext: GxGpuIngressContextState;
 	commandBuffer: GxGpuCommandBufferState;
+	readback: GxGpuReadbackState;
 };
 
 /**
- * Observes an emitted backend operation, not every GP0 word or its completion.
- * The buffer is borrowed for this callback only; do not mutate it, synchronize
- * devices, or execute guest code. Operation words are borrowed from the emitter;
- * retained evidence must copy that range before the callback returns.
+ * Emitted raster or transfer operation, not every GP0 word or its completion.
+ * State and words are borrowed for this callback only: no mutation, device
+ * synchronization, or guest execution.
  */
 export type GxGpuOperationObserver = {
-	emitted(buffer: GxGpuCommandBufferView, index: number, startCycle: number, words: Uint32Array, wordStart: number): void;
+	emitted(kind: number, opcode: number, state: Readonly<GxGpuDrawState>, startCycle: number,
+		words: Uint32Array, wordStart: number, wordCount: number): void;
 };
 
 /** Device VBlank latch, before any host presentation. Borrowed decoded
@@ -323,7 +320,8 @@ export class GxGpu {
 	private gp1Word = 0;
 	private displayModeWord = GX_GPU_RESET_DISPLAY_MODE_WORD;
 	private statusWord = GX_GPU_STATUS_RESET_WORD;
-	private readonly commandBuffer: GxGpuCommandBuffer;
+	private readonly commandBuffer = new GxGpuCommandBuffer();
+	private readonly readback: GxGpuReadbackPort;
 	private readonly pcrtc: GxGpuPcrtc;
 	private readonly executionPacket = new GxGpuPacket();
 	private readonly projectedDrawState: GxGpuDrawState = {
@@ -377,7 +375,6 @@ export class GxGpu {
 	private scanoutInterlacedField = 0;
 	private scanoutInterlacedDisplayField = 0;
 	private scanoutActiveLineLsb = 0;
-	private skippedLineParity = GX_GPU_SKIPPED_LINE_NONE;
 	private pcrtcTimingPublicationPending = false;
 	private pcrtcPresentationPending = false;
 	private m_lastFrameCommitted = false;
@@ -447,13 +444,13 @@ export class GxGpu {
 		gxGpuVramBytes: number,
 	) {
 		this.dmaController.connectGpu(this);
-		this.commandBuffer = new GxGpuCommandBuffer(dmaController);
+		this.readback = new GxGpuReadbackPort(dmaController);
 		this.pcrtc = new GxGpuPcrtc();
 		const vram = new Uint16Array(gxGpuVramBytes >>> 1);
 		this.vramBytes = new Uint8Array(vram.buffer);
 		this.deviceOutput = {
 			commandBuffer: this.commandBuffer,
-			readbackPort: this.commandBuffer.readback,
+			readbackPort: this.readback,
 			statusWord: GX_GPU_STATUS_RESET_WORD,
 			displayModeWord: GX_GPU_RESET_DISPLAY_MODE_WORD,
 			displayStartWord: 0,
@@ -492,6 +489,7 @@ export class GxGpu {
 		this.commandBuffer.reset();
 		initializeGxGpuVramPowerOn(this.deviceOutput.vram);
 		this.publishVramRevision();
+		this.busyUntilCycle = 0;
 		this.clearGp0CommandState();
 		this.scanoutInterlacedField = 0;
 		this.scanoutInterlacedDisplayField = 0;
@@ -619,7 +617,7 @@ export class GxGpu {
 		const ingress = this.gp0DmaIngress;
 		this.gp0DmaIngress = context.gp0DmaIngress;
 		context.gp0DmaIngress = ingress;
-		this.commandBuffer.readback.swapContext(context.readback);
+		context.readback = this.readback.swapContext(context.readback);
 	}
 
 	private loadLiveIngressContext(context: GxGpuIngressContextBank): void {
@@ -653,7 +651,7 @@ export class GxGpu {
 		const ingress = this.gp0DmaIngress;
 		this.gp0DmaIngress = context.gp0DmaIngress;
 		context.gp0DmaIngress = ingress;
-		this.commandBuffer.readback.swapContext(context.readback);
+		context.readback = this.readback.swapContext(context.readback);
 	}
 
 	private captureIngressContext(context: GxGpuIngressContextBank): GxGpuIngressContextState {
@@ -677,14 +675,7 @@ export class GxGpu {
 			commandBufferWords: Array.from(context.commandBufferWords.subarray(0, context.commandBufferWordCount)),
 			gp0FifoWords: context.gp0Fifo.captureWords(),
 			gp0DmaIngressWords: context.gp0DmaIngress.captureWords(),
-			readbackPhase: context.readback.phase,
-			readbackFenceCommandCount: context.readback.fenceCommandCount,
-			readbackX: context.readback.x,
-			readbackY: context.readback.y,
-			readbackVramYAddressExtensionWord: context.readback.vramYAddressExtensionWord,
-			readbackWidth: context.readback.width,
-			readbackHeight: context.readback.height,
-			readbackPixelCursor: context.readback.pixelCursor,
+			readback: context.readback.captureState(),
 		};
 	}
 
@@ -710,14 +701,7 @@ export class GxGpu {
 		context.commandBufferWords.set(state.commandBufferWords);
 		context.gp0Fifo.restoreWords(state.gp0FifoWords);
 		context.gp0DmaIngress.restoreWords(state.gp0DmaIngressWords);
-		context.readback.phase = state.readbackPhase;
-		context.readback.fenceCommandCount = state.readbackFenceCommandCount;
-		context.readback.x = state.readbackX;
-		context.readback.y = state.readbackY;
-		context.readback.vramYAddressExtensionWord = state.readbackVramYAddressExtensionWord;
-		context.readback.width = state.readbackWidth;
-		context.readback.height = state.readbackHeight;
-		context.readback.pixelCursor = state.readbackPixelCursor;
+		context.readback.restoreState(state.readback);
 	}
 
 	private storeLiveRegisterContext(context: GxGpuRegisterContextState): void {
@@ -747,7 +731,7 @@ export class GxGpu {
 	}
 
 	private loadLiveRegisterContext(context: GxGpuRegisterContextState): void {
-		this.commandBuffer.readback.setDmaReadEnabled(false);
+		this.readback.setDmaReadEnabled(false);
 		this.gp0Word = context.gp0Word;
 		this.gp1Word = context.gp1Word;
 		this.displayModeWord = context.displayModeWord;
@@ -778,8 +762,7 @@ export class GxGpu {
 	}
 
 	private resetTransientContext(): void {
-		this.gp0Fifo.reset();
-		this.gp0DmaIngress.reset();
+		this.busyUntilCycle = 0;
 		this.commandBuffer.reset();
 		this.clearGp0CommandState();
 		this.gpuReadWord = 0;
@@ -807,7 +790,7 @@ export class GxGpu {
 		this.gp1Word = 0;
 		this.displayModeWord = GX_GPU_RESET_DISPLAY_MODE_WORD;
 		this.statusWord = GX_GPU_STATUS_RESET_WORD;
-		this.commandBuffer.readback.setDmaReadEnabled(false);
+		this.readback.setDmaReadEnabled(false);
 		this.drawModeWord = 0;
 		this.textureWindowWord = 0;
 		this.drawingAreaTopLeftWord = 0;
@@ -881,11 +864,12 @@ export class GxGpu {
 			},
 			userIngressContext: this.captureIngressContext(this.userIngressContext),
 			commandBuffer: this.commandBuffer.captureState(),
+			readback: this.readback.state.captureState(),
 		};
 	}
 
 	public restoreState(state: GxGpuState): void {
-		this.commandBuffer.readback.setDmaReadEnabled(false);
+		this.readback.setDmaReadEnabled(false);
 		this.gp0Word = state.gp0Word >>> 0;
 		this.gp1Word = state.gp1Word >>> 0;
 		this.displayModeWord = state.displayModeWord >>> 0;
@@ -936,6 +920,7 @@ export class GxGpu {
 		this.copyRegisterContext(this.userContext, state.userContext);
 		this.restoreIngressContext(this.userIngressContext, state.userIngressContext);
 		this.commandBuffer.restoreState(state.commandBuffer);
+		this.readback.state.restoreState(state.readback);
 		this.resumeGp0PipelineAfterLoad();
 		this.rescheduleDeviceService();
 		this.m_lastFrameCommitted = false;
@@ -948,7 +933,7 @@ export class GxGpu {
 		this.publishGp0DmaRequest();
 		if (((this.statusWord & GX_GPU_STATUS_DMA_DIRECTION_MASK) >>> GX_GPU_STATUS_DMA_DIRECTION_SHIFT)
 			=== GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU) {
-			this.commandBuffer.readback.setDmaReadEnabled(true);
+			this.readback.setDmaReadEnabled(true);
 		}
 	}
 
@@ -988,8 +973,8 @@ export class GxGpu {
 		const nowCycles = this.scheduler.currentNowCycles();
 		this.emitImageLoadLines(nowCycles);
 		return nowCycles >= this.busyUntilCycle
-			&& (this.commandBuffer.readback.phase === GX_GPU_READBACK_IDLE
-				|| this.commandBuffer.readback.phase === GX_GPU_READBACK_READY)
+			&& (this.readback.state.phase === GX_GPU_READBACK_IDLE
+				|| this.readback.state.phase === GX_GPU_READBACK_READY)
 			&& this.commandBuffer.commandCount === 0;
 	}
 
@@ -1040,12 +1025,12 @@ export class GxGpu {
 		const nowCycles = this.scheduler.currentNowCycles();
 		this.synchronizeCommandExecution(nowCycles);
 		const dmaRead = (busSignals & MAPPED_BUS_MASTER_DMA) !== 0;
-		const readback = this.commandBuffer.readback;
-		const ready = readback.phase === GX_GPU_READBACK_READY;
+		const readback = this.readback;
+		const ready = readback.state.phase === GX_GPU_READBACK_READY;
 		if (ready && (dmaRead || !this.dmaController.ownsEndpoint(DmaEndpoint.GpuRead))) {
 			this.gpuReadWord = readback.readWord(this.deviceOutput.vram);
 			// Queued words wait for the last word of the transfer.
-			if (readback.phase === GX_GPU_READBACK_IDLE) {
+			if (readback.state.phase === GX_GPU_READBACK_IDLE) {
 				this.drainGp0Pipeline(nowCycles);
 				this.rescheduleDeviceService();
 			}
@@ -1143,7 +1128,7 @@ export class GxGpu {
 					// An empty, runnable execution FIFO consumes payload at this same
 					// edge. Keep the counted stream, without copying through each slot.
 					const consumingImage = this.gp0Fifo.empty() && this.gp0ImageLoadWordsRemaining !== 0
-						&& this.commandBuffer.readback.phase === GX_GPU_READBACK_IDLE;
+						&& this.readback.state.phase === GX_GPU_READBACK_IDLE;
 					const words = Math.min(this.gp0DmaIngress.count(),
 						consumingImage ? this.gp0ImageLoadWordsRemaining : this.gp0Fifo.free(), this.gp0Ingress.wordsRemaining);
 					if (words === 0) break;
@@ -1175,7 +1160,7 @@ export class GxGpu {
 
 	private consumeGp0Fifo(nowCycles: number): void {
 		this.gp0ResumeCycle = -1;
-		while (this.commandBuffer.readback.phase === GX_GPU_READBACK_IDLE && !this.gp0Fifo.empty()) {
+		while (this.readback.state.phase === GX_GPU_READBACK_IDLE && !this.gp0Fifo.empty()) {
 			if (this.gp0ImageLoadWordsRemaining !== 0) {
 				this.consumeImageLoadWords(this.gp0Fifo, Math.min(this.gp0Fifo.count(), this.gp0ImageLoadWordsRemaining), nowCycles);
 				continue;
@@ -1279,8 +1264,7 @@ export class GxGpu {
 		state.drawingAreaBottomRightWord = this.drawingAreaBottomRightWord;
 		state.drawingOffsetWord = this.drawingOffsetWord;
 		state.maskBitModeWord = this.maskBitModeWord;
-		const interlace = GX_GPU_STATUS_VERTICAL_RESOLUTION | GX_GPU_STATUS_VERTICAL_INTERLACE;
-		state.skippedLineParity = (this.statusWord & interlace) === interlace
+		state.skippedLineParity = (this.statusWord & GX_GPU_STATUS_SKIP_ACTIVE_FIELD_MASK) === GX_GPU_STATUS_SKIP_ACTIVE_FIELD_WORD
 			? this.scanoutActiveLineLsb : GX_GPU_SKIPPED_LINE_NONE;
 	}
 
@@ -1463,19 +1447,16 @@ export class GxGpu {
 	}
 
 	public backendCommandDrainPending(): boolean {
-		const phase = this.commandBuffer.readback.phase;
-		return this.commandBuffer.commandCount !== 0
-			&& ((phase === GX_GPU_READBACK_IDLE && this.commandBufferDrainRequired())
-				|| (this.supervisorIngressQuiesceRequested
-					&& (phase === GX_GPU_READBACK_IDLE || phase === GX_GPU_READBACK_READY)));
+		return this.commandBuffer.commandCount !== 0 && this.readback.state.phase === GX_GPU_READBACK_IDLE
+			&& (this.supervisorIngressQuiesceRequested || this.commandBufferDrainRequired());
 	}
 
 	public backendServicePending(): boolean {
-		return this.backendCommandDrainPending() || this.commandBuffer.readback.phase === GX_GPU_READBACK_PENDING;
+		return this.backendCommandDrainPending() || this.readback.state.phase === GX_GPU_READBACK_PENDING;
 	}
 
 	public backendServiceBlocksMachine(): boolean {
-		const phase = this.commandBuffer.readback.phase;
+		const phase = this.readback.state.phase;
 		return this.backendCommandDrainPending() || phase === GX_GPU_READBACK_PENDING || phase === GX_GPU_READBACK_SUBMITTED;
 	}
 
@@ -1497,9 +1478,9 @@ export class GxGpu {
 		this.latchPresentationRegisters();
 		// The picture shows the lines of an image load that is still being received.
 		this.emitImageLoadLines(this.scheduler.currentNowCycles());
-		this.commandBuffer.sealCommandsForPresentation();
+		this.commandBuffer.presentCommandCount = this.commandBuffer.commandCount;
 		this.m_lastFrameCommitted = this.vramPresentationPending
-			|| this.commandBuffer.hasUnretiredPresentCommands()
+			|| this.commandBuffer.presentCommandCount !== 0
 			|| scanoutStateChanged;
 		this.pcrtcPresentationPending = false;
 		this.presentationObserver?.latched(this.presentStatusWord, this.pcrtc.scanout, this.m_lastFrameCommitted);
@@ -1517,8 +1498,10 @@ export class GxGpu {
 	}
 
 	public retireExecutedCommands(): void {
-		this.retireCommandPrefix(this.commandBuffer.commandCount);
-		this.vramPresentationPending = true;
+		if (this.commandBuffer.commandCount !== 0) {
+			this.retireCommandPrefix(this.commandBuffer.commandCount);
+			this.vramPresentationPending = true;
+		}
 		this.notifySupervisorBoundary();
 	}
 
@@ -1580,7 +1563,7 @@ export class GxGpu {
 		this.gp0DmaIngress.reset();
 		this.gp0Fifo.reset();
 		this.clearGp0IngressState();
-		this.busyUntilCycle = 0;
+		this.readback.reset();
 		this.gp0ResumeCycle = -1;
 		this.executionPacket.words.fill(0);
 		this.gp0CommandWordCount = 0;
@@ -1591,19 +1574,9 @@ export class GxGpu {
 	}
 
 	private clearGp0Fifo(nowCycles: number): void {
-		this.gp0DmaIngress.reset();
-		this.gp0Fifo.reset();
-		this.clearGp0IngressState();
+		// Accepted work keeps its time and its place in VRAM. Drop only ingress.
 		this.flushImageLoadToVram(nowCycles);
-		this.commandBuffer.abortReadbackAndQueuedCommands();
-		// Accepted work keeps its time; only the queue is dropped.
-		this.gp0ResumeCycle = -1;
-		this.executionPacket.words.fill(0);
-		this.gp0CommandWordCount = 0;
-		this.gp0CommandTargetWordCount = 0;
-		this.clearImageLoadState();
-		this.clearPolylineState();
-		this.rescheduleDeviceService();
+		this.clearGp0CommandState();
 	}
 
 	private clearGp0IngressState(): void {
@@ -1633,10 +1606,9 @@ export class GxGpu {
 	private finishImageLoadToVram(nowCycles: number): void {
 		const commandStartCycle = Math.max(this.busyUntilCycle, nowCycles);
 		this.pushImageLoadCommand(this.gp0ImageLoadCommandWordCount, commandStartCycle);
-		this.copyDrawState(this.projectedDrawState);
 		this.chargeCommand(
 			gxGpuPacketTicks(GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM, this.gp0ImageLoadCommandOpcode, this.commandBuffer.words,
-				this.gp0ImageLoadCommandWordStart, 0, 1, 0, this.projectedDrawState),
+				this.gp0ImageLoadCommandWordStart, 0, 1, 0, this.executionPacket.drawState),
 			commandStartCycle,
 		);
 		this.clearImageLoadState();
@@ -1672,22 +1644,16 @@ export class GxGpu {
 
 	private pushImageLoadCommand(commandWordCount: number, commandStartCycle: number): void {
 		const wordStart = this.gp0ImageLoadCommandWordStart;
-		this.commandBuffer.pushCommand(
-			GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM,
-			this.gp0ImageLoadCommandOpcode,
-			wordStart,
-			commandWordCount,
-			this.drawModeWord,
-			this.gp0ImageLoadVramYAddressExtensionWord,
-			this.textureWindowWord,
-			this.drawingAreaTopLeftWord,
-			this.drawingAreaBottomRightWord,
-			this.drawingOffsetWord,
-			this.maskBitModeWord,
-			this.skippedLineParity,
-		);
+		const packet = this.executionPacket;
+		packet.kind = GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM;
+		packet.opcode = this.gp0ImageLoadCommandOpcode;
+		packet.wordCount = commandWordCount;
+		this.copyDrawState(packet.drawState);
+		packet.drawState.vramYAddressExtensionWord = this.gp0ImageLoadVramYAddressExtensionWord;
+		this.commandBuffer.pushPreparedCommand(packet, wordStart);
 		if (this.operationObserver !== null) {
-			this.operationObserver.emitted(this.commandBuffer, this.commandBuffer.commandEnd - 1, commandStartCycle, this.commandBuffer.words, wordStart);
+			this.operationObserver.emitted(packet.kind, packet.opcode, packet.drawState,
+				commandStartCycle, this.commandBuffer.words, wordStart, commandWordCount);
 		}
 	}
 
@@ -1758,10 +1724,16 @@ export class GxGpu {
 
 	private emitPreparedGp0Command(packet: GxGpuPacket, nowCycles: number): void {
 		const commandStartCycle = Math.max(this.busyUntilCycle, nowCycles);
-		const wordStart = this.commandBuffer.appendWords(packet.words, packet.wordCount);
-		this.commandBuffer.pushPreparedCommand(packet, wordStart);
-		if (this.operationObserver !== null) this.operationObserver.emitted(this.commandBuffer,
-			this.commandBuffer.commandEnd - 1, commandStartCycle, packet.words, 0);
+		if (packet.kind === GX_GPU_COMMAND_READ_VRAM_TO_CPU) {
+			this.readback.activate(packet.words[1], packet.words[2], packet.drawState.vramYAddressExtensionWord);
+		} else {
+			const wordStart = this.commandBuffer.appendWords(packet.words, packet.wordCount);
+			this.commandBuffer.pushPreparedCommand(packet, wordStart);
+		}
+		if (this.operationObserver !== null) {
+			this.operationObserver.emitted(packet.kind, packet.opcode, packet.drawState,
+				commandStartCycle, packet.words, 0, packet.wordCount);
+		}
 		this.chargeCommand(packet.ticks, commandStartCycle);
 	}
 
@@ -1794,7 +1766,6 @@ export class GxGpu {
 		this.statusWord = ((this.statusWord & ~(GX_GPU_DRAW_MODE_GPUSTAT_MASK | GX_GPU_STATUS_TEXTURE_PAGE_Y_HIGH))
 			| (this.drawModeWord & GX_GPU_DRAW_MODE_GPUSTAT_MASK)
 			| texturePageYHigh) >>> 0;
-		this.updateSkippedLineParity();
 	}
 
 	private writeMaskBitModeWord(word: number): void {
@@ -1830,21 +1801,21 @@ export class GxGpu {
 		const dmaDirection = word & 0x3;
 		if (previousDmaDirection === GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU
 			&& dmaDirection !== GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU) {
-			this.commandBuffer.readback.setDmaReadEnabled(false);
+			this.readback.setDmaReadEnabled(false);
 		}
 		const dmaDirectionBits = dmaDirection << GX_GPU_STATUS_DMA_DIRECTION_SHIFT;
 		this.statusWord = ((this.statusWord & ~GX_GPU_STATUS_DMA_DIRECTION_MASK) | dmaDirectionBits) >>> 0;
 		this.publishGp0DmaRequest();
 		if (previousDmaDirection !== GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU
 			&& dmaDirection === GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU) {
-			this.commandBuffer.readback.setDmaReadEnabled(true);
+			this.readback.setDmaReadEnabled(true);
 		}
 	}
 
 	// Sample idle, ready and DREQ at the read edge, not on every GP0 write.
 	private gpuStat(): number {
 		let status = this.statusWord & ~(GX_GPU_STATUS_COMMAND_STATE_MASK | GX_GPU_STATUS_DMA_DATA_REQUEST);
-		const phase = this.commandBuffer.readback.phase;
+		const phase = this.readback.state.phase;
 		if (this.gp0IngressOpen()) status |= GX_GPU_STATUS_READY_TO_RECEIVE_DMA;
 		if (phase === GX_GPU_READBACK_READY) status |= GX_GPU_STATUS_READY_TO_SEND_VRAM;
 		const direction = (status & GX_GPU_STATUS_DMA_DIRECTION_MASK) >>> GX_GPU_STATUS_DMA_DIRECTION_SHIFT;
@@ -1893,10 +1864,7 @@ export class GxGpu {
 	}
 
 	private updateScanoutStatusBits(): void {
-		if (!this.pcrtc.timing.running) {
-			this.updateSkippedLineParity();
-			return;
-		}
+		if (!this.pcrtc.timing.running) return;
 		this.scanoutInterlacedField = this.pcrtc.field();
 		this.scanoutInterlacedDisplayField = this.scanoutInterlacedField;
 		let scanoutBits = 0;
@@ -1917,13 +1885,6 @@ export class GxGpu {
 			scanoutBits |= GX_GPU_STATUS_INTERLACED_FIELD;
 		}
 		this.statusWord = ((this.statusWord & ~GX_GPU_STATUS_SCANOUT_MASK) | scanoutBits) >>> 0;
-		this.updateSkippedLineParity();
-	}
-
-	private updateSkippedLineParity(): void {
-		this.skippedLineParity = (this.statusWord & GX_GPU_STATUS_SKIP_ACTIVE_FIELD_MASK) === GX_GPU_STATUS_SKIP_ACTIVE_FIELD_WORD
-			? this.scanoutActiveLineLsb
-			: GX_GPU_SKIPPED_LINE_NONE;
 	}
 
 	private updateDisplayModeStatusBits(): void {
@@ -1968,7 +1929,7 @@ export class GxGpu {
 			&& context.gp0Ingress.phase === GX_GPU_GP0_INGRESS_IMAGE_PAYLOAD
 			&& context.gp0Ingress.wordsRemaining > count
 			&& context.gp0ImageLoadWordsRemaining > count
-			&& context.commandBuffer.readback.phase === GX_GPU_READBACK_IDLE) {
+			&& context.readback.state.phase === GX_GPU_READBACK_IDLE) {
 			const destination = context.commandBuffer.words;
 			const start = context.commandBuffer.wordEnd;
 			for (let index = 0; index < count; ++index) destination[start + index] = words[first + index];

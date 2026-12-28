@@ -10,6 +10,7 @@
 #include "machine/devices/gx/gpu_packet.h"
 #include "machine/devices/gx/gpu_display.h"
 #include "machine/devices/gx/gpu_pcrtc.h"
+#include "machine/devices/gx/gpu_readback.h"
 #include "machine/devices/word_fifo.h"
 #include "machine/memory/bus_signals.h"
 
@@ -110,14 +111,7 @@ struct GxGpuIngressContextState {
 	std::vector<u32> commandBufferWords;
 	std::vector<u32> gp0FifoWords;
 	std::vector<u32> gp0DmaIngressWords;
-	u8 readbackPhase = 0u;
-	size_t readbackFenceCommandCount = 0u;
-	u32 readbackX = 0u;
-	u32 readbackY = 0u;
-	u32 readbackVramYAddressExtensionWord = 0u;
-	u32 readbackWidth = 0u;
-	u32 readbackHeight = 0u;
-	u32 readbackPixelCursor = 0u;
+	GxGpuReadbackState readback;
 };
 
 struct GxGpuIngressContextBank {
@@ -143,7 +137,7 @@ struct GxGpuIngressContextBank {
 	std::array<u32, GX_GPU_IMAGE_LOAD_HELD_WORD_COUNT> commandBufferWords{};
 	WordFifo<GX_GPU_COMMAND_FIFO_WORD_CAPACITY> gp0Fifo;
 	WordFifo<GX_GPU_DMA_INGRESS_WORD_CAPACITY> gp0DmaIngress;
-	GxGpuReadbackContext readback;
+	GxGpuReadbackState readback;
 };
 
 struct GxGpuState {
@@ -198,14 +192,15 @@ struct GxGpuState {
 	GxGpuRegisterContextState userContext;
 	GxGpuIngressContextState userIngressContext;
 	GxGpuCommandBufferState commandBuffer;
+	GxGpuReadbackState readback;
 };
 
-// Emitted backend operation, not every GP0 word or completion. The buffer is
-// borrowed for the callback only: no mutation, device synchronization, or guest
-// execution. The operation words are borrowed from the emitting datapath;
-// retained evidence must copy them before the callback returns.
+// Emitted raster or transfer operation, not every GP0 word or its completion.
+// State and words are borrowed for this callback only: no mutation, device
+// synchronization, or guest execution.
 struct GxGpuOperationObserver {
-	void (*emitted)(void* context, const GxGpuCommandBuffer& buffer, size_t index, i64 startCycle, std::span<const u32> words) = nullptr;
+	void (*emitted)(void* context, u8 kind, u8 opcode, const GxGpuDrawState& state,
+		i64 startCycle, std::span<const u32> words) = nullptr;
 	void* context = nullptr;
 };
 
@@ -266,21 +261,13 @@ public:
 			|| (m_commandBuffer.commandCount == 0u && commandBufferDrainRequired()));
 	}
 	bool backendCommandDrainPending() const {
-		const u8 phase = m_commandBuffer.readback.phase();
-		return m_commandBuffer.commandCount != 0u
-			&& ((phase == GX_GPU_READBACK_IDLE && (commandBufferDrainRequired()
-					|| m_commandBuffer.commandCount >= m_backendSubmissionCommandLimit))
-				|| (m_supervisorIngressQuiesceRequested
-					&& (phase == GX_GPU_READBACK_IDLE || phase == GX_GPU_READBACK_READY)));
+		return m_commandBuffer.commandCount != 0u && m_readback.phase() == GX_GPU_READBACK_IDLE
+			&& (m_supervisorIngressQuiesceRequested || commandBufferDrainRequired()
+				|| m_commandBuffer.commandCount >= m_backendSubmissionCommandLimit);
 	}
 	bool backendServicePending() const {
 		return backendSubmissionFencePending() || backendCommandDrainPending()
-			|| m_commandBuffer.readback.phase() == GX_GPU_READBACK_PENDING;
-	}
-	bool backendServiceBlocksMachine() const {
-		const u8 phase = m_commandBuffer.readback.phase();
-		return backendSubmissionFencePending() || backendCommandDrainPending()
-			|| phase == GX_GPU_READBACK_PENDING || phase == GX_GPU_READBACK_SUBMITTED;
+			|| m_readback.phase() == GX_GPU_READBACK_PENDING;
 	}
 	void presentReadyFrameOnVblankEdge();
 	bool lastFrameCommitted() const { return m_lastFrameCommitted; }
@@ -329,6 +316,7 @@ private:
 	// accepted, or -1 when the pipeline does not wait for time.
 	i64 m_gp0ResumeCycle = -1;
 	GxGpuCommandBuffer m_commandBuffer;
+	GxGpuReadbackPort m_readback;
 	GxGpuPcrtc m_pcrtc;
 	u32 m_gp0CommandWordCount = 0u;
 	u32 m_gp0CommandTargetWordCount = 0u;
@@ -372,7 +360,6 @@ private:
 	u32 m_scanoutInterlacedField = 0u;
 	u32 m_scanoutInterlacedDisplayField = 0u;
 	u32 m_scanoutActiveLineLsb = 0u;
-	u8 m_skippedLineParity = GX_GPU_SKIPPED_LINE_NONE;
 	bool m_pcrtcTimingPublicationPending = false;
 	bool m_pcrtcPresentationPending = false;
 	// Software rasterizes here. Hardware renderers synchronize GPUREAD
@@ -442,7 +429,6 @@ private:
 	bool gpuStatInInterleaved480iMode() const;
 	int scanoutLine() const;
 	void updateScanoutStatusBits();
-	void updateSkippedLineParity();
 	void updateDisplayModeStatusBits();
 	bool gp0WriteReady(MappedBusSignals busSignals);
 	static u32 readGp0Thunk(void* context, u32 addr, MappedBusSignals busSignals);

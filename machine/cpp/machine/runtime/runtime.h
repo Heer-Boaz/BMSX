@@ -81,7 +81,7 @@ public:
 	auto isDrawPending() const -> bool { return m_pendingCall == PendingCall::Entry || machine.scheduler.acceptedCpuCycles() != 0; }
 	// A host call may not consume clock already owned by scheduled ticks.
 	auto admitExternalCpuMutation() const -> bool {
-		return machine.scheduler.acceptedCpuCycles() == 0 && !machine.scheduler.isCpuSliceActive() && !machine.gxGpu.backendServiceBlocksMachine();
+		return machine.scheduler.acceptedCpuCycles() == 0 && !machine.scheduler.isCpuSliceActive() && !machine.gxGpu.backendServicePending();
 	}
 	TimingState timing;
 	FrameSchedulerState frameScheduler;

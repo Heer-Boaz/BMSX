@@ -1,6 +1,7 @@
 #include "machine/devices/gx/gpu_pcrtc.h"
 
 #include "render/backend/backend.h"
+#include "render/backend/gx_gpu_command_range.h"
 #include "render/presentation_chain.h"
 #include "render/backend/software/gx_gpu_execution.h"
 #include "render/backend/software/gx_gpu_scanout.h"
@@ -15,29 +16,21 @@ void SoftwareBackend::renderGxGpuScanout(const GxGpuPipelineState& state,
 }
 
 void SoftwareBackend::executeGxGpuPresentation(const GxGpuDeviceOutput& output) {
-	executeGxGpuSoftwareVramCommands(m_gx_gpu_software, output, output.commandBuffer.presentCommandCount);
+	executeGxGpuSoftwareCommandRange(m_gx_gpu_software, {output, output.commandBuffer.presentCommandCount});
 }
 
 void SoftwareBackend::executeGxGpuReadback(GxGpu& gxGpu) {
 	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
-	executeGxGpuSoftwareVramCommands(
-		m_gx_gpu_software,
-		output,
-		output.readbackPort.fenceCommandCount());
-	if (output.readbackPort.fenceCommandCount() != 0u) gxGpu.retireExecutedCommands();
+	const size_t count = output.commandBuffer.commandCount;
+	if (count != 0u) executeGxGpuSoftwareCommandRange(m_gx_gpu_software, {output, count});
+	output.readbackPort.completeReadback();
+	gxGpu.retireExecutedCommands();
 }
 
 void SoftwareBackend::executeGxGpuCommandDrain(GxGpu& gxGpu) {
 	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
-	executeGxGpuSoftwareVramCommands(
-		m_gx_gpu_software,
-		output,
-		output.commandBuffer.commandCount);
+	executeGxGpuSoftwareCommandRange(m_gx_gpu_software, {output, output.commandBuffer.commandCount});
 	gxGpu.retireExecutedCommands();
-}
-
-void SoftwareBackend::finishGxGpuReadbacks() {
-	// GPUREAD completes synchronously on this backend.
 }
 
 void SoftwareBackend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {

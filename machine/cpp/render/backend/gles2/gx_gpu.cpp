@@ -1,4 +1,5 @@
 #include "render/backend/gles2/gx_gpu.h"
+
 #include "machine/devices/gx/gpu.h"
 #include "machine/devices/gx/gpu_command_buffer.h"
 #include "spec/gx/gp0.h"
@@ -677,7 +678,10 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 	gx.processedCommandCount = commandLimit;
 }
 
-void executeGxGpuCommandRange(OpenGLES2GxGpuState& gx, const GxGpuCommandRange& commands) {
+} // namespace
+
+void OpenGLES2Backend::executeGxGpuCommands(const GxGpuCommandRange& commands) {
+	auto& gx = *m_gx_gpu;
 	if (gx.processedCommandSerial != commands.serial) {
 		gx.processedCommandCount = commands.first;
 		gx.processedCommandSerial = commands.serial;
@@ -701,17 +705,6 @@ void executeGxGpuCommandRange(OpenGLES2GxGpuState& gx, const GxGpuCommandRange& 
 	executeNewGxGpuCommands(gx, *commands.storage, commands.end);
 }
 
-void executeGxGpuVramCommands(OpenGLES2GxGpuState& gx, const GxGpuDeviceOutput& output, size_t commandLimit) {
-	executeGxGpuCommandRange(gx, {output, commandLimit});
-	auto& readback = output.readbackPort;
-	if (readback.claimReadback(commandLimit)) {
-		readGxGpuVram(gx, readback.request(), output.vram);
-		readback.completeReadback(readback.token());
-	}
-}
-
-} // namespace
-
 void OpenGLES2Backend::renderGxGpuScanout(const GxGpuPipelineState&,
 	const GxGpuPcrtcScanout& scanout, TextureHandle target, bool) {
 	m_gx_gpu->scanout.draw(*this, m_gx_gpu->drawTargets, framebufferName(target), scanout);
@@ -719,36 +712,31 @@ void OpenGLES2Backend::renderGxGpuScanout(const GxGpuPipelineState&,
 
 void OpenGLES2Backend::executeGxGpuPresentation(const GxGpuDeviceOutput& output) {
 	invalidateContextState();
-	executeGxGpuVramCommands(*m_gx_gpu, output, output.commandBuffer.presentCommandCount);
+	executeGxGpuCommands({output, output.commandBuffer.presentCommandCount});
 }
 
-void OpenGLES2Backend::executeGxGpuCommands(const GxGpuCommandRange& commands, const GxGpuReadbackRequest* readback) {
-	executeGxGpuCommandRange(*m_gx_gpu, commands);
-	if (readback) readGxGpuVram(*m_gx_gpu, *readback, commands.vram);
+void OpenGLES2Backend::executeGxGpuReadback(const GxGpuCommandRange& commands, const GxGpuReadbackRequest& readback) {
+	executeGxGpuCommands(commands);
+	readGxGpuVram(*m_gx_gpu, readback, commands.vram);
 }
 
 void OpenGLES2Backend::executeGxGpuReadback(GxGpu& gxGpu) {
 	const auto& output = gxGpu.readDeviceOutput();
-	const size_t count = output.readbackPort.fenceCommandCount();
-	executeGxGpuVramCommands(*m_gx_gpu, output, count);
-	if (count != 0u) gxGpu.retireExecutedCommands();
-}
-
-void OpenGLES2Backend::executeGxGpuCommandDrain(GxGpu& gxGpu) {
-	OpenGLES2GxGpuState& gx = *m_gx_gpu;
-	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
-	executeGxGpuVramCommands(gx, output, output.commandBuffer.commandCount);
+	executeGxGpuReadback({output, output.commandBuffer.commandCount}, output.readbackPort.request());
+	output.readbackPort.completeReadback();
 	gxGpu.retireExecutedCommands();
 }
 
-void OpenGLES2Backend::finishGxGpuReadbacks() {
-	// GPUREAD completes synchronously on this backend.
+void OpenGLES2Backend::executeGxGpuCommandDrain(GxGpu& gxGpu) {
+	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
+	executeGxGpuCommands({output, output.commandBuffer.commandCount});
+	gxGpu.retireExecutedCommands();
 }
 
 void OpenGLES2Backend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {
 	OpenGLES2GxGpuState& gx = *m_gx_gpu;
 	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
-	executeGxGpuVramCommands(gx, output, output.commandBuffer.commandCount);
+	executeGxGpuCommands({output, output.commandBuffer.commandCount});
 	const auto dirty = gx.drawTargets.takeSnapshotDamage();
 	if (dirty.right > dirty.left && dirty.bottom > dirty.top) {
 		const GxGpuReadbackRequest request{static_cast<u32>(dirty.left), static_cast<u32>(dirty.top),
@@ -763,7 +751,7 @@ void OpenGLES2Backend::captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) {
 	OpenGLES2GxGpuState& gx = *m_gx_gpu;
 	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
 	const size_t commandCount = output.commandBuffer.commandCount;
-	executeGxGpuVramCommands(gx, output, commandCount);
+	executeGxGpuCommands({output, commandCount});
 	if (commandCount != 0u) gxGpu.retireExecutedCommands();
 	gx.drawTargets.prepareCheckpoint(gx.transfer, slot);
 	if (!gx.transfer.quadCount) return;

@@ -1,7 +1,7 @@
 import type { IDisposable } from '../common/lifecycle';
-import { GX_GPU_COMMAND_WORD_CAPACITY, type GxGpuCommandBufferView } from 'bmsx-machine/machine/devices/gx/gpu_command_buffer';
+import { GX_GPU_COMMAND_WORD_CAPACITY } from 'bmsx-machine/machine/devices/gx/gpu_command_buffer';
 import { GX_GPU_TRANSFER_MAX_PIXEL_COUNT } from 'bmsx-spec/gx/gp0';
-import type { GxGpuOperationObserver } from 'bmsx-machine/machine/devices/gx/gpu';
+import type { GxGpuDrawState, GxGpuOperationObserver } from 'bmsx-machine/machine/devices/gx/gpu';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import { HistoryMode } from 'bmsx-machine/machine/runtime/history/history';
 import { RuntimeRestoreOrigin } from 'bmsx-machine/machine/runtime/save_state';
@@ -97,10 +97,11 @@ export class RuntimeGpuHistory implements GxGpuOperationObserver {
 		else this.revision++;
 	}
 	public dispose(): void { if (this.observing) this.runtime.machine.gxGpu.setOperationObserver(null); this.storage = undefined; }
-	public emitted(buffer: GxGpuCommandBufferView, index: number, startCycle: number, operationWords: Uint32Array, operationWordStart: number): void {
+	public emitted(kind: number, opcode: number, state: Readonly<GxGpuDrawState>, startCycle: number,
+		operationWords: Uint32Array, operationWordStart: number, count: number): void {
 		const mode = this.runtime.history.mode;
 		if (mode === HistoryMode.Replaying || mode === HistoryMode.Reviewing) return;
-		const storage = this.storage!, count = buffer.commandWordCount[index];
+		const storage = this.storage!;
 		while (this.count === this.capacity || this.wordCount + count > this.wordCapacity) {
 			const first = this.at(this.firstSequence++);
 			this.firstWord = first.wordOffset + first.wordCount; this.expired++;
@@ -109,12 +110,12 @@ export class RuntimeGpuHistory implements GxGpuOperationObserver {
 		record.sequence = this.endSequence; record.timeline = this.timeline;
 		record.cycles = this.runtime.machine.scheduler.currentNowCycles(); record.startCycles = startCycle;
 		record.completedTick = this.runtime.frameScheduler.lastTickSequence; record.checkpoint = this.runtime.history.recordingCheckpoint;
-		record.kind = buffer.commandKind[index]; record.opcode = buffer.commandOpcode[index]; record.wordCount = count; record.wordOffset = this.wordCursor;
-		record.drawModeWord = buffer.commandDrawModeWord[index]; record.vramYAddressExtensionWord = buffer.commandVramYAddressExtensionWord[index];
-		record.textureWindowWord = buffer.commandTextureWindowWord[index];
-		record.drawingAreaTopLeftWord = buffer.commandDrawingAreaTopLeftWord[index]; record.drawingAreaBottomRightWord = buffer.commandDrawingAreaBottomRightWord[index];
-		record.drawingOffsetWord = buffer.commandDrawingOffsetWord[index]; record.maskBitModeWord = buffer.commandMaskBitModeWord[index];
-		record.skippedLineParity = buffer.commandSkippedLineParity[index];
+		record.kind = kind; record.opcode = opcode; record.wordCount = count; record.wordOffset = this.wordCursor;
+		record.drawModeWord = state.drawModeWord; record.vramYAddressExtensionWord = state.vramYAddressExtensionWord;
+		record.textureWindowWord = state.textureWindowWord;
+		record.drawingAreaTopLeftWord = state.drawingAreaTopLeftWord; record.drawingAreaBottomRightWord = state.drawingAreaBottomRightWord;
+		record.drawingOffsetWord = state.drawingOffsetWord; record.maskBitModeWord = state.maskBitModeWord;
+		record.skippedLineParity = state.skippedLineParity;
 		const start = this.wordCursor % this.wordCapacity, tail = Math.min(count, this.wordCapacity - start);
 		for (let offset = 0; offset < tail; offset++) storage.words[start + offset] = operationWords[operationWordStart + offset];
 		for (let offset = tail; offset < count; offset++) storage.words[offset - tail] = operationWords[operationWordStart + offset];

@@ -29,11 +29,19 @@ public:
 	bool run(f64 deltaTime);
 
 private:
-	enum class Operation { Commands, Readback, Rumble, Present, FrameEnd };
+	enum class Operation {
+		Commands,
+#if !BMSX_GLES2_SOFTWARE_GX
+		Readback,
+#endif
+		Rumble, Present, FrameEnd
+	};
 	struct Submission {
 		Operation operation;
 		GxGpuCommandRange commands;
+#if !BMSX_GLES2_SOFTWARE_GX
 		GxGpuReadbackRequest readback;
+#endif
 		unsigned rumblePort;
 		u16 rumbleStrength;
 		RenderPresentation presentation;

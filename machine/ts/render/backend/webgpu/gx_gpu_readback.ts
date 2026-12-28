@@ -1,5 +1,6 @@
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddressMask } from 'bmsx-spec/gx/vram';
-import { GX_GPU_READBACK_SUBMITTED, type GxGpuReadbackPortView } from '../../../machine/devices/gx/gpu_command_buffer';
+import type { GxGpu } from '../../../machine/devices/gx/gpu';
+import { GX_GPU_READBACK_SUBMITTED, type GxGpuReadbackPortView } from '../../../machine/devices/gx/gpu_readback';
 import { GxGpuVramCopyRect, GxGpuVramReadLayout } from '../gx_gpu_vram_rect';
 import type { WebGpuGxGpuDrawTargets } from './gx_gpu_draw_targets';
 import type { WebGpuGxGpuTransfer } from './gx_gpu_transfer';
@@ -74,7 +75,8 @@ export class GxGpuReadback {
 		pass.end();
 	}
 
-	private async read(x: number, y: number, width: number, height: number, yMask: number, port?: GxGpuReadbackPortView): Promise<void> {
+	private async read(x: number, y: number, width: number, height: number, yMask: number,
+		port?: GxGpuReadbackPortView, gpu?: GxGpu): Promise<void> {
 		// Another machine can bind its own VRAM before this map resolves.
 		const stream = this.targets.stream, layout = this.layout, token = port?.token, vram = this.vramPairs;
 		layout.set(x, y, width, height, yMask);
@@ -84,7 +86,7 @@ export class GxGpuReadback {
 		stream.submit();
 		await this.mapped.mapAsync(GPUMapMode.READ, 0, bytes);
 		// A supervisor switch or reset may have revoked the read while mapping.
-		if (!port || (port.phase === GX_GPU_READBACK_SUBMITTED && port.token === token)) {
+		if (!port || (port.state.phase === GX_GPU_READBACK_SUBMITTED && port.token === token)) {
 			const contents = new Uint32Array(this.mapped.getMappedRange(0, bytes));
 			const pitch = GX_GPU_VRAM_X_ADDRESS_PERIOD >> 1, left = layout.left >> 1;
 			if ((layout.pairs === pitch && layout.top + height <= yMask + 1) || (height === 1 && layout.firstPairs === layout.pairs)) {
@@ -97,14 +99,18 @@ export class GxGpuReadback {
 					for (let i = 0; i < layout.pairs - layout.firstPairs; ++i) vram[dst + i] = contents[src++];
 				}
 			}
-			if (port) port.completeReadback(token);
+			if (port) {
+				port.completeReadback();
+				gpu.retireExecutedCommands();
+			}
 		}
 		this.mapped.unmap();
 	}
 
-	complete(port: GxGpuReadbackPortView): Promise<void> {
-		const mask = gxGpuVramYAddressMask(port.vramYAddressExtensionWord) & this.targets.backend.gxGpuVramTextureRowMask;
-		return this.read(port.x, port.y, port.readWidth, port.height, mask, port);
+	complete(gpu: GxGpu, port: GxGpuReadbackPortView): Promise<void> {
+		const state = port.state;
+		const mask = gxGpuVramYAddressMask(state.vramYAddressExtensionWord) & this.targets.backend.gxGpuVramTextureRowMask;
+		return this.read(state.x, state.y, port.readWidth, state.height, mask, port, gpu);
 	}
 
 	captureSnapshot(): Promise<void> | void {
