@@ -163,6 +163,39 @@ check('lines and rectangles', [
 		.gp0(0x52000040, at(207, 304), 0x000000a8, at(207, 303))
 		.peek(...row(302, 200, 201), ...row(303, 200, 201, 202, 203, 204), [207, 304], [207, 303]),
 		[0, 0x7fff, 0, 0x2108, 0x4210, 0x5ef7, 0x7fff, 8, 21]],
+	['on a half-pixel tie Y advances and X holds, in either direction', s => s
+		.fill(0, 0, 0, 32, 24, 16, 8).gp0(0xe1000400).area(0, 0, 63, 31)
+		.gp0(0x400000ff, at(36, 24), at(32, 26), 0x400000ff, at(40, 24), at(42, 28), 0x400000ff, at(46, 24), at(44, 28))
+		.peek([33, 26], [33, 25], [35, 25], [35, 24], ...row(25, 40, 41, 45, 46), ...row(27, 41, 42, 44, 45)),
+		[0, 31, 0, 31, 31, 0, 31, 0, 31, 0, 31, 0]],
+	['clipping and E6 mask rejection advance Gouraud colour without restarting a segment', s => s
+		.fill(8, 0, 0, 16, 20, 16, 4).poke(18, 21, 0x8432).gp0(0xe1000420, 0xe6000003).area(0, 21, 63, 22)
+		.gp0(0x52000000, at(16, 20), 0xc0, at(22, 23))
+		.peek([16, 20], ...row(21, 17, 18), ...row(22, 19, 20), ...row(23, 21, 22)),
+		[1, 0x8005, 0x8432, 0x800d, 0x8011, 1, 1]],
+	['a signed-11 offset wraps both line coordinates before clipping', s => s
+		.fill(0, 0, 0, 0, 0, 16, 16).gp0(0xe1000400, 0xe5200400).area(2, 1, 7, 5)
+		.gp0(0x4000ff00, at(0x400, 0x400), at(0x408, 0x408))
+		.peek([1, 1], [2, 2], [4, 4], [5, 5], [6, 6]),
+		[0, 0x3e0, 0x3e0, 0x3e0, 0]],
+	['interlacing suppresses writes, not colour steps, across the extended VRAM boundary', s => s
+		.gp1(0x09000001).gp0(0xe1000400).fill(0, 0, 0, 0, 510, 16, 5).lua('idle()')
+		.gp1(0x08000024).gp0(0xe1000000).area(0, 0, 1023, 1023)
+		.gp0(0x50000020, at(7, 510), 0xa0, at(7, 514))
+		.peek([7, 510], [7, 511], [7, 512], [7, 513], [7, 514]),
+		[0, 8, 0, 16, 0]],
+	['an oversized segment does not discard the next segment of a polyline', s => s
+		.fill(0, 0, 0, 1008, 508, 16, 4).gp0(0xe1000400).area(0, 0, 1023, 511)
+		.gp0(0x480000ff, at(0x7ff, 511), at(1023, 511), at(1022, 511), 0x50005000)
+		.gp0(0x4800ff00, at(1020, 0x7ff), at(1020, 511), at(1020, 510), 0x50005000)
+		.peek(...row(511, 1020, 1021, 1022, 1023), [1020, 509], [1020, 510]),
+		[0x3e0, 0, 31, 31, 0, 0x3e0]],
+	['vertical gradients start from the second vertex; a point uses the first', s => s
+		// 47 / 6 truncates in Q12. The midpoint rounds up when stepping from 47, down from 0.
+		.fill(0, 0, 0, 16, 20, 16, 8).gp0(0xe1000400).area(0, 0, 63, 31)
+		.gp0(0x50000000, at(16, 20), 47, at(16, 26), 0x5000002f, at(17, 26), 0, at(17, 20), 0x500000ff, at(18, 23), 0, at(18, 23))
+		.peek(...row(23, 16, 17, 18)),
+		[3, 2, 31]],
 	['a line of one colour is dithered when dithering is on', s => s
 		// Colour (15, 11, 9): red goes up a level from dither value 1, green from 5, blue at 7.
 		.gp0(0xe1000600).area(0, 0, 63, 31)

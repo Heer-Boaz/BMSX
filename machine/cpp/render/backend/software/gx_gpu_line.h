@@ -1,7 +1,5 @@
 #pragma once
 
-#include "common/primitives.h"
-
 #include <cstddef>
 
 namespace bmsx {
@@ -9,15 +7,6 @@ namespace bmsx {
 struct GxGpuCommandStorage;
 struct GxGpuSoftwareState;
 
-void drawGxGpuSoftwareLineSegment(
-	GxGpuSoftwareState& software,
-	const GxGpuCommandStorage& commandBuffer,
-	size_t commandIndex,
-	i32 x0,
-	i32 y0,
-	u32 color0,
-	i32 x1,
-	i32 y1,
-	u32 color1);
+void drawGxGpuSoftwareLine(GxGpuSoftwareState& software, const GxGpuCommandStorage& commandBuffer, size_t commandIndex);
 
 } // namespace bmsx

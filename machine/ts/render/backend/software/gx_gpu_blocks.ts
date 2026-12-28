@@ -16,6 +16,7 @@ import type { GxGpuSoftwareState } from './gx_gpu_state';
 import { gxGpuSoftwareTextureOffset } from './gx_gpu_texture_cache';
 import {
 	gxGpuSoftwareWriteRgb555,
+	gxGpuSoftwareShadeRgb555,
 	gxGpuSoftwareDitherOffset,
 	gxGpuSoftwareModulateTexture,
 	gxGpuSoftwareVramIndex,
@@ -152,10 +153,11 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 					}
 				} else {
 					const dither = dithered ? gxGpuSoftwareDitherOffset(x + pos, y) : 0;
-					const r = Math.min(255, ((spans.uvrg[attr + 2] + pos * dx[2]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS & 255) + dither);
-					const g = Math.min(255, ((spans.uvrg[attr + 3] + pos * dx[3]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS & 255) + dither);
-					const b = Math.min(255, ((spans.blue[row] + pos * spans.blueDx) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS & 255) + dither);
-					const pixel = (r >>> 3) | ((g >>> 3) << 5) | ((b >>> 3) << 10);
+					const pixel = gxGpuSoftwareShadeRgb555(
+						(spans.uvrg[attr + 2] + pos * dx[2]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS & 255,
+						(spans.uvrg[attr + 3] + pos * dx[3]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS & 255,
+						(spans.blue[row] + pos * spans.blueDx) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS & 255,
+						dither);
 					const keep = drawMask & (1 << lane);
 					if (direct) {
 						if (!keep) software.vram[offset + lane] = pixel | queue.mask;

@@ -133,10 +133,8 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 						block.colors[2][lane] = byte(spans.blue[row], spans.blueDx);
 					}
 				} else {
-					const u32 r = std::min(byte(attr[2], dx[2]) + dither, 255u);
-					const u32 g = std::min(byte(attr[3], dx[3]) + dither, 255u);
-					const u32 b = std::min(byte(spans.blue[row], spans.blueDx) + dither, 255u);
-					const u16 pixel = (r >> 3u) | ((g >> 3u) << 5u) | ((b >> 3u) << 10u);
+					const u16 pixel = gxGpuSoftwareShadeRgb555(
+						byte(attr[2], dx[2]), byte(attr[3], dx[3]), byte(spans.blue[row], spans.blueDx), dither);
 					const bool keep = (drawMask & (1u << lane)) != 0;
 					if constexpr (Direct) {
 						if (!keep) software.vram[offset + lane] = pixel | queue.mask;

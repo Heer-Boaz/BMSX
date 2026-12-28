@@ -93,22 +93,9 @@ export function gxGpuSoftwareDitherOffset(x: number, y: number): number {
 	return ((both & 1) << 2) | ((y & 1) << 1) | ((both >> 1) & 1);
 }
 
-function ditheredByte(byte: number, offset: number): number {
-	const value = byte + offset;
-	return value > 255 ? 255 : value;
-}
-
-export function gxGpuSoftwareWriteRenderVramPixel(software: GxGpuSoftwareState, x: number, y: number, r8: number, g8: number, b8: number, ditherEnabled: boolean, blendEnabled: boolean, blendMode: number, checkMaskBit: boolean, setMaskBit: boolean): void {
-	let r = r8;
-	let g = g8;
-	let b = b8;
-	if (ditherEnabled) {
-		const offset = gxGpuSoftwareDitherOffset(x, y);
-		r = ditheredByte(r, offset);
-		g = ditheredByte(g, offset);
-		b = ditheredByte(b, offset);
-	}
-	const index = gxGpuSoftwareVramIndex(software, x, y);
-	const pixel = (r >>> 3) | ((g >>> 3) << 5) | ((b >>> 3) << 10);
-	gxGpuSoftwareWriteRgb555(software.vram, index, pixel, blendEnabled, blendMode, checkMaskBit ? 0x8000 : 0, setMaskBit ? 0x8000 : 0);
+export function gxGpuSoftwareShadeRgb555(r8: number, g8: number, b8: number, dither: number): number {
+	const r = Math.min((r8 + dither) >>> 3, 31);
+	const g = Math.min((g8 + dither) >>> 3, 31);
+	const b = Math.min((b8 + dither) >>> 3, 31);
+	return r | (g << 5) | (b << 10);
 }

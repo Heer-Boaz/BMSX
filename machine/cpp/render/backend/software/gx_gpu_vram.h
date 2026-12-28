@@ -4,6 +4,7 @@
 #include "render/backend/software/gx_gpu_state.h"
 #include "spec/gx/vram.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <span>
 
@@ -111,33 +112,11 @@ constexpr u32 gxGpuSoftwareDitherOffset(i32 x, i32 y) {
 	return ((both & 1u) << 2u) | ((static_cast<u32>(y) & 1u) << 1u) | ((both >> 1u) & 1u);
 }
 
-inline void gxGpuSoftwareWriteRenderVramPixel(
-	GxGpuSoftwareState& software,
-	i32 x,
-	i32 y,
-	u32 r8,
-	u32 g8,
-	u32 b8,
-	bool ditherEnabled,
-	bool blendEnabled,
-	u32 blendMode,
-	bool checkMaskBit,
-	bool setMaskBit) {
-	u32 r = r8;
-	u32 g = g8;
-	u32 b = b8;
-	if (ditherEnabled) {
-		const u32 offset = gxGpuSoftwareDitherOffset(x, y);
-		r += offset;
-		g += offset;
-		b += offset;
-		r = r > 255u ? 255u : r;
-		g = g > 255u ? 255u : g;
-		b = b > 255u ? 255u : b;
-	}
-	const size_t index = gxGpuSoftwareVramIndex(software, x, y);
-	const u32 pixel = (r >> 3u) | ((g >> 3u) << 5u) | ((b >> 3u) << 10u);
-	gxGpuSoftwareWriteRgb555(software.vram[index], pixel, blendEnabled, blendMode, checkMaskBit ? 0x8000u : 0u, setMaskBit ? 0x8000u : 0u);
+inline u16 gxGpuSoftwareShadeRgb555(u32 r8, u32 g8, u32 b8, u32 dither) {
+	const u32 r = std::min((r8 + dither) >> 3u, 31u);
+	const u32 g = std::min((g8 + dither) >> 3u, 31u);
+	const u32 b = std::min((b8 + dither) >> 3u, 31u);
+	return r | (g << 5u) | (b << 10u);
 }
 
 } // namespace bmsx

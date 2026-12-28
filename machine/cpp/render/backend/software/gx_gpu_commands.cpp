@@ -146,46 +146,6 @@ void executeVramToVram(
 	software.textureCache.update(software.vram.data(), targetX, targetY, width, height, ext);
 }
 
-void executeDrawLine(
-	GxGpuSoftwareState& software,
-	const GxGpuCommandStorage& commandBuffer,
-	size_t commandIndex) {
-	const u32 wordStart = commandBuffer.commandWordStart[commandIndex];
-	const u32 record = commandBuffer.commandDrawIndex[commandIndex];
-	const u32 positionStride = commandBuffer.drawPositionStride[record];
-	const u32 colorStride = commandBuffer.drawColorStride[record];
-	const u32 drawingOffsetWord = commandBuffer.commandDrawingOffsetWord[commandIndex];
-	const i32 dx = gxGpuSigned11(drawingOffsetWord);
-	const i32 dy = gxGpuDrawingOffsetY(drawingOffsetWord);
-	const u32 color0 = commandBuffer.words[wordStart];
-	const u32 xy0 = commandBuffer.words[wordStart + 1u];
-	const u32 color1 = commandBuffer.words[wordStart + colorStride];
-	const u32 xy1 = commandBuffer.words[wordStart + 1u + positionStride];
-	drawGxGpuSoftwareLineSegment(software, commandBuffer, commandIndex, dx + gxGpuSigned11(xy0), dy + gxGpuVertexY(xy0), color0, dx + gxGpuSigned11(xy1), dy + gxGpuVertexY(xy1), color1);
-}
-
-void executeDrawPolyline(
-	GxGpuSoftwareState& software,
-	const GxGpuCommandStorage& commandBuffer,
-	size_t commandIndex) {
-	const u32 wordStart = commandBuffer.commandWordStart[commandIndex];
-	const u32 record = commandBuffer.commandDrawIndex[commandIndex];
-	const u32 positionStride = commandBuffer.drawPositionStride[record];
-	const u32 colorStride = commandBuffer.drawColorStride[record];
-	const u32 drawingOffsetWord = commandBuffer.commandDrawingOffsetWord[commandIndex];
-	const i32 dx = gxGpuSigned11(drawingOffsetWord);
-	const i32 dy = gxGpuDrawingOffsetY(drawingOffsetWord);
-	u32 color0 = commandBuffer.words[wordStart];
-	u32 xy0 = commandBuffer.words[wordStart + 1u];
-	for (u32 vertex = 1u; vertex < commandBuffer.drawVertexCount[record]; ++vertex) {
-		const u32 color1 = commandBuffer.words[wordStart + vertex * colorStride];
-		const u32 xy1 = commandBuffer.words[wordStart + 1u + vertex * positionStride];
-		drawGxGpuSoftwareLineSegment(software, commandBuffer, commandIndex, dx + gxGpuSigned11(xy0), dy + gxGpuVertexY(xy0), color0, dx + gxGpuSigned11(xy1), dy + gxGpuVertexY(xy1), color1);
-		color0 = color1;
-		xy0 = xy1;
-	}
-}
-
 template<bool Profile>
 size_t executeCommands(
 	GxGpuSoftwareState& software,
@@ -201,10 +161,8 @@ size_t executeCommands(
 				drawGxGpuSoftwarePolygon(software, commandBuffer, commandIndex);
 				break;
 			case GX_GPU_COMMAND_DRAW_LINE:
-				executeDrawLine(software, commandBuffer, commandIndex);
-				break;
 			case GX_GPU_COMMAND_DRAW_POLYLINE:
-				executeDrawPolyline(software, commandBuffer, commandIndex);
+				drawGxGpuSoftwareLine(software, commandBuffer, commandIndex);
 				break;
 			case GX_GPU_COMMAND_DRAW_RECTANGLE:
 				drawGxGpuSoftwareSprite(software, commandBuffer, commandIndex);

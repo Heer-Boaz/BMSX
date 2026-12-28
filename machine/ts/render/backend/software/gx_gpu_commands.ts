@@ -1,7 +1,6 @@
 import {
 	gxGpuTransferHeight,
 	gxGpuTransferWidth,
-	gxGpuSigned11,
 } from 'bmsx-spec/gx/gp0';
 import {
 	GX_GPU_COMMAND_COPY_VRAM_TO_VRAM,
@@ -14,7 +13,6 @@ import {
 	type GxGpuCommandBufferView,
 } from '../../../machine/devices/gx/gpu_command_buffer';
 import {
-	gxGpuDrawingOffsetY,
 	gxGpuFillHeight,
 	gxGpuFillWidth,
 	gxGpuFillX,
@@ -24,7 +22,6 @@ import {
 	gxGpuTransferPixelWord,
 	gxGpuTransferX,
 	gxGpuTransferY,
-	gxGpuVertexY,
 	gxGpuVramCopyRunWidth,
 } from '../gx_gpu_render_rules';
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddress } from 'bmsx-spec/gx/vram';
@@ -33,7 +30,7 @@ import {
 	gxGpuSoftwareVramIndex,
 	gxGpuSoftwareWriteMaskedVramWord,
 } from './gx_gpu_vram';
-import { drawGxGpuSoftwareLineSegment } from './gx_gpu_line';
+import { drawGxGpuSoftwareLine } from './gx_gpu_line';
 import { drawGxGpuSoftwareSprite } from './gx_gpu_sprite';
 import { drawGxGpuSoftwarePolygon } from './gx_gpu_triangle';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
@@ -152,40 +149,6 @@ function executeVramToVram(software: GxGpuSoftwareState, commandBuffer: GxGpuCom
 	software.textureCache.update(software.vram, targetX, targetY, width, height, ext);
 }
 
-function executeDrawLine(software: GxGpuSoftwareState, commandBuffer: GxGpuCommandBufferView, commandIndex: number): void {
-	const wordStart = commandBuffer.commandWordStart[commandIndex];
-	const record = commandBuffer.commandDrawIndex[commandIndex];
-	const positionStride = commandBuffer.drawPositionStride[record];
-	const colorStride = commandBuffer.drawColorStride[record];
-	const drawingOffsetWord = commandBuffer.commandDrawingOffsetWord[commandIndex];
-	const dx = gxGpuSigned11(drawingOffsetWord);
-	const dy = gxGpuDrawingOffsetY(drawingOffsetWord);
-	const color0 = commandBuffer.words[wordStart];
-	const xy0 = commandBuffer.words[wordStart + 1];
-	const color1 = commandBuffer.words[wordStart + colorStride];
-	const xy1 = commandBuffer.words[wordStart + 1 + positionStride];
-	drawGxGpuSoftwareLineSegment(software, commandBuffer, commandIndex, dx + gxGpuSigned11(xy0), dy + gxGpuVertexY(xy0), color0, dx + gxGpuSigned11(xy1), dy + gxGpuVertexY(xy1), color1);
-}
-
-function executeDrawPolyline(software: GxGpuSoftwareState, commandBuffer: GxGpuCommandBufferView, commandIndex: number): void {
-	const wordStart = commandBuffer.commandWordStart[commandIndex];
-	const record = commandBuffer.commandDrawIndex[commandIndex];
-	const positionStride = commandBuffer.drawPositionStride[record];
-	const colorStride = commandBuffer.drawColorStride[record];
-	const drawingOffsetWord = commandBuffer.commandDrawingOffsetWord[commandIndex];
-	const dx = gxGpuSigned11(drawingOffsetWord);
-	const dy = gxGpuDrawingOffsetY(drawingOffsetWord);
-	let color0 = commandBuffer.words[wordStart];
-	let xy0 = commandBuffer.words[wordStart + 1];
-	for (let vertex = 1; vertex < commandBuffer.drawVertexCount[record]; vertex += 1) {
-		const color1 = commandBuffer.words[wordStart + vertex * colorStride];
-		const xy1 = commandBuffer.words[wordStart + 1 + vertex * positionStride];
-		drawGxGpuSoftwareLineSegment(software, commandBuffer, commandIndex, dx + gxGpuSigned11(xy0), dy + gxGpuVertexY(xy0), color0, dx + gxGpuSigned11(xy1), dy + gxGpuVertexY(xy1), color1);
-		color0 = color1;
-		xy0 = xy1;
-	}
-}
-
 export function executeGxGpuSoftwareCommands(software: GxGpuSoftwareState, commandBuffer: GxGpuCommandBufferView, processedCommandCount: number, commandLimit: number): number {
 	for (let commandIndex = processedCommandCount; commandIndex < commandLimit; commandIndex += 1) {
 		const kind = commandBuffer.commandKind[commandIndex];
@@ -195,10 +158,8 @@ export function executeGxGpuSoftwareCommands(software: GxGpuSoftwareState, comma
 				drawGxGpuSoftwarePolygon(software, commandBuffer, commandIndex);
 				break;
 			case GX_GPU_COMMAND_DRAW_LINE:
-				executeDrawLine(software, commandBuffer, commandIndex);
-				break;
 			case GX_GPU_COMMAND_DRAW_POLYLINE:
-				executeDrawPolyline(software, commandBuffer, commandIndex);
+				drawGxGpuSoftwareLine(software, commandBuffer, commandIndex);
 				break;
 			case GX_GPU_COMMAND_DRAW_RECTANGLE:
 				drawGxGpuSoftwareSprite(software, commandBuffer, commandIndex);

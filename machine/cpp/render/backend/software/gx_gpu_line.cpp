@@ -4,199 +4,157 @@
 #include "render/backend/gx_gpu_render_rules.h"
 #include "render/backend/software/gx_gpu_vram.h"
 
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <utility>
+
 namespace bmsx {
 
 namespace {
 
-inline i32 absI32(i32 value) {
-	return value < 0 ? -value : value;
+constexpr i32 pitch = GX_GPU_VRAM_X_ADDRESS_PERIOD;
+
+// PCSX-ReARMed's line dispatch: shade, dither, mask test and opaque / four
+// blend modes. Only the pixel loop is specialized, not clipping and setup.
+template<size_t State>
+void drawLineSpan(GxGpuSoftwareState& software, u16 mask, i32 skip, u32 color0, u32 color1,
+	i32 steps, i32 first, i32 last, i32 address, i32 majorStep, i32 minorStep, i32 error, i32 errorStep) {
+	constexpr bool shaded = (State & 1u) != 0;
+	constexpr bool dithered = (State & 2u) != 0;
+	constexpr u16 check = (State & 4u) ? 0x8000u : 0u;
+	constexpr bool blend = (State >> 3u) != 0;
+	constexpr u32 mode = blend ? (State >> 3u) - 1u : 0u;
+	constexpr i32 fraction = GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
+	constexpr i32 half = GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE >> 1;
+	const u16 plain = gxGpuSoftwareRgb888WordToRgb555(color0);
+	i32 r = color0 & 255u;
+	i32 g = (color0 >> 8u) & 255u;
+	i32 b = (color0 >> 16u) & 255u;
+	i32 dr = 0, dg = 0, db = 0;
+	if (shaded && steps != 0) {
+		dr = ((static_cast<i32>(color1 & 255u) - r) << fraction) / steps;
+		dg = ((static_cast<i32>((color1 >> 8u) & 255u) - g) << fraction) / steps;
+		db = ((static_cast<i32>((color1 >> 16u) & 255u) - b) << fraction) / steps;
+	}
+	r = (r << fraction) + half + first * dr;
+	g = (g << fraction) + half + first * dg;
+	b = (b << fraction) + half + first * db;
+
+	for (i32 i = first; i <= last; ++i) {
+		if ((address & pitch) != skip) {
+			const u32 dither = dithered ? gxGpuSoftwareDitherOffset(address, address >> 10) : 0u;
+			const u16 pixel = shaded || dithered
+				? gxGpuSoftwareShadeRgb555(r >> fraction, g >> fraction, b >> fraction, dither)
+				: plain;
+			gxGpuSoftwareWriteRgb555(software.vram[address & software.vramWordMask], pixel, blend, mode, check, mask);
+		}
+		address += majorStep;
+		error += errorStep;
+		if (error >= 2 * steps) {
+			error -= 2 * steps;
+			address += minorStep;
+		}
+		r += dr;
+		g += dg;
+		b += db;
+	}
 }
 
-constexpr i32 kGxGpuSoftwareLineRGBScale = 0x1000;
-constexpr i32 kGxGpuSoftwareLineRGBHalf = 0x800;
-
-inline i32 lineMakeFixedRgb(u32 value) {
-	return static_cast<i32>(value) * kGxGpuSoftwareLineRGBScale + kGxGpuSoftwareLineRGBHalf;
-}
-
-inline i32 lineDivideFixedRgbDelta(u32 value1, u32 value0, i32 steps) {
-	return ((static_cast<i32>(value1) - static_cast<i32>(value0)) * kGxGpuSoftwareLineRGBScale) / steps;
-}
-
-inline u32 lineFixedRgbToByte(i32 value) {
-	return static_cast<u32>(static_cast<u8>(value / kGxGpuSoftwareLineRGBScale));
-}
-
-inline u32 colorR8(u32 colorWord) {
-	return colorWord & 0xffu;
-}
-
-inline u32 colorG8(u32 colorWord) {
-	return (colorWord >> 8u) & 0xffu;
-}
-
-inline u32 colorB8(u32 colorWord) {
-	return (colorWord >> 16u) & 0xffu;
-}
+constexpr auto lineHandlers = []<size_t... State>(std::index_sequence<State...>) {
+	return std::array{&drawLineSpan<State>...};
+}(std::make_index_sequence<40>{});
 
 } // namespace
 
-void drawGxGpuSoftwareLineSegment(
-	GxGpuSoftwareState& software,
-	const GxGpuCommandStorage& commandBuffer,
-	size_t commandIndex,
-	i32 x0,
-	i32 y0,
-	u32 color0,
-	i32 x1,
-	i32 y1,
-	u32 color1) {
-	if (gxGpuSegmentExceedsPrimitiveSize(x0, y0, x1, y1)) {
-		return;
-	}
-	const u32 topLeftWord = commandBuffer.commandDrawingAreaTopLeftWord[commandIndex];
-	const u32 bottomRightWord = commandBuffer.commandDrawingAreaBottomRightWord[commandIndex];
-	const u32 vramYAddressExtensionWord = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
-	const i32 areaLeft = static_cast<i32>(gxGpuDrawingAreaLeft(topLeftWord, bottomRightWord));
-	const i32 areaTop = static_cast<i32>(gxGpuDrawingAreaTop(topLeftWord, bottomRightWord, vramYAddressExtensionWord));
-	const i32 areaRight = static_cast<i32>(gxGpuDrawingAreaRightExclusive(topLeftWord, bottomRightWord));
-	const i32 areaBottom = static_cast<i32>(gxGpuDrawingAreaBottomExclusive(topLeftWord, bottomRightWord, vramYAddressExtensionWord));
-	if (areaLeft >= areaRight || areaTop >= areaBottom) return;
-	if (x0 > x1) {
-		const i32 swapX = x0;
-		const i32 swapY = y0;
-		const u32 swapColor = color0;
-		x0 = x1;
-		y0 = y1;
-		color0 = color1;
-		x1 = swapX;
-		y1 = swapY;
-		color1 = swapColor;
-	}
+void drawGxGpuSoftwareLine(GxGpuSoftwareState& software, const GxGpuCommandStorage& commandBuffer, size_t commandIndex) {
+	const u32 topLeft = commandBuffer.commandDrawingAreaTopLeftWord[commandIndex];
+	const u32 bottomRight = commandBuffer.commandDrawingAreaBottomRightWord[commandIndex];
+	const u32 ext = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
+	const i32 areaLeft = gxGpuDrawingAreaLeft(topLeft, bottomRight);
+	const i32 areaTop = gxGpuDrawingAreaTop(topLeft, bottomRight, ext);
+	const i32 areaRight = static_cast<i32>(gxGpuDrawingAreaRightExclusive(topLeft, bottomRight)) - 1;
+	const i32 areaBottom = static_cast<i32>(gxGpuDrawingAreaBottomExclusive(topLeft, bottomRight, ext)) - 1;
+	if (areaLeft > areaRight || areaTop > areaBottom) return;
+
 	const u32 opcode = commandBuffer.commandOpcode[commandIndex];
-	const u32 drawModeWord = commandBuffer.commandDrawModeWord[commandIndex];
-	const bool blendEnabled = gxGpuCommandSemiTransparencyEnabled(opcode);
-	const u32 blendMode = gxGpuDrawModeTransparencyMode(drawModeWord);
-	const bool ditherEnabled = gxGpuDrawModeDitherEnabled(drawModeWord);
-	const u32 maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
-	const bool checkMaskBit = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
-	const bool setMaskBit = gxGpuMaskBitSetWhileDrawing(maskBitModeWord);
-	const i32 skippedLineParity = static_cast<i32>(commandBuffer.commandSkippedLineParity[commandIndex]);
-	// The major axis advances one pixel per step. The minor axis advances when
-	// its error passes half a pixel; on an exact tie Y advances and X holds.
-	const i32 deltaX = x1 - x0;
-	const i32 absDy = absI32(y1 - y0);
-	const i32 yDirection = y1 < y0 ? -1 : 1;
-	const bool xMajor = deltaX >= absDy;
-	const i32 steps = xMajor ? deltaX : absDy;
-	const i32 errorStep = 2 * (xMajor ? absDy : deltaX);
-	const i32 errorPeriod = 2 * steps;
-	const i32 errorLimit = xMajor ? errorPeriod : errorPeriod + 1;
-	// Coordinates wrap at eleven signed bits. Only a segment that stays inside
-	// that range can be cut to the drawing area before it is walked.
-	const i32 minY = y0 < y1 ? y0 : y1;
-	const i32 maxY = y0 > y1 ? y0 : y1;
-	const bool wraps = x0 < -1024 || x1 > 1023 || minY < -1024 || maxY > 1023;
-	i32 firstStep = 0;
-	i32 lastStep = steps;
-	if (!wraps) {
-		const i32 before = xMajor ? areaLeft - x0 : (yDirection > 0 ? areaTop - y0 : y0 - (areaBottom - 1));
-		const i32 through = xMajor ? areaRight - 1 - x0 : (yDirection > 0 ? areaBottom - 1 - y0 : y0 - areaTop);
-		if (before > firstStep) firstStep = before;
-		if (through < lastStep) lastStep = through;
-		if (firstStep > lastStep) return;
-	}
-	if (wraps) {
-		software.textureCache.invalidate(areaLeft, areaTop, areaRight, areaBottom, vramYAddressExtensionWord);
-	} else {
+	const u32 drawMode = commandBuffer.commandDrawModeWord[commandIndex];
+	const u32 maskWord = commandBuffer.commandMaskBitModeWord[commandIndex];
+	const auto draw = lineHandlers[(gxGpuCommandGouraud(opcode) ? 1u : 0u)
+		| (gxGpuDrawModeDitherEnabled(drawMode) ? 2u : 0u)
+		| (gxGpuMaskBitCheckBeforeDraw(maskWord) ? 4u : 0u)
+		| (gxGpuCommandSemiTransparencyEnabled(opcode) ? (1u + gxGpuDrawModeTransparencyMode(drawMode)) << 3u : 0u)];
+	const u16 mask = gxGpuMaskBitSetWhileDrawing(maskWord) ? 0x8000u : 0u;
+	const i32 skip = commandBuffer.commandSkippedLineParity[commandIndex] * pitch;
+	const u32 record = commandBuffer.commandDrawIndex[commandIndex];
+	const u32 positionStride = commandBuffer.drawPositionStride[record];
+	const u32 colorStride = commandBuffer.drawColorStride[record];
+	const u32 offset = commandBuffer.commandDrawingOffsetWord[commandIndex];
+	const i32 dx = gxGpuSigned11(offset);
+	const i32 dy = gxGpuDrawingOffsetY(offset);
+	const u32* words = commandBuffer.words.data() + commandBuffer.commandWordStart[commandIndex];
+	u32 color = words[0];
+	i32 x = dx + gxGpuSigned11(words[1]);
+	i32 y = dy + gxGpuVertexY(words[1]);
+	for (u32 vertex = 1; vertex < commandBuffer.drawVertexCount[record]; ++vertex) {
+		const u32 xy = words[1 + vertex * positionStride];
+		i32 x0 = x, y0 = y;
+		u32 color0 = color;
+		x = dx + gxGpuSigned11(xy);
+		y = dy + gxGpuVertexY(xy);
+		color = words[vertex * colorStride];
+		const i32 width = std::abs(x - x0);
+		const i32 height = std::abs(y - y0);
+		if (width >= GX_GPU_MAX_PRIMITIVE_WIDTH || height >= GX_GPU_MAX_PRIMITIVE_HEIGHT) continue;
+
+		// At most one signed-11 window intersects a legal primitive. Order
+		// non-point segments as DrawLine does, including vertical gradients.
+		i32 x1 = x, y1 = y;
+		u32 color1 = color;
+		const i32 steps = std::max(width, height);
+		if (x0 >= x1 && steps != 0) {
+			std::swap(x0, x1);
+			std::swap(y0, y1);
+			std::swap(color0, color1);
+		}
+		const i32 shiftX = gxGpuTriangleRasterShift(x0, x1, x1);
+		const i32 shiftY = gxGpuTriangleRasterShift(y0, y1, y1);
+		x0 += shiftX;
+		x1 += shiftX;
+		y0 += shiftY;
+		y1 += shiftY;
 		const i32 left = std::max(x0, areaLeft);
-		const i32 top = std::max(minY, areaTop);
-		const i32 right = std::min(x1 + 1, areaRight);
-		const i32 bottom = std::min(maxY + 1, areaBottom);
-		if (left >= right || top >= bottom) return;
-		software.textureCache.invalidate(left, top, right, bottom, vramYAddressExtensionWord);
-	}
-	i32 x = x0;
-	i32 y = y0;
-	i32 error = steps;
-	if (firstStep != 0) {
-		const i32 total = steps + firstStep * errorStep;
-		i32 crossings = total / errorPeriod;
-		error = total - crossings * errorPeriod;
-		if (!xMajor && error == 0) {
-			crossings -= 1;
-			error = errorPeriod;
-		}
-		if (xMajor) {
-			x += firstStep;
-			y += yDirection * crossings;
-		} else {
-			y += yDirection * firstStep;
-			x += crossings;
-		}
-	}
-	const i32 majorXStep = xMajor ? 1 : 0;
-	const i32 majorYStep = xMajor ? 0 : yDirection;
-	const i32 minorXStep = xMajor ? 0 : 1;
-	const i32 minorYStep = xMajor ? yDirection : 0;
-	const u32 r0 = colorR8(color0);
-	const u32 g0 = colorG8(color0);
-	const u32 b0 = colorB8(color0);
-	auto walk = [&]<bool Wraps, bool Plain>() {
-		i32 rStep = 0;
-		i32 gStep = 0;
-		i32 bStep = 0;
-		if (!Plain && steps != 0) {
-			rStep = lineDivideFixedRgbDelta(colorR8(color1), r0, steps);
-			gStep = lineDivideFixedRgbDelta(colorG8(color1), g0, steps);
-			bStep = lineDivideFixedRgbDelta(colorB8(color1), b0, steps);
-		}
-		i32 currentR = lineMakeFixedRgb(r0) + firstStep * rStep;
-		i32 currentG = lineMakeFixedRgb(g0) + firstStep * gStep;
-		i32 currentB = lineMakeFixedRgb(b0) + firstStep * bStep;
-		const u16 plainWord = static_cast<u16>((r0 >> 3u) | ((g0 >> 3u) << 5u) | ((b0 >> 3u) << 10u) | (setMaskBit ? 0x8000u : 0u));
-		for (i32 step = firstStep; step <= lastStep; step += 1) {
-			const i32 pixelX = Wraps ? gxGpuSigned11(static_cast<u32>(x)) : x;
-			const i32 pixelY = Wraps ? gxGpuSigned11(static_cast<u32>(y)) : y;
-			if (pixelX >= areaLeft && pixelY >= areaTop && pixelX < areaRight && pixelY < areaBottom && (pixelY & 1) != skippedLineParity) {
-				if constexpr (Plain) {
-					software.vram[gxGpuSoftwareVramIndex(software, pixelX, pixelY)] = plainWord;
-				} else {
-					gxGpuSoftwareWriteRenderVramPixel(
-						software,
-						pixelX,
-						pixelY,
-						lineFixedRgbToByte(currentR),
-						lineFixedRgbToByte(currentG),
-						lineFixedRgbToByte(currentB),
-						ditherEnabled,
-						blendEnabled,
-						blendMode,
-						checkMaskBit,
-						setMaskBit);
-				}
-			}
-			x += majorXStep;
-			y += majorYStep;
-			error += errorStep;
-			if (error >= errorLimit) {
-				error -= errorPeriod;
-				x += minorXStep;
-				y += minorYStep;
-			}
-			currentR += rStep;
-			currentG += gStep;
-			currentB += bStep;
-		}
-	};
-	const bool plain = color0 == color1 && !ditherEnabled && !blendEnabled && !checkMaskBit;
-	if (wraps) {
-		if (plain) walk.template operator()<true, true>();
-		else walk.template operator()<true, false>();
-	} else if (plain) {
-		walk.template operator()<false, true>();
-	} else {
-		walk.template operator()<false, false>();
+		const i32 top = std::max(std::min(y0, y1), areaTop);
+		const i32 right = std::min(x1, areaRight);
+		const i32 bottom = std::min(std::max(y0, y1), areaBottom);
+		if (left > right || top > bottom) continue;
+
+		// Minor-axis crossings at step i = (bias + i * errorStep) / period.
+		// Y wins an exact tie, X holds. Invert that same rule at each clip edge.
+		const bool xMajor = width > height;
+		const i32 minor = std::min(width, height);
+		const i32 errorStep = 2 * minor;
+		const i32 period = 2 * steps;
+		const i32 bias = xMajor ? steps : steps - 1;
+		const i32 yFirst = y1 < y0 ? y0 - bottom : top - y0;
+		const i32 yLast = y1 < y0 ? y0 - top : bottom - y0;
+		i32 first = xMajor ? left - x0 : yFirst;
+		i32 last = xMajor ? right - x0 : yLast;
+		const i32 minorFirst = xMajor ? yFirst : left - x0;
+		const i32 minorLast = xMajor ? yLast : right - x0;
+		if (minorFirst != 0) first = std::max(first, 1 + (minorFirst * period - bias - 1) / errorStep);
+		if (minorLast < minor) last = std::min(last, ((minorLast + 1) * period - bias - 1) / errorStep);
+		if (first > last) continue;
+
+		const i32 total = bias + first * errorStep;
+		const i32 crossings = first == 0 ? 0 : total / period;
+		const i32 rowStep = y1 < y0 ? -pitch : pitch;
+		const i32 majorStep = xMajor ? 1 : rowStep;
+		const i32 minorStep = xMajor ? rowStep : 1;
+		const i32 address = x0 + y0 * pitch + first * majorStep + crossings * minorStep;
+		software.textureCache.invalidate(left, top, right + 1, bottom + 1, ext);
+		draw(software, mask, skip, color0, color1, steps, first, last, address, majorStep, minorStep,
+			total - crossings * period, errorStep);
 	}
 }
 

@@ -5,193 +5,173 @@ import {
 	gxGpuDrawingAreaTop,
 	gxGpuSigned11,
 } from 'bmsx-spec/gx/gp0';
-import { type GxGpuCommandBufferView } from '../../../machine/devices/gx/gpu_command_buffer';
+import { GX_GPU_VRAM_X_ADDRESS_PERIOD as pitch } from 'bmsx-spec/gx/vram';
+import type { GxGpuCommandBufferView } from '../../../machine/devices/gx/gpu_command_buffer';
 import {
+	GX_GPU_MAX_PRIMITIVE_HEIGHT,
+	GX_GPU_MAX_PRIMITIVE_WIDTH,
+	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS as fraction,
+	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE,
+	gxGpuCommandGouraud,
 	gxGpuCommandSemiTransparencyEnabled,
+	gxGpuDrawingOffsetY,
 	gxGpuDrawModeDitherEnabled,
 	gxGpuDrawModeTransparencyMode,
 	gxGpuMaskBitCheckBeforeDraw,
 	gxGpuMaskBitSetWhileDrawing,
-	gxGpuSegmentExceedsPrimitiveSize,
+	gxGpuTriangleRasterShift,
+	gxGpuVertexY,
 } from '../gx_gpu_render_rules';
 import {
-	gxGpuSoftwareVramIndex,
-	gxGpuSoftwareWriteRenderVramPixel,
+	gxGpuSoftwareDitherOffset,
+	gxGpuSoftwareRgb888WordToRgb555,
+	gxGpuSoftwareShadeRgb555,
+	gxGpuSoftwareWriteRgb555,
 } from './gx_gpu_vram';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 
-function integerDivide(numerator: number, denominator: number): number {
-	return (numerator - (numerator % denominator)) / denominator;
-}
-
-function colorR8(colorWord: number): number {
-	return colorWord & 0xff;
-}
-
-function colorG8(colorWord: number): number {
-	return (colorWord >>> 8) & 0xff;
-}
-
-function colorB8(colorWord: number): number {
-	return (colorWord >>> 16) & 0xff;
-}
-
-function absI32(value: number): number {
-	return value < 0 ? -value : value;
-}
-
-const GX_GPU_SOFTWARE_LINE_RGB_SCALE = 0x1000;
-const GX_GPU_SOFTWARE_LINE_RGB_HALF = 0x800;
-
-function lineMakeFixedRgb(value: number): number {
-	return value * GX_GPU_SOFTWARE_LINE_RGB_SCALE + GX_GPU_SOFTWARE_LINE_RGB_HALF;
-}
-
-function lineDivideFixedRgbDelta(value1: number, value0: number, steps: number): number {
-	return integerDivide((value1 - value0) * GX_GPU_SOFTWARE_LINE_RGB_SCALE, steps);
-}
-
-function lineFixedRgbToByte(value: number): number {
-	return integerDivide(value, GX_GPU_SOFTWARE_LINE_RGB_SCALE);
-}
-
-export function drawGxGpuSoftwareLineSegment(software: GxGpuSoftwareState, commandBuffer: GxGpuCommandBufferView, commandIndex: number, x0: number, y0: number, color0: number, x1: number, y1: number, color1: number): void {
-	if (gxGpuSegmentExceedsPrimitiveSize(x0, y0, x1, y1)) {
-		return;
-	}
-	const topLeftWord = commandBuffer.commandDrawingAreaTopLeftWord[commandIndex];
-	const bottomRightWord = commandBuffer.commandDrawingAreaBottomRightWord[commandIndex];
-	const vramYAddressExtensionWord = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
-	const areaLeft = gxGpuDrawingAreaLeft(topLeftWord, bottomRightWord);
-	const areaTop = gxGpuDrawingAreaTop(topLeftWord, bottomRightWord, vramYAddressExtensionWord);
-	const areaRight = gxGpuDrawingAreaRightExclusive(topLeftWord, bottomRightWord);
-	const areaBottom = gxGpuDrawingAreaBottomExclusive(topLeftWord, bottomRightWord, vramYAddressExtensionWord);
-	if (areaLeft >= areaRight || areaTop >= areaBottom) return;
-	if (x0 > x1) {
-		const swapX = x0;
-		const swapY = y0;
-		const swapColor = color0;
-		x0 = x1;
-		y0 = y1;
-		color0 = color1;
-		x1 = swapX;
-		y1 = swapY;
-		color1 = swapColor;
-	}
-	const opcode = commandBuffer.commandOpcode[commandIndex];
-	const drawModeWord = commandBuffer.commandDrawModeWord[commandIndex];
-	const blendEnabled = gxGpuCommandSemiTransparencyEnabled(opcode);
-	const blendMode = gxGpuDrawModeTransparencyMode(drawModeWord);
-	const ditherEnabled = gxGpuDrawModeDitherEnabled(drawModeWord);
-	const maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
-	const checkMaskBit = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
-	const setMaskBit = gxGpuMaskBitSetWhileDrawing(maskBitModeWord);
-	const skippedLineParity = commandBuffer.commandSkippedLineParity[commandIndex];
-	// The major axis advances one pixel per step. The minor axis advances when
-	// its error passes half a pixel; on an exact tie Y advances and X holds.
-	const deltaX = x1 - x0;
-	const absDy = absI32(y1 - y0);
-	const yDirection = y1 < y0 ? -1 : 1;
-	const xMajor = deltaX >= absDy;
-	const steps = xMajor ? deltaX : absDy;
-	const errorStep = 2 * (xMajor ? absDy : deltaX);
-	const errorPeriod = 2 * steps;
-	const errorLimit = xMajor ? errorPeriod : errorPeriod + 1;
-	// Coordinates wrap at eleven signed bits. Only a segment that stays inside
-	// that range can be cut to the drawing area before it is walked.
-	const minY = y0 < y1 ? y0 : y1;
-	const maxY = y0 > y1 ? y0 : y1;
-	const wraps = x0 < -1024 || x1 > 1023 || minY < -1024 || maxY > 1023;
-	let firstStep = 0;
-	let lastStep = steps;
-	if (!wraps) {
-		const before = xMajor ? areaLeft - x0 : (yDirection > 0 ? areaTop - y0 : y0 - (areaBottom - 1));
-		const through = xMajor ? areaRight - 1 - x0 : (yDirection > 0 ? areaBottom - 1 - y0 : y0 - areaTop);
-		if (before > firstStep) firstStep = before;
-		if (through < lastStep) lastStep = through;
-		if (firstStep > lastStep) return;
-	}
-	if (wraps) {
-		software.textureCache.invalidate(areaLeft, areaTop, areaRight, areaBottom, vramYAddressExtensionWord);
-	} else {
-		const left = Math.max(x0, areaLeft);
-		const top = Math.max(minY, areaTop);
-		const right = Math.min(x1 + 1, areaRight);
-		const bottom = Math.min(maxY + 1, areaBottom);
-		if (left >= right || top >= bottom) return;
-		software.textureCache.invalidate(left, top, right, bottom, vramYAddressExtensionWord);
-	}
-	let x = x0;
-	let y = y0;
-	let error = steps;
-	if (firstStep !== 0) {
-		const total = steps + firstStep * errorStep;
-		let crossings = integerDivide(total, errorPeriod);
-		error = total - crossings * errorPeriod;
-		if (!xMajor && error === 0) {
-			crossings -= 1;
-			error = errorPeriod;
+// PCSX-ReARMed's line dispatch: shade, dither, mask test and opaque / four
+// blend modes. Only the pixel loop is specialized, not clipping and setup.
+const lineHandlers = Array.from({ length: 40 }, (_, state) => {
+	const shaded = (state & 1) !== 0;
+	const dithered = (state & 2) !== 0;
+	const check = (state & 4) ? 0x8000 : 0;
+	const blend = (state >> 3) !== 0;
+	const mode = blend ? (state >> 3) - 1 : 0;
+	const half = GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE >> 1;
+	return function drawLineSpan(software: GxGpuSoftwareState, mask: number, skip: number, color0: number, color1: number,
+		steps: number, first: number, last: number, address: number, majorStep: number, minorStep: number, error: number, errorStep: number): void {
+		const plain = shaded || dithered ? 0 : gxGpuSoftwareRgb888WordToRgb555(color0);
+		let r = color0 & 255;
+		let g = (color0 >>> 8) & 255;
+		let b = (color0 >>> 16) & 255;
+		let dr = 0, dg = 0, db = 0;
+		if (shaded && steps !== 0) {
+			dr = ((((color1 & 255) - r) << fraction) / steps) | 0;
+			dg = (((((color1 >>> 8) & 255) - g) << fraction) / steps) | 0;
+			db = (((((color1 >>> 16) & 255) - b) << fraction) / steps) | 0;
 		}
-		if (xMajor) {
-			x += firstStep;
-			y += yDirection * crossings;
-		} else {
-			y += yDirection * firstStep;
-			x += crossings;
-		}
-	}
-	const majorXStep = xMajor ? 1 : 0;
-	const majorYStep = xMajor ? 0 : yDirection;
-	const minorXStep = xMajor ? 0 : 1;
-	const minorYStep = xMajor ? yDirection : 0;
-	const r0 = colorR8(color0);
-	const g0 = colorG8(color0);
-	const b0 = colorB8(color0);
-	const plain = color0 === color1 && !ditherEnabled && !blendEnabled && !checkMaskBit;
-	let rStep = 0;
-	let gStep = 0;
-	let bStep = 0;
-	if (!plain && steps !== 0) {
-		rStep = lineDivideFixedRgbDelta(colorR8(color1), r0, steps);
-		gStep = lineDivideFixedRgbDelta(colorG8(color1), g0, steps);
-		bStep = lineDivideFixedRgbDelta(colorB8(color1), b0, steps);
-	}
-	let currentR = lineMakeFixedRgb(r0) + firstStep * rStep;
-	let currentG = lineMakeFixedRgb(g0) + firstStep * gStep;
-	let currentB = lineMakeFixedRgb(b0) + firstStep * bStep;
-	const plainWord = (r0 >>> 3) | ((g0 >>> 3) << 5) | ((b0 >>> 3) << 10) | (setMaskBit ? 0x8000 : 0);
-	const vram = software.vram;
-	for (let step = firstStep; step <= lastStep; step += 1) {
-		const pixelX = wraps ? gxGpuSigned11(x) : x;
-		const pixelY = wraps ? gxGpuSigned11(y) : y;
-		if (pixelX >= areaLeft && pixelY >= areaTop && pixelX < areaRight && pixelY < areaBottom && (pixelY & 1) !== skippedLineParity) {
-			if (plain) {
-				vram[gxGpuSoftwareVramIndex(software, pixelX, pixelY)] = plainWord;
-			} else {
-				gxGpuSoftwareWriteRenderVramPixel(software,
-					pixelX,
-					pixelY,
-					lineFixedRgbToByte(currentR),
-					lineFixedRgbToByte(currentG),
-					lineFixedRgbToByte(currentB),
-					ditherEnabled,
-					blendEnabled,
-					blendMode,
-					checkMaskBit,
-					setMaskBit,
-				);
+		r = (r << fraction) + half + first * dr;
+		g = (g << fraction) + half + first * dg;
+		b = (b << fraction) + half + first * db;
+
+		const vram = software.vram;
+		const wordMask = software.vramWordMask;
+		for (let i = first; i <= last; ++i) {
+			if ((address & pitch) !== skip) {
+				const dither = dithered ? gxGpuSoftwareDitherOffset(address, address >>> 10) : 0;
+				const pixel = shaded || dithered
+					? gxGpuSoftwareShadeRgb555(r >> fraction, g >> fraction, b >> fraction, dither)
+					: plain;
+				gxGpuSoftwareWriteRgb555(vram, address & wordMask, pixel, blend, mode, check, mask);
 			}
+			address += majorStep;
+			error += errorStep;
+			if (error >= 2 * steps) {
+				error -= 2 * steps;
+				address += minorStep;
+			}
+			r += dr;
+			g += dg;
+			b += db;
 		}
-		x += majorXStep;
-		y += majorYStep;
-		error += errorStep;
-		if (error >= errorLimit) {
-			error -= errorPeriod;
-			x += minorXStep;
-			y += minorYStep;
+	};
+});
+
+export function drawGxGpuSoftwareLine(software: GxGpuSoftwareState, commandBuffer: GxGpuCommandBufferView, commandIndex: number): void {
+	const topLeft = commandBuffer.commandDrawingAreaTopLeftWord[commandIndex];
+	const bottomRight = commandBuffer.commandDrawingAreaBottomRightWord[commandIndex];
+	const ext = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
+	const areaLeft = gxGpuDrawingAreaLeft(topLeft, bottomRight);
+	const areaTop = gxGpuDrawingAreaTop(topLeft, bottomRight, ext);
+	const areaRight = gxGpuDrawingAreaRightExclusive(topLeft, bottomRight) - 1;
+	const areaBottom = gxGpuDrawingAreaBottomExclusive(topLeft, bottomRight, ext) - 1;
+	if (areaLeft > areaRight || areaTop > areaBottom) return;
+
+	const opcode = commandBuffer.commandOpcode[commandIndex];
+	const drawMode = commandBuffer.commandDrawModeWord[commandIndex];
+	const maskWord = commandBuffer.commandMaskBitModeWord[commandIndex];
+	const draw = lineHandlers[(gxGpuCommandGouraud(opcode) ? 1 : 0)
+		| (gxGpuDrawModeDitherEnabled(drawMode) ? 2 : 0)
+		| (gxGpuMaskBitCheckBeforeDraw(maskWord) ? 4 : 0)
+		| (gxGpuCommandSemiTransparencyEnabled(opcode) ? (1 + gxGpuDrawModeTransparencyMode(drawMode)) << 3 : 0)];
+	const mask = gxGpuMaskBitSetWhileDrawing(maskWord) ? 0x8000 : 0;
+	const skip = commandBuffer.commandSkippedLineParity[commandIndex] * pitch;
+	const record = commandBuffer.commandDrawIndex[commandIndex];
+	const positionStride = commandBuffer.drawPositionStride[record];
+	const colorStride = commandBuffer.drawColorStride[record];
+	const offset = commandBuffer.commandDrawingOffsetWord[commandIndex];
+	const dx = gxGpuSigned11(offset);
+	const dy = gxGpuDrawingOffsetY(offset);
+	const words = commandBuffer.words;
+	const start = commandBuffer.commandWordStart[commandIndex];
+	let color = words[start];
+	let x = dx + gxGpuSigned11(words[start + 1]);
+	let y = dy + gxGpuVertexY(words[start + 1]);
+	for (let vertex = 1; vertex < commandBuffer.drawVertexCount[record]; ++vertex) {
+		const xy = words[start + 1 + vertex * positionStride];
+		let x0 = x, y0 = y;
+		let color0 = color;
+		x = dx + gxGpuSigned11(xy);
+		y = dy + gxGpuVertexY(xy);
+		color = words[start + vertex * colorStride];
+		const width = Math.abs(x - x0);
+		const height = Math.abs(y - y0);
+		if (width >= GX_GPU_MAX_PRIMITIVE_WIDTH || height >= GX_GPU_MAX_PRIMITIVE_HEIGHT) continue;
+
+		// At most one signed-11 window intersects a legal primitive. Order
+		// non-point segments as DrawLine does, including vertical gradients.
+		let x1 = x, y1 = y;
+		let color1 = color;
+		const steps = Math.max(width, height);
+		if (x0 >= x1 && steps !== 0) {
+			const swapX = x0;
+			x0 = x1;
+			x1 = swapX;
+			const swapY = y0;
+			y0 = y1;
+			y1 = swapY;
+			const swapColor = color0;
+			color0 = color1;
+			color1 = swapColor;
 		}
-		currentR += rStep;
-		currentG += gStep;
-		currentB += bStep;
+		const shiftX = gxGpuTriangleRasterShift(x0, x1, x1);
+		const shiftY = gxGpuTriangleRasterShift(y0, y1, y1);
+		x0 += shiftX;
+		x1 += shiftX;
+		y0 += shiftY;
+		y1 += shiftY;
+		const left = Math.max(x0, areaLeft);
+		const top = Math.max(Math.min(y0, y1), areaTop);
+		const right = Math.min(x1, areaRight);
+		const bottom = Math.min(Math.max(y0, y1), areaBottom);
+		if (left > right || top > bottom) continue;
+
+		// Minor-axis crossings at step i = (bias + i * errorStep) / period.
+		// Y wins an exact tie, X holds. Invert that same rule at each clip edge.
+		const xMajor = width > height;
+		const minor = Math.min(width, height);
+		const errorStep = 2 * minor;
+		const period = 2 * steps;
+		const bias = xMajor ? steps : steps - 1;
+		const yFirst = y1 < y0 ? y0 - bottom : top - y0;
+		const yLast = y1 < y0 ? y0 - top : bottom - y0;
+		let first = xMajor ? left - x0 : yFirst;
+		let last = xMajor ? right - x0 : yLast;
+		const minorFirst = xMajor ? yFirst : left - x0;
+		const minorLast = xMajor ? yLast : right - x0;
+		if (minorFirst !== 0) first = Math.max(first, 1 + (((minorFirst * period - bias - 1) / errorStep) | 0));
+		if (minorLast < minor) last = Math.min(last, (((minorLast + 1) * period - bias - 1) / errorStep) | 0);
+		if (first > last) continue;
+
+		const total = bias + first * errorStep;
+		const crossings = first === 0 ? 0 : (total / period) | 0;
+		const rowStep = y1 < y0 ? -pitch : pitch;
+		const majorStep = xMajor ? 1 : rowStep;
+		const minorStep = xMajor ? rowStep : 1;
+		const address = x0 + y0 * pitch + first * majorStep + crossings * minorStep;
+		software.textureCache.invalidate(left, top, right + 1, bottom + 1, ext);
+		draw(software, mask, skip, color0, color1, steps, first, last, address, majorStep, minorStep,
+			total - crossings * period, errorStep);
 	}
 }
