@@ -355,6 +355,7 @@ $(REPORTS)/gfx-memory-scheduler.txt: build/tests/gfx_memory_scheduler.vvp
 check-gfx: $(REPORTS)/gfx-memory-scheduler.txt check-gfx-pcrtc-pipeline check-gfx-pcrtc-compositor check-gfx-pcrtc-window check-gfx-pcrtc-join check-gfx-pcrtc-coordinate-join check-gfx-pcrtc-beam-phase check-gfx-scanout-cdc check-gfx-pcrtc-visibility check-gfx-video-launch
 
 PCRTC_SCANOUT_CPP = ../machine/cpp/machine/devices/gx/gpu_pcrtc.cpp \
+	../machine/cpp/render/backend/software/gx_gpu_texture_cache.cpp \
 	../machine/cpp/render/backend/software/gx_gpu_scanout.cpp \
 	../machine/cpp/render/backend/software/gx_gpu_scanout_palette.cpp
 

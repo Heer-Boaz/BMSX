@@ -4,6 +4,7 @@
 #include "spec/gx/vram.h"
 #include "render/backend/software/gx_gpu_state.h"
 #include "render/presentation_chain.h"
+#include "render/shared/software_pixels.h"
 #include "render/backend/software/gx_gpu_scanout_palette.h"
 
 #include <algorithm>
@@ -45,7 +46,7 @@ struct ScanoutTarget {
 	static u32 pixel(u32 rgba) {
 		if constexpr (DisplayTexture) rgba |= 0xff000000u;
 		if constexpr (rgbaOrder) return rgba;
-		return (rgba & 0xff00ff00u) | ((rgba & 0xffu) << 16u) | ((rgba >> 16u) & 0xffu);
+		return swapSoftwareRedBlue(rgba);
 	}
 
 	template<u32 Operation>

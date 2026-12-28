@@ -10,6 +10,11 @@ void blitOpaquePixels(const u32* source, i32 sourceWidth, i32 sourceHeight,
 	u32* target, i32 targetStride, i32 left, i32 top, i32 right, i32 bottom,
 	i32 clipLeft, i32 clipTop, i32 clipRight, i32 clipBottom);
 
+// PCRTC words put red first, libretro software pixels put blue first.
+inline constexpr u32 swapSoftwareRedBlue(u32 word) {
+	return (word & 0xff00ff00u) | ((word & 0xffu) << 16u) | ((word >> 16u) & 0xffu);
+}
+
 inline u32 packSoftwareArgb(u8 r, u8 g, u8 b, u8 a) {
 	return (static_cast<u32>(a) << 24u)
 		| (static_cast<u32>(r) << 16u)

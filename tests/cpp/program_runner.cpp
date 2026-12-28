@@ -11,6 +11,7 @@
 #include "machine/runtime/runtime.h"
 #include "render/backend/backend.h"
 #include "render/presentation_chain.h"
+#include "render/shared/software_pixels.h"
 #include "spec/bmsx/model.h"
 
 // Runs each program named on the command line to its end and prints how it ended: one
@@ -175,10 +176,11 @@ std::string outcome(std::string argument) {
 		const u32* pixels = static_cast<SoftwareTexture*>(texture)->data.data();
 		for (i32 index = 0; index < width * height; ++index) {
 			// The libretro target holds blue in the low byte; the line states red first.
-			const u32 argb = pixels[index], pixel = (argb & 0xff00ff00u) | ((argb & 0xffu) << 16u) | ((argb >> 16u) & 0xffu);
+			const u32 pixel = swapSoftwareRedBlue(pixels[index]);
 			for (int shift = 0; shift < 32; shift += 8) hash = (hash ^ ((pixel >> shift) & 0xffu)) * 0x01000193u;
 		}
 		std::snprintf(word, sizeof word, ":%08x", hash);
+		video.destroyTexture(texture);
 		line += " picture:" + std::to_string(width) + 'x' + std::to_string(height) + word;
 	}
 	if (sound) {

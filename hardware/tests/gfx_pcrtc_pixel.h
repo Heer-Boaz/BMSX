@@ -4,7 +4,7 @@
 #include "render/presentation_chain.h"
 #include "render/backend/software/gx_gpu_scanout.h"
 #include "render/backend/software/gx_gpu_vram.h"
-#include "render/shared/solid_pixels.h"
+#include "render/shared/software_pixels.h"
 
 namespace bmsx {
 
@@ -24,10 +24,9 @@ inline u32 scanPixel(const GxGpuSoftwareState& image, u32 pmode, u32 background,
 	scanout.circuits[0].framebufferY = y1;
 	scanout.circuits[1].framebufferX = x2;
 	scanout.circuits[1].framebufferY = y2;
-	u32 argb, rgba;
+	u32 argb;
 	scanoutGxGpuSoftwareVram(image, &argb, 1, GxGpuPipelineState{1, 1}, scanout);
-	writeSolidRgba8Pixels(reinterpret_cast<u8*>(&rgba), sizeof(rgba), argb);
-	return rgba;
+	return swapSoftwareRedBlue(argb);
 }
 
 } // namespace bmsx
