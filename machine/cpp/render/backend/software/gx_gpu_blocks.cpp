@@ -77,14 +77,6 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 				block.target = target + i * GX_GPU_BLOCK_PIXELS;
 				block.drawMask = drawMask;
 				std::fill_n(block.pixels, GX_GPU_BLOCK_PIXELS, solid);
-#if defined(__ARM_NEON)
-				vst1q_u16(block.samples, blockMask(drawMask));
-#elif defined(__SSE2__)
-				_mm_store_si128(reinterpret_cast<__m128i*>(block.samples), blockMask(drawMask));
-#else
-				for (u32 lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane)
-					block.samples[lane] = (drawMask & (1u << lane)) ? 0xffffu : 0u;
-#endif
 				drawMask = 0;
 			}
 			continue;
@@ -129,15 +121,12 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 					colorChannel5<Dither>(r.next(255), dither),
 					colorChannel5<Dither>(g.next(255), dither),
 					colorChannel5<Dither>(b.next(255), dither));
-				const auto keep = blockMask(drawMask);
 				if constexpr (Direct) {
-					writeBlock<false, false, 0>(software.vram.data() + offset, color, keep, 0, queue.mask, drawMask);
+					writeBlock<false, false, 0>(software.vram.data() + offset, color, blockMask(drawMask), 0, queue.mask, drawMask);
 				} else {
 #if defined(__ARM_NEON)
-					vst1q_u16(block.samples, keep);
 					vst1q_u16(block.pixels, color);
 #else
-					_mm_store_si128(reinterpret_cast<__m128i*>(block.samples), keep);
 					_mm_store_si128(reinterpret_cast<__m128i*>(block.pixels), color);
 #endif
 				}
@@ -166,7 +155,6 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 					if constexpr (Direct) {
 						if (!keep) software.vram[offset + lane] = pixel | queue.mask;
 					} else {
-						block.samples[lane] = keep ? 0xffffu : 0u;
 						block.pixels[lane] = pixel;
 					}
 				}
@@ -311,17 +299,16 @@ void blendBlocks(GxGpuSoftwareState& software) {
 #if defined(__ARM_NEON) || defined(__SSE2__)
 #if defined(__ARM_NEON)
 		const auto src = vld1q_u16(pixels);
-		auto keep = vld1q_u16(block.samples);
+		auto keep = Textured ? vld1q_u16(block.samples) : blockMask(block.drawMask);
 #else
 		const auto src = _mm_load_si128(reinterpret_cast<const __m128i*>(pixels));
-		auto keep = _mm_load_si128(reinterpret_cast<const __m128i*>(block.samples));
+		auto keep = Textured ? _mm_load_si128(reinterpret_cast<const __m128i*>(block.samples)) : blockMask(block.drawMask);
 #endif
 		if constexpr (Textured) keep = textureMask(block.drawMask, keep);
 		writeBlock<Textured, Blend, Mode>(target, src, keep, check, mask, block.drawMask);
 #else
 		for (u32 lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
-			const bool keep = Textured ? block.samples[lane] == 0 || (block.drawMask & (1u << lane)) : block.samples[lane] != 0;
-			if (keep) continue;
+			if ((block.drawMask & (1u << lane)) || (Textured && block.samples[lane] == 0)) continue;
 			const u16 pixel = pixels[lane];
 			gxGpuSoftwareWriteRgb555(target[lane], pixel, Blend && (!Textured || (pixel & 0x8000u)), Mode, check, mask);
 		}

@@ -63,7 +63,7 @@ export function gxGpuBlockState(opcode: number, drawMode: number, maskBitMode: n
 }
 
 // Parallel typed arrays keep the block queue free of per-pixel and per-block
-// objects. The address storage is reused for RGB555 words or solid coverage.
+// objects. The address storage is reused for RGB555 words; drawMask holds coverage.
 export class GxGpuBlockBuffer {
 	public readonly addresses = new Uint32Array(LANES);
 	// The direct gather narrows in order, never touching an unread address.
@@ -145,9 +145,6 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 			const first = firstBlock * GX_GPU_BLOCK_PIXELS;
 			const end = first + count * GX_GPU_BLOCK_PIXELS;
 			queue.pixels.fill(spans.solid, first, end);
-			queue.samples.fill(0, first + phase, first + spans.right[row] - x);
-			if (phase) queue.samples.fill(0xffff, first, first + phase);
-			if (spans.rightMask[row]) queue.samples.fill(0xffff, first + spans.right[row] - x, end);
 			for (let i = 0; i < count; ++i) {
 				if (i + 1 === count) drawMask |= spans.rightMask[row];
 				queue.target[firstBlock + i] = target + i * GX_GPU_BLOCK_PIXELS;
@@ -188,7 +185,6 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 					if (direct) {
 						if (!keep) software.vram[offset + lane] = pixel | queue.mask;
 					} else {
-						queue.samples[dst] = keep ? 0xffff : 0;
 						queue.pixels[dst] = pixel;
 					}
 				}
@@ -247,8 +243,7 @@ function blendBlocks(software: GxGpuSoftwareState): void {
 		const mask = queue.drawMask[i];
 		for (let lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
 			const index = i * GX_GPU_BLOCK_PIXELS + lane;
-			const keep = textured ? queue.samples[index] === 0 || (mask & (1 << lane)) : queue.samples[index];
-			if (keep) continue;
+			if ((mask & (1 << lane)) || (textured && queue.samples[index] === 0)) continue;
 			const pixel = pixels[index];
 			gxGpuSoftwareWriteRgb555(software.vram, target + lane, pixel, blend && (!textured || (pixel & 0x8000) !== 0), mode, check ? 0x8000 : 0, queue.mask);
 		}
