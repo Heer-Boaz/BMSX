@@ -64,6 +64,7 @@ constexpr u8 Slash = 56u;
 constexpr u8 CapsLock = 57u;
 constexpr u8 F1 = 58u;
 constexpr u8 F2 = 59u;
+constexpr u8 F10 = 67u;
 constexpr u8 Home = 74u;
 constexpr u8 Delete = 76u;
 constexpr u8 End = 77u;

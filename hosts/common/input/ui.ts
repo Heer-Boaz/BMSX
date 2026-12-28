@@ -2,6 +2,7 @@ import { Input } from './manager';
 import { ButtonRepeat } from './button_repeat';
 import { INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT, InputControllerGamepadAxis, InputControllerGamepadButtonBit } from 'bmsx-machine/machine/devices/input/contracts';
 import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import type { GamepadInput } from './gamepad';
 import type { KeyInputEvent } from './text';
 
 export const enum HostUiInputSource { None = 0, Keyboard = 1, Gamepad = 2, LeftStick = 4, Pointer = 8 }
@@ -44,6 +45,7 @@ export class HostUiInput {
 	private readonly blocked = new Uint32Array(SOURCE_COUNT);
 	private readonly pressedEdges = new Uint32Array(SOURCE_COUNT);
 	private readonly repeatEdges = new Uint32Array(SOURCE_COUNT);
+	private readonly gamepads = new Array<GamepadInput | null>(SOURCE_COUNT).fill(null);
 	private readonly repeats: ButtonRepeat[] = Array.from({ length: SOURCE_COUNT * BUTTON_COUNT }, () => new ButtonRepeat());
 
 	public constructor(private readonly input: Input, private readonly presenter: VideoPresenter) {}
@@ -96,6 +98,11 @@ export class HostUiInput {
 		this.updateButtons(0, keyboardButtons, currentTimeMs, clock.frameDurationMs, clock.pollFrame);
 		for (let player = 1; player < SOURCE_COUNT; player += 1) {
 			const gamepad = this.input.getPlayerInput(player).inputHandlers.gamepad;
+			if (gamepad !== this.gamepads[player]) {
+				// A pad that moves to another player keeps its held buttons; they are not presses there.
+				this.gamepads[player] = gamepad;
+				this.blocked[player] = ALL_BUTTONS;
+			}
 			let buttons = 0;
 			if ((this.sources & HostUiInputSource.Gamepad) !== 0 && gamepad !== null) {
 				buttons = gamepad.physicalGamepadButtonsWord();

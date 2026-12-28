@@ -2,7 +2,7 @@ import { HostPauseReason } from 'bmsx-hosts/common/execution_control';
 import type { HostAudioOutput } from 'bmsx-hosts/common/audio_output';
 import { beginHostFrame, HostFrameAction, HostFrameRunResult, type HostFramePresentation, presentHostPresentation } from 'bmsx-hosts/common/host_frame';
 import { type HostFrameSession } from 'bmsx-hosts/common/frame_session';
-import { HostMenuExecution, HostMenuInput, type HostOverlayMenu } from 'bmsx-hosts/common/host_overlay_menu';
+import type { HostOverlayMenu } from 'bmsx-hosts/common/host_overlay_menu';
 import type { Input } from 'bmsx-hosts/common/input/manager';
 import type { LogOutput } from 'bmsx-hosts/common/log';
 import type { RenderPresentationState } from 'bmsx-hosts/common/presentation_state';
@@ -10,33 +10,8 @@ import type { SystemOutputLog } from 'bmsx-hosts/common/system_output_log';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { RuntimeIdeState } from './state';
-import { performReboot } from '../commands/actions';
 import * as workbenchMode from './mode';
 import { advanceStudioFrame, finishStudioFrame } from './frame';
-
-function executeWorkbenchHostMenuAction(
-	ide: RuntimeIdeState,
-	screen: RenderPresentationState,
-	input: HostMenuInput,
-	runtime: Runtime,
-	presenter: VideoPresenter,
-): boolean {
-	switch (input) {
-		case HostMenuInput.Inactive:
-		case HostMenuInput.Active:
-			return false;
-		case HostMenuInput.RebootCart: {
-			const operation = performReboot(ide.boots, ide.editor, ide.execution, ide.overlayRenderer, ide.logOutput,
-				ide.runTargets, { action: 'reboot' });
-			void operation.completion.then(result => {
-				if (result.status === 'reset' && ide.boots.latestOperation === operation) screen.reset(presenter, runtime);
-			}).catch(error => ide.failHostFrame(error));
-			return true;
-		}
-		case HostMenuInput.ExitGame:
-			return true;
-	}
-}
 
 function runWorkbenchOverlay(
 	ide: RuntimeIdeState,
@@ -111,7 +86,6 @@ export function runWorkbenchHostFrame(
 	let hostDeltaMs = 0;
 	ide.frame.outputDrained = false;
 	let presented = false;
-	let menuPaused = false;
 	try {
 		hostDeltaMs = beginHostFrame(
 			session,
@@ -119,37 +93,16 @@ export function runWorkbenchHostFrame(
 			logOutput,
 			currentTime,
 		);
-		const hostMenuInput = hostOverlayMenu.tickInput();
-		const menuExecution = hostOverlayMenu.executionMode;
-		menuPaused = menuExecution === HostMenuExecution.Paused;
-		audioOutput.muteMenu(menuPaused || (menuExecution === HostMenuExecution.Rewind && !session.rewind.playing));
-		if (hostMenuInput === HostMenuInput.ExitGame) {
-			return HostFrameRunResult.ExitRequested;
-		}
-		if (executeWorkbenchHostMenuAction(
-			ide,
-			screen,
-			hostMenuInput,
-			runtime,
-			presenter,
-		)) {
-			runtime.frameScheduler.clearQueuedTime();
-			systemOutput.flush(runtime, logOutput, ide.luaEvaluation.receiveOutput);
-			return HostFrameRunResult.Continue;
-		}
-		if (hostMenuInput !== HostMenuInput.Active) {
-			workbenchMode.tickIdeInput(ide, input);
-		}
+		hostOverlayMenu.tickInput();
+		workbenchMode.tickIdeInput(ide, input);
 		input.guestInputRecipient = ide.editor.guestInputRecipient;
 		const play = ide.play.current?.session;
 		if (play !== undefined) {
-			play.execution.setPauseReason(HostPauseReason.HostSuspended, !ide.editor.isActive || hostMenuInput !== HostMenuInput.Inactive);
-			play.audio.muteMenu(hostMenuInput !== HostMenuInput.Inactive);
+			play.execution.setPauseReason(HostPauseReason.HostSuspended, !ide.editor.isActive);
 		}
 		ide.play.advance(hostDeltaMs);
-		let action = advanceStudioFrame(session, runtime, presenter, audioOutput, systemOutput, ide, screen,
-			hostDeltaMs, hostMenuInput, menuPaused);
-		if (hostMenuInput !== HostMenuInput.Active && ide.overlayRenderer.active) {
+		let action = advanceStudioFrame(session, runtime, presenter, audioOutput, systemOutput, ide, screen, hostDeltaMs);
+		if (ide.overlayRenderer.active) {
 			runWorkbenchOverlay(ide, screen, hostDeltaMs);
 			ide.microtasks.flush();
 			action = HostFrameAction.PresentPending;
@@ -178,6 +131,6 @@ export function runWorkbenchHostFrame(
 			hostDeltaMs,
 		);
 	}
-	finishStudioFrame(session, runtime, presenter, input, systemOutput, ide, menuPaused, presented);
+	finishStudioFrame(session, runtime, presenter, input, systemOutput, ide, presented);
 	return HostFrameRunResult.Continue;
 }

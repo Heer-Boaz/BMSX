@@ -13,6 +13,5 @@ export function handleSourceInput(code: CodeEditorControl, input: KeyInputEvent,
 }
 
 export function applyEditorInputOverrides(input: Input, active: boolean, captureKeys: readonly string[]): void {
-	input.debugHotkeysPaused = active;
 	for (const key of captureKeys) input.setKeyboardCapture(key, active);
 }

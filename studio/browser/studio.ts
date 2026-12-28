@@ -91,6 +91,8 @@ async function startBrowserStudio(): Promise<void> {
 		const storage = workspace.kind === 'browser'
 			? new ScopedKeyValueStorage(window.localStorage, 'bmsx.standalone:') : window.localStorage;
 		const machine = createBrowserMachine(options, media);
+		// The player's settings menu has no place here; the on-screen keyboard button stays.
+		document.getElementById('host-menu-control').remove();
 		const { runtime, presenter, audioOutput, systemOutput, runtimeTasks, presentation, execution, rewind, frameSession, hostOverlayMenu } = machine;
 		const clipboard = new BrowserClipboard();
 		const ide = await prepareWorkbenchRuntime(

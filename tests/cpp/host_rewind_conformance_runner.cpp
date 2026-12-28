@@ -299,6 +299,59 @@ int main(int argc, char** argv) {
 		tapKeys({RETROK_RCTRL, RETROK_RALT});
 		tapKeys({RETROK_BACKSPACE});
 		require(menu.executionMode() == HostMenuExecution::Live, "Backspace closes the options page");
+		InputControllerSnapshot guestInput;
+		input.postKeyboardEvent(RETROK_F10, true);
+		for (int count = 0; count < 6; ++count) {
+			frame();
+			require(menu.executionMode() == HostMenuExecution::Paused, "F10 opens the menu once, however long it is held");
+			input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext::Normal);
+			require(std::ranges::all_of(guestInput.keyWords, [](u32 word) { return word == 0; }), "the guest never sees the menu key");
+		}
+		input.postKeyboardEvent(RETROK_F10, false);
+		frame();
+		require(menu.executionMode() == HostMenuExecution::Paused, "releasing F10 leaves the menu open");
+
+		// Submenus: right enters, the cancel button returns one page at a time.
+		constexpr u16 menuRight = 1u << RETRO_DEVICE_ID_JOYPAD_RIGHT;
+		constexpr u16 menuLeft = 1u << RETRO_DEVICE_ID_JOYPAD_LEFT;
+		constexpr u16 menuDown = 1u << RETRO_DEVICE_ID_JOYPAD_DOWN;
+		press(menuRight); snapshot("display-options");
+		press(menuRight); snapshot("crt-options");
+		press(menuDown);
+		const bool crtNoise = presenter.applyNoise;
+		press(menuRight);
+		require(presenter.applyNoise != crtNoise, "the CRT options have their own page under the display options");
+		press(menuLeft);
+		require(presenter.applyNoise == crtNoise, "left changes the option back");
+		press(menuCancel); press(menuCancel);
+		require(menu.executionMode() == HostMenuExecution::Paused, "cancel returns to the root page");
+		snapshot("options");
+
+		// The keyboard can play for player 2, who has no pad, while the host keeps its keys.
+		press(menuDown);
+		buttons = menuRight;
+		for (int count = 0; count < 40; ++count) frame();
+		buttons = 0; frame();
+		tapKeys({RETROK_F10});
+		require(menu.executionMode() == HostMenuExecution::Live, "F10 closes the menu");
+		for (auto key : {RETROK_x, RETROK_LCTRL}) input.postKeyboardEvent(key, true);
+		frame();
+		input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext::Normal);
+		require(std::ranges::all_of(guestInput.keyWords, [](u32 word) { return word == 0; }), "keys that play a pad are not keyboard input");
+		require(guestInput.pads[1].buttons == ((1u << static_cast<u32>(InputControllerGamepadButtonBit::A))
+			| (1u << static_cast<u32>(InputControllerGamepadButtonBit::LeftTrigger)))
+			&& guestInput.pads[1].axesQ16[static_cast<size_t>(InputControllerGamepadAxis::LeftTrigger)] == static_cast<u32>(FIX16_ONE)
+			&& guestInput.pads[0].buttons == 0, "a held direction chose player 2 once, and the keys play that pad");
+		input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext::Supervisor);
+		require(std::ranges::any_of(guestInput.keyWords, [](u32 word) { return word != 0; }) && guestInput.pads[1].buttons == 0,
+			"the supervisor always types on the keyboard");
+		for (auto key : {RETROK_x, RETROK_LCTRL}) input.postKeyboardEvent(key, false);
+		frame();
+		tapKeys({RETROK_F10});
+		require(menu.executionMode() == HostMenuExecution::Paused, "the keyboard of another player still opens the menu");
+		press(menuDown); press(menuLeft);
+		tapKeys({RETROK_F10});
+		require(menu.executionMode() == HostMenuExecution::Live, "F10 closes the menu again");
 		rewind.service(false);
 		rewind.service(true);
 		const i64 recordedUntil = history.latestCycles() + runtime.timing.cpuHz * 3;
@@ -313,6 +366,7 @@ int main(int argc, char** argv) {
 		snapshot("live");
 		press((1u << RETRO_DEVICE_ID_JOYPAD_SELECT) | menuKeyboard);
 		require(menu.executionMode() == HostMenuExecution::Live, "keyboard is a live host view");
+		snapshot("keyboard");
 		holdMenuChord();
 		holdMenuChord();
 		press(menuAccept);
@@ -379,7 +433,7 @@ int main(int argc, char** argv) {
 		require(runtime.machine.scheduler.currentNowCycles() == latest && !rewind.playing() && menu.active() && rewind.active, "recorded end pauses, not live takeover");
 		press(1u << RETRO_DEVICE_ID_JOYPAD_LEFT); settle();
 		const auto retained = runtime.machine.scheduler.currentNowCycles();
-		menu.dismiss(input, rewind);
+		menu.dismiss(rewind);
 		for (int index = 0; index < 5; ++index) frame();
 		require(!menu.active() && rewind.active && runtime.machine.scheduler.currentNowCycles() == retained
 			&& history.latestCycles() == latest, "external view navigation retains selected state and recorded future");

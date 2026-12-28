@@ -19,7 +19,6 @@ import type { StudioWorkbench } from './workbench';
 export function advanceStudioFrame(
 	session: HostFrameSession, runtime: Runtime, presenter: VideoPresenter, audioOutput: HostAudioOutput,
 	systemOutput: SystemOutputLog, workbench: StudioWorkbench, screen: RenderPresentationState, hostDeltaMs: number,
-	hostMenuInput = HostMenuInput.Inactive, menuPaused = false,
 ): HostFramePresentation {
 	const logOutput = workbench.logOutput;
 	workbench.frameNavigation.beforeHostFrame();
@@ -28,14 +27,12 @@ export function advanceStudioFrame(
 	screen.beginHostFrame();
 	const collectHistory = !workbench.debugger.plans.controlActive;
 	workbench.frame.collectingHistory = collectHistory;
-	if (!menuPaused) {
-		// Seek and recorded-frame stepping can execute inside service(), before the ordinary update.
-		if (session.rewind.seeking || session.rewind.playing) workbench.guest.invalidate();
-		session.rewind.service(collectHistory);
-		if (session.rewind.playing && !session.execution.executionBlocked() && workbench.fault.hostFrameFailure === undefined) {
-			session.rewind.runPlayback(session.execution.consumeElapsedTime(hostDeltaMs));
-			session.syncMachineOutput(runtime, audioOutput);
-		}
+	// Seek and recorded-frame stepping can execute inside service(), before the ordinary update.
+	if (session.rewind.seeking || session.rewind.playing) workbench.guest.invalidate();
+	session.rewind.service(collectHistory);
+	if (session.rewind.playing && !session.execution.executionBlocked() && workbench.fault.hostFrameFailure === undefined) {
+		session.rewind.runPlayback(session.execution.consumeElapsedTime(hostDeltaMs));
+		session.syncMachineOutput(runtime, audioOutput);
 	}
 	if (workbench.debugger.stopPresentationPending) workbench.publishDebuggerStop();
 	const runtimeReady = workbench.runtimeTasks.ready && workbench.fault.hostFrameFailure === undefined && !session.rewind.active
@@ -46,7 +43,7 @@ export function advanceStudioFrame(
 		session,
 		runtime,
 		runtimeReady,
-		hostMenuInput,
+		HostMenuInput.Inactive,
 		executionIntent,
 	);
 	if (action === HostFrameAction.Execute) {
@@ -89,9 +86,9 @@ export function advanceStudioFrame(
 /** A call/recovery checkpoint is admitted after presentation, before finite-operation receipts settle. */
 export function finishStudioFrame(
 	session: HostFrameSession, runtime: Runtime, presenter: VideoPresenter, input: Input, systemOutput: SystemOutputLog,
-	workbench: StudioWorkbench, menuPaused = false, presented = true,
+	workbench: StudioWorkbench, presented = true,
 ): void {
-	if (presented && !menuPaused && workbench.runtimeTasks.ready && (runtime.history.checkpointPending
+	if (presented && workbench.runtimeTasks.ready && (runtime.history.checkpointPending
 		|| workbench.frame.collectingHistory !== !workbench.debugger.plans.controlActive)) {
 		try { session.rewind.service(!workbench.debugger.plans.controlActive); }
 		catch (error) { session.execution.finishFrameStep(); workbench.failHostFrame(error); }
@@ -127,6 +124,6 @@ export function runStudioHostFrame(
 		session.execution.finishFrameStep();
 		workbench.failHostFrame(error);
 	}
-	finishStudioFrame(session, runtime, presenter, input, systemOutput, workbench, false, presented);
+	finishStudioFrame(session, runtime, presenter, input, systemOutput, workbench, presented);
 	return HostFrameRunResult.Continue;
 }

@@ -29,7 +29,7 @@ LibretroFrameResult runLibretroFrame(
 	const f64 hostFps = 1.0 / deltaTime;
 
 	const HostMenuInput hostMenuInput =
-		overlayMenu.tickInput(runtime, input, presenter, rewind, input.pollTimestampMs());
+		overlayMenu.tickInput(runtime, presenter, rewind, input.pollTimestampMs());
 	switch (hostMenuInput) {
 		case HostMenuInput::RebootCart:
 			return LibretroFrameResult::RebootRequested;

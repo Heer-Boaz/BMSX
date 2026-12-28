@@ -25,7 +25,6 @@ import type {
 	VibrationInitialization,
 } from './contracts';
 import {
-	INPUT_CONTROLLER_KEY_WORD_COUNT,
 	INPUT_CONTROLLER_PAD_AXIS_COUNT,
 	INPUT_CONTROLLER_PAD_COUNT,
 	type InputControllerInputSource,
@@ -37,6 +36,8 @@ import type { InputControllerPlayback } from './controller_playback';
 import type { InputRecipient } from './channel';
 import { KeyInputEvent, KeyInputSource, KeyModifier, type TextInputHost } from './text';
 import { CHARACTER_MAP } from './character_map';
+import { inputControllerGamepadButtonBit } from './gamepad_buttons';
+import { hidKeyUsageForCode } from './hid_keys';
 import type { HostUiInput } from './ui';
 
 const EMPTY_BUTTON_STATE_PATCH: Readonly<Partial<ButtonState>> = Object.freeze({});
@@ -139,6 +140,11 @@ export class Input implements InputControllerInputSource, InputEventSink {
 	private readonly inputControllerPointerHandlers: PointerInput[] = [];
 	public readonly connectedGamepads: GamepadInput[] = [];
 	public controllerPortRevision = 0;
+	/**
+	 * The player that the physical keyboard plays in the guest. Player 1 owns the console's keyboard;
+	 * for another player the keys drive that player's pad. Host controls keep reading the keyboard itself.
+	 */
+	public keyboardPlayerIndex = Input.DEFAULT_KEYBOARD_PLAYER_INDEX;
 	public readonly gamepadPortRemaps: readonly GamepadPortRemap[] = [
 		new GamepadPortRemap(),
 		new GamepadPortRemap(),
@@ -229,7 +235,6 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		pointer.cancelButtons(buttons, timestamp);
 	}
 
-	public debugHotkeysPaused = false;
 	private hostSupervisorRequestLine = false;
 	private controlSupervisorRequestLine = false;
 	private programmaticSupervisorRequestLine = false;
@@ -308,6 +313,10 @@ export class Input implements InputControllerInputSource, InputEventSink {
 	});
 
 	public static readonly KEYBOARDKEY2GAMEPADBUTTON = Object.freeze(Input.createKeyboardToGamepadMap(Input.DEFAULT_INPUT_MAPPING.keyboard));
+
+	public static readonly KEYBOARD_PAD_BINDINGS = Object.entries(Input.KEYBOARDKEY2GAMEPADBUTTON).map(([code, button]) => ({
+		usage: hidKeyUsageForCode(code), mask: 1 << inputControllerGamepadButtonBit(button),
+	}));
 
 	/**
 	 * Prevents the default action of a UI event based on the key pressed, except for certain keys when the game is running or not paused.
@@ -393,7 +402,6 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		this.keyboardInput.reset();
 		this.inputControllerPointerHandlers.length = 0;
 		this.pendingVibrationDevices.length = 0;
-		this.debugHotkeysPaused = false;
 		this.hostSupervisorRequestLine = false;
 		this.controlSupervisorRequestLine = false;
 		this.programmaticSupervisorRequestLine = false;
@@ -695,7 +703,7 @@ export class Input implements InputControllerInputSource, InputEventSink {
 	public writePhysicalSnapshot(snapshot: InputControllerSnapshot, recipient: InputRecipient, supervisor = false): void {
 		const captured = !supervisor && this.guestInputRecipient !== recipient;
 		if (captured) snapshot.keyWords.fill(0);
-		else this.sampleInputControllerKeyWords(snapshot.keyWords);
+		else this.keyboardInput.writeInputControllerKeyWords(snapshot.keyWords);
 		snapshot.rumbleSupportMask = 0;
 		if (!supervisor && this.pointerAdmissionMode === 'routed') {
 			recipient.pointerContribution.writeSnapshot(snapshot);
@@ -713,6 +721,10 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		for (let pad = 0; pad < INPUT_CONTROLLER_PAD_COUNT; pad += 1) {
 			this.samplePadSnapshot(pad, snapshot, captured);
 		}
+		// The supervisor's terminal always types on the keyboard.
+		if (!captured && !supervisor && this.keyboardPlayerIndex !== Input.DEFAULT_KEYBOARD_PLAYER_INDEX) {
+			this.keyboardInput.writeInputControllerPadPlay(snapshot.keyWords, snapshot.pads[this.keyboardPlayerIndex - 1]);
+		}
 	}
 
 	public setInputControllerPlayback(playback: InputControllerPlayback | null): void {
@@ -721,13 +733,6 @@ export class Input implements InputControllerInputSource, InputEventSink {
 
 	public supervisorRequestLineHigh(): boolean {
 		return this.supervisorRequestLine;
-	}
-
-	private sampleInputControllerKeyWords(keyWords: Uint32Array): void {
-		for (let i = 0; i < INPUT_CONTROLLER_KEY_WORD_COUNT; i += 1) {
-			keyWords[i] = 0;
-		}
-		this.keyboardInput.writeInputControllerKeyWords(keyWords);
 	}
 
 	private samplePadSnapshot(pad: number, snapshot: InputControllerSnapshot, captured: boolean): void {

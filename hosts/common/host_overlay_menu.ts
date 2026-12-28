@@ -14,6 +14,7 @@ import {
 import {
 	ControlSource,
 	HOST_MENU_BUTTON,
+	HOST_MENU_KEY_CODE,
 	HOST_ON_SCREEN_KEYBOARD_BUTTON,
 	HOST_MENU_HOLD_MS,
 } from './input/shortcuts';
@@ -91,6 +92,11 @@ type HostMenuResetRemapOption = {
 	readonly label: string;
 };
 
+type HostMenuPageOption = {
+	readonly kind: 'page';
+	readonly page: HostMenuPage;
+};
+
 type HostMenuBackOption = {
 	readonly kind: 'back';
 	readonly label: string;
@@ -110,7 +116,22 @@ type HostMenuOption =
 	| HostMenuActionOption
 	| HostMenuRemapOption
 	| HostMenuResetRemapOption
+	| HostMenuPageOption
 	| HostMenuBackOption;
+
+type HostMenuPage = {
+	title: string;
+	readonly options: readonly HostMenuOption[];
+	/** Where BACK and the cancel button lead; the root page closes the menu. */
+	readonly parent: HostMenuPage | null;
+	selected: number;
+};
+
+/** Options that only one frontend has, for the page they belong to. */
+export type HostMenuFrontendOptions = {
+	readonly display: readonly HostMenuValueOption[];
+	readonly controls: readonly HostMenuValueOption[];
+};
 
 type HostMenuButton = InputControllerGamepadButtonBit;
 
@@ -152,6 +173,8 @@ const DEVICE_QUANTIZE_VALUES: readonly HostMenuValue[] = [
 	{ label: 'RGB565' },
 	{ label: 'MSX10 3:4:3' },
 ];
+const PLAYER_VALUES: readonly HostMenuValue[] = [{ label: 'PLAYER 1' }, { label: 'PLAYER 2' }, { label: 'PLAYER 3' }, { label: 'PLAYER 4' }];
+const BACK_OPTION: HostMenuBackOption = { kind: 'back', label: 'BACK' };
 
 const COLOR_PANEL = 0xcc070707;
 const COLOR_HIGHLIGHT = 0xdb1e3f60;
@@ -168,7 +191,6 @@ const COLOR_USAGE_DANGER = 0xffff5134;
 const enum HostOverlayPage {
 	Closed,
 	Options,
-	GamepadRemap,
 	Keyboard,
 	Rewind,
 }
@@ -233,11 +255,9 @@ export class HostOverlayMenu {
 	private optionLineHeight = 0;
 	private optionFirstRow = 0;
 	private optionVisibleRows = 0;
-	private titleText = TITLE_TEXT;
 	private layoutFont: GlyphRenderSubmission['font'] = null;
 	private optionTextWidth = 0;
 	private titleTextWidth = 0;
-	private selected = 0;
 	private dirtyText = true;
 	private readonly lineText: string[] = [];
 	private readonly panelRect: RectRenderSubmission = { kind: RectRenderKind.Fill, area: { left: 0, top: 0, right: 1, bottom: 1, z: 920 }, color: COLOR_PANEL, layer: LAYER_2D_IDE };
@@ -268,15 +288,7 @@ export class HostOverlayMenu {
 	private controllerPortRevision = -1;
 	private pendingRequest = HostOverlayRequest.None;
 	private remapPlayerIndex = 1;
-	private rootSelection = 0;
-	private readonly rootOptions: HostMenuOption[] = [
-		{
-			kind: 'value',
-			label: 'Show Usage Gizmo',
-			values: TOGGLE_VALUES,
-			getIndex: () => boolIndex(this.presenter.show_resource_usage_gizmo),
-			setIndex: index => { this.presenter.show_resource_usage_gizmo = boolFromIndex(index); },
-		},
+	private readonly crtOptions: readonly HostMenuOption[] = [
 		{
 			kind: 'value',
 			label: 'CRT Post-processing',
@@ -333,45 +345,34 @@ export class HostOverlayMenu {
 			getIndex: () => boolIndex(this.presenter.enable_aperture),
 			setIndex: index => { this.presenter.enable_aperture = boolFromIndex(index); },
 		},
-		{
-			kind: 'value',
-			label: 'Output Quantize',
-			values: DEVICE_QUANTIZE_VALUES,
-			getIndex: () => this.presenter.deviceQuantizeMode,
-			setIndex: index => { this.presenter.deviceQuantizeMode = index as DeviceQuantizeMode; },
-		},
-		{
-			kind: 'value',
-			label: 'HOST: SHOW FPS',
-			values: TOGGLE_VALUES,
-			getIndex: () => boolIndex(this.showFps),
-			setIndex: index => { this.showFps = boolFromIndex(index); },
-		},
-		{ kind: 'gamepad', label: 'PLAYER 1 CONTROLS', playerIndex: 1 },
-		{ kind: 'gamepad', label: 'PLAYER 2 CONTROLS', playerIndex: 2 },
-		{ kind: 'gamepad', label: 'PLAYER 3 CONTROLS', playerIndex: 3 },
-		{ kind: 'gamepad', label: 'PLAYER 4 CONTROLS', playerIndex: 4 },
-		{ kind: 'keyboard', label: 'ON-SCREEN KEYBOARD' },
-		{ kind: 'rewind', label: 'REWIND' },
-		{
-			kind: 'action',
-			label: 'REBOOT CART',
-			action: HostMenuInput.RebootCart,
-		},
-		{
-			kind: 'action',
-			label: 'EXIT GAME',
-			action: HostMenuInput.ExitGame,
-		},
+		BACK_OPTION,
 	];
-	private readonly remapGamepadOption: HostMenuRemapGamepadOption = {
-		kind: 'remap-gamepad',
-		label: 'GAMEPAD',
+	private readonly quantizeOption: HostMenuValueOption = {
+		kind: 'value',
+		label: 'Output Quantize',
+		values: DEVICE_QUANTIZE_VALUES,
+		getIndex: () => this.presenter.deviceQuantizeMode,
+		setIndex: index => { this.presenter.deviceQuantizeMode = index as DeviceQuantizeMode; },
 	};
-	private readonly remapOptions: readonly HostMenuOption[];
+	private readonly fpsOption: HostMenuValueOption = {
+		kind: 'value',
+		label: 'HOST: SHOW FPS',
+		values: TOGGLE_VALUES,
+		getIndex: () => boolIndex(this.showFps),
+		setIndex: index => { this.showFps = boolFromIndex(index); },
+	};
+	private readonly usageOption: HostMenuValueOption = {
+		kind: 'value',
+		label: 'Show Usage Gizmo',
+		values: TOGGLE_VALUES,
+		getIndex: () => boolIndex(this.presenter.show_resource_usage_gizmo),
+		setIndex: index => { this.presenter.show_resource_usage_gizmo = boolFromIndex(index); },
+	};
+	private readonly rootPage: HostMenuPage;
+	private readonly remapPage: HostMenuPage;
+	private menuPage: HostMenuPage;
 	private readonly timeline = new HostRewindTimeline();
 	private readonly timelineFont = new Font({ variant: 'tiny' });
-	private options: readonly HostMenuOption[];
 
 	public constructor(
 		presenter: VideoPresenter,
@@ -380,48 +381,54 @@ export class HostOverlayMenu {
 		private readonly rewind: HostRewind,
 		private readonly execution: HostExecutionControl,
 		private readonly keyboardInteraction: HostKeyboardInteraction,
-		frontendOptions: readonly HostMenuValueOption[] = [],
+		frontendOptions: HostMenuFrontendOptions = { display: [], controls: [] },
 	) {
-		this.rootOptions.splice(this.rootOptions.length - 2, 0, ...frontendOptions);
 		this.presenter = presenter;
 		this.uiInput = new HostUiInput(input, presenter);
-		const remapOptions: HostMenuOption[] = new Array(
-			GAMEPAD_REMAP_CONTROLS.length + 3,
+		const rootOptions: HostMenuOption[] = [];
+		const displayOptions: HostMenuOption[] = [];
+		this.rootPage = { title: TITLE_TEXT, options: rootOptions, parent: null, selected: 0 };
+		const displayPage: HostMenuPage = { title: 'DISPLAY OPTIONS', options: displayOptions, parent: this.rootPage, selected: 0 };
+		const crtPage: HostMenuPage = { title: 'CRT OPTIONS', options: this.crtOptions, parent: displayPage, selected: 0 };
+		displayOptions.push(
+			{ kind: 'page', page: crtPage },
+			this.quantizeOption,
+			...frontendOptions.display,
+			this.fpsOption,
+			this.usageOption,
+			BACK_OPTION,
 		);
-		remapOptions[0] = this.remapGamepadOption;
-		for (let index = 0; index < GAMEPAD_REMAP_CONTROLS.length; index += 1) {
-			remapOptions[index + 1] = {
-				kind: 'remap',
-				control: GAMEPAD_REMAP_CONTROLS[index],
-			};
-		}
-		remapOptions[GAMEPAD_REMAP_CONTROLS.length + 1] = {
-			kind: 'reset-remap',
-			label: 'RESET CONTROLS',
-		};
-		remapOptions[GAMEPAD_REMAP_CONTROLS.length + 2] = {
-			kind: 'back',
-			label: 'BACK',
-		};
-		this.remapOptions = remapOptions;
-		this.options = this.rootOptions;
+		rootOptions.push(
+			{ kind: 'page', page: displayPage },
+			{ kind: 'gamepad', label: 'PLAYER 1 CONTROLS', playerIndex: 1 },
+			{ kind: 'gamepad', label: 'PLAYER 2 CONTROLS', playerIndex: 2 },
+			{ kind: 'gamepad', label: 'PLAYER 3 CONTROLS', playerIndex: 3 },
+			{ kind: 'gamepad', label: 'PLAYER 4 CONTROLS', playerIndex: 4 },
+			{
+				kind: 'value',
+				label: 'KEYBOARD',
+				values: PLAYER_VALUES,
+				getIndex: () => input.keyboardPlayerIndex - 1,
+				setIndex: index => { input.keyboardPlayerIndex = index + 1; },
+			},
+			...frontendOptions.controls,
+			{ kind: 'keyboard', label: 'ON-SCREEN KEYBOARD' },
+			{ kind: 'rewind', label: 'REWIND' },
+			{ kind: 'action', label: 'REBOOT CART', action: HostMenuInput.RebootCart },
+			{ kind: 'action', label: 'EXIT GAME', action: HostMenuInput.ExitGame },
+		);
+		const remapOptions: HostMenuOption[] = [{ kind: 'remap-gamepad', label: 'GAMEPAD' }];
+		for (const control of GAMEPAD_REMAP_CONTROLS) remapOptions.push({ kind: 'remap', control });
+		remapOptions.push({ kind: 'reset-remap', label: 'RESET CONTROLS' }, BACK_OPTION);
+		this.remapPage = { title: '', options: remapOptions, parent: this.rootPage, selected: 0 };
+		this.menuPage = this.rootPage;
 		const shortcuts = input.getGlobalShortcutRegistry();
 		execution.onWillExecute(() => this.dismiss(HostOverlayOutcome.Discard));
-		const menuShortcut = {
-			kind: 'short-hold' as const,
-			holdDurationMs: HOST_MENU_HOLD_MS,
-			onShortPress: this.requestToggleMenu,
-			onLongPress: this.requestOpenRewind,
-		};
 		for (let playerIndex = 1; playerIndex <= Input.PLAYERS_MAX; playerIndex += 1) {
-			shortcuts.registerControlShortcut(playerIndex, HOST_MENU_BUTTON, menuShortcut);
 			shortcuts.registerControlShortcut(playerIndex, HOST_ON_SCREEN_KEYBOARD_BUTTON,
 				{ kind: 'press', onPressed: this.requestToggleKeyboard }, ControlSource.Gamepad);
 		}
-		const optionCapacity = Math.max(
-			this.rootOptions.length,
-			this.remapOptions.length,
-		);
+		const optionCapacity = Math.max(rootOptions.length, displayOptions.length, this.crtOptions.length, remapOptions.length);
 		this.optionGlyphs = new Array(optionCapacity);
 		for (let index = 0; index < optionCapacity; index += 1) {
 			this.optionGlyphs[index] = { x: 0, y: 0, z: 922, items: '', item_start: 0, item_end: 0, font: null, color: COLOR_TEXT, has_background_color: false, background_color: 0xff000000, layer: LAYER_2D_IDE };
@@ -439,8 +446,7 @@ export class HostOverlayMenu {
 	}
 
 	public get executionMode(): HostMenuExecution {
-		return this.page === HostOverlayPage.Options || this.page === HostOverlayPage.GamepadRemap
-			? HostMenuExecution.Paused
+		return this.page === HostOverlayPage.Options ? HostMenuExecution.Paused
 			: this.page === HostOverlayPage.Rewind ? HostMenuExecution.Rewind : HostMenuExecution.Live;
 	}
 
@@ -453,6 +459,21 @@ export class HostOverlayMenu {
 	public readonly requestToggleMenu = (): void => { this.pendingRequest |= HostOverlayRequest.ToggleMenu; };
 	public readonly requestToggleKeyboard = (): void => { this.pendingRequest |= HostOverlayRequest.ToggleKeyboard; };
 	public readonly requestOpenRewind = (): void => { this.pendingRequest |= HostOverlayRequest.OpenRewind; };
+
+	/** For hosts that play games. Studio has its own controls, and only shares the on-screen keyboard. */
+	public bindMenuShortcuts(): void {
+		const shortcuts = this.input.getGlobalShortcutRegistry();
+		const menuShortcut = {
+			kind: 'short-hold' as const,
+			holdDurationMs: HOST_MENU_HOLD_MS,
+			onShortPress: this.requestToggleMenu,
+			onLongPress: this.requestOpenRewind,
+		};
+		for (let playerIndex = 1; playerIndex <= Input.PLAYERS_MAX; playerIndex += 1) {
+			shortcuts.registerControlShortcut(playerIndex, HOST_MENU_BUTTON, menuShortcut);
+		}
+		shortcuts.registerHostKey(HOST_MENU_KEY_CODE, this.requestToggleMenu);
+	}
 
 	public tickInput(): HostMenuInput {
 		const request = this.pendingRequest;
@@ -491,38 +512,34 @@ export class HostOverlayMenu {
 		}
 		const pointerActivated = this.tickPointerInput();
 		if (this.uiInput.buttonJustPressed(BUTTON_B)) {
-			if (this.page === HostOverlayPage.GamepadRemap) {
-				this.transitionTo(HostOverlayPage.Options);
-
+			const { parent } = this.menuPage;
+			if (parent !== null) {
+				this.showPage(parent);
 				return HostMenuInput.Active;
-			} else {
-				this.transitionTo(HostOverlayPage.Closed);
 			}
-
+			this.transitionTo(HostOverlayPage.Closed);
 			return HostMenuInput.Inactive;
 		}
 		if (pointerActivated) {
-			const result = this.activateSelected();
-
-			return result;
+			return this.activateSelected();
 		}
+		const page = this.menuPage;
 		if (this.uiInput.buttonRepeatEdge(BUTTON_UP)) {
-			this.selected = this.selected === 0 ? this.options.length - 1 : this.selected - 1;
+			page.selected = page.selected === 0 ? page.options.length - 1 : page.selected - 1;
 		}
 		if (this.uiInput.buttonRepeatEdge(BUTTON_DOWN)) {
-			this.selected = (this.selected + 1) % this.options.length;
+			page.selected = (page.selected + 1) % page.options.length;
 		}
-		if (this.uiInput.buttonRepeatEdge(BUTTON_LEFT)) {
+		// A change is one press: a held direction must not run through the values.
+		if (this.uiInput.buttonJustPressed(BUTTON_LEFT)) {
 			this.changeSelected(-1);
 		}
-		if (this.uiInput.buttonRepeatEdge(BUTTON_RIGHT)) {
+		if (this.uiInput.buttonJustPressed(BUTTON_RIGHT)) {
 			this.changeSelected(1);
 		}
-		const result = this.uiInput.buttonJustPressed(BUTTON_A)
+		return this.uiInput.buttonJustPressed(BUTTON_A)
 			? this.activateSelected()
 			: HostMenuInput.Active;
-
-		return result;
 	}
 
 	private tickTimelineInput(): HostMenuInput {
@@ -620,6 +637,7 @@ export class HostOverlayMenu {
 			return;
 		}
 		this.clearRenderCommands();
+		const page = this.menuPage;
 		const textWasDirty = this.dirtyText;
 		if (textWasDirty) {
 			this.rebuildText();
@@ -630,7 +648,7 @@ export class HostOverlayMenu {
 		if (textWasDirty || fontChanged) {
 			this.layoutFont = font;
 			this.optionTextWidth = 0;
-			for (let index = 0; index < this.options.length; index += 1) {
+			for (let index = 0; index < page.options.length; index += 1) {
 				this.optionTextWidth = Math.max(this.optionTextWidth, font.measure(this.lineText[index]));
 			}
 		}
@@ -640,14 +658,14 @@ export class HostOverlayMenu {
 		const titleGap = 4;
 		const topBezel = 2;
 		const bounds = presenter.visibleViewportBounds;
-		const visibleRows = Math.min(this.options.length,
+		const visibleRows = Math.min(page.options.length,
 			((bounds.bottom - bounds.top - titleHeight - titleGap - padding * 2 - topBezel) / lineHeight) | 0);
-		let firstRow = Math.min(this.optionFirstRow, this.options.length - visibleRows);
-		if (this.selected < firstRow) firstRow = this.selected;
-		else if (this.selected >= firstRow + visibleRows) firstRow = this.selected - visibleRows + 1;
+		let firstRow = Math.min(this.optionFirstRow, page.options.length - visibleRows);
+		if (page.selected < firstRow) firstRow = page.selected;
+		else if (page.selected >= firstRow + visibleRows) firstRow = page.selected - visibleRows + 1;
 		if (textWasDirty || fontChanged || firstRow !== this.optionFirstRow || visibleRows !== this.optionVisibleRows) {
-			const title = visibleRows === this.options.length ? this.titleText
-				: `${this.titleText} [${firstRow + 1}-${firstRow + visibleRows}/${this.options.length}]`;
+			const title = visibleRows === page.options.length ? page.title
+				: `${page.title} [${firstRow + 1}-${firstRow + visibleRows}/${page.options.length}]`;
 			this.titleGlyphs.items = title;
 			this.titleGlyphs.item_end = title.length;
 			this.titleTextWidth = font.measure(title);
@@ -680,7 +698,7 @@ export class HostOverlayMenu {
 		for (let row = 0; row < visibleRows; row += 1) {
 			const index = firstRow + row;
 			const y = boxTop + padding + row * lineHeight;
-			if (index === this.selected) {
+			if (index === page.selected) {
 				this.highlightRect.area.left = left;
 				this.highlightRect.area.top = y - 2;
 				this.highlightRect.area.right = left + boxWidth;
@@ -691,7 +709,7 @@ export class HostOverlayMenu {
 			line.font = font;
 			line.x = left + padding;
 			line.y = y;
-			line.color = index === this.selected ? COLOR_TEXT : COLOR_DIM;
+			line.color = index === page.selected ? COLOR_TEXT : COLOR_DIM;
 			this.queueCommand(Host2DKind.Glyphs, line);
 		}
 		this.publishRenderCommands();
@@ -793,8 +811,11 @@ export class HostOverlayMenu {
 	}
 
 	private changeSelected(direction: number): void {
-		const option = this.options[this.selected];
+		const option = this.menuPage.options[this.menuPage.selected];
 		switch (option.kind) {
+			case 'page':
+				if (direction > 0) this.openPage(option.page);
+				return;
 			case 'action':
 			case 'rewind':
 			case 'keyboard':
@@ -842,10 +863,9 @@ export class HostOverlayMenu {
 	}
 
 	private activateSelected(): HostMenuInput {
-		const option = this.options[this.selected];
+		const option = this.menuPage.options[this.menuPage.selected];
 		if (option.kind === 'rewind') {
 			if (!this.rewind.available) return HostMenuInput.Active;
-			this.rootSelection = this.selected;
 			this.transitionTo(HostOverlayPage.Rewind);
 			return HostMenuInput.Active;
 		}
@@ -858,7 +878,7 @@ export class HostOverlayMenu {
 			return option.action;
 		}
 		if (option.kind === 'back') {
-			this.transitionTo(HostOverlayPage.Options);
+			this.showPage(this.menuPage.parent!);
 			return HostMenuInput.Active;
 		}
 		if (option.kind === 'reset-remap') {
@@ -866,15 +886,25 @@ export class HostOverlayMenu {
 			this.dirtyText = true;
 			return HostMenuInput.Active;
 		}
-		if (option.kind === 'gamepad'
-			&& this.page === HostOverlayPage.Options) {
-			this.rootSelection = this.selected;
+		if (option.kind === 'gamepad') {
 			this.remapPlayerIndex = option.playerIndex;
-			this.transitionTo(HostOverlayPage.GamepadRemap);
+			this.remapPage.title = `PLAYER ${option.playerIndex} CONTROLS`;
+			this.openPage(this.remapPage);
 			return HostMenuInput.Active;
 		}
 		this.changeSelected(1);
 		return HostMenuInput.Active;
+	}
+
+	private openPage(page: HostMenuPage): void {
+		page.selected = 0;
+		this.showPage(page);
+	}
+
+	/** Changing page re-enters the menu, so a held button acts there only after its release. */
+	private showPage(page: HostMenuPage): void {
+		this.menuPage = page;
+		this.transitionTo(HostOverlayPage.Options);
 	}
 
 	/** Yield modal focus without accepting a branch or cancelling back to the present. */
@@ -897,7 +927,6 @@ export class HostOverlayMenu {
 				break;
 			case HostOverlayPage.Closed:
 			case HostOverlayPage.Options:
-			case HostOverlayPage.GamepadRemap:
 				break;
 		}
 		this.page = next;
@@ -914,21 +943,12 @@ export class HostOverlayMenu {
 		this.dirtyText = true;
 		switch (next) {
 			case HostOverlayPage.Closed:
-				this.rootSelection = 0;
-				this.selected = 0;
+				this.menuPage = this.rootPage;
+				this.rootPage.selected = 0;
 				break;
 			case HostOverlayPage.Options:
-				this.options = this.rootOptions;
-				this.selected = this.rootSelection;
-				this.titleText = TITLE_TEXT;
 				this.controllerPortRevision = this.input.controllerPortRevision;
 				break;
-			case HostOverlayPage.GamepadRemap: {
-				this.options = this.remapOptions;
-				this.selected = 0;
-				this.titleText = `PLAYER ${this.remapPlayerIndex} CONTROLS`;
-				break;
-			}
 			case HostOverlayPage.Keyboard:
 				this.keyboardInteraction.open();
 				break;
@@ -940,10 +960,14 @@ export class HostOverlayMenu {
 
 	private rebuildText(): void {
 		const remap = this.input.gamepadPortRemaps[this.remapPlayerIndex - 1];
-		for (let index = 0; index < this.options.length; index += 1) {
-			const option = this.options[index];
+		const { options } = this.menuPage;
+		for (let index = 0; index < options.length; index += 1) {
+			const option = options[index];
 			let line: string;
 			switch (option.kind) {
+				case 'page':
+					line = `${option.page.title}  >`;
+					break;
 				case 'action':
 				case 'rewind':
 				case 'keyboard':
@@ -995,9 +1019,7 @@ export class HostOverlayMenu {
 			return -1;
 		}
 		const index = this.optionFirstRow + (((y - this.optionHitRect.top) / this.optionLineHeight) | 0);
-		if (index !== this.selected) {
-			this.selected = index;
-		}
+		this.menuPage.selected = index;
 		return index;
 	}
 

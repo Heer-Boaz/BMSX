@@ -13,6 +13,7 @@ export const HOST_MENU_BUTTON: BGamepadButton = 'start';
 export const HOST_ON_SCREEN_KEYBOARD_BUTTON: BGamepadButton = 'x';
 export const HOST_MENU_HOLD_MS = 500;
 export const HOST_SUPERVISOR_KEY_CODE = 'ScrollLock';
+export const HOST_MENU_KEY_CODE = 'F10';
 
 export const enum ControlSource {
 	Keyboard = 1,
@@ -24,6 +25,11 @@ type KeyboardShortcutEntry = {
 	modifiers: KeyModifier;
 	handler: () => void;
 	latchKey: string;
+};
+
+type HostKeyEntry = {
+	code: string;
+	onPressed: () => void;
 };
 
 type PressControlShortcutBinding = {
@@ -62,6 +68,7 @@ type ControlShortcutSet = {
 export class GlobalShortcutRegistry {
 	private readonly keyboardShortcuts = new Map<number, KeyboardShortcutEntry[]>();
 	private readonly controlShortcuts = new Map<number, ControlShortcutSet>();
+	private readonly hostKeys: HostKeyEntry[] = [];
 	private readonly latch = new Map<string, number | null>();
 	private gamepadControlShortcutMask: number | null = null;
 
@@ -147,6 +154,12 @@ export class GlobalShortcutRegistry {
 		};
 	}
 
+	/** A key of the physical keyboard that belongs to the host: the guest never sees it. */
+	public registerHostKey(code: string, onPressed: () => void): void {
+		this.input.setKeyboardCapture(code, true);
+		this.hostKeys.push({ code, onPressed });
+	}
+
 	public registerControlShortcut(
 		playerIndex: number,
 		button: BGamepadButton,
@@ -194,6 +207,12 @@ export class GlobalShortcutRegistry {
 		if (shortcuts) this.pollControlShortcut(player, shortcuts);
 		const keyboardEntries = this.keyboardShortcuts.get(player.playerIndex);
 		const keyboard = player.inputHandlers['keyboard'];
+		if (keyboard) {
+			for (const hostKey of this.hostKeys) {
+				if (keyboard.physicalKeyJustPressed(hostKey.code)) hostKey.onPressed();
+				keyboard.consumePhysicalKey(hostKey.code);
+			}
+		}
 		if (keyboardEntries && keyboard) {
 			for (let i = 0; i < keyboardEntries.length; i++) {
 				const entry = keyboardEntries[i];

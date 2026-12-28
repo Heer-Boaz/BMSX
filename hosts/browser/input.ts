@@ -785,7 +785,8 @@ export class BrowserInputHub implements InputSource {
 		this.sink.disconnectInputDevice(id);
 	};
 
-	private shouldBlockBrowserShortcut(_event: KeyboardEvent): boolean {
-		return true;
+	/** Unless the host or Studio captures them, these stay the browser's own: reload, fullscreen, developer tools. */
+	private shouldBlockBrowserShortcut(event: KeyboardEvent): boolean {
+		return event.code !== 'F5' && event.code !== 'F11' && event.code !== 'F12';
 	}
 }

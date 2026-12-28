@@ -10,6 +10,7 @@ async function startBrowserPlayer(): Promise<void> {
 		const startup = await prepareBrowserStartup(BMSX_BROWSER_DEBUG);
 		const machine = createBrowserMachine(startup, media);
 		const { runtime, presenter, audioOutput, systemOutput, presentation, frameSession, hostOverlayMenu } = machine;
+		hostOverlayMenu.bindMenuShortcuts();
 		runtime.resetForSystemBoot();
 		runtime.boot();
 		systemOutput.flush(runtime, startup.logOutput);

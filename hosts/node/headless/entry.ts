@@ -22,6 +22,7 @@ async function main(): Promise<void> {
 	const [systemRom, cartridgeRom] = await Promise.all([fs.readFile(options.systemRomPath), fs.readFile(options.romPath)]);
 	const { clock, frames, stepped } = createHeadlessFrames(options.mode, options.frameIntervalMs, BMSX_BOOTROM_TARGET === 'cli');
 	const machine = createHeadlessMachine(systemRom, cartridgeRom, clock, true);
+	machine.hostOverlayMenu.bindMenuShortcuts();
 	bootHeadlessMachine(machine);
 	const frame: HeadlessFrame = currentTime => runHostFrame(machine.frameSession, machine.runtime, machine.presenter, machine.input,
 		machine.audioOutput, machine.systemOutput, machine.logOutput, machine.presentation, machine.hostOverlayMenu, currentTime);

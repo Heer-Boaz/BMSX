@@ -16,7 +16,7 @@ import { createBrowserBackend } from './backend';
 import type { HostAudioSink } from '../common/audio_output';
 import type { LogOutput } from '../common/log';
 import type { GPUBackend } from 'bmsx-machine/render/backend/backend';
-import type { HostMenuValueOption } from '../common/host_overlay_menu';
+import type { HostMenuFrontendOptions, HostMenuValueOption } from '../common/host_overlay_menu';
 import type {} from './input_trace_contract';
 
 const audioState: BootAudioState = {
@@ -38,7 +38,7 @@ export interface BrowserStartup {
 	controlView: BrowserOnscreenGamepadView | null;
 	videoBackend: GPUBackend;
 	logOutput: LogOutput;
-	menuOptions: readonly HostMenuValueOption[];
+	menuOptions: HostMenuFrontendOptions;
 }
 
 export type BrowserBootMedia = {
@@ -69,9 +69,9 @@ export async function prepareBrowserStartup(debug: boolean): Promise<BrowserStar
 	const controlView = onscreenGamepad
 		? new BrowserOnscreenGamepadView(gamescreen.ownerDocument, window, onscreenGamepad)
 		: null;
-	const menuOptions: HostMenuValueOption[] = [];
+	const controls: HostMenuValueOption[] = [];
 	if (onscreenGamepad) {
-		menuOptions.push({
+		controls.push({
 			kind: 'value', label: 'TOUCH CONTROL',
 			values: [{ label: 'D-PAD' }, { label: 'LEFT STICK' }],
 			getIndex: () => onscreenGamepad.directionalMode === 'dpad' ? 0 : 1,
@@ -80,12 +80,12 @@ export async function prepareBrowserStartup(debug: boolean): Promise<BrowserStar
 	}
 	const videoOutput = new BrowserVideoOutput(gamescreen, controlView, 'fit');
 	videoOutput.refreshLayout();
-	menuOptions.push({
+	const display: HostMenuValueOption[] = [{
 		kind: 'value', label: 'PICTURE',
 		values: [{ label: 'FIT' }, { label: 'OVERSCAN 5%' }],
 		getIndex: () => videoOutput.screenFit === 'fit' ? 0 : 1,
 		setIndex: index => videoOutput.setScreenFit(index === 0 ? 'fit' : 'overscan'),
-	});
+	}];
 	const frames = new BrowserFrameLoop(videoOutput);
 	const inputHub = new BrowserInputHub(
 		gamescreen,
@@ -120,7 +120,7 @@ export async function prepareBrowserStartup(debug: boolean): Promise<BrowserStar
 		controlView,
 		videoBackend,
 		logOutput: new ConsoleLogOutput(),
-		menuOptions,
+		menuOptions: { display, controls },
 	};
 }
 

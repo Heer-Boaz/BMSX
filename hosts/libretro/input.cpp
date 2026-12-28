@@ -40,6 +40,29 @@ constexpr u32 kHostShortcutModifier =
 constexpr u32 kKeyboardHostShortcutTargets = kTerminalShortcutMask
 	| kMenuShortcutMask;
 
+// The console mapping of the physical keyboard, as in cartlib's default for player 1.
+struct KeyboardPadBinding { InputControllerGamepadButtonBit button; u8 usage; };
+constexpr auto kKeyboardPadBindings = std::to_array<KeyboardPadBinding>({
+	{InputControllerGamepadButtonBit::A, hid_key_usage::X},
+	{InputControllerGamepadButtonBit::B, hid_key_usage::C},
+	{InputControllerGamepadButtonBit::X, hid_key_usage::Z},
+	{InputControllerGamepadButtonBit::Y, hid_key_usage::S},
+	{InputControllerGamepadButtonBit::LeftBumper, hid_key_usage::ShiftLeft},
+	{InputControllerGamepadButtonBit::RightBumper, hid_key_usage::ShiftRight},
+	{InputControllerGamepadButtonBit::LeftTrigger, hid_key_usage::ControlLeft},
+	{InputControllerGamepadButtonBit::RightTrigger, hid_key_usage::AltLeft},
+	{InputControllerGamepadButtonBit::Select, hid_key_usage::ControlRight},
+	{InputControllerGamepadButtonBit::Start, hid_key_usage::AltRight},
+	{InputControllerGamepadButtonBit::LeftStick, hid_key_usage::Q},
+	{InputControllerGamepadButtonBit::RightStick, hid_key_usage::E},
+	{InputControllerGamepadButtonBit::Up, hid_key_usage::ArrowUp},
+	{InputControllerGamepadButtonBit::Down, hid_key_usage::ArrowDown},
+	{InputControllerGamepadButtonBit::Left, hid_key_usage::ArrowLeft},
+	{InputControllerGamepadButtonBit::Right, hid_key_usage::ArrowRight},
+	{InputControllerGamepadButtonBit::Home, hid_key_usage::Escape},
+	{InputControllerGamepadButtonBit::Touchpad, hid_key_usage::Space},
+});
+
 constexpr std::array<i16, RETROK_LAST> makeRetroKeyHidUsages() {
 	std::array<i16, RETROK_LAST> usages{};
 	usages.fill(-1);
@@ -193,6 +216,10 @@ void LibretroInput::poll(
 	if ((keyboardShortcuts.routed_buttons & kMenuShortcutMask) == 0u) {
 		consumePhysicalKeyboardUsage(hid_key_usage::AltRight);
 	}
+	const bool menuKeyDown = keyUsagePressed(m_keyboard_usage_words, hid_key_usage::F10);
+	const bool menuKeyJustPressed = menuKeyDown && !m_menu_key_down;
+	m_menu_key_down = menuKeyDown;
+	consumePhysicalKeyboardUsage(hid_key_usage::F10);
 	u32 activeHostShortcuts = keyboardShortcuts.active_targets;
 	m_just_pressed_host_shortcuts = keyboardShortcuts.just_pressed_targets;
 	u32 shortPressedTargets = keyboardShortcuts.short_pressed_targets;
@@ -276,7 +303,7 @@ void LibretroInput::poll(
 		m_host_menu_shortcut_action = m_gamepad_hold_action;
 	} else if ((keyboardShortcuts.long_pressed_targets & kMenuShortcutMask) != 0u) {
 		m_host_menu_shortcut_action = HostMenuShortcutAction::Rewind;
-	} else if ((shortPressedTargets & kMenuShortcutMask) != 0u) {
+	} else if (menuKeyJustPressed || (shortPressedTargets & kMenuShortcutMask) != 0u) {
 		m_host_menu_shortcut_action = HostMenuShortcutAction::Menu;
 	} else {
 		m_host_menu_shortcut_action = HostMenuShortcutAction::None;
@@ -494,7 +521,7 @@ bool LibretroInput::hostShortcutJustPressed(
 
 void LibretroInput::sampleInputControllerSnapshot(
 		InputControllerSnapshot& snapshot,
-		InputControllerSampleContext) {
+		InputControllerSampleContext context) {
 	for (size_t word = 0u; word < snapshot.keyWords.size(); word += 1u) {
 		snapshot.keyWords[word] = m_routed_physical_keyboard_usage_words[word]
 			| m_polled_virtual_keyboard_usage_words[word];
@@ -505,6 +532,26 @@ void LibretroInput::sampleInputControllerSnapshot(
 	snapshot.pointerWheelQ16 = m_pointer_wheel_q16;
 	snapshot.rumbleSupportMask = m_rumble_support_mask;
 	snapshot.pads = m_gamepads;
+	// The supervisor's terminal always types on the keyboard.
+	if (context != InputControllerSampleContext::Supervisor && m_keyboard_player != 0u) {
+		writeKeyboardPadPlay(snapshot, snapshot.pads[m_keyboard_player]);
+	}
+}
+
+// The physical keys play a pad through the console mapping; only typed keys remain keyboard input.
+void LibretroInput::writeKeyboardPadPlay(InputControllerSnapshot& snapshot, InputControllerPadSnapshot& pad) const {
+	snapshot.keyWords = m_polled_virtual_keyboard_usage_words;
+	u32 buttons = 0u;
+	for (const auto& binding : kKeyboardPadBindings) {
+		if (keyUsagePressed(m_routed_physical_keyboard_usage_words, binding.usage)) buttons |= 1u << static_cast<u32>(binding.button);
+	}
+	pad.buttons |= buttons;
+	if ((buttons & (1u << static_cast<u32>(InputControllerGamepadButtonBit::LeftTrigger))) != 0u) {
+		pad.axesQ16[static_cast<size_t>(InputControllerGamepadAxis::LeftTrigger)] = static_cast<u32>(FIX16_ONE);
+	}
+	if ((buttons & (1u << static_cast<u32>(InputControllerGamepadButtonBit::RightTrigger))) != 0u) {
+		pad.axesQ16[static_cast<size_t>(InputControllerGamepadAxis::RightTrigger)] = static_cast<u32>(FIX16_ONE);
+	}
 }
 
 void LibretroInput::installRumbleInterface(
@@ -660,6 +707,7 @@ void LibretroInput::reset() {
 	m_host_supervisor_request_high = false;
 	m_gamepad_shortcuts.fill({});
 	m_keyboard_shortcuts = {};
+	m_menu_key_down = false;
 	m_gamepad_host_shortcut_targets = HOST_GAMEPAD_SHORTCUT_TARGETS;
 	m_just_pressed_host_shortcuts = 0u;
 	m_host_menu_shortcut_action = HostMenuShortcutAction::None;

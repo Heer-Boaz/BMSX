@@ -31,11 +31,16 @@ async function waitForPicture(screen: Locator, wanted: 'red' | 'blue') {
 	assert.fail(`the player did not show ${wanted}; the centre was ${seen}`);
 }
 
-test('the browser player shows the cart picture and passes a held key to the cart', async t => {
+test('the browser player shows the cart picture, passes a held key to the cart and leaves the browser its own keys', async t => {
 	const template = await readFile('dist/player.debug.template.html', 'utf8');
 	const page = await openBrowserTestPage(t);
 	const errors: string[] = [];
 	page.on('pageerror', error => errors.push(error.message));
+	// Registered before the player's own listeners; read after they ran.
+	await page.addInitScript(() => {
+		const blocked: Record<string, boolean> = (window as any).blockedKeys = {};
+		window.addEventListener('keydown', event => { setTimeout(() => { blocked[event.code] = event.defaultPrevented; }); }, true);
+	});
 
 	await page.route('http://localhost/player/**', async route => {
 		const name = new URL(route.request().url()).pathname.slice('/player/'.length);
@@ -51,5 +56,9 @@ test('the browser player shows the cart picture and passes a held key to the car
 	await waitForPicture(screen, 'red');
 	await page.keyboard.up('KeyA');
 	await waitForPicture(screen, 'blue');
+	// F10 is the player's menu; fullscreen and the developer tools belong to the browser.
+	for (const key of ['F11', 'F12', 'F10']) await page.keyboard.press(key);
+	await page.waitForFunction(() => 'F10' in (window as any).blockedKeys);
+	assert.deepEqual(await page.evaluate(() => (window as any).blockedKeys), { KeyA: true, F11: false, F12: false, F10: true });
 	assert.deepEqual(errors, []);
 });

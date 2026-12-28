@@ -47,13 +47,18 @@ class HostOverlayMenu {
 		Keyboard,
 		Rewind,
 	};
+	enum class MenuPage : u8 {
+		Root,
+		Display,
+		Crt,
+	};
 public:
 	enum class Outcome { Cancel, Accept, Discard, Retain };
 	HostOverlayMenu(LibretroInput& input, HostKeyboardInteraction& keyboard);
-	HostMenuInput tickInput(Runtime& runtime, LibretroInput& input, VideoPresenter& presenter, HostRewind& rewind, f64 currentTimeMs);
-	void resetInputState(LibretroInput& input, HostRewind& rewind);
-	void dismiss(LibretroInput& input, HostRewind& rewind, Outcome outcome = Outcome::Retain);
-	void openRewind(LibretroInput& input, HostRewind& rewind);
+	HostMenuInput tickInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind, f64 currentTimeMs);
+	void resetInputState(HostRewind& rewind);
+	void dismiss(HostRewind& rewind, Outcome outcome = Outcome::Retain);
+	void openRewind(HostRewind& rewind);
 	void queueRenderCommands(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind);
 	bool queueFrameOverlayCommands(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind, f64 hostFps);
 	bool livePresentationRequired(const VideoPresenter& presenter) const;
@@ -62,22 +67,27 @@ public:
 	HostMenuExecution executionMode() const;
 
 private:
-	static constexpr i32 OptionCount = 15;
+	static constexpr size_t MenuPageCount = 3;
+	static constexpr size_t OptionCapacity = 9;
 	static constexpr i32 UsageBarCount = 3;
 	static constexpr size_t CommandCapacity = 128;
 
 	void clearRenderCommands(VideoPresenter& presenter);
 	void publishRenderCommands(VideoPresenter& presenter);
 	void queueCommand(Host2DKind kind, Host2DRef ref);
-	void transitionTo(Page next, LibretroInput& input, HostRewind& rewind, Outcome outcome = Outcome::Cancel);
-	HostMenuInput tickTimelineInput(Runtime& runtime, LibretroInput& input, HostRewind& rewind);
-	HostMenuInput handleInput(Runtime& runtime, LibretroInput& input, VideoPresenter& presenter, HostRewind& rewind);
-	void changeSelected(VideoPresenter& presenter, i32 direction);
-	HostMenuInput activateSelected(LibretroInput& input, VideoPresenter& presenter, HostRewind& rewind);
+	void transitionTo(Page next, HostRewind& rewind, Outcome outcome = Outcome::Cancel);
+	HostMenuInput tickTimelineInput(Runtime& runtime, HostRewind& rewind);
+	HostMenuInput handleInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind);
+	void changeSelected(VideoPresenter& presenter, HostRewind& rewind, i32 direction);
+	static MenuPage parentPage(MenuPage page) { return page == MenuPage::Crt ? MenuPage::Display : MenuPage::Root; }
+	void openPage(MenuPage page, HostRewind& rewind);
+	void showPage(MenuPage page, HostRewind& rewind);
+	HostMenuInput activateSelected(VideoPresenter& presenter, HostRewind& rewind);
 	void rebuildText(VideoPresenter& presenter);
 	void layoutUsageGizmo(const RectBounds& bounds);
 	bool tickPointerInput();
 	i32 selectPointerTargetAt(i32 x, i32 y);
+	LibretroInput& m_input;
 	HostUiInput uiInput;
 
 	HostRewindTimeline timeline;
@@ -85,9 +95,10 @@ private:
 	Page m_page = Page::Closed;
 	HostKeyboardInteraction& m_keyboard;
 	bool m_showFps = false;
-	i32 m_selected = 0;
+	MenuPage m_menuPage = MenuPage::Root;
+	std::array<i32, MenuPageCount> m_selected{};
 	bool m_dirtyText = true;
-	std::array<std::string, OptionCount> m_lineText;
+	std::array<std::string, OptionCapacity> m_lineText;
 	RectRenderSubmission m_panelRect;
 	RectRenderSubmission m_highlightRect;
 	GlyphRenderSubmission m_titleGlyphs;
@@ -100,7 +111,7 @@ private:
 	std::array<GlyphRenderSubmission, UsageBarCount> m_usageLabels;
 	std::array<GlyphRenderSubmission, UsageBarCount> m_usagePercents;
 	std::array<i32, UsageBarCount> m_usagePercentCode;
-	std::array<GlyphRenderSubmission, OptionCount> m_optionGlyphs;
+	std::array<GlyphRenderSubmission, OptionCapacity> m_optionGlyphs;
 	std::array<Host2DKind, CommandCapacity> m_commandKinds;
 	std::array<Host2DRef, CommandCapacity> m_commandRefs;
 	RectBounds m_optionHitRect;

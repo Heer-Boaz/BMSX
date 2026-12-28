@@ -1,7 +1,13 @@
 import { getPressedState, Input, makeButtonState } from './manager';
 import { inputBindingId, type ButtonState, type KeyboardButtonId, type KeyboardInputHandler, type KeyOrButtonId2ButtonState } from './models';
 import type { HostClock } from '../clock';
-import { INPUT_CONTROLLER_KEY_WORD_COUNT } from 'bmsx-machine/machine/devices/input/contracts';
+import {
+	INPUT_CONTROLLER_KEY_WORD_COUNT,
+	InputControllerGamepadAxis,
+	InputControllerGamepadButtonBit,
+	type InputControllerPadSnapshot,
+} from 'bmsx-machine/machine/devices/input/contracts';
+import { FIX16_ONE } from 'bmsx-machine/machine/common/numeric';
 import { HID_MODIFIER_FIRST_USAGE, HID_MODIFIER_MASK_ALT, HID_MODIFIER_MASK_CONTROL, HID_MODIFIER_MASK_SHIFT, hidKeyUsageForCode } from './hid_keys';
 import { KeyInputSource, KeyModifier } from './text';
 
@@ -131,6 +137,10 @@ export class KeyboardInput implements KeyboardInputHandler {
 		return this.polledPhysicalKeyStates[code]?.pressed === true;
 	}
 
+	public physicalKeyJustPressed(code: string): boolean {
+		return this.polledPhysicalKeyStates[code]?.justpressed === true;
+	}
+
 	/** Consumes a merged editor key, including both physical and virtual contributions. */
 	public consumeKey(code: string): void {
 		const state = this.polledKeyStates[code];
@@ -174,8 +184,20 @@ export class KeyboardInput implements KeyboardInputHandler {
 
 	public writeInputControllerKeyWords(keyWords: Uint32Array): void {
 		for (let i = 0; i < INPUT_CONTROLLER_KEY_WORD_COUNT; i += 1) {
-			keyWords[i] = (keyWords[i] | this.routedPhysicalKeyUsageWords[i] | this.routedVirtualKeyUsageWords[i]) >>> 0;
+			keyWords[i] = (this.routedPhysicalKeyUsageWords[i] | this.routedVirtualKeyUsageWords[i]) >>> 0;
 		}
+	}
+
+	/** The physical keys play a pad through the console mapping; only typed keys remain keyboard input. */
+	public writeInputControllerPadPlay(keyWords: Uint32Array, pad: InputControllerPadSnapshot): void {
+		keyWords.set(this.routedVirtualKeyUsageWords);
+		let buttons = 0;
+		for (const { usage, mask } of Input.KEYBOARD_PAD_BINDINGS) {
+			if ((this.routedPhysicalKeyUsageWords[usage >>> 5] & (1 << (usage & 31))) !== 0) buttons |= mask;
+		}
+		pad.buttons = (pad.buttons | buttons) >>> 0;
+		if ((buttons & (1 << InputControllerGamepadButtonBit.LeftTrigger)) !== 0) pad.axesQ16[InputControllerGamepadAxis.LeftTrigger] = FIX16_ONE;
+		if ((buttons & (1 << InputControllerGamepadButtonBit.RightTrigger)) !== 0) pad.axesQ16[InputControllerGamepadAxis.RightTrigger] = FIX16_ONE;
 	}
 
 	public pollInput(): void {

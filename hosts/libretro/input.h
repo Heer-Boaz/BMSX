@@ -55,6 +55,8 @@ public:
 	u64 physicalOrdinaryPressGeneration() const { return m_ordinary_press_generation; }
 	u8 routedPhysicalModifierMask() const { return static_cast<u8>(m_routed_physical_keyboard_usage_words[hid_key_usage::ModifierFirstUsage >> 5] & 0xffu); }
 	bool physicalKeyboardUsagePressed(u8 usage) const;
+	u8 keyboardPlayer() const { return m_keyboard_player; }
+	void setKeyboardPlayer(u8 player) { m_keyboard_player = player; }
 	void consumePhysicalKeyboardUsage(u8 usage);
 	bool gamepadButtonPressed(
 		u8 deviceSlot,
@@ -104,6 +106,7 @@ public:
 		f64 intensity) override;
 
 private:
+	void writeKeyboardPadPlay(InputControllerSnapshot& snapshot, InputControllerPadSnapshot& pad) const;
 	bool setRumbleStrength(unsigned port, u16 strength);
 
 	bmsx_supervisor_request_line_t m_supervisor_request_line;
@@ -147,6 +150,10 @@ private:
 		m_gamepad_shortcuts{};
 	BmsxHostShortcutState m_keyboard_shortcuts{};
 	u32 m_gamepad_host_shortcut_targets = 0u;
+	bool m_menu_key_down = false;
+	// The player that the physical keyboard plays in the guest. Player 1 owns the console's keyboard;
+	// for another player the keys drive that player's pad. Host controls keep reading the keyboard itself.
+	u8 m_keyboard_player = 0u;
 	u32 m_just_pressed_host_shortcuts = 0u;
 	HostMenuShortcutAction m_host_menu_shortcut_action = HostMenuShortcutAction::None;
 	HostMenuShortcutAction m_gamepad_hold_action = HostMenuShortcutAction::Rewind;

@@ -8,12 +8,11 @@ import type { BrowserBootMedia, BrowserStartup } from './boot';
 import { BrowserOnscreenKeyboard } from './onscreen_keyboard';
 import { BrowserHostControls } from './host_controls';
 import { BROWSER_KEYBOARD_PAGES } from './onscreen_keyboard_layout';
-import { bindBrowserFullscreenShortcut } from './fullscreen';
 
 declare const BMSX_BROWSER_DEBUG: boolean;
 
 /** The machine with the host services the browser host runs it with: overlay menu, on-screen
- * keyboard, host controls and the fullscreen shortcut bound to the page. */
+ * keyboard and host controls bound to the page. */
 export function createBrowserMachine(startup: BrowserStartup, media: BrowserBootMedia) {
 	const { input, browserInput, logOutput } = startup;
 	const machine = createPresentedMachine(media.systemRom, media.cartridgeRom, startup.machineModel, input, startup.videoOutput, startup.videoBackend, true);
@@ -26,7 +25,6 @@ export function createBrowserMachine(startup: BrowserStartup, media: BrowserBoot
 	browserInput.setOnscreenKeyboard(new BrowserOnscreenKeyboard(document, keyboardModel, () => hostOverlayMenu.dismiss(HostOverlayOutcome.Cancel)));
 	browserInput.setForegroundPointerCapture(keyboardInteraction.capturesPointer);
 	browserInput.setHostControls(new BrowserHostControls(document, hostOverlayMenu.requestToggleKeyboard, hostOverlayMenu.requestToggleMenu));
-	bindBrowserFullscreenShortcut(input, execution, logOutput);
 	if (!BMSX_BROWSER_DEBUG) {
 		window.addEventListener('beforeunload', event => {
 			event.preventDefault();

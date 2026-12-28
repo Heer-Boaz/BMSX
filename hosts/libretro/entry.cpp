@@ -860,7 +860,7 @@ static void unload_content() {
 	const bool wasLoaded = g_content != nullptr;
 	if (wasLoaded) {
 		g_input->reset();
-		g_overlay_menu->resetInputState(*g_input, *g_rewind);
+		g_overlay_menu->resetInputState(*g_rewind);
 		g_presentation->clearPresentation();
 	}
 	g_rewind.reset();
@@ -1262,7 +1262,7 @@ void retro_run(void) {
 		}
 		const bool recordRewind = read_toggle_option(kOptionRewindRecording, "Rewind Recording");
 		if (!recordRewind && g_overlay_menu->executionMode() == bmsx::HostMenuExecution::Rewind)
-			g_overlay_menu->resetInputState(*g_input, *g_rewind);
+			g_overlay_menu->resetInputState(*g_rewind);
 		g_rewind->setRecordingEnabled(recordRewind);
 		g_input->setGamepadHoldAction(read_gamepad_hold_action());
 		const bool new_crt = read_crt_postprocessing_enabled();
@@ -1555,7 +1555,7 @@ static bool RETRO_CALLCONV load_rewind_recording(const void* data, size_t size, 
 	const std::span<const bmsx::u8> bytes(static_cast<const bmsx::u8*>(data), size);
 	if (size < stateBytes || !unserialize_state(bytes.first(stateBytes))) return false;
 	if (!g_rewind->playRecording(bmsx::readLE32Array(bytes.subspan(stateBytes)))) return false;
-	if (review) g_overlay_menu->openRewind(*g_input, *g_rewind);
+	if (review) g_overlay_menu->openRewind(*g_rewind);
 	return true;
 }
 

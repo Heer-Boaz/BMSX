@@ -283,7 +283,11 @@ Native host builds require SDL2 and provide the SDL video, audio, and input path
   holding it for 500 ms opens rewind, when recording is enabled, without first
   opening the menu. Release
   leaves rewind open; a fresh Start accepts, and the east action button cancels.
-  Right Ctrl+Right Alt has the same short/hold behavior on a physical keyboard.
+  Right Ctrl+Right Alt has the same short/hold behavior on a physical keyboard,
+  and F10 opens or closes the menu directly.
+- The menu's KEYBOARD option chooses the player that the physical keyboard plays.
+  For players 2-4 the keys drive that player's pad; the menu keys and shortcuts
+  keep working.
 - Select+L opens or closes the BIOS supervisor terminal. A partial chord
   remains normal gameplay; once both buttons are held, the host consumes both
   until they are fully released. The core receives a dedicated supervisor line,

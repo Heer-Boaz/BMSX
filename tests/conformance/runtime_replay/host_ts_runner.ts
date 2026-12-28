@@ -18,6 +18,8 @@ import { HeadlessInputHub } from 'bmsx-hosts/node/headless/input';
 import { OffscreenVideoOutput } from 'bmsx-hosts/common/offscreen_video_output';
 import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
+import { createInputControllerSnapshot, InputControllerGamepadAxis, InputControllerGamepadButtonBit, InputControllerSampleContext } from 'bmsx-machine/machine/devices/input/contracts';
+import { FIX16_ONE } from 'bmsx-machine/machine/common/numeric';
 import { IO_APU_ACTIVE_MASK, IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from 'bmsx-spec/bmsx/io';
 import { HistoryMode } from 'bmsx-machine/machine/runtime/history/history';
 import { observeReplay } from './observation';
@@ -63,6 +65,7 @@ async function main(): Promise<void> {
 	const keyboardView = new HostOnScreenKeyboard(presenter, keyboardModel);
 	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, keyboardView);
 	const menu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction);
+	menu.bindMenuShortcuts();
 	const history = runtime.history;
 	const frame = async () => {
 		const publishedSequence = presenter.gameFrameSequence;
@@ -163,10 +166,10 @@ async function main(): Promise<void> {
 		assert.deepEqual(observeReplay(runtime), pausedState, 'quick menu holds the machine boundary');
 		assert.equal(audioFrames, pausedAudio, 'quick menu does not consume queued guest audio');
 		assert.equal(vramCaptures, pausedCaptures, 'quick menu does not service history checkpoints');
-		execution.setPauseReason(HostPauseReason.Fullscreen, true);
+		execution.setPauseReason(HostPauseReason.HostSuspended, true);
 		await press('b');
 		assert.equal(puller, null, 'closing the menu retains an independent host mute');
-		execution.setPauseReason(HostPauseReason.Fullscreen, false);
+		execution.setPauseReason(HostPauseReason.HostSuspended, false);
 		await frame();
 		await settle();
 		assert.notEqual(puller, null, 'live audio reconnects after all pause owners release it');
@@ -193,6 +196,72 @@ async function main(): Promise<void> {
 	await tapKeys('ControlRight', 'AltRight');
 	await tapKeys('Backspace');
 	assert.equal(menu.executionMode, HostMenuExecution.Live, 'Backspace closes the options page');
+	const guestInput = createInputControllerSnapshot();
+	const menuKeyId = pressId++;
+	input.inputButton('keyboard:0', 'F10', true, 1, clock.now() + 1, menuKeyId);
+	for (let count = 0; count < 6; count += 1) {
+		await frame();
+		assert.equal(menu.executionMode, HostMenuExecution.Paused, 'F10 opens the menu once, however long it is held');
+		input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext.Normal);
+		assert.ok(guestInput.keyWords.every(word => word === 0), 'the guest never sees the menu key');
+	}
+	input.inputButton('keyboard:0', 'F10', false, 0, clock.now() + 1, menuKeyId);
+	await frame();
+	assert.equal(menu.executionMode, HostMenuExecution.Paused);
+
+	// Submenus: right enters, the cancel button returns one page at a time.
+	await press('right'); snapshot('display-options');
+	await press('right'); snapshot('crt-options');
+	await press('down');
+	const crtNoise = presenter.enable_noise;
+	await press('right');
+	assert.equal(presenter.enable_noise, !crtNoise, 'the CRT options have their own page under the display options');
+	await press('left');
+	assert.equal(presenter.enable_noise, crtNoise);
+	await press('b'); await press('b');
+	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'cancel returns to the root page');
+	snapshot('options');
+
+	// A pad that moves to another player while it holds the direction must not move back by itself.
+	const firstPad = input.getPlayerInput(1).inputHandlers.gamepad;
+	input.connectInputDevice({ id: 'gamepad:1', kind: 'gamepad', gamepadIndex: 1, label: 'SECOND PAD', vibrationInitialization: null, supportsVibration: false, setVibration() {} });
+	await press('down');
+	const portRevision = input.controllerPortRevision;
+	const heldId = pressId++;
+	input.inputButton('gamepad:0', 'right', true, 1, clock.now() + 1, heldId);
+	for (let count = 0; count < 40; count += 1) await frame();
+	input.inputButton('gamepad:0', 'right', false, 0, clock.now() + 1, heldId);
+	await frame();
+	assert.equal(input.controllerPortRevision, portRevision + 1, 'a held direction changes the player device once');
+	assert.equal(input.getPlayerInput(2).inputHandlers.gamepad, firstPad);
+	await press('left');
+	assert.equal(input.getPlayerInput(1).inputHandlers.gamepad, firstPad, 'the next press changes it again');
+
+	// The keyboard can play for player 3, who has no pad, while the host keeps its keys.
+	for (let count = 0; count < 4; count += 1) await press('down');
+	await press('right'); await press('right');
+	await tapKeys('F10');
+	assert.equal(menu.executionMode, HostMenuExecution.Live, 'F10 closes the menu');
+	const playerKeysId = pressId++;
+	for (const key of ['KeyX', 'ControlLeft']) input.inputButton('keyboard:0', key, true, 1, clock.now() + 1, playerKeysId);
+	await frame();
+	input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext.Normal);
+	assert.ok(guestInput.keyWords.every(word => word === 0), 'keys that play a pad are not keyboard input');
+	assert.deepEqual(guestInput.pads.map(pad => pad.buttons),
+		[0, 0, (1 << InputControllerGamepadButtonBit.A) | (1 << InputControllerGamepadButtonBit.LeftTrigger), 0]);
+	assert.equal(guestInput.pads[2].axesQ16[InputControllerGamepadAxis.LeftTrigger], FIX16_ONE);
+	input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext.Supervisor);
+	assert.ok(guestInput.keyWords.some(word => word !== 0), 'the supervisor always types on the keyboard');
+	assert.equal(guestInput.pads[2].buttons, 0);
+	for (const key of ['KeyX', 'ControlLeft']) input.inputButton('keyboard:0', key, false, 0, clock.now() + 1, playerKeysId);
+	await frame();
+	await tapKeys('F10');
+	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'the keyboard of another player still opens the menu');
+	for (let count = 0; count < 5; count += 1) await press('down');
+	await press('left'); await press('left');
+	await tapKeys('F10');
+	assert.equal(menu.executionMode, HostMenuExecution.Live);
+	input.disconnectInputDevice('gamepad:1');
 	await assertOptionsPause();
 	for (let count = 0; count < 75 && runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK) === 0; count += 1) await frame();
 	assert.equal(runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK), 1 << 4);
@@ -210,6 +279,7 @@ async function main(): Promise<void> {
 	snapshot('live');
 	await press('select', 'x');
 	assert.equal(menu.executionMode, HostMenuExecution.Live, 'keyboard is a live host view');
+	snapshot('keyboard');
 	await holdMenuChord();
 	await holdMenuChord();
 	await press('a');
@@ -276,12 +346,12 @@ async function main(): Promise<void> {
 	const playbackAudio = audioFrames;
 	audible = false;
 	execution.setPauseReason(HostPauseReason.Requested, true);
-	execution.setPauseReason(HostPauseReason.Fullscreen, true);
+	execution.setPauseReason(HostPauseReason.HostSuspended, true);
 	input.inputButton('gamepad:0', 'x', true, 1, clock.now() + 1, pressId++);
 	for (let index = 0; index < 3; index += 1) await frame();
 	assert.ok(rewind.playing && !execution.userPaused && execution.paused, 'Play releases user pause, not independent host reasons');
 	assert.equal(runtime.machine.scheduler.currentNowCycles(), oldest);
-	execution.setPauseReason(HostPauseReason.Fullscreen, false);
+	execution.setPauseReason(HostPauseReason.HostSuspended, false);
 	for (let index = 0; index < 21; index += 1) await frame();
 	assert.equal(rewind.playing, true, 'held preview starts replay only once');
 	const replayedCycles = runtime.machine.scheduler.currentNowCycles() - oldest;

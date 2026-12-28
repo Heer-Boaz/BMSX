@@ -3,10 +3,9 @@ import type { HostAudioOutput } from './audio_output';
 export const enum HostPauseReason {
 	Requested = 1 << 0,
 	VibrationInitialization = 1 << 1,
-	Fullscreen = 1 << 2,
-	AwaitingLaunch = 1 << 3,
-	Workbench = 1 << 4,
-	HostSuspended = 1 << 5,
+	AwaitingLaunch = 1 << 2,
+	Workbench = 1 << 3,
+	HostSuspended = 1 << 4,
 }
 
 export const enum HostExecutionIntent {
