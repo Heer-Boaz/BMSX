@@ -1,7 +1,4 @@
-import {
-	GX_GPU_COMMAND_DRAW_POLYGON, GX_GPU_COMMAND_DRAW_LINE, GX_GPU_COMMAND_DRAW_POLYLINE,
-	GX_GPU_COMMAND_DRAW_RECTANGLE, type GxGpuPacket,
-} from './gpu_packet';
+import { GX_GPU_COMMAND_DRAW_RECTANGLE, type GxGpuPacket } from './gpu_packet';
 export { GX_GPU_COMMAND_DRAW_POLYGON, GX_GPU_COMMAND_DRAW_LINE, GX_GPU_COMMAND_DRAW_POLYLINE, GX_GPU_COMMAND_DRAW_RECTANGLE, GX_GPU_COMMAND_FILL_RECTANGLE, GX_GPU_COMMAND_COPY_VRAM_TO_VRAM, GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM, GX_GPU_COMMAND_READ_VRAM_TO_CPU, GX_GPU_SKIPPED_LINE_NONE } from './gpu_packet';
 import {
 	GX_GPU_TRANSFER_MAX_HEIGHT,
@@ -59,11 +56,7 @@ export type GxGpuCommandBufferView = {
 	readonly commandDrawingOffsetWord: ArrayLike<number>;
 	readonly commandMaskBitModeWord: ArrayLike<number>;
 	readonly commandSkippedLineParity: ArrayLike<number>;
-	readonly commandDrawIndex: ArrayLike<number>;
-	readonly drawVertexCount: ArrayLike<number>;
-	readonly drawPositionStride: ArrayLike<number>;
-	readonly drawColorStride: ArrayLike<number>;
-	readonly drawRectangleSize: ArrayLike<number>;
+	readonly commandRectangleSize: ArrayLike<number>;
 	readonly words: Uint32Array;
 	readonly wordBytes: Uint8Array;
 	readonly wordHalves: Uint16Array;
@@ -78,7 +71,7 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 	}
 
 	public serial = 0;
-	// Command and word counts describe the live suffix; draw indices stay absolute.
+	// Command and word counts describe the live suffix.
 	public commandHead = 0;
 	public commandCount = 0;
 	public get commandEnd(): number { return this.commandHead + this.commandCount; }
@@ -86,7 +79,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 	public wordHead = 0;
 	public wordCount = 0;
 	public get wordEnd(): number { return this.wordHead + this.wordCount; }
-	public drawCount = 0;
 	public readonly commandKind = new Uint8Array(GX_GPU_COMMAND_CAPACITY);
 	public readonly commandOpcode = new Uint8Array(GX_GPU_COMMAND_CAPACITY);
 	public readonly commandWordStart = new Uint32Array(GX_GPU_COMMAND_CAPACITY);
@@ -99,12 +91,7 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 	public readonly commandDrawingOffsetWord = new Uint32Array(GX_GPU_COMMAND_CAPACITY);
 	public readonly commandMaskBitModeWord = new Uint32Array(GX_GPU_COMMAND_CAPACITY);
 	public readonly commandSkippedLineParity = new Uint8Array(GX_GPU_COMMAND_CAPACITY);
-	// A dense layout record refers to the raw command span, not another packet.
-	public readonly commandDrawIndex = new Uint16Array(GX_GPU_COMMAND_CAPACITY);
-	public readonly drawVertexCount = new Uint32Array(GX_GPU_COMMAND_CAPACITY);
-	public readonly drawPositionStride = new Uint8Array(GX_GPU_COMMAND_CAPACITY);
-	public readonly drawColorStride = new Uint8Array(GX_GPU_COMMAND_CAPACITY);
-	public readonly drawRectangleSize = new Uint32Array(GX_GPU_COMMAND_CAPACITY);
+	public readonly commandRectangleSize = new Uint32Array(GX_GPU_COMMAND_CAPACITY);
 	public readonly words = new Uint32Array(GX_GPU_COMMAND_WORD_CAPACITY);
 	public readonly wordBytes = new Uint8Array(this.words.buffer);
 	public readonly wordHalves = new Uint16Array(this.words.buffer);
@@ -116,7 +103,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		this.presentCommandCount = 0;
 		this.wordHead = 0;
 		this.wordCount = 0;
-		this.drawCount = 0;
 	}
 
 	public captureState(): GxGpuCommandBufferState {
@@ -162,8 +148,12 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		this.commandMaskBitModeWord.set(state.commandMaskBitModeWord, 0);
 		this.commandSkippedLineParity.set(state.commandSkippedLineParity, 0);
 		this.words.set(state.words, 0);
-		this.drawCount = 0;
-		for (let index = 0; index < this.commandCount; index += 1) this.appendDrawLayout(index);
+		for (let index = 0; index < this.commandCount; ++index) {
+			if (this.commandKind[index] === GX_GPU_COMMAND_DRAW_RECTANGLE) {
+				this.commandRectangleSize[index] = gxGpuRectangleSize(this.commandOpcode[index],
+					this.words[this.commandWordStart[index] + this.commandWordCount[index] - 1]);
+			}
+		}
 	}
 
 	public retireCommandsPreservingVram(retiredCommands: number): void {
@@ -180,7 +170,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		// The browser backends consume the command bytes before returning.
 		if (this.commandCount !== 0) return;
 		this.commandHead = 0;
-		this.drawCount = 0;
 		if (this.wordCount === 0) this.wordHead = 0;
 		this.publishRevision();
 	}
@@ -211,37 +200,7 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		this.commandDrawingOffsetWord[index] = state.drawingOffsetWord;
 		this.commandMaskBitModeWord[index] = state.maskBitModeWord;
 		this.commandSkippedLineParity[index] = state.skippedLineParity;
-		this.commandDrawIndex[index] = this.drawCount;
-		if (packet.kind >= GX_GPU_COMMAND_DRAW_POLYGON && packet.kind <= GX_GPU_COMMAND_DRAW_RECTANGLE) {
-			const draw = this.drawCount++;
-			this.drawVertexCount[draw] = packet.vertexCount;
-			this.drawPositionStride[draw] = packet.positionStride;
-			this.drawColorStride[draw] = packet.colorStride;
-			this.drawRectangleSize[draw] = packet.rectangleSize;
-		}
+		if (packet.kind === GX_GPU_COMMAND_DRAW_RECTANGLE) this.commandRectangleSize[index] = packet.rectangleSize;
 		this.commandCount += 1;
-	}
-
-	private appendDrawLayout(index: number): void {
-		this.commandDrawIndex[index] = this.drawCount;
-		const kind = this.commandKind[index];
-		if (kind < GX_GPU_COMMAND_DRAW_POLYGON || kind > GX_GPU_COMMAND_DRAW_RECTANGLE) return;
-		const opcode = this.commandOpcode[index];
-		const gouraud = (opcode >>> 4) & 1;
-		let stride = 1;
-		let vertices = 1;
-		if (kind === GX_GPU_COMMAND_DRAW_POLYGON) {
-			stride += ((opcode >>> 2) & 1) + gouraud;
-			vertices = 3 + ((opcode >>> 3) & 1);
-		} else if (kind === GX_GPU_COMMAND_DRAW_LINE || kind === GX_GPU_COMMAND_DRAW_POLYLINE) {
-			stride += gouraud;
-			vertices = kind === GX_GPU_COMMAND_DRAW_LINE ? 2 : 1 + (((this.commandWordCount[index] - 2) / stride) | 0);
-		}
-		const record = this.drawCount++;
-		this.drawVertexCount[record] = vertices;
-		this.drawPositionStride[record] = stride;
-		this.drawColorStride[record] = kind !== GX_GPU_COMMAND_DRAW_RECTANGLE && gouraud !== 0 ? stride : 0;
-		this.drawRectangleSize[record] = kind === GX_GPU_COMMAND_DRAW_RECTANGLE
-			? gxGpuRectangleSize(opcode, this.words[this.commandWordStart[index] + this.commandWordCount[index] - 1]) : 0;
 	}
 }

@@ -175,7 +175,7 @@ void drawTriangle(GxGpuSoftwareState& software, const GxGpuCommandStorage& comma
 
 void drawGxGpuSoftwarePolygon(GxGpuSoftwareState& software, const GxGpuCommandStorage& commands, size_t index) {
 	const u32 start = commands.commandWordStart[index];
-	const u32 record = commands.commandDrawIndex[index];
+	const auto& command = GX_GPU_GP0_COMMANDS[commands.commandOpcode[index]];
 	const u32 color = commands.words[start] & 0xffffffu;
 	const u32 state = gxGpuBlockState(commands.commandOpcode[index], commands.commandDrawModeWord[index],
 		commands.commandMaskBitModeWord[index], true, color);
@@ -184,14 +184,14 @@ void drawGxGpuSoftwarePolygon(GxGpuSoftwareState& software, const GxGpuCommandSt
 	const i32 dx = gxGpuSigned11(offset);
 	const i32 dy = gxGpuDrawingOffsetY(offset);
 	const auto vertex = [&](u32 i) {
-		const u32 position = start + i * commands.drawPositionStride[record];
+		const u32 position = start + i * command.positionStride;
 		const u32 xy = commands.words[position + 1];
-		return Vertex{dx + gxGpuSigned11(xy), dy + gxGpuVertexY(xy), commands.words[start + i * commands.drawColorStride[record]],
+		return Vertex{dx + gxGpuSigned11(xy), dy + gxGpuVertexY(xy), commands.words[start + i * command.colorStride],
 			(state & GX_BLOCK_TEXTURE) ? commands.words[position + 2] : 0u};
 	};
 	const Vertex a = vertex(0), b = vertex(1), c = vertex(2);
 	drawTriangle(software, commands, index, state, a, b, c);
-	if (commands.drawVertexCount[record] == 4u) drawTriangle(software, commands, index, state, c, b, vertex(3));
+	if (command.vertexCount == 4u) drawTriangle(software, commands, index, state, c, b, vertex(3));
 }
 
 } // namespace bmsx

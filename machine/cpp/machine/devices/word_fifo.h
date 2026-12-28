@@ -75,10 +75,12 @@ public:
 	// Distinct FIFOs; count fits the available source words and target space.
 	template <size_t TargetCapacity>
 	void transferWords(WordFifo<TargetCapacity>& target, size_t count) {
-		const size_t writeIndex = (target.m_readIndex + target.m_wordCount) & (TargetCapacity - 1u);
-		const size_t first = std::min(count, TargetCapacity - writeIndex);
-		readWords(target.m_words.data() + writeIndex, first);
-		readWords(target.m_words.data(), count - first);
+		const size_t writeIndex = target.m_readIndex + target.m_wordCount;
+		for (size_t i = 0u; i < count; ++i) {
+			target.m_words[(writeIndex + i) & (TargetCapacity - 1u)] = m_words[(m_readIndex + i) & (Capacity - 1u)];
+		}
+		m_readIndex = (m_readIndex + count) & (Capacity - 1u);
+		m_wordCount -= count;
 		target.m_wordCount += count;
 	}
 

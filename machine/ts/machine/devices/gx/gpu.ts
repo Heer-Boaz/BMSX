@@ -1,5 +1,9 @@
-import { Gp0StreamCursor, Gp0WordAdmission, GX_GPU_GP0_INGRESS_COMMAND, GX_GPU_GP0_INGRESS_IMAGE_PAYLOAD, gp0CommandWordCountForOpcode, gxGpuGp0OpcodeIsNop } from './gp0_stream';
-import { GxGpuPacket, type GxGpuDrawState, GX_GPU_COMMAND_READ_VRAM_TO_CPU, GX_GPU_DRAW_MODE_MASK, GX_GPU_MASK_BIT_MODE_MASK } from './gpu_packet';
+import { Gp0StreamCursor, GX_GPU_GP0_INGRESS_COMMAND, GX_GPU_GP0_INGRESS_FIXED, GX_GPU_GP0_INGRESS_IMAGE_PAYLOAD } from './gp0_stream';
+import {
+	GxGpuPacket, type GxGpuDrawState, GX_GPU_GP0_COMMANDS,
+	GX_GPU_COMMAND_READ_VRAM_TO_CPU, GX_GPU_DRAW_MODE_MASK, GX_GPU_MASK_BIT_MODE_MASK,
+	GX_GPU_TEXTURE_WINDOW_MASK, GX_GPU_DRAWING_AREA_MASK, GX_GPU_DRAWING_OFFSET_MASK,
+} from './gpu_packet';
 export { type GxGpuDrawState, GX_GPU_DRAW_MODE_MASK, GX_GPU_TEXTURE_WINDOW_MASK, GX_GPU_DRAWING_AREA_MASK, GX_GPU_DRAWING_OFFSET_MASK, GX_GPU_MASK_BIT_MODE_MASK } from './gpu_packet';
 import { DmaEndpoint } from '../dma/endpoints';
 import type { CPU } from '../../cpu/cpu';
@@ -27,15 +31,9 @@ import type { IrqController } from '../irq/controller';
 import { WordFifo } from '../word_fifo';
 import type { GxGpuDeviceOutput } from './device_output';
 import {
-	GX_GPU_DRAW_MODE_DRAW_TO_DISPLAYED_FIELD,
-	GX_GPU_DRAW_MODE_TEXTURE_PAGE_Y_HIGH,
-	gxGpuTransferHeight,
-	gxGpuTransferWidth,
-} from 'bmsx-spec/gx/gp0';
-import {
 	GX_GPU_COMMAND_DRAIN_THRESHOLD,
 	GX_GPU_COMMAND_DRAW_LINE,
-	GX_GPU_COMMAND_DRAW_POLYGON,
+	GX_GPU_COMMAND_DRAW_RECTANGLE,
 	GX_GPU_COMMAND_DRAW_POLYLINE,
 	GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM,
 	GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD,
@@ -55,9 +53,11 @@ import {
 } from './gpu_readback';
 import {
 	GX_GPU_COMMAND_RUN_AHEAD_CYCLES,
-	gxGpuPacketTicks, prepareGpuPacket,
+	gxGpuPacketTicks,
 } from './gpu_command_timing';
 import {
+	GX_GPU_DRAW_MODE_DRAW_TO_DISPLAYED_FIELD,
+	GX_GPU_DRAW_MODE_TEXTURE_PAGE_Y_HIGH,
 	GX_GPU_DMA_DIRECTION_CPU_TO_GP0,
 	GX_GPU_DMA_DIRECTION_FIFO,
 	GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU,
@@ -72,10 +72,12 @@ import {
 	GX_GPU_GP0_MASK_BIT,
 	GX_GPU_GP0_OPCODE_SHIFT,
 	GX_GPU_GP0_RENDER_GOURAUD_BIT,
-	GX_GPU_GP0_RENDER_TEXTURE_BIT,
 	GX_GPU_GP0_TEXTURE_WINDOW,
-	GX_GPU_GP0_VRAM_TO_CPU_FIRST,
-	GX_GPU_GP0_VRAM_TO_CPU_LAST,
+	gxGpuPolygonDrawModeWord,
+	gxGpuRectangleSize,
+	gxGpuTextureAttribute,
+	gxGpuTransferHeight,
+	gxGpuTransferWidth,
 } from 'bmsx-spec/gx/gp0';
 import {
 	GX_GPU_DISPLAY_MODE_MASK,
@@ -324,11 +326,6 @@ export class GxGpu {
 	private readonly readback: GxGpuReadbackPort;
 	private readonly pcrtc: GxGpuPcrtc;
 	private readonly executionPacket = new GxGpuPacket();
-	private readonly projectedDrawState: GxGpuDrawState = {
-		drawModeWord: 0, vramYAddressExtensionWord: 0, textureWindowWord: 0,
-		drawingAreaTopLeftWord: 0, drawingAreaBottomRightWord: 0, drawingOffsetWord: 0,
-		maskBitModeWord: 0, skippedLineParity: GX_GPU_SKIPPED_LINE_NONE,
-	};
 
 	private gp0Fifo = new WordFifo(GX_GPU_COMMAND_FIFO_WORD_CAPACITY);
 	private gp0DmaIngress = new WordFifo(GX_GPU_DMA_INGRESS_WORD_CAPACITY);
@@ -1061,7 +1058,7 @@ export class GxGpu {
 		} else if (this.gp0CommandTargetWordCount !== 0 && this.gp0Fifo.empty()) {
 			// The decoder has already admitted this packet. With no older word
 			// queued, the port feeds the packet latch directly.
-			this.gp0Ingress.advance(this.gp0Word);
+			this.gp0Ingress.advancePayload(this.gp0Word);
 			this.executionPacket.words[this.gp0CommandWordCount++] = this.gp0Word;
 			if (this.gp0CommandWordCount !== this.gp0CommandTargetWordCount) return;
 			this.executeGp0Command(nowCycles);
@@ -1087,20 +1084,18 @@ export class GxGpu {
 		this.gp0ResumeCycle = this.gp0Fifo.empty() && this.gp0DmaIngress.empty() ? -1 : this.scheduler.currentNowCycles();
 	}
 
-	private acceptGp0Word(word: number): Gp0WordAdmission {
-		const phase = this.gp0Ingress.phase;
-		const opcode = word >>> GX_GPU_GP0_OPCODE_SHIFT;
-		if (phase === GX_GPU_GP0_INGRESS_COMMAND) {
-			if (gxGpuGp0OpcodeIsNop(opcode)) {
-				return Gp0WordAdmission.Filtered;
-			}
-		}
-		if (this.gp0Fifo.full()) {
-			return Gp0WordAdmission.Blocked;
+	private acceptGp0Word(word: number): boolean {
+		if (this.gp0Ingress.phase === GX_GPU_GP0_INGRESS_COMMAND) {
+			const command = GX_GPU_GP0_COMMANDS[word >>> GX_GPU_GP0_OPCODE_SHIFT];
+			if (command.filtered) return true;
+			if (this.gp0Fifo.full()) return false;
+			this.gp0Ingress.begin(command);
+		} else {
+			if (this.gp0Fifo.full()) return false;
+			this.gp0Ingress.advancePayload(word);
 		}
 		this.gp0Fifo.writeWord(word);
-		this.gp0Ingress.advance(word);
-		return Gp0WordAdmission.Queued;
+		return true;
 	}
 
 	// A CPU-only FIFO drain cannot change DMA capacity. A buffered DMA
@@ -1117,26 +1112,28 @@ export class GxGpu {
 
 	private consumeDmaIngress(nowCycles: number, directImageWords: number): void {
 		if (directImageWords !== 0) {
-			this.gp0Ingress.skipPayloadWords(directImageWords);
+			this.gp0Ingress.consumePayloadWords(directImageWords);
 			this.commitImageLoadWords(directImageWords, nowCycles);
 		}
 		while (true) {
 			this.consumeGp0Fifo(nowCycles);
 			let ingressAdvanced = false;
 			while (!this.gp0DmaIngress.empty()) {
-				if (this.gp0Ingress.phase === GX_GPU_GP0_INGRESS_IMAGE_PAYLOAD) {
+				const phase = this.gp0Ingress.phase;
+				if (phase === GX_GPU_GP0_INGRESS_FIXED || phase === GX_GPU_GP0_INGRESS_IMAGE_PAYLOAD) {
 					// An empty, runnable execution FIFO consumes payload at this same
 					// edge. Keep the counted stream, without copying through each slot.
-					const consumingImage = this.gp0Fifo.empty() && this.gp0ImageLoadWordsRemaining !== 0
+					const consumingImage = phase === GX_GPU_GP0_INGRESS_IMAGE_PAYLOAD
+						&& this.gp0Fifo.empty() && this.gp0ImageLoadWordsRemaining !== 0
 						&& this.readback.state.phase === GX_GPU_READBACK_IDLE;
 					const words = Math.min(this.gp0DmaIngress.count(),
 						consumingImage ? this.gp0ImageLoadWordsRemaining : this.gp0Fifo.free(), this.gp0Ingress.wordsRemaining);
 					if (words === 0) break;
-					this.gp0Ingress.skipPayloadWords(words);
+					this.gp0Ingress.consumePayloadWords(words);
 					if (consumingImage) this.consumeImageLoadWords(this.gp0DmaIngress, words, nowCycles);
 					else this.gp0DmaIngress.transferWords(this.gp0Fifo, words);
 				} else {
-					if (this.acceptGp0Word(this.gp0DmaIngress.peek()) === Gp0WordAdmission.Blocked) break;
+					if (!this.acceptGp0Word(this.gp0DmaIngress.peek())) break;
 					this.gp0DmaIngress.pop();
 				}
 				ingressAdvanced = true;
@@ -1179,10 +1176,9 @@ export class GxGpu {
 			}
 			if (this.gp0CommandTargetWordCount === 0) {
 				if (this.commandBufferDrainRequired()) return;
-				const opcode = this.gp0Fifo.peek() >>> GX_GPU_GP0_OPCODE_SHIFT;
-				if (!this.admitGp0Command(nowCycles, opcode === GX_GPU_GP0_IRQ_REQUEST
-					|| (opcode >= GX_GPU_GP0_VRAM_TO_CPU_FIRST && opcode <= GX_GPU_GP0_VRAM_TO_CPU_LAST))) return;
-				this.gp0CommandTargetWordCount = gp0CommandWordCountForOpcode(opcode);
+				const command = GX_GPU_GP0_COMMANDS[this.gp0Fifo.peek() >>> GX_GPU_GP0_OPCODE_SHIFT];
+				if (!this.admitGp0Command(nowCycles, command.barrier)) return;
+				this.gp0CommandTargetWordCount = command.wordCount;
 			}
 			while (this.gp0CommandWordCount < this.gp0CommandTargetWordCount && !this.gp0Fifo.empty()) {
 				this.executionPacket.words[this.gp0CommandWordCount] = this.gp0Fifo.pop();
@@ -1197,49 +1193,57 @@ export class GxGpu {
 
 	private executeGp0Command(nowCycles: number): void {
 		const packet = this.executionPacket;
-		this.copyDrawState(this.projectedDrawState);
-		prepareGpuPacket(packet, this.gp0CommandWordCount, this.projectedDrawState);
-		const opcode = packet.opcode;
+		const word = packet.words[0];
+		const opcode = word >>> GX_GPU_GP0_OPCODE_SHIFT;
+		const command = GX_GPU_GP0_COMMANDS[opcode];
 		this.gp0CommandWordCount = this.gp0CommandTargetWordCount = 0;
-		switch (opcode) {
-			case GX_GPU_GP0_IRQ_REQUEST:
-				if ((this.statusWord & GX_GPU_STATUS_INTERRUPT_REQUEST) === 0) {
-					this.statusWord = (this.statusWord | GX_GPU_STATUS_INTERRUPT_REQUEST) >>> 0;
-					this.irq.raise(IRQ_GPU);
-				}
-				this.chargeCommand(packet.ticks, Math.max(this.busyUntilCycle, nowCycles));
-				break;
-			case GX_GPU_GP0_DRAW_MODE:
-				this.writeDrawModeWord(packet.controlWord);
-				this.chargeCommand(packet.ticks, Math.max(this.busyUntilCycle, nowCycles));
-				break;
-			case GX_GPU_GP0_TEXTURE_WINDOW:
-				this.textureWindowWord = packet.controlWord;
-				this.chargeCommand(packet.ticks, Math.max(this.busyUntilCycle, nowCycles));
-				break;
-			case GX_GPU_GP0_DRAWING_AREA_TOP_LEFT:
-				this.drawingAreaTopLeftWord = packet.controlWord;
-				this.chargeCommand(packet.ticks, Math.max(this.busyUntilCycle, nowCycles));
-				break;
-			case GX_GPU_GP0_DRAWING_AREA_BOTTOM_RIGHT:
-				this.drawingAreaBottomRightWord = packet.controlWord;
-				this.chargeCommand(packet.ticks, Math.max(this.busyUntilCycle, nowCycles));
-				break;
-			case GX_GPU_GP0_DRAWING_OFFSET:
-				this.drawingOffsetWord = packet.controlWord;
-				this.chargeCommand(packet.ticks, Math.max(this.busyUntilCycle, nowCycles));
-				break;
-			case GX_GPU_GP0_MASK_BIT:
-				this.writeMaskBitModeWord(packet.controlWord);
-				this.chargeCommand(packet.ticks, Math.max(this.busyUntilCycle, nowCycles));
-				break;
-			default:
-				if (packet.kind === GX_GPU_COMMAND_DRAW_POLYGON && (opcode & GX_GPU_GP0_RENDER_TEXTURE_BIT) !== 0) this.writeDrawModeWord(packet.drawState.drawModeWord);
-				if (packet.kind === GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM) this.beginImageLoadToVram(packet);
-				else if (packet.kind === GX_GPU_COMMAND_DRAW_POLYLINE) this.beginPolylinePayload(packet, nowCycles);
-				else if (packet.kind !== 0) this.emitPreparedGp0Command(packet, nowCycles);
-				else this.chargeCommand(packet.ticks, Math.max(this.busyUntilCycle, nowCycles));
-				break;
+
+		if (command.kind === 0) {
+			switch (opcode) {
+				case GX_GPU_GP0_IRQ_REQUEST:
+					if ((this.statusWord & GX_GPU_STATUS_INTERRUPT_REQUEST) === 0) {
+						this.statusWord = (this.statusWord | GX_GPU_STATUS_INTERRUPT_REQUEST) >>> 0;
+						this.irq.raise(IRQ_GPU);
+					}
+					break;
+				case GX_GPU_GP0_DRAW_MODE:
+					this.writeDrawModeWord(word);
+					break;
+				case GX_GPU_GP0_TEXTURE_WINDOW:
+					this.textureWindowWord = word & GX_GPU_TEXTURE_WINDOW_MASK;
+					break;
+				case GX_GPU_GP0_DRAWING_AREA_TOP_LEFT:
+					this.drawingAreaTopLeftWord = word & GX_GPU_DRAWING_AREA_MASK;
+					break;
+				case GX_GPU_GP0_DRAWING_AREA_BOTTOM_RIGHT:
+					this.drawingAreaBottomRightWord = word & GX_GPU_DRAWING_AREA_MASK;
+					break;
+				case GX_GPU_GP0_DRAWING_OFFSET:
+					this.drawingOffsetWord = word & GX_GPU_DRAWING_OFFSET_MASK;
+					break;
+				case GX_GPU_GP0_MASK_BIT:
+					this.writeMaskBitModeWord(word);
+					break;
+			}
+			this.chargeCommand(1, Math.max(this.busyUntilCycle, nowCycles));
+			return;
+		}
+
+		packet.kind = command.kind;
+		packet.opcode = opcode;
+		packet.wordCount = command.wordCount;
+		if (command.kind === GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM) {
+			this.beginImageLoadToVram(packet);
+			return;
+		}
+		if (command.texturePageWord !== 0) {
+			this.writeDrawModeWord(gxGpuPolygonDrawModeWord(this.drawModeWord, gxGpuTextureAttribute(packet.words[command.texturePageWord])));
+		}
+		this.emitGp0Command(nowCycles);
+		if (command.kind === GX_GPU_COMMAND_DRAW_POLYLINE) {
+			this.gp0PolylineOpcode = opcode;
+			this.gp0PolylineColorWord = packet.words[command.colorStride];
+			this.gp0PolylinePositionWord = packet.words[command.wordCount - 1];
 		}
 	}
 
@@ -1606,11 +1610,7 @@ export class GxGpu {
 	private finishImageLoadToVram(nowCycles: number): void {
 		const commandStartCycle = Math.max(this.busyUntilCycle, nowCycles);
 		this.pushImageLoadCommand(this.gp0ImageLoadCommandWordCount, commandStartCycle);
-		this.chargeCommand(
-			gxGpuPacketTicks(GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM, this.gp0ImageLoadCommandOpcode, this.commandBuffer.words,
-				this.gp0ImageLoadCommandWordStart, 0, 1, 0, this.executionPacket.drawState),
-			commandStartCycle,
-		);
+		this.chargeCommand(1, commandStartCycle);
 		this.clearImageLoadState();
 	}
 
@@ -1684,45 +1684,35 @@ export class GxGpu {
 	}
 
 	private consumeGp0PolylinePayloadWord(word: number, nowCycles: number): void {
-		if ((this.gp0PolylineOpcode & GX_GPU_GP0_RENDER_GOURAUD_BIT) !== 0) {
-			if (this.gp0PolylinePayloadPhase === 0) {
-				this.gp0PolylineNextColorWord = word;
-				this.gp0PolylinePayloadPhase = 1;
-				return;
-			}
-			this.executionPacket.words[0] = this.gp0PolylineColorWord;
-			this.executionPacket.words[1] = this.gp0PolylinePositionWord;
-			this.executionPacket.words[2] = this.gp0PolylineNextColorWord;
-			this.executionPacket.words[3] = word;
-			this.emitFixedGp0Command(GX_GPU_COMMAND_DRAW_LINE, this.gp0PolylineOpcode, 4, nowCycles);
-			this.gp0PolylineColorWord = this.gp0PolylineNextColorWord;
-			this.gp0PolylinePositionWord = word;
-			this.gp0PolylineNextColorWord = 0;
-			this.gp0PolylinePayloadPhase = 0;
+		const shaded = (this.gp0PolylineOpcode & GX_GPU_GP0_RENDER_GOURAUD_BIT) !== 0;
+		if (shaded && this.gp0PolylinePayloadPhase === 0) {
+			this.gp0PolylineNextColorWord = word;
+			this.gp0PolylinePayloadPhase = 1;
 			return;
 		}
-		this.executionPacket.words[0] = this.gp0PolylineColorWord;
-		this.executionPacket.words[1] = this.gp0PolylinePositionWord;
-		this.executionPacket.words[2] = word;
-		this.emitFixedGp0Command(GX_GPU_COMMAND_DRAW_LINE, this.gp0PolylineOpcode, 3, nowCycles);
+		const packet = this.executionPacket;
+		packet.kind = GX_GPU_COMMAND_DRAW_LINE;
+		packet.opcode = this.gp0PolylineOpcode;
+		packet.wordCount = GX_GPU_GP0_COMMANDS[packet.opcode].wordCount;
+		packet.words[0] = this.gp0PolylineColorWord;
+		packet.words[1] = this.gp0PolylinePositionWord;
+		if (shaded) packet.words[2] = this.gp0PolylineNextColorWord;
+		packet.words[packet.wordCount - 1] = word;
+		this.emitGp0Command(nowCycles);
+		if (shaded) {
+			this.gp0PolylineColorWord = this.gp0PolylineNextColorWord;
+			this.gp0PolylineNextColorWord = 0;
+			this.gp0PolylinePayloadPhase = 0;
+		}
 		this.gp0PolylinePositionWord = word;
 	}
 
-	private beginPolylinePayload(packet: GxGpuPacket, nowCycles: number): void {
-		this.emitPreparedGp0Command(packet, nowCycles);
-		this.gp0PolylineOpcode = packet.opcode;
-		this.gp0PolylinePayloadPhase = 0;
-		if ((packet.opcode & GX_GPU_GP0_RENDER_GOURAUD_BIT) !== 0) {
-			this.gp0PolylineColorWord = packet.words[2];
-			this.gp0PolylinePositionWord = packet.words[3];
-		} else {
-			this.gp0PolylineColorWord = packet.words[0];
-			this.gp0PolylinePositionWord = packet.words[2];
+	private emitGp0Command(nowCycles: number): void {
+		const packet = this.executionPacket;
+		this.copyDrawState(packet.drawState);
+		if (packet.kind === GX_GPU_COMMAND_DRAW_RECTANGLE) {
+			packet.rectangleSize = gxGpuRectangleSize(packet.opcode, packet.words[packet.wordCount - 1]);
 		}
-		this.gp0PolylineNextColorWord = 0;
-	}
-
-	private emitPreparedGp0Command(packet: GxGpuPacket, nowCycles: number): void {
 		const commandStartCycle = Math.max(this.busyUntilCycle, nowCycles);
 		if (packet.kind === GX_GPU_COMMAND_READ_VRAM_TO_CPU) {
 			this.readback.activate(packet.words[1], packet.words[2], packet.drawState.vramYAddressExtensionWord);
@@ -1734,13 +1724,7 @@ export class GxGpu {
 			this.operationObserver.emitted(packet.kind, packet.opcode, packet.drawState,
 				commandStartCycle, packet.words, 0, packet.wordCount);
 		}
-		this.chargeCommand(packet.ticks, commandStartCycle);
-	}
-
-	private emitFixedGp0Command(kind: number, opcode: number, commandWordCount: number, nowCycles: number): void {
-		this.copyDrawState(this.projectedDrawState);
-		prepareGpuPacket(this.executionPacket, commandWordCount, this.projectedDrawState, kind, opcode);
-		this.emitPreparedGp0Command(this.executionPacket, nowCycles);
+		this.chargeCommand(gxGpuPacketTicks(packet), commandStartCycle);
 	}
 
 	private beginImageLoadToVram(packet: GxGpuPacket): void {

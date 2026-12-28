@@ -86,76 +86,64 @@ void drawGxGpuSoftwareLine(GxGpuSoftwareState& software, const GxGpuCommandStora
 		| (gxGpuCommandSemiTransparencyEnabled(opcode) ? (1u + gxGpuDrawModeTransparencyMode(drawMode)) << 3u : 0u)];
 	const u16 mask = gxGpuMaskBitSetWhileDrawing(maskWord) ? 0x8000u : 0u;
 	const i32 skip = commandBuffer.commandSkippedLineParity[commandIndex] * pitch;
-	const u32 record = commandBuffer.commandDrawIndex[commandIndex];
-	const u32 positionStride = commandBuffer.drawPositionStride[record];
-	const u32 colorStride = commandBuffer.drawColorStride[record];
+	const auto& command = GX_GPU_GP0_COMMANDS[opcode];
 	const u32 offset = commandBuffer.commandDrawingOffsetWord[commandIndex];
 	const i32 dx = gxGpuSigned11(offset);
 	const i32 dy = gxGpuDrawingOffsetY(offset);
 	const u32* words = commandBuffer.words.data() + commandBuffer.commandWordStart[commandIndex];
-	u32 color = words[0];
-	i32 x = dx + gxGpuSigned11(words[1]);
-	i32 y = dy + gxGpuVertexY(words[1]);
-	for (u32 vertex = 1; vertex < commandBuffer.drawVertexCount[record]; ++vertex) {
-		const u32 xy = words[1 + vertex * positionStride];
-		i32 x0 = x, y0 = y;
-		u32 color0 = color;
-		x = dx + gxGpuSigned11(xy);
-		y = dy + gxGpuVertexY(xy);
-		color = words[vertex * colorStride];
-		const i32 width = std::abs(x - x0);
-		const i32 height = std::abs(y - y0);
-		if (width >= GX_GPU_MAX_PRIMITIVE_WIDTH || height >= GX_GPU_MAX_PRIMITIVE_HEIGHT) continue;
+	const u32 xy0 = words[1], xy1 = words[1 + command.positionStride];
+	i32 x0 = dx + gxGpuSigned11(xy0), y0 = dy + gxGpuVertexY(xy0);
+	i32 x1 = dx + gxGpuSigned11(xy1), y1 = dy + gxGpuVertexY(xy1);
+	u32 color0 = words[0], color1 = words[command.colorStride];
+	const i32 width = std::abs(x1 - x0), height = std::abs(y1 - y0);
+	if (width >= GX_GPU_MAX_PRIMITIVE_WIDTH || height >= GX_GPU_MAX_PRIMITIVE_HEIGHT) return;
 
-		// At most one signed-11 window intersects a legal primitive. Order
-		// non-point segments as DrawLine does, including vertical gradients.
-		i32 x1 = x, y1 = y;
-		u32 color1 = color;
-		const i32 steps = std::max(width, height);
-		if (x0 >= x1 && steps != 0) {
-			std::swap(x0, x1);
-			std::swap(y0, y1);
-			std::swap(color0, color1);
-		}
-		const i32 shiftX = gxGpuTriangleRasterShift(x0, x1, x1);
-		const i32 shiftY = gxGpuTriangleRasterShift(y0, y1, y1);
-		x0 += shiftX;
-		x1 += shiftX;
-		y0 += shiftY;
-		y1 += shiftY;
-		const i32 left = std::max(x0, areaLeft);
-		const i32 top = std::max(std::min(y0, y1), areaTop);
-		const i32 right = std::min(x1, areaRight);
-		const i32 bottom = std::min(std::max(y0, y1), areaBottom);
-		if (left > right || top > bottom) continue;
-
-		// Minor-axis crossings at step i = (bias + i * errorStep) / period.
-		// Y wins an exact tie, X holds. Invert that same rule at each clip edge.
-		const bool xMajor = width > height;
-		const i32 minor = std::min(width, height);
-		const i32 errorStep = 2 * minor;
-		const i32 period = 2 * steps;
-		const i32 bias = xMajor ? steps : steps - 1;
-		const i32 yFirst = y1 < y0 ? y0 - bottom : top - y0;
-		const i32 yLast = y1 < y0 ? y0 - top : bottom - y0;
-		i32 first = xMajor ? left - x0 : yFirst;
-		i32 last = xMajor ? right - x0 : yLast;
-		const i32 minorFirst = xMajor ? yFirst : left - x0;
-		const i32 minorLast = xMajor ? yLast : right - x0;
-		if (minorFirst != 0) first = std::max(first, 1 + (minorFirst * period - bias - 1) / errorStep);
-		if (minorLast < minor) last = std::min(last, ((minorLast + 1) * period - bias - 1) / errorStep);
-		if (first > last) continue;
-
-		const i32 total = bias + first * errorStep;
-		const i32 crossings = first == 0 ? 0 : total / period;
-		const i32 rowStep = y1 < y0 ? -pitch : pitch;
-		const i32 majorStep = xMajor ? 1 : rowStep;
-		const i32 minorStep = xMajor ? rowStep : 1;
-		const i32 address = x0 + y0 * pitch + first * majorStep + crossings * minorStep;
-		software.textureCache.invalidate(left, top, right + 1, bottom + 1, ext);
-		draw(software, mask, skip, color0, color1, steps, first, last, address, majorStep, minorStep,
-			total - crossings * period, errorStep);
+	// At most one signed-11 window intersects a legal primitive. Order
+	// non-point segments as DrawLine does, including vertical gradients.
+	const i32 steps = std::max(width, height);
+	if (x0 >= x1 && steps != 0) {
+		std::swap(x0, x1);
+		std::swap(y0, y1);
+		std::swap(color0, color1);
 	}
+	const i32 shiftX = gxGpuTriangleRasterShift(x0, x1, x1);
+	const i32 shiftY = gxGpuTriangleRasterShift(y0, y1, y1);
+	x0 += shiftX;
+	x1 += shiftX;
+	y0 += shiftY;
+	y1 += shiftY;
+	const i32 left = std::max(x0, areaLeft);
+	const i32 top = std::max(std::min(y0, y1), areaTop);
+	const i32 right = std::min(x1, areaRight);
+	const i32 bottom = std::min(std::max(y0, y1), areaBottom);
+	if (left > right || top > bottom) return;
+
+	// Minor-axis crossings at step i = (bias + i * errorStep) / period.
+	// Y wins an exact tie, X holds. Invert that same rule at each clip edge.
+	const bool xMajor = width > height;
+	const i32 minor = std::min(width, height);
+	const i32 errorStep = 2 * minor;
+	const i32 period = 2 * steps;
+	const i32 bias = xMajor ? steps : steps - 1;
+	const i32 yFirst = y1 < y0 ? y0 - bottom : top - y0;
+	const i32 yLast = y1 < y0 ? y0 - top : bottom - y0;
+	i32 first = xMajor ? left - x0 : yFirst;
+	i32 last = xMajor ? right - x0 : yLast;
+	const i32 minorFirst = xMajor ? yFirst : left - x0;
+	const i32 minorLast = xMajor ? yLast : right - x0;
+	if (minorFirst != 0) first = std::max(first, 1 + (minorFirst * period - bias - 1) / errorStep);
+	if (minorLast < minor) last = std::min(last, ((minorLast + 1) * period - bias - 1) / errorStep);
+	if (first > last) return;
+
+	const i32 total = bias + first * errorStep;
+	const i32 crossings = first == 0 ? 0 : total / period;
+	const i32 rowStep = y1 < y0 ? -pitch : pitch;
+	const i32 majorStep = xMajor ? 1 : rowStep;
+	const i32 minorStep = xMajor ? rowStep : 1;
+	const i32 address = x0 + y0 * pitch + first * majorStep + crossings * minorStep;
+	software.textureCache.invalidate(left, top, right + 1, bottom + 1, ext);
+	draw(software, mask, skip, color0, color1, steps, first, last, address, majorStep, minorStep,
+		total - crossings * period, errorStep);
 }
 
 } // namespace bmsx

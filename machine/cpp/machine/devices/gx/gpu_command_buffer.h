@@ -44,9 +44,6 @@ public:
 		if (!published || commandHead == 0u) {
 			commandHead = 0u;
 			wordHead = 0u;
-			drawCount = 0u;
-		} else if (commandCount != 0u) {
-			drawCount = commandDrawIndex[commandHead];
 		}
 		commandCount = 0u;
 		presentCommandCount = 0u;
@@ -83,7 +80,6 @@ public:
 		wordHead = 0u;
 		wordCount = state.wordCount;
 		std::copy_n(state.words.data(), wordCount, words.data());
-		drawCount = 0u;
 		for (size_t index = 0u; index < commandCount; index += 1u) {
 			commandKind[index] = state.commandKind[index];
 			commandOpcode[index] = state.commandOpcode[index];
@@ -97,7 +93,10 @@ public:
 			commandDrawingOffsetWord[index] = state.commandDrawingOffsetWord[index];
 			commandMaskBitModeWord[index] = state.commandMaskBitModeWord[index];
 			commandSkippedLineParity[index] = state.commandSkippedLineParity[index];
-			appendDrawLayout(index);
+			if (commandKind[index] == GX_GPU_COMMAND_DRAW_RECTANGLE) {
+				commandRectangleSize[index] = gxGpuRectangleSize(commandOpcode[index],
+					words[commandWordStart[index] + commandWordCount[index] - 1u]);
+			}
 		}
 	}
 
@@ -115,11 +114,10 @@ public:
 	}
 
 	// Only the acknowledged, empty streams wrap. A live tail keeps absolute
-	// command, draw and upload addresses without moving or rebasing any data.
+	// command and upload addresses without moving or rebasing any data.
 	void releaseConsumedSpace() {
 		if (commandCount != 0u || commandHead == 0u) return;
 		commandHead = 0u;
-		drawCount = 0u;
 		if (wordCount == 0u) wordHead = 0u;
 		publishRevision();
 	}
@@ -151,14 +149,7 @@ public:
 		commandDrawingOffsetWord[index] = state.drawingOffsetWord;
 		commandMaskBitModeWord[index] = state.maskBitModeWord;
 		commandSkippedLineParity[index] = state.skippedLineParity;
-		commandDrawIndex[index] = static_cast<u16>(drawCount);
-		if (packet.kind >= GX_GPU_COMMAND_DRAW_POLYGON && packet.kind <= GX_GPU_COMMAND_DRAW_RECTANGLE) {
-			drawVertexCount[drawCount] = packet.vertexCount;
-			drawPositionStride[drawCount] = packet.positionStride;
-			drawColorStride[drawCount] = packet.colorStride;
-			drawRectangleSize[drawCount] = packet.rectangleSize;
-			++drawCount;
-		}
+		if (packet.kind == GX_GPU_COMMAND_DRAW_RECTANGLE) commandRectangleSize[index] = packet.rectangleSize;
 		++commandCount;
 	}
 };

@@ -52,7 +52,6 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commands: GxGpuCommandBuff
 	const geometry = gx.geometry, regions = gx.targets.regions;
 	gx.transfer.prepare(commands, gx.processedCommandCount, limit);
 	geometry.commandIndex = gx.processedCommandCount;
-	geometry.segment = 1;
 	while (geometry.commandIndex < limit) {
 		geometry.build(commands, limit, gx.backend.gxGpuVramTextureRowMask, false);
 		if (geometry.indexCount) gx.raster.upload(geometry);

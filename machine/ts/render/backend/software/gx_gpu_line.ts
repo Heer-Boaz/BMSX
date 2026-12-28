@@ -6,10 +6,9 @@ import {
 	gxGpuSigned11,
 } from 'bmsx-spec/gx/gp0';
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD as pitch } from 'bmsx-spec/gx/vram';
+import { GX_GPU_GP0_COMMANDS, GX_GPU_MAX_PRIMITIVE_HEIGHT, GX_GPU_MAX_PRIMITIVE_WIDTH } from '../../../machine/devices/gx/gpu_packet';
 import type { GxGpuCommandBufferView } from '../../../machine/devices/gx/gpu_command_buffer';
 import {
-	GX_GPU_MAX_PRIMITIVE_HEIGHT,
-	GX_GPU_MAX_PRIMITIVE_WIDTH,
 	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS as fraction,
 	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE,
 	gxGpuCommandGouraud,
@@ -98,81 +97,69 @@ export function drawGxGpuSoftwareLine(software: GxGpuSoftwareState, commandBuffe
 		| (gxGpuCommandSemiTransparencyEnabled(opcode) ? (1 + gxGpuDrawModeTransparencyMode(drawMode)) << 3 : 0)];
 	const mask = gxGpuMaskBitSetWhileDrawing(maskWord) ? 0x8000 : 0;
 	const skip = commandBuffer.commandSkippedLineParity[commandIndex] * pitch;
-	const record = commandBuffer.commandDrawIndex[commandIndex];
-	const positionStride = commandBuffer.drawPositionStride[record];
-	const colorStride = commandBuffer.drawColorStride[record];
+	const command = GX_GPU_GP0_COMMANDS[opcode];
 	const offset = commandBuffer.commandDrawingOffsetWord[commandIndex];
 	const dx = gxGpuSigned11(offset);
 	const dy = gxGpuDrawingOffsetY(offset);
 	const words = commandBuffer.words;
 	const start = commandBuffer.commandWordStart[commandIndex];
-	let color = words[start];
-	let x = dx + gxGpuSigned11(words[start + 1]);
-	let y = dy + gxGpuVertexY(words[start + 1]);
-	for (let vertex = 1; vertex < commandBuffer.drawVertexCount[record]; ++vertex) {
-		const xy = words[start + 1 + vertex * positionStride];
-		let x0 = x, y0 = y;
-		let color0 = color;
-		x = dx + gxGpuSigned11(xy);
-		y = dy + gxGpuVertexY(xy);
-		color = words[start + vertex * colorStride];
-		const width = Math.abs(x - x0);
-		const height = Math.abs(y - y0);
-		if (width >= GX_GPU_MAX_PRIMITIVE_WIDTH || height >= GX_GPU_MAX_PRIMITIVE_HEIGHT) continue;
+	const xy0 = words[start + 1], xy1 = words[start + 1 + command.positionStride];
+	let x0 = dx + gxGpuSigned11(xy0), y0 = dy + gxGpuVertexY(xy0);
+	let x1 = dx + gxGpuSigned11(xy1), y1 = dy + gxGpuVertexY(xy1);
+	let color0 = words[start], color1 = words[start + command.colorStride];
+	const width = Math.abs(x1 - x0), height = Math.abs(y1 - y0);
+	if (width >= GX_GPU_MAX_PRIMITIVE_WIDTH || height >= GX_GPU_MAX_PRIMITIVE_HEIGHT) return;
 
-		// At most one signed-11 window intersects a legal primitive. Order
-		// non-point segments as DrawLine does, including vertical gradients.
-		let x1 = x, y1 = y;
-		let color1 = color;
-		const steps = Math.max(width, height);
-		if (x0 >= x1 && steps !== 0) {
-			const swapX = x0;
-			x0 = x1;
-			x1 = swapX;
-			const swapY = y0;
-			y0 = y1;
-			y1 = swapY;
-			const swapColor = color0;
-			color0 = color1;
-			color1 = swapColor;
-		}
-		const shiftX = gxGpuTriangleRasterShift(x0, x1, x1);
-		const shiftY = gxGpuTriangleRasterShift(y0, y1, y1);
-		x0 += shiftX;
-		x1 += shiftX;
-		y0 += shiftY;
-		y1 += shiftY;
-		const left = Math.max(x0, areaLeft);
-		const top = Math.max(Math.min(y0, y1), areaTop);
-		const right = Math.min(x1, areaRight);
-		const bottom = Math.min(Math.max(y0, y1), areaBottom);
-		if (left > right || top > bottom) continue;
-
-		// Minor-axis crossings at step i = (bias + i * errorStep) / period.
-		// Y wins an exact tie, X holds. Invert that same rule at each clip edge.
-		const xMajor = width > height;
-		const minor = Math.min(width, height);
-		const errorStep = 2 * minor;
-		const period = 2 * steps;
-		const bias = xMajor ? steps : steps - 1;
-		const yFirst = y1 < y0 ? y0 - bottom : top - y0;
-		const yLast = y1 < y0 ? y0 - top : bottom - y0;
-		let first = xMajor ? left - x0 : yFirst;
-		let last = xMajor ? right - x0 : yLast;
-		const minorFirst = xMajor ? yFirst : left - x0;
-		const minorLast = xMajor ? yLast : right - x0;
-		if (minorFirst !== 0) first = Math.max(first, 1 + (((minorFirst * period - bias - 1) / errorStep) | 0));
-		if (minorLast < minor) last = Math.min(last, (((minorLast + 1) * period - bias - 1) / errorStep) | 0);
-		if (first > last) continue;
-
-		const total = bias + first * errorStep;
-		const crossings = first === 0 ? 0 : (total / period) | 0;
-		const rowStep = y1 < y0 ? -pitch : pitch;
-		const majorStep = xMajor ? 1 : rowStep;
-		const minorStep = xMajor ? rowStep : 1;
-		const address = x0 + y0 * pitch + first * majorStep + crossings * minorStep;
-		software.textureCache.invalidate(left, top, right + 1, bottom + 1, ext);
-		draw(software, mask, skip, color0, color1, steps, first, last, address, majorStep, minorStep,
-			total - crossings * period, errorStep);
+	// At most one signed-11 window intersects a legal primitive. Order
+	// non-point segments as DrawLine does, including vertical gradients.
+	const steps = Math.max(width, height);
+	if (x0 >= x1 && steps !== 0) {
+		const swapX = x0;
+		x0 = x1;
+		x1 = swapX;
+		const swapY = y0;
+		y0 = y1;
+		y1 = swapY;
+		const swapColor = color0;
+		color0 = color1;
+		color1 = swapColor;
 	}
+	const shiftX = gxGpuTriangleRasterShift(x0, x1, x1);
+	const shiftY = gxGpuTriangleRasterShift(y0, y1, y1);
+	x0 += shiftX;
+	x1 += shiftX;
+	y0 += shiftY;
+	y1 += shiftY;
+	const left = Math.max(x0, areaLeft);
+	const top = Math.max(Math.min(y0, y1), areaTop);
+	const right = Math.min(x1, areaRight);
+	const bottom = Math.min(Math.max(y0, y1), areaBottom);
+	if (left > right || top > bottom) return;
+
+	// Minor-axis crossings at step i = (bias + i * errorStep) / period.
+	// Y wins an exact tie, X holds. Invert that same rule at each clip edge.
+	const xMajor = width > height;
+	const minor = Math.min(width, height);
+	const errorStep = 2 * minor;
+	const period = 2 * steps;
+	const bias = xMajor ? steps : steps - 1;
+	const yFirst = y1 < y0 ? y0 - bottom : top - y0;
+	const yLast = y1 < y0 ? y0 - top : bottom - y0;
+	let first = xMajor ? left - x0 : yFirst;
+	let last = xMajor ? right - x0 : yLast;
+	const minorFirst = xMajor ? yFirst : left - x0;
+	const minorLast = xMajor ? yLast : right - x0;
+	if (minorFirst !== 0) first = Math.max(first, 1 + (((minorFirst * period - bias - 1) / errorStep) | 0));
+	if (minorLast < minor) last = Math.min(last, (((minorLast + 1) * period - bias - 1) / errorStep) | 0);
+	if (first > last) return;
+
+	const total = bias + first * errorStep;
+	const crossings = first === 0 ? 0 : (total / period) | 0;
+	const rowStep = y1 < y0 ? -pitch : pitch;
+	const majorStep = xMajor ? 1 : rowStep;
+	const minorStep = xMajor ? rowStep : 1;
+	const address = x0 + y0 * pitch + first * majorStep + crossings * minorStep;
+	software.textureCache.invalidate(left, top, right + 1, bottom + 1, ext);
+	draw(software, mask, skip, color0, color1, steps, first, last, address, majorStep, minorStep,
+		total - crossings * period, errorStep);
 }

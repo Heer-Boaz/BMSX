@@ -180,7 +180,7 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 	const start = commands.commandWordStart[index];
 	const opcode = commands.commandOpcode[index];
 	const xy = commands.words[start + 1];
-	const size = commands.drawRectangleSize[commands.commandDrawIndex[index]];
+	const size = commands.commandRectangleSize[index];
 	const offset = commands.commandDrawingOffsetWord[index];
 	const x = gxGpuRectangleX(xy, offset);
 	const y = gxGpuRectangleY(xy, offset);

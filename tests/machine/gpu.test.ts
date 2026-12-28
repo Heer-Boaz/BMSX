@@ -520,6 +520,25 @@ check('fill, upload, readback and copy', [
 		.gp0(0xc0000000, at(1, 75), at(1023, 1)).lua('ready()')
 		.lua('for i = 1, 511 do local word = *gp0 end').read('*gp0').status(0x08000000),
 		[0x12345678, 0]],
+	// The first 16 FIFO slots end inside the Gouraud quad. NOP, IRQ and
+	// readback opcodes also occur as colours, a position and image data.
+	['a DMA stream keeps the quad across a FIFO wrap and holds the last draw until GPUREAD completes', s => s
+		.gp1(0x04000002)
+		.lua(`data commands: word[35] = {
+	0x02000000, 0, 0x00800200, 0x1f000000, 0xe3000000, 0xe400fc3f, 0xe1000000, 0xe6000000,
+	0x04abcdef, 0xe5000000,
+	0x380000f8, 0x00070004, 0xc00000f8, 0x00070008, 0xe70000f8, 0x000a0004, 0x040000f8, 0x000a0008,
+	0xbf000000, 0x000b000e, 0x00010004, 0x50005000, 0x1f000000,
+	0x5800f800, 0x000a0009, 0xa000f800, 0x000a000b, 0xe700f800, 0x000a000d, 0x50005000,
+	0xdf000000, 0x000b000e, 0x00010004, 0x680000f8, 0x000b000f
+}
+local dma<const>: *word = 0x0800000c
+dma[0] = commands dma[2] = 35 dma[3] = 1 dma[5] = 1
+while (dma[4] & 2) == 0 do end
+ready()`)
+		.read('dma[0] - commands').read('dma[2]').read('*gp0').read('*gp0')
+		.peek([4, 7], [7, 9], [8, 9], [9, 10], [12, 10], [15, 11]),
+		[140, 0, 0x50005000, 0x1f000000, 31, 31, 0, 0x03e0, 0x03e0, 31]],
 	['DMA reads 81 pixels in 41 words before the queued fill can overwrite them', s => s
 		.lua(`bss received: word[42]
 local dst<const>: *word = received

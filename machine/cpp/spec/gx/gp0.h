@@ -128,7 +128,7 @@ inline u32 gxGpuTextureAttribute(u32 textureWord) {
 	return (textureWord >> 16u) & 0xffffu;
 }
 
-inline u32 gxGpuPolygonTexturePageWordIndex(u32 opcode) {
+constexpr u32 gxGpuPolygonTexturePageWordIndex(u32 opcode) {
 	return (opcode & 0x10u) != 0u ? 5u : 4u;
 }
 

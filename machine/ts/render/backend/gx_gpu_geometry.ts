@@ -11,20 +11,24 @@ import {
 	GX_GPU_COMMAND_DRAW_POLYGON, GX_GPU_COMMAND_DRAW_RECTANGLE, GX_GPU_COMMAND_FILL_RECTANGLE,
 	GX_GPU_SKIPPED_LINE_NONE, type GxGpuCommandBufferView,
 } from '../../machine/devices/gx/gpu_command_buffer';
+import {
+	GX_GPU_GP0_COMMANDS, GX_GPU_MAX_PRIMITIVE_WIDTH, GX_GPU_MAX_PRIMITIVE_HEIGHT,
+	gxGpuSegmentExceedsPrimitiveSize, gxGpuTriangleExceedsPrimitiveSize,
+} from '../../machine/devices/gx/gpu_packet';
 import { GxGpuDirtyRegions, GxGpuVramCells } from './gx_gpu_dirty_regions';
 import { GxGpuVramCopyRect, gxGpuPhysicalVramRectsOverlap, includeGxGpuVramCopyRect } from './gx_gpu_vram_rect';
 import {
-	GX_GPU_MAX_PRIMITIVE_WIDTH, GX_GPU_MAX_PRIMITIVE_HEIGHT, GX_GPU_TRIANGLE_COLOR_COMPONENTS,
+	GX_GPU_TRIANGLE_COLOR_COMPONENTS,
 	GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES, GX_GPU_TRIANGLE_UV_COMPONENTS,
 	gxGpuCommandGouraud, gxGpuCommandRawTextureEnabled,
 	gxGpuCommandSemiTransparencyEnabled, gxGpuCommandTextureEnabled, gxGpuDitheredPolygon,
 	gxGpuDrawingOffsetY, gxGpuDrawModeDitherEnabled, gxGpuDrawModeTextureMode,
 	gxGpuDrawModeTexturePageBaseX, gxGpuDrawModeTexturePageBaseY, gxGpuDrawModeTextureRectangleXFlip,
 	gxGpuDrawModeTextureRectangleYFlip, gxGpuDrawModeTransparencyMode, gxGpuFillHeight, gxGpuFillWidth, gxGpuFillX,
-	gxGpuLineColorStep, gxGpuMaskBitCheckBeforeDraw, gxGpuMaskBitSetWhileDrawing, gxGpuSegmentExceedsPrimitiveSize,
+	gxGpuLineColorStep, gxGpuMaskBitCheckBeforeDraw, gxGpuMaskBitSetWhileDrawing,
 	gxGpuTextureClutBaseX, gxGpuTextureClutBaseY, gxGpuTextureU, gxGpuTextureV, gxGpuTextureWindowAndX,
 	gxGpuTextureWindowAndY, gxGpuTextureWindowOrX, gxGpuTextureWindowOrY, gxGpuTextureWordShift,
-	gxGpuTransferY, gxGpuTriangleAttributePlane, gxGpuTriangleExceedsPrimitiveSize, gxGpuTrianglePlaneAnchor, gxGpuTriangleRasterShift,
+	gxGpuTransferY, gxGpuTriangleAttributePlane, gxGpuTrianglePlaneAnchor, gxGpuTriangleRasterShift,
 	gxGpuVertexY, gxGpuVramWrappedHeight, gxGpuVramWrappedWidth,
 } from './gx_gpu_render_rules';
 
@@ -238,8 +242,7 @@ class TextureReads {
 	}
 }
 
-// One stream across all batches, resuming a polyline at the first unissued
-// segment. All arrays and packet scratch live for the lifetime of the GPU.
+// One stream across all batches. Arrays and packet scratch live for the lifetime of the GPU.
 export class GxGpuGeometry {
 	readonly vertices = new Uint8Array(CAPACITY * 4 * GX_GPU_WIDE_VERTEX_BYTES);
 	readonly indices = new Uint16Array(CAPACITY * 6);
@@ -250,7 +253,6 @@ export class GxGpuGeometry {
 	primitiveCount = 0;
 	batchCount = 0;
 	commandIndex = 0;
-	segment = 1;
 
 	private readonly positions = new Float32Array(this.vertices.buffer);
 	private readonly words = new Uint32Array(this.vertices.buffer);
@@ -602,7 +604,6 @@ export class GxGpuGeometry {
 		this.primitiveLimit = CAPACITY;
 		const packet = this.packet, words = commands.words;
 		// At most 5x3 page pieces per sprite or four wrapped fill bands.
-		// Polylines reserve one segment at a time.
 		for (; this.commandIndex < limit && this.primitiveCount + MAX_SPRITE_QUADS <= this.primitiveLimit
 			&& this.batchCount <= CAPACITY - 4
 			&& this.vertexBytes + MAX_SPRITE_QUADS * 4 * GX_GPU_WIDE_VERTEX_BYTES <= this.vertices.byteLength; ++this.commandIndex) {
@@ -633,32 +634,20 @@ export class GxGpuGeometry {
 				this.page = gxGpuPair16(gxGpuDrawModeTexturePageBaseX(mode), gxGpuDrawModeTexturePageBaseY(mode, ext));
 				this.clut = gxGpuPair16(gxGpuTextureClutBaseX(words[start + 2]), gxGpuTextureClutBaseY(words[start + 2], ext));
 			}
-			const record = commands.commandDrawIndex[index], offset = commands.commandDrawingOffsetWord[index];
+			const command = GX_GPU_GP0_COMMANDS[commands.commandOpcode[index]];
+			const offset = commands.commandDrawingOffsetWord[index];
 			const dx = gxGpuSigned11(offset), dy = gxGpuDrawingOffsetY(offset);
-			const positionStride = commands.drawPositionStride[record], colorStride = commands.drawColorStride[record];
-			const count = commands.drawVertexCount[record];
+			for (let n = 0; n < command.vertexCount; ++n) {
+				packet[n].read(words, start, command.positionStride, command.colorStride, n, dx, dy, textured);
+			}
 			if (kind === GX_GPU_COMMAND_DRAW_LINE || kind === GX_GPU_COMMAND_DRAW_POLYLINE) {
-				let a = packet[0], b = packet[1];
-				a.read(words, start, positionStride, colorStride, this.segment - 1, dx, dy, false);
-				for (; this.segment < count; ++this.segment) {
-					if (this.primitiveCount === this.primitiveLimit || this.batchCount === CAPACITY
-						|| this.vertexBytes + 4 * GX_GPU_WIDE_VERTEX_BYTES > this.vertices.byteLength) return;
-					b.read(words, start, positionStride, colorStride, this.segment, dx, dy, false);
-					this.line(a, b);
-					const other = a; a = b; b = other;
-				}
-				this.segment = 1;
-				continue;
-			}
-			for (let n = 0; n < count; ++n) {
-				packet[n].read(words, start, positionStride, colorStride, n, dx, dy, textured);
-			}
-			if (kind === GX_GPU_COMMAND_DRAW_RECTANGLE) {
-				const size = commands.drawRectangleSize[record];
+				this.line(packet[0], packet[1]);
+			} else if (kind === GX_GPU_COMMAND_DRAW_RECTANGLE) {
+				const size = commands.commandRectangleSize[index];
 				this.rectangle(packet[0], size & 0xffff, size >>> 16, mode);
 			} else {
 				const first = this.triangle(packet[0], packet[1], packet[2], false);
-				if (count === 4) this.triangle(packet[2], packet[1], packet[3], first);
+				if (command.vertexCount === 4) this.triangle(packet[2], packet[1], packet[3], first);
 			}
 		}
 	}

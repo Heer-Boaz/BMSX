@@ -5,9 +5,9 @@ import {
 	gxGpuDrawingAreaTop,
 	gxGpuSigned11,
 } from 'bmsx-spec/gx/gp0';
+import { GX_GPU_GP0_COMMANDS, GX_GPU_MAX_PRIMITIVE_HEIGHT, gxGpuTriangleExceedsPrimitiveSize } from '../../../machine/devices/gx/gpu_packet';
 import { GX_GPU_SKIPPED_LINE_NONE, type GxGpuCommandBufferView } from '../../../machine/devices/gx/gpu_command_buffer';
 import {
-	GX_GPU_MAX_PRIMITIVE_HEIGHT,
 	GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES,
 	GX_GPU_TRIANGLE_COLOR_COMPONENTS,
 	GX_GPU_TRIANGLE_UV_COMPONENTS,
@@ -15,7 +15,6 @@ import {
 	gxGpuTextureU,
 	gxGpuTextureV,
 	gxGpuTriangleAttributePlane,
-	gxGpuTriangleExceedsPrimitiveSize,
 	gxGpuTriangleRasterShift,
 	gxGpuVertexY,
 } from '../gx_gpu_render_rules';
@@ -176,7 +175,7 @@ function drawTriangle(software: GxGpuSoftwareState, commands: GxGpuCommandBuffer
 
 export function drawGxGpuSoftwarePolygon(software: GxGpuSoftwareState, commands: GxGpuCommandBufferView, index: number): void {
 	const start = commands.commandWordStart[index];
-	const record = commands.commandDrawIndex[index];
+	const command = GX_GPU_GP0_COMMANDS[commands.commandOpcode[index]];
 	const color = commands.words[start] & 0xffffff;
 	const state = gxGpuBlockState(commands.commandOpcode[index], commands.commandDrawModeWord[index],
 		commands.commandMaskBitModeWord[index], true, color);
@@ -185,14 +184,14 @@ export function drawGxGpuSoftwarePolygon(software: GxGpuSoftwareState, commands:
 	const dx = gxGpuSigned11(offset);
 	const dy = gxGpuDrawingOffsetY(offset);
 	const vertices = software.triangle.vertices;
-	const count = commands.drawVertexCount[record];
+	const count = command.vertexCount;
 	for (let i = 0; i < count; ++i) {
-		const position = start + i * commands.drawPositionStride[record];
+		const position = start + i * command.positionStride;
 		const xy = commands.words[position + 1];
 		const vertex = vertices[i];
 		vertex.x = dx + gxGpuSigned11(xy);
 		vertex.y = dy + gxGpuVertexY(xy);
-		vertex.color = commands.words[start + i * commands.drawColorStride[record]];
+		vertex.color = commands.words[start + i * command.colorStride];
 		if (state & GxGpuBlockState.Texture) vertex.texture = commands.words[position + 2];
 	}
 	drawTriangle(software, commands, index, state, vertices[0], vertices[1], vertices[2]);

@@ -465,7 +465,6 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 	else prepareGxGpuCpuUploads<false>(gx, commandBuffer, commandLimit);
 	auto& geometry = gx.geometry;
 	geometry.commandIndex = gx.processedCommandCount;
-	geometry.segment = 1u;
 	const auto read = gx.backend->framebufferRead();
 	const bool coherentFetch = read == GLES2FramebufferRead::ArmFetch || read == GLES2FramebufferRead::ExtFetch;
 	while (geometry.commandIndex < commandLimit) {

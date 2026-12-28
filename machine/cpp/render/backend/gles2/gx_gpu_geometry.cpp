@@ -433,7 +433,7 @@ void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32
 	vertexBytes = indexCount = primitiveCount = batchCount = 0u;
 	Emitter emitter{*this, rowMask, coherentFetch};
 	// A 1023x511 sprite can touch five by three pages, but takes only one
-	// batch. A wrapped fill can take four. Polylines reserve per segment.
+	// batch. A wrapped fill can take four.
 	constexpr u32 maxSpriteQuads = (1 + GX_GPU_MAX_PRIMITIVE_WIDTH / 256) * (1 + GX_GPU_MAX_PRIMITIVE_HEIGHT / 256);
 	for (; commandIndex < limit && primitiveCount + maxSpriteQuads <= emitter.primitiveLimit && batchCount <= kCapacity - 4u
 		&& vertexBytes + maxSpriteQuads * 4u * sizeof(GxGpuTexturedVertex) <= kVertexBytes; ++commandIndex) {
@@ -465,40 +465,31 @@ void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32
 				static_cast<u16>(gxGpuTextureClutBaseX(words[2])),
 				static_cast<u16>(gxGpuTextureClutBaseY(words[2], state.yAddressWord))};
 		}
-		const u32 record = commands.commandDrawIndex[commandIndex];
+		const auto& command = GX_GPU_GP0_COMMANDS[commands.commandOpcode[commandIndex]];
 		const u32 offset = commands.commandDrawingOffsetWord[commandIndex];
 		const i32 dx = gxGpuSigned11(offset), dy = gxGpuDrawingOffsetY(offset);
 		const auto vertex = [&](u32 n) {
-			const u32 position = n * commands.drawPositionStride[record];
+			const u32 position = n * command.positionStride;
 			const u32 xy = words[1u + position];
 			return DrawVertex{dx + gxGpuSigned11(xy), dy + gxGpuVertexY(xy),
-				words[n * commands.drawColorStride[record]], texture ? words[2u + position] : 0u};
+				words[n * command.colorStride], texture ? words[2u + position] : 0u};
 		};
 		switch (kind) {
 		case GX_GPU_COMMAND_DRAW_POLYGON: {
 			const DrawVertex b = vertex(1), c = vertex(2);
 			const bool first = emitter.triangle(vertex(0), b, c, false);
-			if (commands.drawVertexCount[record] == 4u) emitter.triangle(c, b, vertex(3), first);
+			if (command.vertexCount == 4u) emitter.triangle(c, b, vertex(3), first);
 			break;
 		}
 		case GX_GPU_COMMAND_DRAW_RECTANGLE: {
-			const u32 size = commands.drawRectangleSize[record];
+			const u32 size = commands.commandRectangleSize[commandIndex];
 			emitter.rectangle(vertex(0), size & 0xffffu, size >> 16u, mode);
 			break;
 		}
 		case GX_GPU_COMMAND_DRAW_LINE:
-		case GX_GPU_COMMAND_DRAW_POLYLINE: {
-			DrawVertex a = vertex(segment - 1u);
-			for (; segment < commands.drawVertexCount[record]; ++segment) {
-				if (primitiveCount == emitter.primitiveLimit || batchCount == kCapacity
-					|| vertexBytes + 4u * sizeof(GxGpuLineVertex) > kVertexBytes) return;
-				const DrawVertex b = vertex(segment);
-				emitter.line(a, b);
-				a = b;
-			}
-			segment = 1u;
+		case GX_GPU_COMMAND_DRAW_POLYLINE:
+			emitter.line(vertex(0), vertex(1));
 			break;
-		}
 		}
 	}
 }

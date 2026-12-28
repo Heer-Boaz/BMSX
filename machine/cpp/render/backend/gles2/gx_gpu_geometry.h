@@ -123,7 +123,7 @@ struct GxGpuGeometry {
 	std::array<GxGpuTextureRead, kCapacity> reads;
 	std::array<GxGpuPrimitiveBatch, kCapacity> batches;
 	u32 vertexBytes, indexCount, primitiveCount, batchCount;
-	u32 commandIndex, segment;
+	u32 commandIndex;
 
 	void build(const GxGpuCommandStorage& commands, size_t limit, u32 rowMask, bool coherentFetch);
 };

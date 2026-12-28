@@ -17,8 +17,6 @@ import {
 	gxGpuVramYAddressMask,
 } from 'bmsx-spec/gx/vram';
 
-export const GX_GPU_MAX_PRIMITIVE_WIDTH = 1024;
-export const GX_GPU_MAX_PRIMITIVE_HEIGHT = 512;
 export const GX_GPU_VERTEX_COORD_PERIOD = 0x800;
 export const GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES = 3;
 export const GX_GPU_TRIANGLE_UV_COMPONENTS = 2;
@@ -301,26 +299,6 @@ export function gxGpuDrawModeTextureRectangleYFlip(drawModeWord: number): boolea
 // quotient truncates toward zero, even when the last sample is clipped.
 export function gxGpuLineColorStep(first: number, last: number, steps: number): number {
 	return (((last - first) << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) / steps) | 0;
-}
-
-export function gxGpuSegmentExceedsPrimitiveSize(x0: number, y0: number, x1: number, y1: number): boolean {
-	const left = x0 < x1 ? x0 : x1;
-	const right = x0 > x1 ? x0 : x1;
-	const top = y0 < y1 ? y0 : y1;
-	const bottom = y0 > y1 ? y0 : y1;
-	return right - left + 1 > GX_GPU_MAX_PRIMITIVE_WIDTH || bottom - top + 1 > GX_GPU_MAX_PRIMITIVE_HEIGHT;
-}
-
-export function gxGpuTriangleExceedsPrimitiveSize(x0: number, y0: number, x1: number, y1: number, x2: number, y2: number): boolean {
-	const min12x = x1 < x2 ? x1 : x2;
-	const max12x = x1 > x2 ? x1 : x2;
-	const min12y = y1 < y2 ? y1 : y2;
-	const max12y = y1 > y2 ? y1 : y2;
-	const left = x0 < min12x ? x0 : min12x;
-	const right = x0 > max12x ? x0 : max12x;
-	const top = y0 < min12y ? y0 : min12y;
-	const bottom = y0 > max12y ? y0 : max12y;
-	return right - left + 1 > GX_GPU_MAX_PRIMITIVE_WIDTH || bottom - top + 1 > GX_GPU_MAX_PRIMITIVE_HEIGHT;
 }
 
 export function gxGpuDitheredPolygon(drawModeWord: number, opcode: number): boolean {

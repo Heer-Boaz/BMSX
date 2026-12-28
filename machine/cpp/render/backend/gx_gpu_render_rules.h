@@ -9,8 +9,6 @@
 
 namespace bmsx {
 
-constexpr i32 GX_GPU_MAX_PRIMITIVE_WIDTH = 1024;
-constexpr i32 GX_GPU_MAX_PRIMITIVE_HEIGHT = 512;
 constexpr i32 GX_GPU_VERTEX_COORD_PERIOD = 0x800;
 constexpr size_t GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES = 3u;
 constexpr size_t GX_GPU_TRIANGLE_UV_COMPONENTS = 2u;
@@ -304,26 +302,6 @@ inline bool gxGpuDrawModeTextureRectangleYFlip(u32 drawModeWord) {
 // quotient truncates toward zero, even when the last sample is clipped.
 inline i32 gxGpuLineColorStep(i32 first, i32 last, i32 steps) {
 	return ((last - first) << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) / steps;
-}
-
-inline bool gxGpuSegmentExceedsPrimitiveSize(i32 x0, i32 y0, i32 x1, i32 y1) {
-	const i32 left = x0 < x1 ? x0 : x1;
-	const i32 right = x0 > x1 ? x0 : x1;
-	const i32 top = y0 < y1 ? y0 : y1;
-	const i32 bottom = y0 > y1 ? y0 : y1;
-	return right - left + 1 > GX_GPU_MAX_PRIMITIVE_WIDTH || bottom - top + 1 > GX_GPU_MAX_PRIMITIVE_HEIGHT;
-}
-
-inline bool gxGpuTriangleExceedsPrimitiveSize(i32 x0, i32 y0, i32 x1, i32 y1, i32 x2, i32 y2) {
-	const i32 min12x = x1 < x2 ? x1 : x2;
-	const i32 max12x = x1 > x2 ? x1 : x2;
-	const i32 min12y = y1 < y2 ? y1 : y2;
-	const i32 max12y = y1 > y2 ? y1 : y2;
-	const i32 left = x0 < min12x ? x0 : min12x;
-	const i32 right = x0 > max12x ? x0 : max12x;
-	const i32 top = y0 < min12y ? y0 : min12y;
-	const i32 bottom = y0 > max12y ? y0 : max12y;
-	return right - left + 1 > GX_GPU_MAX_PRIMITIVE_WIDTH || bottom - top + 1 > GX_GPU_MAX_PRIMITIVE_HEIGHT;
 }
 
 inline bool gxGpuDitheredPolygon(u32 drawModeWord, u32 opcode) {

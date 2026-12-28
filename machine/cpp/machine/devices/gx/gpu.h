@@ -306,7 +306,6 @@ private:
 	WordFifo<GX_GPU_COMMAND_FIFO_WORD_CAPACITY> m_gp0Fifo;
 	WordFifo<GX_GPU_DMA_INGRESS_WORD_CAPACITY> m_gp0DmaIngress;
 	Gp0StreamCursor m_gp0Ingress;
-	GxGpuDrawState m_projectedDrawState;
 	GxGpuPacket m_executionPacket;
 	// A command executes when it is accepted; its cost extends this cycle.
 	// The device is busy until then, and accepts the next command once the
@@ -398,8 +397,7 @@ private:
 	void consumeImageLoadWords(WordFifo<Capacity>& source, size_t words, i64 nowCycles);
 	void commitImageLoadWords(size_t words, i64 nowCycles);
 	void consumeGp0PolylinePayloadWord(u32 word, i64 nowCycles);
-	void beginPolylinePayload(const GxGpuPacket& packet, i64 nowCycles);
-	Gp0WordAdmission acceptGp0Word(u32 word);
+	bool acceptGp0Word(u32 word);
 	void drainGp0Pipeline(i64 nowCycles);
 	void consumeDmaIngress(i64 nowCycles, u32 directImageWords);
 	void consumeGp0Fifo(i64 nowCycles);
@@ -408,10 +406,9 @@ private:
 	void synchronizeCommandExecution(i64 nowCycles);
 	void copyDrawState(GxGpuDrawState& state) const;
 	void rescheduleDeviceService();
-	void chargeCommand(i64 commandTicks, i64 commandStartCycle);
+	void chargeCommand(u32 commandTicks, i64 commandStartCycle);
 	void executeGp0Command(i64 nowCycles);
-	void emitPreparedGp0Command(const GxGpuPacket& packet, i64 nowCycles);
-	void emitFixedGp0Command(u8 kind, u32 opcode, u32 commandWordCount, i64 nowCycles);
+	void emitGp0Command(i64 nowCycles);
 	void beginImageLoadToVram(const GxGpuPacket& packet);
 	bool commandBufferDrainRequired() const;
 	void writeDrawModeWord(u32 word);
