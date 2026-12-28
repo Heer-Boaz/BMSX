@@ -13,7 +13,6 @@ export class WebGpuGxGpuDrawTargets {
 	readonly regions: GxGpuDrawTargets;
 	readonly textures = new Array<GPUTexture>(GX_GPU_DISPLAY_TARGET + 1);
 	readonly source: GPUBindGroup;
-	readonly readLayout: GPUBindGroupLayout;
 	private readonly rects = new Uint32Array(GX_GPU_DRAW_TARGET_COUNT * 4);
 	private readonly readBuffer: GPUBuffer;
 	private readRevision = 0;
@@ -31,14 +30,7 @@ export class WebGpuGxGpuDrawTargets {
 			(index, word) => this.stream.beginPass(this.textures[index], word), this.swapDisplay);
 		this.allocate(GX_GPU_DRAW_TARGET_COUNT, GX_GPU_VRAM_X_ADDRESS_PERIOD, rows);
 		const base = backend.textureView(this.textures[GX_GPU_DRAW_TARGET_COUNT]);
-		this.source = device.createBindGroup({ layout: backend.gxGpuRaster.sourceLayout, entries: [{ binding: 0, resource: base }] });
-		const visibility = GPUShaderStage.FRAGMENT | GPUShaderStage.COMPUTE;
-		this.readLayout = device.createBindGroupLayout({ entries: [
-			{ binding: 0, visibility, texture: {} },
-			{ binding: 1, visibility, texture: {} },
-			{ binding: 2, visibility, texture: {} },
-			{ binding: 3, visibility, buffer: {} },
-		] });
+		this.source = device.createBindGroup({ layout: backend.gxPrograms.sourceLayout, entries: [{ binding: 0, resource: base }] });
 		this.readBuffer = device.createBuffer({ size: this.rects.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 	}
 
@@ -90,7 +82,7 @@ export class WebGpuGxGpuDrawTargets {
 		}
 		if (!this.readGroup) {
 			const base = this.textures[GX_GPU_DRAW_TARGET_COUNT];
-			this.readGroup = backend.device.createBindGroup({ layout: this.readLayout, entries: [
+			this.readGroup = backend.device.createBindGroup({ layout: backend.gxPrograms.readLayout, entries: [
 				{ binding: 0, resource: backend.textureView(base) },
 				{ binding: 1, resource: backend.textureView(this.textures[0] ?? base) },
 				{ binding: 2, resource: backend.textureView(this.textures[1] ?? base) },

@@ -18,47 +18,58 @@ const TRANSFER: GPUVertexBufferLayout = {
 	arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'uint16x4' }],
 };
 
+export type GxGpuTransferPipelines = {
+	uploadLayout: GPUBindGroupLayout;
+	upload: GPURenderPipeline[];
+	copy: GPURenderPipeline[];
+};
+
+export async function compileGxGpuTransferPipelines(device: GPUDevice, sourceLayout: GPUBindGroupLayout): Promise<GxGpuTransferPipelines> {
+	const uploadLayout = device.createBindGroupLayout({
+		entries: [{ binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }],
+	});
+	const module = device.createShaderModule({ label: 'gx_gpu_transfer', code: words + position + transfer });
+	const vertex = { module, entryPoint: 'vs_main', buffers: [TRANSFER, GX_GPU_DRAW_LAYOUT] };
+	const uploadPass = device.createPipelineLayout({ bindGroupLayouts: [uploadLayout] });
+	const copyPass = device.createPipelineLayout({ bindGroupLayouts: [sourceLayout] });
+	const uploads: Promise<GPURenderPipeline>[] = [], copies: Promise<GPURenderPipeline>[] = [];
+	for (let check = 0; check < 2; ++check) {
+		const targets: GPUColorTargetState[] = [{ format: 'rgba8unorm', blend: check ? GX_GPU_CHECK_MASK : undefined }];
+		uploads.push(device.createRenderPipelineAsync({
+			label: 'gx_gpu_upload', layout: uploadPass, vertex, fragment: {
+				module, entryPoint: 'fs_upload', targets, constants: { pitch: GX_GPU_VRAM_X_ADDRESS_PERIOD },
+			},
+		}));
+		copies.push(device.createRenderPipelineAsync({
+			label: 'gx_gpu_copy', layout: copyPass, vertex, fragment: { module, entryPoint: 'fs_copy', targets },
+		}));
+	}
+	const [upload, copy] = await Promise.all([Promise.all(uploads), Promise.all(copies)]);
+	return { uploadLayout, upload, copy };
+}
+
 export class WebGpuGxGpuTransfer {
+	private readonly pipelines: GxGpuTransferPipelines;
 	private readonly uploads = new GxGpuUploads();
 	private readonly extent = new GxGpuVramCopyRect();
-	private readonly uploadLayout: GPUBindGroupLayout;
 	private readonly page: GPUBuffer;
 	private readonly pageGroup: GPUBindGroup;
-	private readonly upload = new Array<GPURenderPipeline>(2);
-	private readonly copy = new Array<GPURenderPipeline>(2);
 
 	constructor(private readonly targets: WebGpuGxGpuDrawTargets, private readonly demand: GxGpuDirtyRegions) {
 		const device = targets.backend.device;
+		this.pipelines = targets.backend.gxPrograms.transfer;
 		this.extent.right = GX_GPU_VRAM_X_ADDRESS_PERIOD;
 		this.extent.bottom = targets.backend.gxGpuVramTextureRows;
-		this.uploadLayout = device.createBindGroupLayout({
-			entries: [{ binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }],
-		});
 		this.page = device.createBuffer({
 			size: GX_GPU_UPLOAD_ROWS * GX_GPU_VRAM_X_ADDRESS_PERIOD * 2,
 			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
 		});
 		this.pageGroup = this.bindWords(this.page);
-		const module = device.createShaderModule({ label: 'gx_gpu_transfer', code: words + position + transfer });
-		const vertex = { module, entryPoint: 'vs_main', buffers: [TRANSFER, GX_GPU_DRAW_LAYOUT] };
-		const upload = device.createPipelineLayout({ bindGroupLayouts: [this.uploadLayout] });
-		const copy = device.createPipelineLayout({ bindGroupLayouts: [targets.backend.gxGpuRaster.sourceLayout] });
-		for (let check = 0; check < 2; ++check) {
-			const colors: GPUColorTargetState[] = [{ format: 'rgba8unorm', blend: check ? GX_GPU_CHECK_MASK : undefined }];
-			this.upload[check] = device.createRenderPipeline({
-				label: 'gx_gpu_upload', layout: upload, vertex, fragment: {
-					module, entryPoint: 'fs_upload', targets: colors, constants: { pitch: GX_GPU_VRAM_X_ADDRESS_PERIOD },
-				},
-			});
-			this.copy[check] = device.createRenderPipeline({
-				label: 'gx_gpu_copy', layout: copy, vertex, fragment: { module, entryPoint: 'fs_copy', targets: colors },
-			});
-		}
 	}
 
 	bindWords(buffer: GPUBuffer): GPUBindGroup {
 		return this.targets.backend.device.createBindGroup({
-			layout: this.uploadLayout, entries: [{ binding: 1, resource: { buffer } }],
+			layout: this.pipelines.uploadLayout, entries: [{ binding: 1, resource: { buffer } }],
 		});
 	}
 
@@ -67,7 +78,7 @@ export class WebGpuGxGpuTransfer {
 		transfer.begin(0, 0, this.extent.right, 1, this.extent.bottom);
 		transfer.emitUpload(this.extent, 0);
 		transfer.endDraw(GX_GPU_DRAW_TARGET_COUNT, 0, 0, 0);
-		targets.stream.drawTransfer(targets.textures, source, this.upload[0], 0);
+		targets.stream.drawTransfer(targets.textures, source, this.pipelines.upload[0], 0);
 	}
 
 	prepare(commands: GxGpuCommandBufferView, first: number, limit: number): void {
@@ -91,7 +102,7 @@ export class WebGpuGxGpuTransfer {
 		stream.reserveTransfer();
 		targets.regions.prepareUpload(stream.transfer, this.uploads.offsets[index], gxGpuTransferX(xy), gxGpuTransferY(xy, ext),
 			width, (pixels / width) | 0, pixels % width, ext);
-		stream.drawTransfer(targets.textures, this.pageGroup, this.upload[+gxGpuMaskBitCheckBeforeDraw(mask)], mask);
+		stream.drawTransfer(targets.textures, this.pageGroup, this.pipelines.upload[+gxGpuMaskBitCheckBeforeDraw(mask)], mask);
 	}
 
 	private static selectCopy(gx: WebGpuGxGpuTransfer, x: number, y: number, width: number, height: number, ext: number): void {
@@ -103,7 +114,7 @@ export class WebGpuGxGpuTransfer {
 		const targets = gx.targets, stream = targets.stream;
 		stream.reserveTransfer();
 		targets.regions.prepareCopy(stream.transfer, gx.demand, sx, sy, x, y, width, height, ext, feedbackX);
-		stream.drawTransfer(targets.textures, targets.source, gx.copy[+gxGpuMaskBitCheckBeforeDraw(mask)], mask);
+		stream.drawTransfer(targets.textures, targets.source, gx.pipelines.copy[+gxGpuMaskBitCheckBeforeDraw(mask)], mask);
 	}
 
 	dispose(): void {

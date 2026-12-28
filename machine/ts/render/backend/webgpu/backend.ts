@@ -1,18 +1,17 @@
 /// <reference types="@webgpu/types" />
 import type { VideoMemoryImage } from 'bmsx-common/memory_image';
-import { GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT } from 'bmsx-spec/gx/vram';
-import { compileGxGpuRasterPipelines, type GxGpuRasterPipelines } from './gx_gpu_raster_program';
+import { GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT, GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import type { GxGpu } from '../../../machine/devices/gx/gpu';
 import type { GxGpuDeviceOutput } from '../../../machine/devices/gx/device_output';
 import type { HostOverlayFrame } from '../../host_overlay/overlay_queue';
 import { WebGPUHostOverlay } from '../../host_overlay/webgpu/pipeline';
-import { WebGPUDisplay } from '../../post/crt/webgpu/pipeline';
+import { compileDisplayPrograms, type WebGPUDisplayPrograms, WebGPUDisplay } from '../../post/crt/webgpu/pipeline';
 import { WebGPUDeviceQuantize } from '../../post/device_quantize/webgpu/pipeline';
 import type { CRTPipelineState, DeviceQuantizePipelineState, GxGpuPipelineState, Host2DPipelineState } from '../../presentation_chain';
 import type { GPUBackend } from '../backend';
 import type { SampledTextureFormat } from '../texture_params';
 import {
-	captureGxGpuVramCheckpoint, captureRenderedVramSnapshot,
+	captureGxGpuVramCheckpoint, captureRenderedVramSnapshot, compileGxGpuPrograms, type GxGpuPrograms,
 	recordGxGpuVramCommands, WebGpuGxGpuState,
 } from './gx_gpu';
 
@@ -33,14 +32,17 @@ export class WebGPUBackend implements GPUBackend {
 
 	static async create(device: GPUDevice, context: GPUCanvasContext, format: GPUTextureFormat, gxGpuVramBytes: number): Promise<WebGPUBackend> {
 		const rows = gxGpuVramBytes / GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT;
-		const raster = await compileGxGpuRasterPipelines(device, rows - 1);
-		return new WebGPUBackend(device, context, format, rows, raster);
+		const [gx, display] = await Promise.all([
+			compileGxGpuPrograms(device, rows - 1),
+			compileDisplayPrograms(device, format),
+		]);
+		return new WebGPUBackend(device, context, format, rows, gx, display);
 	}
 
 	private constructor(readonly device: GPUDevice, readonly context: GPUCanvasContext, readonly canvasFormat: GPUTextureFormat,
-		readonly gxGpuVramTextureRows: number, readonly gxGpuRaster: GxGpuRasterPipelines) {
+		readonly gxGpuVramTextureRows: number, readonly gxPrograms: GxGpuPrograms, readonly displayPrograms: WebGPUDisplayPrograms) {
 		this.gxGpuVramTextureRowMask = gxGpuVramTextureRows - 1;
-		this.gxGpuVramPhysicalWordMask = gxGpuVramTextureRows * (GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT >>> 1) - 1;
+		this.gxGpuVramPhysicalWordMask = gxGpuVramTextureRows * GX_GPU_VRAM_X_ADDRESS_PERIOD - 1;
 	}
 
 	initializePresentation(): void {

@@ -11,6 +11,13 @@ export const GX_GPU_DISPLAY_SHADER = words + display;
 const VIEW_BYTES = 32;
 const PROGRESSIVE = 2;
 
+export function createGxGpuDisplayLayout(device: GPUDevice): GPUBindGroupLayout {
+	return device.createBindGroupLayout({ entries: [
+		{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+		{ binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { hasDynamicOffset: true } },
+	] });
+}
+
 export class GxGpuDisplay {
 	readonly layout: GPUBindGroupLayout;
 	readonly binding: GPUBufferBinding;
@@ -31,10 +38,7 @@ export class GxGpuDisplay {
 		const buffer = device.createBuffer({ size: (1 + this.views.length) * this.slotBytes,
 			usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 		this.binding = { buffer, size: VIEW_BYTES };
-		this.layout = device.createBindGroupLayout({ entries: [
-			{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
-			{ binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { hasDynamicOffset: true } },
-		] });
+		this.layout = targets.backend.displayPrograms.sourceLayout;
 	}
 
 	source(texture: GPUTexture): GPUBindGroup {

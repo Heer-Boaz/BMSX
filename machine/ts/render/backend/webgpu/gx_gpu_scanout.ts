@@ -47,7 +47,7 @@ export class GxGpuScanout {
 		});
 		this.uniform = device.createBuffer({ size: this.upload.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 		this.group = device.createBindGroup({ layout: circuits, entries: [{ binding: 0, resource: { buffer: this.uniform } }] });
-		this.layout = device.createPipelineLayout({ bindGroupLayouts: [targets.readLayout, circuits] });
+		this.layout = device.createPipelineLayout({ bindGroupLayouts: [targets.backend.gxPrograms.readLayout, circuits] });
 		this.module = device.createShaderModule({ label: 'gx_gpu_scanout', code: words + vramRead + scanoutShader });
 	}
 

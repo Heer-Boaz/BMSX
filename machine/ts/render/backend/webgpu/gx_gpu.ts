@@ -6,11 +6,40 @@ import { GxGpuDirtyRegions } from '../gx_gpu_dirty_regions';
 import { GxGpuMaterial } from '../gx_gpu_geometry';
 import type { WebGPUBackend } from './backend';
 import { WebGpuGxGpuDrawTargets } from './gx_gpu_draw_targets';
-import { GxGpuRasterPrograms } from './gx_gpu_raster_program';
-import { GxGpuReadback } from './gx_gpu_readback';
+import { compileGxGpuRasterPipelines, GxGpuRasterPrograms } from './gx_gpu_raster_program';
+import { compileGxGpuReadbackPipeline, GxGpuReadback } from './gx_gpu_readback';
 import { GxGpuDisplay } from './gx_gpu_display';
 import { GxGpuScanout } from './gx_gpu_scanout';
-import { WebGpuGxGpuTransfer } from './gx_gpu_transfer';
+import { compileGxGpuTransferPipelines, type GxGpuTransferPipelines, WebGpuGxGpuTransfer } from './gx_gpu_transfer';
+
+export type GxGpuPrograms = {
+	sourceLayout: GPUBindGroupLayout;
+	readLayout: GPUBindGroupLayout;
+	raster: GPURenderPipeline[][];
+	transfer: GxGpuTransferPipelines;
+	readback: GPUComputePipeline;
+};
+
+// Pipelines and their shared layouts live with the device, not with a
+// particular presentation's VRAM, stream buffers or rewind checkpoints.
+export async function compileGxGpuPrograms(device: GPUDevice, yMask: number): Promise<GxGpuPrograms> {
+	const sourceLayout = device.createBindGroupLayout({
+		entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} }],
+	});
+	const visibility = GPUShaderStage.FRAGMENT | GPUShaderStage.COMPUTE;
+	const readLayout = device.createBindGroupLayout({ entries: [
+		{ binding: 0, visibility, texture: {} },
+		{ binding: 1, visibility, texture: {} },
+		{ binding: 2, visibility, texture: {} },
+		{ binding: 3, visibility, buffer: {} },
+	] });
+	const [raster, transfer, readback] = await Promise.all([
+		compileGxGpuRasterPipelines(device, sourceLayout, yMask),
+		compileGxGpuTransferPipelines(device, sourceLayout),
+		compileGxGpuReadbackPipeline(device, readLayout),
+	]);
+	return { sourceLayout, readLayout, raster, transfer, readback };
+}
 
 export class WebGpuGxGpuState {
 	readonly inputReads = new GxGpuDirtyRegions();

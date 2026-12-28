@@ -82,20 +82,12 @@ const BLENDS: GPUBlendState[] = [
 	{ color: { operation: 'add', srcFactor: 'one', dstFactor: 'src-alpha' }, alpha: {} },
 ];
 
-export type GxGpuRasterPipelines = {
-	sourceLayout: GPUBindGroupLayout;
-	formats: GPURenderPipeline[][];
-};
-
 // Compile only vertex formats and fixed-function blend equations. Texture
 // and drawing modes travel in the draw stream, not in new pipelines at first use.
-export async function compileGxGpuRasterPipelines(device: GPUDevice, yMask: number): Promise<GxGpuRasterPipelines> {
-	const sourceLayout = device.createBindGroupLayout({
-		entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} }],
-	});
+export function compileGxGpuRasterPipelines(device: GPUDevice, sourceLayout: GPUBindGroupLayout, yMask: number): Promise<GPURenderPipeline[][]> {
 	const layout = device.createPipelineLayout({ bindGroupLayouts: [sourceLayout] });
 	const module = device.createShaderModule({ label: 'gx_gpu_raster', code: words + position + raster });
-	const formats = await Promise.all(FORMATS.map(({ entryPoint, vertices, planes, material }) => {
+	return Promise.all(FORMATS.map(({ entryPoint, vertices, planes, material }) => {
 		const textured = material === GxGpuMaterial.Textured;
 		const vertex = { module, entryPoint, buffers: [vertices, planes ? TRIANGLE_DRAW : GX_GPU_DRAW_LAYOUT] };
 		const outputs = textured ? BLENDS.length : Output.Mixed;
@@ -116,7 +108,6 @@ export async function compileGxGpuRasterPipelines(device: GPUDevice, yMask: numb
 		}
 		return Promise.all(pipelines);
 	}));
-	return { sourceLayout, formats };
 }
 
 export class GxGpuRasterPrograms {
@@ -125,7 +116,7 @@ export class GxGpuRasterPrograms {
 	readonly draw = (batch: GxGpuPrimitiveBatch, target: number, band: number, physical: GxGpuVramCopyRect, skip: number): void => {
 		const state = batch.state, targets = this.targets;
 		const format = state.planes ? state.planes + 2 : state.material;
-		const pipelines = targets.backend.gxGpuRaster.formats[format];
+		const pipelines = targets.backend.gxPrograms.raster[format];
 		const check = +gxGpuMaskBitCheckBeforeDraw(state.maskBitMode);
 		let first = pipelines[Output.Replace + check];
 		let second: GPURenderPipeline = null;

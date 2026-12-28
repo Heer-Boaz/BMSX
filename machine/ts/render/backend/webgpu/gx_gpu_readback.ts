@@ -10,13 +10,24 @@ import words from './shaders/gx_gpu_words.wgsl';
 
 type VramStorage = { words: GPUBuffer; read: GPUBindGroup; write: GPUBindGroup };
 
+export function compileGxGpuReadbackPipeline(device: GPUDevice, readLayout: GPUBindGroupLayout): Promise<GPUComputePipeline> {
+	const destination = device.createBindGroupLayout({ entries: [
+		{ binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: {} },
+		{ binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+	] });
+	const module = device.createShaderModule({ label: 'gx_gpu_readback', code: words + vramRead + readback });
+	return device.createComputePipelineAsync({
+		label: 'gx_gpu_readback', layout: device.createPipelineLayout({ bindGroupLayouts: [readLayout, destination] }),
+		compute: { module, entryPoint: 'pack' },
+	});
+}
+
 export class GxGpuReadback {
 	private vramPairs: Uint32Array;
 	private readonly layout = new GxGpuVramReadLayout();
 	private readonly damage = new GxGpuVramCopyRect();
 	private readonly params = new Uint32Array(8);
 	private readonly uniform: GPUBuffer;
-	private readonly pipeline: GPUComputePipeline;
 	private readonly destinationLayout: GPUBindGroupLayout;
 	private readonly host: VramStorage;
 	private readonly mapped: GPUBuffer;
@@ -27,16 +38,8 @@ export class GxGpuReadback {
 		const size = GX_GPU_VRAM_X_ADDRESS_PERIOD * backend.gxGpuVramTextureRows * 2;
 		this.uniform = device.createBuffer({ size: this.params.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 		this.mapped = device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
-		this.destinationLayout = device.createBindGroupLayout({ entries: [
-			{ binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: {} },
-			{ binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-		] });
+		this.destinationLayout = backend.gxPrograms.readback.getBindGroupLayout(1);
 		this.host = this.createStorage(GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
-		const module = device.createShaderModule({ label: 'gx_gpu_readback', code: words + vramRead + readback });
-		this.pipeline = device.createComputePipeline({
-			layout: device.createPipelineLayout({ bindGroupLayouts: [targets.readLayout, this.destinationLayout] }),
-			compute: { module, entryPoint: 'pack' },
-		});
 	}
 
 	private createStorage(usage: GPUBufferUsageFlags): VramStorage {
@@ -71,7 +74,7 @@ export class GxGpuReadback {
 		params[7] = offset;
 		targets.backend.device.queue.writeBuffer(this.uniform, 0, params);
 		const pass = targets.stream.outsidePass().beginComputePass();
-		pass.setPipeline(this.pipeline);
+		pass.setPipeline(targets.backend.gxPrograms.readback);
 		pass.setBindGroup(0, targets.read());
 		pass.setBindGroup(1, destination);
 		pass.dispatchWorkgroups((width + 15) >> 4, (height + 7) >> 3);
