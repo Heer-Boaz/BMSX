@@ -25,7 +25,7 @@ void GxGpuRasterPrograms::initialize(OpenGLES2Backend& backend, const char* vram
 	m_vertexShaders[0] = backend.compileShader(GL_VERTEX_SHADER, kGxGpuFillVertexShader, "gx_gpu_fill", "vertex", m_defines);
 	m_vertexShaders[1] = backend.compileShader(GL_VERTEX_SHADER, kGxGpuTexturedVertexShader, "gx_gpu_textured", "vertex", m_defines);
 	m_vertexShaders[2] = backend.compileShader(GL_VERTEX_SHADER, kGxGpuLineVertexShader, "gx_gpu_line", "vertex", m_defines);
-	for (u32 planes = GX_PLANE_RGB; planes <= GX_PLANE_BOTH; ++planes) {
+	for (u32 planes = GX_PLANE_RGB; planes <= GX_PLANE_SPRITE; ++planes) {
 		char defines[512];
 		std::snprintf(defines, sizeof(defines), "%s#define GX_GPU_PLANES %u\n", m_defines, planes);
 		m_vertexShaders[2 + planes] = backend.compileShader(GL_VERTEX_SHADER, kGxGpuPolygonVertexShader, "gx_gpu_polygon", "vertex", defines);
@@ -52,8 +52,8 @@ GxGpuRasterProgram& GxGpuRasterPrograms::select(OpenGLES2Backend& backend, const
 		holes = (x & (x + 1u)) || (y & (y + 1u));
 	}
 	const u32 source = textured
-		? 6u + (state.textureMode * 2u + holes) * 8u + (state.planes >> 1u) * 3u
-			+ (state.planes == GX_PLANE_BOTH ? 3u : 0u) + (state.rawTexture ? 2u : state.dither)
+		? 6u + (state.textureMode * 2u + holes) * kTextureSources
+			+ (state.planes == GX_PLANE_BOTH ? 9u : (state.planes >> 1u) * 3u) + (state.rawTexture ? 2u : state.dither)
 		: (line ? 2u : state.planes ? 4u : 0u) + state.dither;
 	const u32 output = shaderBlend ? 4u : split * 2u + quarter;
 	auto& program = m_programs[(source * kOutputs + output) * kFields + interlace];
@@ -98,6 +98,7 @@ void GxGpuRasterProgram::bind(OpenGLES2Backend& backend, const GxGpuPrimitiveBat
 	const GxGpuVramCopyRect& bounds, const GLES2Texture& color, GLuint vertexBuffer, i32 band) {
 	const auto& state = batch.state;
 	const u32 offset = batch.vertexOffset;
+	const GLsizei stride = batch.vertexStride;
 	auto& draw = backend.drawState;
 	draw.useProgram(id);
 	if (target != -1) {
@@ -116,25 +117,29 @@ void GxGpuRasterProgram::bind(OpenGLES2Backend& backend, const GxGpuPrimitiveBat
 	draw.bindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
 	draw.enableVertexAttribArray(kPosition);
 	if (state.planes) {
-		using Vertex = GxGpuPolygonVertex;
-		const GLsizei stride = state.planes == GX_PLANE_BOTH ? sizeof(GxGpuShadedTextureVertex) : sizeof(Vertex);
+		using Vertex = GxGpuPlaneOrigin;
 		draw.vertexAttribPointer(kPosition, 4, GL_SHORT, GL_FALSE, stride, reinterpret_cast<const void*>(offset));
 		if (!state.rawTexture) {
 			draw.enableVertexAttribArray(kColor);
 			draw.vertexAttribPointer(kColor, 3, GL_UNSIGNED_BYTE, GL_FALSE, stride,
 				reinterpret_cast<const void*>(offset + offsetof(Vertex, color)));
 		}
-		if (state.planes & GX_PLANE_UV) {
+		if (state.material == GxGpuMaterial::Textured) {
 			draw.enableVertexAttribArray(kUv);
 			draw.vertexAttribPointer(kUv, 4, GL_UNSIGNED_SHORT, GL_FALSE, stride,
 				reinterpret_cast<const void*>(offset + offsetof(Vertex, pageU)));
 		}
 		draw.enableVertexAttribArray(kDx);
-		draw.enableVertexAttribArray(kDy);
-		draw.vertexAttribPointer(kDx, 4, GL_UNSIGNED_SHORT, GL_FALSE, stride,
-			reinterpret_cast<const void*>(offset + offsetof(Vertex, dx)));
-		draw.vertexAttribPointer(kDy, 4, GL_UNSIGNED_SHORT, GL_FALSE, stride,
-			reinterpret_cast<const void*>(offset + offsetof(Vertex, dy)));
+		if (state.planes == GX_PLANE_SPRITE) {
+			draw.vertexAttribPointer(kDx, 2, GL_SHORT, GL_FALSE, stride,
+				reinterpret_cast<const void*>(offset + offsetof(GxGpuSpritePolygonVertex, du)));
+		} else {
+			draw.enableVertexAttribArray(kDy);
+			draw.vertexAttribPointer(kDx, 4, GL_UNSIGNED_SHORT, GL_FALSE, stride,
+				reinterpret_cast<const void*>(offset + offsetof(GxGpuPolygonVertex, dx)));
+			draw.vertexAttribPointer(kDy, 4, GL_UNSIGNED_SHORT, GL_FALSE, stride,
+				reinterpret_cast<const void*>(offset + offsetof(GxGpuPolygonVertex, dy)));
+		}
 		if (state.planes == GX_PLANE_BOTH) {
 			draw.enableVertexAttribArray(kUvLow);
 			draw.enableVertexAttribArray(kUvHigh);
@@ -145,23 +150,23 @@ void GxGpuRasterProgram::bind(OpenGLES2Backend& backend, const GxGpuPrimitiveBat
 		}
 	} else if (state.material == GxGpuMaterial::Solid) {
 		using Vertex = GxGpuSolidVertex;
-		draw.vertexAttribPointer(kPosition, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<const void*>(offset));
+		draw.vertexAttribPointer(kPosition, 2, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(offset));
 		draw.enableVertexAttribArray(kColor);
-		draw.vertexAttribPointer(kColor, 3, GL_UNSIGNED_BYTE, GL_FALSE, sizeof(Vertex),
+		draw.vertexAttribPointer(kColor, 3, GL_UNSIGNED_BYTE, GL_FALSE, stride,
 			reinterpret_cast<const void*>(offset + offsetof(Vertex, color)));
 	} else {
 		using Vertex = GxGpuTexturedVertex;
 		const bool line = state.material == GxGpuMaterial::Line;
-		draw.vertexAttribPointer(kPosition, 2, GL_SHORT, GL_FALSE, sizeof(Vertex), reinterpret_cast<const void*>(offset));
+		draw.vertexAttribPointer(kPosition, 2, GL_SHORT, GL_FALSE, stride, reinterpret_cast<const void*>(offset));
 		draw.enableVertexAttribArray(kUv);
-		draw.vertexAttribPointer(kUv, line ? 4 : 2, line ? GL_SHORT : GL_FLOAT, GL_FALSE, sizeof(Vertex),
+		draw.vertexAttribPointer(kUv, line ? 4 : 2, line ? GL_SHORT : GL_FLOAT, GL_FALSE, stride,
 			reinterpret_cast<const void*>(offset + offsetof(Vertex, u)));
 		draw.enableVertexAttribArray(kSource);
-		draw.vertexAttribPointer(kSource, 4, GL_UNSIGNED_SHORT, GL_FALSE, sizeof(Vertex),
+		draw.vertexAttribPointer(kSource, 4, GL_UNSIGNED_SHORT, GL_FALSE, stride,
 			reinterpret_cast<const void*>(offset + offsetof(Vertex, source)));
 		if (!state.rawTexture) {
 			draw.enableVertexAttribArray(kColor);
-			draw.vertexAttribPointer(kColor, 4, GL_UNSIGNED_BYTE, GL_FALSE, sizeof(Vertex),
+			draw.vertexAttribPointer(kColor, 4, GL_UNSIGNED_BYTE, GL_FALSE, stride,
 				reinterpret_cast<const void*>(offset + offsetof(Vertex, color)));
 		}
 	}

@@ -31,13 +31,14 @@ public:
 
 private:
 	// Flat, line or shaded with optional dither. Per texture/window:
-	// 3 sprite and 3 UV-only sources, plus 2 UV+RGB sources.
-	static constexpr u32 kSources = 6 + 3 * 2 * 8;
+	// 3 each for rectangles, general UV and sprite polygons, 2 for UV+RGB.
+	static constexpr u32 kTextureSources = 3 * 3 + 2;
+	static constexpr u32 kSources = 6 + 3 * 2 * kTextureSources;
 	// Fixed function or quarter-add, each single or split, and shader average.
 	static constexpr u32 kOutputs = 2 * 2 + 1;
 	static constexpr u32 kFields = 2;
 	std::array<GxGpuRasterProgram, kSources * kOutputs * kFields> m_programs;
-	std::array<GLuint, 6> m_vertexShaders{};
+	std::array<GLuint, 3 + GX_PLANE_SPRITE> m_vertexShaders{};
 	char m_defines[384]{};
 };
 

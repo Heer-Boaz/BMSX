@@ -2,6 +2,7 @@
 
 #include "render/backend/gx_gpu_render_rules.h"
 
+#include <cstdlib>
 #include <cstring>
 
 namespace bmsx {
@@ -116,6 +117,17 @@ struct SampledDestination {
 	}
 };
 
+// A unit or constant ramp fits one signed mediump step. If its residual
+// stays strictly within 1.5 texels either side of the anchor, rounding
+// changes that ramp by at most one texel. The vertex stage places both
+// possible transition edges once, rather than multiplying Q12 per pixel.
+bool spriteRamp(u32 step, i32 extent) {
+	constexpr i32 scale = GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE;
+	const i32 slope = gxGpuTriangleAttributeSignedStep(step);
+	const i32 whole = (slope + scale / 2) >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
+	return std::abs(whole) <= 1 && std::abs(slope - whole * scale) * extent < 3 * scale / 2;
+}
+
 struct Emitter {
 	GxGpuGeometry& geometry;
 	const u32 rowMask;
@@ -127,7 +139,7 @@ struct Emitter {
 	GxGpuTextureSource source{};
 	u32 primitiveLimit = GxGpuGeometry::kCapacity;
 
-	u16* admit(const GxGpuVramCopyRect& draw, u32 count, const GxGpuTextureRead& read = {}, u32 fillWord = 0u) {
+	u16* admit(const GxGpuVramCopyRect& draw, u32 count, u8 stride, const GxGpuTextureRead& read = {}, u32 fillWord = 0u) {
 		const bool textured = state.material == GxGpuMaterial::Textured;
 		const auto damage = GxGpuVramCells::rectangle(draw.left, draw.top, draw.right, draw.bottom, rowMask);
 		bool barrier = false;
@@ -154,11 +166,9 @@ struct Emitter {
 			(state.renderMode == GxGpuRenderMode::TwoPass && gxGpuPhysicalVramRectsOverlap(batch->bounds, draw))) {
 			batch = &geometry.batches[geometry.batchCount++];
 			// Indices address the packed stream without padding between strides.
-			const u32 stride = state.planes ? (state.planes == GX_PLANE_BOTH ? sizeof(GxGpuShadedTextureVertex) : sizeof(GxGpuPolygonVertex))
-				: state.material == GxGpuMaterial::Solid ? sizeof(GxGpuSolidVertex) : sizeof(GxGpuTexturedVertex);
 			const u8 offset = geometry.vertexBytes % stride;
 			*batch = {state, draw, static_cast<u16>(geometry.primitiveCount), 0u, geometry.indexCount, 0u,
-				fillWord, {static_cast<u16>(fillWord ? count : 0u)}, offset, barrier};
+				fillWord, {static_cast<u16>(fillWord ? count : 0u)}, offset, stride, barrier};
 		} else {
 			// GP0(02) may clear in horizontal or vertical strips. Require a
 			// filled rectangle after every join, not just equal total area.
@@ -190,7 +200,9 @@ struct Emitter {
 	}
 
 	template<class Vertex>
-	void appendTriangle(u16* indices, Vertex a, Vertex b, Vertex c, bool secondHalf) {
+	void appendTriangle(const GxGpuVramCopyRect& draw, Vertex a, Vertex b, Vertex c, bool secondHalf,
+		const GxGpuTextureRead& read = {}) {
+		auto* indices = admit(draw, 3u, sizeof(Vertex), read);
 		const u32 base = geometry.vertexBytes / sizeof(Vertex);
 		auto* out = reinterpret_cast<Vertex*>(geometry.vertices.data() + geometry.vertexBytes);
 		// A quad's diagonal can be reused only when both the raster
@@ -222,7 +234,7 @@ struct Emitter {
 
 	void solidRectangle(const GxGpuVramCopyRect& draw, u32 color, bool fill = false) {
 		const f32 left = draw.left, top = draw.top, right = draw.right, bottom = draw.bottom;
-		auto* out = appendQuad<GxGpuSolidVertex>(admit(draw, 6u, {}, fill ? color : 0u));
+		auto* out = appendQuad<GxGpuSolidVertex>(admit(draw, 6u, sizeof(GxGpuSolidVertex), {}, fill ? color : 0u));
 		out[0] = {left, top, color};
 		out[1] = {right, top, color};
 		out[2] = {left, bottom, color};
@@ -272,7 +284,7 @@ struct Emitter {
 		const u32 rows = 1u + (((sy > 0 ? v : 255 - v) + height - 1) >> 8);
 		const u32 quads = columns * rows;
 		primitiveLimit -= quads - 1u;
-		auto* indices = admit(draw, quads * 6u, textureRead(std::min(u, lastU), std::min(v, lastV),
+		auto* indices = admit(draw, quads * 6u, sizeof(GxGpuTexturedVertex), textureRead(std::min(u, lastU), std::min(v, lastV),
 			std::max(u, lastU), std::max(v, lastV)));
 
 		for (i16 top = draw.top, v0 = v; top < draw.bottom;) {
@@ -314,7 +326,7 @@ struct Emitter {
 			dg = gxGpuLineColorStep((a.color >> 8u) & 255u, (b.color >> 8u) & 255u, steps);
 			db = gxGpuLineColorStep((a.color >> 16u) & 255u, (b.color >> 16u) & 255u, steps);
 		}
-		auto* out = appendQuad<GxGpuLineVertex>(admit(draw, 6u));
+		auto* out = appendQuad<GxGpuLineVertex>(admit(draw, 6u, sizeof(GxGpuLineVertex)));
 		for (u32 corner = 0; corner < 4u; ++corner) {
 			out[corner] = {
 				static_cast<i16>(a.x), static_cast<i16>(a.y), (a.color & 0x00ffffffu) | (corner << 24u),
@@ -330,13 +342,14 @@ struct Emitter {
 		const i32 dy = gxGpuTriangleRasterShift(a.y, b.y, c.y);
 		a.x += dx; b.x += dx; c.x += dx;
 		a.y += dy; b.y += dy; c.y += dy;
-		const auto draw = gxGpuPhysicalVramIntersection(clip, {std::min({a.x, b.x, c.x}), std::min({a.y, b.y, c.y}),
-			std::max({a.x, b.x, c.x}), std::max({a.y, b.y, c.y})});
+		const GxGpuVramCopyRect bounds{std::min({a.x, b.x, c.x}), std::min({a.y, b.y, c.y}),
+			std::max({a.x, b.x, c.x}), std::max({a.y, b.y, c.y})};
+		const auto draw = gxGpuPhysicalVramIntersection(clip, bounds);
 		if (draw.left >= draw.right || draw.top >= draw.bottom) return false;
 		const i32 determinant = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 		if (!determinant) return false;
 		if (!state.planes) {
-			appendTriangle<GxGpuSolidVertex>(admit(draw, 3u),
+			appendTriangle<GxGpuSolidVertex>(draw,
 				{a.x + 0.5f, a.y + 0.5f, a.color},
 				{b.x + 0.5f, b.y + 0.5f, b.color},
 				{c.x + 0.5f, c.y + 0.5f, c.color}, secondHalf);
@@ -348,13 +361,21 @@ struct Emitter {
 		// the shader starts each channel at its byte value plus half a step.
 		u32 uv[6], rgb[9];
 		GxGpuTextureRead read{};
-		if (state.planes & GX_PLANE_UV) {
+		if (state.material == GxGpuMaterial::Textured) {
 			uv[0] = gxGpuTextureU(a.uv); uv[1] = gxGpuTextureV(a.uv);
 			uv[2] = gxGpuTextureU(b.uv); uv[3] = gxGpuTextureV(b.uv);
 			uv[4] = gxGpuTextureU(c.uv); uv[5] = gxGpuTextureV(c.uv);
 			read = textureRead(std::min({uv[0], uv[2], uv[4]}), std::min({uv[1], uv[3], uv[5]}),
 				std::max({uv[0], uv[2], uv[4]}), std::max({uv[1], uv[3], uv[5]}));
 			gxGpuTriangleAttributePlane(uv, 0, 2, determinant, a.x, a.y, b.x, b.y, c.x, c.y);
+			// DuckStation's sprite polygons have zero cross derivatives.
+			// Test each triangle's native steps, not the quad's first half.
+			if (state.planes != GX_PLANE_BOTH) {
+				const auto planes = !(uv[3] | uv[4]) && spriteRamp(uv[2], bounds.right - bounds.left)
+					&& spriteRamp(uv[5], bounds.bottom - bounds.top) ? GX_PLANE_SPRITE : GX_PLANE_UV;
+				secondHalf = secondHalf && planes == state.planes;
+				state.planes = planes;
+			}
 		}
 		if (state.planes & GX_PLANE_RGB) {
 			rgb[0] = a.color & 255u; rgb[1] = (a.color >> 8u) & 255u; rgb[2] = (a.color >> 16u) & 255u;
@@ -362,25 +383,38 @@ struct Emitter {
 			rgb[6] = c.color & 255u; rgb[7] = (c.color >> 8u) & 255u; rgb[8] = (c.color >> 16u) & 255u;
 			gxGpuTriangleAttributePlane(rgb, 0, 3, determinant, a.x, a.y, b.x, b.y, c.x, c.y);
 		}
-		auto* indices = admit(draw, 3u, read);
 		const auto anchor = gxGpuTrianglePlaneAnchor(a.x, b.x, c.x);
 		const auto& base = anchor == 0 ? a : anchor == 1 ? b : c;
-		GxGpuPolygonVertex v{};
-		v.anchorX = base.x;
-		v.anchorY = base.y;
-		v.color = base.color;
-		if (state.planes & GX_PLANE_UV) {
+		GxGpuPlaneOrigin origin{};
+		origin.anchorX = base.x;
+		origin.anchorY = base.y;
+		origin.color = base.color;
+		if (state.material == GxGpuMaterial::Textured) {
 			// The page begins on a 64 by 256 grid, leaving the low
 			// eight bits for the anchor texel.
-			v.pageU = (source.pageX << 2) | gxGpuTextureU(base.uv);
-			v.pageV = source.pageY | gxGpuTextureV(base.uv);
-			v.clutX = source.clutX;
-			v.clutY = source.clutY;
+			origin.pageU = (source.pageX << 2) | gxGpuTextureU(base.uv);
+			origin.pageV = source.pageY | gxGpuTextureV(base.uv);
+			origin.clutX = source.clutX;
+			origin.clutY = source.clutY;
+		}
+		const auto vertex = [&](DrawVertex point) {
+			auto out = origin;
+			out.x = point.x;
+			out.y = point.y;
+			return out;
+		};
+		if (state.planes == GX_PLANE_SPRITE) {
+			const auto sprite = [&](DrawVertex point) {
+				return GxGpuSpritePolygonVertex{vertex(point), static_cast<i16>(uv[2]), static_cast<i16>(uv[5])};
+			};
+			appendTriangle(draw, sprite(a), sprite(b), sprite(c), secondHalf, read);
+			return true;
 		}
 		const auto step = [](u16* out, u32 x, u32 y, u32 z) {
 			out[0] = x; out[1] = y; out[2] = z;
 			out[3] = (x >> 16) | ((y >> 16) << 4) | ((z >> 16) << 8);
 		};
+		GxGpuPolygonVertex v{};
 		if (state.planes & GX_PLANE_RGB) {
 			step(v.dx, rgb[3], rgb[4], rgb[5]);
 			step(v.dy, rgb[6], rgb[7], rgb[8]);
@@ -388,22 +422,21 @@ struct Emitter {
 			step(v.dx, uv[2], uv[3], 0);
 			step(v.dy, uv[4], uv[5], 0);
 		}
-		const auto vertex = [&](DrawVertex point) {
+		const auto polygon = [&](DrawVertex point) {
 			auto out = v;
-			out.x = point.x;
-			out.y = point.y;
+			out.origin = vertex(point);
 			return out;
 		};
 		if (state.planes == GX_PLANE_BOTH) {
 			const auto shaded = [&](DrawVertex point) {
-				return GxGpuShadedTextureVertex{vertex(point),
+				return GxGpuShadedTextureVertex{polygon(point),
 					static_cast<u16>(uv[2]), static_cast<u16>(uv[3]), static_cast<u16>(uv[4]), static_cast<u16>(uv[5]),
 					static_cast<u16>((uv[2] >> 16) | ((uv[3] >> 16) << 4)),
 					static_cast<u16>((uv[4] >> 16) | ((uv[5] >> 16) << 4))};
 			};
-			appendTriangle(indices, shaded(a), shaded(b), shaded(c), secondHalf);
+			appendTriangle(draw, shaded(a), shaded(b), shaded(c), secondHalf, read);
 		} else {
-			appendTriangle(indices, vertex(a), vertex(b), vertex(c), secondHalf);
+			appendTriangle(draw, polygon(a), polygon(b), polygon(c), secondHalf, read);
 		}
 		return true;
 	}

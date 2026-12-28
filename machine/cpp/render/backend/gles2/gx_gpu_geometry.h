@@ -42,11 +42,23 @@ struct GxGpuLineVertex {
 constexpr u8 GX_PLANE_RGB = 1u;
 constexpr u8 GX_PLANE_UV = 2u;
 constexpr u8 GX_PLANE_BOTH = GX_PLANE_RGB | GX_PLANE_UV;
+constexpr u8 GX_PLANE_SPRITE = 4u;
 
-struct GxGpuPolygonVertex {
+struct GxGpuPlaneOrigin {
 	i16 x, y, anchorX, anchorY;
 	u32 color;
 	u16 pageU, pageV, clutX, clutY;
+};
+
+// Unit ramps need just their diagonal steps. Q12 fits in signed
+// halfwords here, so the fetch unit sign-extends both in one attribute.
+struct GxGpuSpritePolygonVertex {
+	GxGpuPlaneOrigin origin;
+	i16 du, dv;
+};
+
+struct GxGpuPolygonVertex {
+	GxGpuPlaneOrigin origin;
 	u16 dx[4], dy[4];
 };
 
@@ -55,6 +67,7 @@ struct GxGpuShadedTextureVertex {
 	u16 dudx, dvdx, dudy, dvdy, highX, highY;
 };
 
+static_assert(sizeof(GxGpuSpritePolygonVertex) == 24);
 static_assert(sizeof(GxGpuPolygonVertex) == 36);
 static_assert(sizeof(GxGpuShadedTextureVertex) == 48);
 static_assert(sizeof(GxGpuLineVertex) == sizeof(GxGpuTexturedVertex));
@@ -92,7 +105,7 @@ struct GxGpuPrimitiveBatch {
 	// clearIndices is the replaceable prefix of a proven full-coverage run.
 	u32 clearWord;
 	union { u16 clearIndices; u16 transferIndex; };
-	u8 vertexOffset;
+	u8 vertexOffset, vertexStride;
 	bool readBarrier;
 };
 

@@ -187,6 +187,15 @@ check('polygons', [
 		.gp0(0x2800ff00, at(140, 20), at(140, 20), at(148, 20), at(140, 28))
 		.peek([9, 9], ...row(32, 101, 103, 116), [116, 33], [141, 21]),
 		[0x001f, 0x001f, 0x7c00, 0x7c00, 0x001f, 0x03e0]],
+	['the two halves of a sprite quad keep their own Q12 texel origins', s => s
+		// 5/6 advances by 3413. Three steps leave the first half one Q12
+		// unit below the rounding edge, the second one unit above it.
+		.poke(2, 258, 0x1111).poke(3, 258, 0x2222).poke(2, 259, 0x3333).poke(3, 259, 0x4444)
+		.area(32, 32, 47, 37)
+		.gp0(0x2d000000, at(32, 32), 0, at(38, 32), 0x01100005, at(32, 38), 0x0500, at(38, 38), 0x0505)
+		.gp0(0x2d000000, at(40, 32), 0x0505, at(46, 32), 0x01100500, at(40, 38), 5, at(46, 38), 0)
+		.peek(...row(35, 34, 36, 42, 44), [35, 34], [35, 36], [43, 34], [43, 36]),
+		[0x1111, 0x4444, 0x4444, 0x1111, 0x1111, 0x3333, 0x4444, 0x2222]],
 	['the texture window fixes U and V bits before a slanted row wraps at the VRAM edge', s => s
 		// U = 56..71 with bit 3 set, V = 0..15 with bit 4 set. Page (960, 256).
 		.poke(1016, 272, 0x1111).poke(1023, 279, 0x2222).poke(8, 280, 0x3333).poke(15, 287, 0x4444)
