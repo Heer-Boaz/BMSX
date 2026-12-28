@@ -15,7 +15,7 @@ const cart = name => ['npm', 'run', 'build:cart', '--', `carts/${name}`];
 // The carts tests/machine/monitor.test.ts runs on the BIOS.
 const monitorCarts = ['monitor_test', 'memory_fault_manual', 'memory_recovery_manual', 'monitor_fault_probe'].map(cart);
 // The browser player and the cart tests/platform/browser_player.test.ts runs on it.
-const browserPlayer = [product('browser-player', '--debug'), bios, cart('host_smoke')];
+const browserPlayer = [product('browser-player'), bios, cart('host_smoke')];
 const machineTargets = ['bmsx_program_runner', 'bmsx_execute_rom', 'bmsx_monitor_runner'];
 const areas = area => ['bash', 'scripts/test_node_areas.sh', area];
 const selected = files => ['bash', 'scripts/test_node_areas.sh', 'selected', ...files];

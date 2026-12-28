@@ -11,7 +11,7 @@ import { openBrowserTestPage, pressStudioChord, waitForBrowserFrame } from '../h
 // The player's audio worker needs a cross-origin isolated page, as the real site serves it.
 const ISOLATED = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 const SERVED: Readonly<Record<string, string>> = {
-	'engine.debug.js': 'dist/engine.debug.js',
+	'engine.js': 'dist/engine.js',
 	'bmsx-bios.rom': 'dist/system/bmsx-bios.rom',
 	'host_smoke.rom': 'dist/host_smoke.rom',
 };
@@ -31,8 +31,8 @@ async function waitForPicture(screen: Locator, wanted: 'red' | 'blue') {
 	assert.fail(`the player did not show ${wanted}; the centre was ${seen}`);
 }
 
-async function loadPlayer(page: Page) {
-	const template = await readFile('dist/player.debug.template.html', 'utf8');
+async function servePlayer(page: Page) {
+	const template = await readFile('dist/player.template.html', 'utf8');
 	await page.route('http://localhost/player/**', async route => {
 		const name = new URL(route.request().url()).pathname.slice('/player/'.length);
 		if (name === '') return route.fulfill({ contentType: 'text/html', headers: ISOLATED,
@@ -40,11 +40,56 @@ async function loadPlayer(page: Page) {
 		const file = SERVED[name];
 		return file === undefined ? route.fulfill({ status: 404 }) : route.fulfill({ headers: ISOLATED, body: await readFile(file) });
 	});
+}
+
+async function loadPlayer(page: Page) {
+	await servePlayer(page);
 	await page.goto('http://localhost/player/');
+	await page.getByText('Press any key').waitFor();
+	await page.keyboard.press('Enter');
 	const screen = page.locator('#gamescreen');
 	await waitForPicture(screen, 'blue');
 	return screen;
 }
+
+test('the player waits for both the ROM and WebGPU before accepting the start gesture', async t => {
+	const page = await openBrowserTestPage(t, { viewport: { width: 390, height: 844 }, hasTouch: true }, 'webgpu');
+	await servePlayer(page);
+	const rom = Promise.withResolvers<void>();
+	await page.route('**/host_smoke.rom', async route => {
+		await rom.promise;
+		await route.fallback();
+	});
+	// Hold one real pipeline. Neither a tap during download nor a key press
+	// while compiling should start the player when the last promise resolves.
+	await page.addInitScript(() => {
+		const compile = GPUDevice.prototype.createRenderPipelineAsync;
+		GPUDevice.prototype.createRenderPipelineAsync = async function (descriptor) {
+			GPUDevice.prototype.createRenderPipelineAsync = compile;
+			const gate = new Promise<void>(resolve => window.addEventListener('finish-compile', () => resolve(), { once: true }));
+			const pipeline = await compile.call(this, descriptor);
+			await gate;
+			return pipeline;
+		};
+	});
+	await page.goto('http://localhost/player/');
+	await page.getByText('Compiling shaders...').waitFor();
+	const loading = page.getByRole('status');
+	assert.match(await loading.innerText(), /Loading ROM/);
+	await page.touchscreen.tap(150, 200);
+	rom.resolve();
+	await page.getByText('Loading ROM...').waitFor({ state: 'detached' });
+	assert.equal(await loading.innerText(), 'Compiling shaders...');
+	await page.keyboard.press('Enter');
+	await page.evaluate(() => window.dispatchEvent(new Event('finish-compile')));
+	await page.getByText('Press any key').waitFor();
+	const screen = page.locator('#gamescreen');
+	assert.ok(await screen.isHidden());
+	await page.touchscreen.tap(150, 200);
+	await waitForPicture(screen, 'blue');
+	assert.ok(await page.locator('#d-pad-controls').isVisible());
+	assert.equal(await page.locator('#loading').count(), 0);
+});
 
 test('the browser player shows the cart picture, passes a held key to the cart and leaves the browser its own keys', async t => {
 	const page = await openBrowserTestPage(t);
@@ -63,7 +108,7 @@ test('the browser player shows the cart picture, passes a held key to the cart a
 	// F10 is the player's menu; fullscreen and the developer tools belong to the browser.
 	for (const key of ['F11', 'F12', 'F10']) await page.keyboard.press(key);
 	await page.waitForFunction(() => 'F10' in (window as any).blockedKeys);
-	assert.deepEqual(await page.evaluate(() => (window as any).blockedKeys), { KeyA: true, F11: false, F12: false, F10: true });
+	assert.deepEqual(await page.evaluate(() => (window as any).blockedKeys), { Enter: false, KeyA: true, F11: false, F12: false, F10: true });
 	assert.deepEqual(errors, []);
 });
 
@@ -110,7 +155,7 @@ test('WebGPU shows the cart with and without CRT on a device that rejects negati
 		const viewport = GPURenderPassEncoder.prototype.setViewport;
 		GPURenderPassEncoder.prototype.setViewport = function (x, y, width, height, minDepth, maxDepth) {
 			if (x < 0 || y < 0) throw new Error('Viewport outside the attachment');
-			viewport.call(this, x, y, width, height, minDepth, maxDepth);
+			return viewport.call(this, x, y, width, height, minDepth, maxDepth);
 		};
 	});
 	const screen = await loadPlayer(page);

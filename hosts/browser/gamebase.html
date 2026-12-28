@@ -20,10 +20,14 @@
 
 	<body data-default-rom="@@BMSX_DEFAULT_ROM@@" data-system-rom="@@BMSX_SYSTEM_ROM@@">
 		<div id="player-surface">
-			<img id="msx" class="hidden" src="@@BMSX_LOGO@@" alt="MSX" hidden>
-			<div id="hidor"></div>
-			<div id="loading" class="coloring">Loading...</div>
-			<div id="extra-message" class="coloring" hidden></div>
+			<div id="boot">
+				<div id="boot-logo"><img src="@@BMSX_LOGO@@" alt="BMSX"></div>
+				<div id="loading" role="status">
+					<div id="media-status">Loading...</div>
+					<div id="video-status" hidden>Starting video...</div>
+				</div>
+				<div id="extra-message">Add to Home Screen to play full screen.</div>
+			</div>
 			<div id="controller-viewport">
 				<div id="d-pad-controls" class="control-surface" aria-hidden="true" hidden>
 					<svg id="d-pad-svg" viewBox="0 0 100 100" width="100" height="100">

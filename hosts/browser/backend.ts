@@ -5,30 +5,16 @@ import { CanvasSoftwareBackend } from './software_backend';
 
 const WEBGL2_CONTEXT_ATTRIBUTES = { alpha: true, depth: true, antialias: false, premultipliedAlpha: true };
 
-export function createWebGLBackend(canvas: HTMLCanvasElement, gxGpuVramBytes: number): WebGLBackend {
-	const gl = canvas.getContext('webgl2', WEBGL2_CONTEXT_ATTRIBUTES) as WebGL2RenderingContext | null;
-	if (!gl) {
-		throw new Error('Unable to create WebGL2 context.');
-	}
-	return new WebGLBackend(gl, gxGpuVramBytes);
-}
-
-export async function createBrowserBackend(canvas: HTMLCanvasElement, gxGpuVramBytes: number): Promise<GPUBackend> {
-	const gpu = navigator.gpu;
-	if (gpu) {
-		const adapter = await gpu.requestAdapter();
-		if (adapter) return createWebGPUBackend(canvas, adapter, gxGpuVramBytes);
-	}
-	const gl = canvas.getContext('webgl2', WEBGL2_CONTEXT_ATTRIBUTES) as WebGL2RenderingContext | null;
-	return gl ? new WebGLBackend(gl, gxGpuVramBytes) : new CanvasSoftwareBackend(canvas, gxGpuVramBytes);
-}
-
-/** Construct the selected WebGPU backend; browser capability selection stays above this boundary. */
-export async function createWebGPUBackend(
+export async function createBrowserBackend(
 	canvas: HTMLCanvasElement,
-	adapter: GPUAdapter,
 	gxGpuVramBytes: number,
-): Promise<WebGPUBackend> {
+	onCompilingShaders: () => void,
+): Promise<GPUBackend> {
+	const adapter = await navigator.gpu?.requestAdapter();
+	if (!adapter) {
+		const gl = canvas.getContext('webgl2', WEBGL2_CONTEXT_ATTRIBUTES) as WebGL2RenderingContext | null;
+		return gl ? new WebGLBackend(gl, gxGpuVramBytes) : new CanvasSoftwareBackend(canvas, gxGpuVramBytes);
+	}
 	const device = await adapter.requestDevice();
 	const context = canvas.getContext('webgpu');
 	if (!context) {
@@ -40,5 +26,6 @@ export async function createWebGPUBackend(
 		format,
 		alphaMode: 'opaque',
 	});
+	onCompilingShaders();
 	return WebGPUBackend.create(device, context, format, gxGpuVramBytes);
 }

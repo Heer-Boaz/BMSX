@@ -23,7 +23,6 @@ const audioState: BootAudioState = {
 	sndcontext: null,
 };
 
-let bootAnimationComplete = false;
 let startingGamepadIndex = -1;
 let enableOnscreenGamepad = false;
 
@@ -52,16 +51,37 @@ export async function loadBrowserMedia(systemRomPath: string, defaultRom: string
 	return { systemRom, cartridgeRom };
 }
 
-/** The frame loop retains startup services, not the buffers used to install the ROMs. */
-export async function prepareBrowserStartup(debug: boolean): Promise<BrowserStartup> {
+/** Loading and shader compilation overlap; each owns its line until it finishes. */
+export async function prepareBrowserStartup<T>(debug: boolean, pendingMedia: Promise<T>): Promise<[T, BrowserStartup]> {
 	const gamescreen = document.getElementById('gamescreen');
 	if (!(gamescreen instanceof HTMLCanvasElement)) {
 		throw new Error('#gamescreen must be a <canvas> to construct the browser host.');
 	}
-	const [videoBackend] = await Promise.all([
-		createBrowserBackend(gamescreen, PSX_MACHINE_SPEC.gxGpuVramBytes),
-		showCartridgeBoot(debug),
+	const mediaStatus = document.getElementById('media-status');
+	const videoStatus = document.getElementById('video-status');
+	mediaStatus.textContent = 'Loading ROM...';
+	videoStatus.hidden = false;
+	const [media, videoBackend] = await Promise.all([
+		pendingMedia.finally(() => mediaStatus.remove()),
+		createBrowserBackend(gamescreen, PSX_MACHINE_SPEC.gxGpuVramBytes, () => {
+			videoStatus.textContent = 'Compiling shaders...';
+		}).finally(() => videoStatus.remove()),
 	]);
+	createAudioContext(audioState);
+	const loading = document.getElementById('loading');
+	if (debug) {
+		armAudioUnlock();
+	} else {
+		loading.textContent = 'Press any key, button or touch screen to start...';
+		document.getElementById('boot').className = 'ready';
+		await waitForStart();
+	}
+	loading.textContent = 'Starting...';
+	return [media, createBrowserStartup(gamescreen, videoBackend)];
+}
+
+/** The frame loop retains startup services, not the buffers used to install the ROMs. */
+function createBrowserStartup(gamescreen: HTMLCanvasElement, videoBackend: GPUBackend): BrowserStartup {
 	gamescreen.hidden = false;
 	gamescreen.style.display = 'block';
 	const clock = new BrowserHostClock();
@@ -123,50 +143,18 @@ export async function prepareBrowserStartup(debug: boolean): Promise<BrowserStar
 }
 
 export function completeBrowserBoot(): void {
-	window.removeEventListener('resize', resizeLoaderMessage);
-	document.getElementById('msx').remove();
-	document.getElementById('hidor').remove();
-	document.getElementById('loading').remove();
-	document.getElementById('extra-message').remove();
+	document.getElementById('boot').remove();
 	document.body.classList.add('game-started');
 	window.bmsxInputTrace?.setStatus('Spel gestart');
-}
-
-async function showCartridgeBoot(debug: boolean): Promise<void> {
-	createAudioContext(audioState);
-	if (!window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) {
-		const extraMessageElement = document.getElementById('extra-message');
-		const loadingElement = document.getElementById('loading');
-		loadingElement.style.display = 'block';
-		resizeLoaderMessage();
-		extraMessageElement.innerText = 'Please add this page to your home screen to get the full experience of this game!';
-		extraMessageElement.hidden = false;
-		window.addEventListener('resize', resizeLoaderMessage);
-	}
-
-	await awaitBootComplete(debug);
-	if (debug) {
-		armAudioUnlock();
-		return;
-	}
-	setLoaderText('Press any key, button or touch screen to start...');
-	await awaitPressedAnyKey();
 }
 
 export function showBrowserBootError(error: unknown): void {
 	window.bmsxInputTrace?.bootError(error);
 	console.error(error);
-	bootAnimationComplete = true;
-	document.getElementById('loading').hidden = false;
-	document.getElementById('hidor').className = 'showsover';
+	document.body.classList.add('boot-error');
+	document.getElementById('boot').className = '';
 	document.getElementById('gamescreen').style.display = 'none';
-	document.body.className = 'showsover';
-	setLoaderText(error instanceof Error ? error.message : String(error));
-}
-
-function resizeLoaderMessage(): void {
-	const loadingRect = document.getElementById('loading').getBoundingClientRect();
-	document.getElementById('extra-message').style.top = `${(loadingRect.bottom / window.innerHeight) * 100}vh`;
+	document.getElementById('loading').textContent = error instanceof Error ? error.message : String(error);
 }
 
 export function browserCartridgePath(defaultRom: string): string {
@@ -175,24 +163,8 @@ export function browserCartridgePath(defaultRom: string): string {
 	return romUrl;
 }
 
-async function awaitBootComplete(debug: boolean): Promise<void> {
-	const msx = document.getElementById('msx');
-	msx.className = 'enter';
-	msx.hidden = false;
-	if (debug) {
-		bootAnimationComplete = true;
-		return;
-	}
-	await new Promise<void>((resolve) => {
-		msx.addEventListener('animationend', () => {
-			bootAnimationComplete = true;
-			resolve();
-		}, { once: true });
-	});
-}
-
-async function awaitPressedAnyKey(): Promise<void> {
-	await new Promise<void>((resolve, reject) => {
+function waitForStart(): Promise<void> {
+	return new Promise<void>((resolve, reject) => {
 		let animationFrameId = 0;
 
 		const cleanup = (): void => {
@@ -200,18 +172,9 @@ async function awaitPressedAnyKey(): Promise<void> {
 			document.body.removeEventListener('touchend', onUserInteraction);
 			window.cancelAnimationFrame(animationFrameId);
 		};
-		const startGame = (): void => {
-			cleanup();
-			resolve();
-		};
 		const pollGamepads = (): void => {
 			try {
-				if (!bootAnimationComplete) {
-					animationFrameId = window.requestAnimationFrame(pollGamepads);
-					return;
-				}
-				const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
-				for (const gamepad of gamepads) {
+				for (const gamepad of navigator.getGamepads()) {
 					if (!gamepad) {
 						continue;
 					}
@@ -219,7 +182,8 @@ async function awaitPressedAnyKey(): Promise<void> {
 						|| gamepad.axes.some(axis => Math.abs(axis) > 0.5)) {
 						startingGamepadIndex = gamepad.index;
 						armAudioUnlock();
-						startGame();
+						cleanup();
+						resolve();
 						return;
 					}
 				}
@@ -230,9 +194,6 @@ async function awaitPressedAnyKey(): Promise<void> {
 			}
 		};
 		const onUserInteraction = (event: UIEvent): void => {
-			if (!bootAnimationComplete) {
-				return;
-			}
 			cleanup();
 			void resumeAudio(audioState).then(() => {
 				if (event.type === 'touchend') {
@@ -263,10 +224,6 @@ function armAudioUnlock(): void {
 	document.addEventListener('keyup', unlockAudio, true);
 	document.addEventListener('touchend', unlockAudio, true);
 	document.addEventListener('click', unlockAudio, true);
-}
-
-function setLoaderText(text: string): void {
-	document.getElementById('loading').innerText = text;
 }
 
 export async function fetchBuffer(url: string): Promise<Uint8Array> {

@@ -3,7 +3,7 @@
  * this stylesheet owns presentation. Optional input-trace UI owns its own CSS.
  *
  * Layers inside the fixed player-surface stacking context:
- *   0 canvas, 2 controls, 3 host commands, 1000 boot mask, 1001 boot messages, 11000 keyboard.
+ *   0 canvas, 2 controls, 3 host commands, 1000 boot screen, 11000 keyboard.
  * The optional trace is a body sibling at 10000. While the keyboard is visible,
  * the whole player-surface context rises to 11000 so it can receive touches
  * above that trace; the keyboard's child z-index alone cannot do this.
@@ -19,11 +19,14 @@ body {
 	user-select: none;
 	-webkit-touch-callout: none;
 	overflow: hidden;
-	background-color: #2020ff;
 	cursor: auto;
 	min-height: 100%;
 	width: 100vw;
 	height: 100%;
+}
+
+body, #boot {
+	background-color: #2020ff;
 }
 
 body.game-started {
@@ -71,91 +74,63 @@ html {
 
 /* Boot logo, progress and errors (hosts/browser/boot.ts) */
 
-#hidor {
+#boot {
+	position: relative;
 	z-index: 1000;
-	position: absolute;
-	top: 60vh;
-	left: 0;
-	width: 100%;
 	height: 100%;
-	background-color: #2020ff;
-}
-
-.showsover {
-	animation: colorto_showsover 1.0s forwards linear;
-}
-
-#msx {
-	position: absolute;
-	margin-left: auto;
-	margin-right: auto;
-	max-width: 90%;
-	left: 50%;
-	max-height: 55%;
-}
-
-#msx.hidden, #msx.enter {
-	transform: translateX(-50%) translateY(65vh);
-}
-
-#msx.enter {
-	animation: enter 1.0s forwards linear;
-	display: block;
-}
-
-@keyframes enter {
-	from {
-		transform: translateX(-50%) translateY(65vh);
-	}
-
-	to {
-		transform: translateX(-50%) translateY(calc(60vh - 100%));
-	}
-}
-
-@keyframes colorto_showsover {
-	from {
-		background-color: #2020ff;
-	}
-
-	to {
-		background-color: #ff0000;
-	}
-}
-
-#loading, #extra-message {
-	z-index: 1001;
-	margin-left: auto;
-	margin-right: auto;
-	width: 100vw;
-	position: absolute;
-	font-family: monospace;
-	font-size: clamp(16px, 2vw, 64px);
+	display: grid;
+	grid-template-rows: 60% auto 1fr;
+	padding-inline: 5%;
+	color: white;
 	text-align: center;
-	font-weight: normal;
+	font: clamp(16px, min(2vw, 4vh), 40px)/1.4 monospace;
+}
+
+#boot-logo {
+	overflow: hidden;
+	display: flex;
+	align-items: end;
+	justify-content: center;
+}
+
+#boot-logo img {
+	max-width: 100%;
+	max-height: 78%;
+	mix-blend-mode: screen;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	#boot-logo img { animation: enter 1s linear; }
+	#loading > div { animation: pulse 1s ease-in-out infinite alternate; }
+	@keyframes pulse {
+		to { opacity: 0.7; }
+	}
+	@keyframes enter {
+		from { transform: translateY(110%); }
+	}
 }
 
 #loading {
-	top: 60vh;
-	color: #ffffff;
+	margin-top: 1vh;
+	overflow-wrap: anywhere;
+	text-wrap: balance;
 }
 
 #extra-message {
-	color: #ff0000;
+	display: none;
 }
 
-#loading.coloring {
-	animation: coloring 2s infinite;
-}
-
-@keyframes coloring {
-	0% {}
-
-	50% {
-		color: #2020ff;
+@media (display-mode: browser) and (pointer: coarse) {
+	#boot.ready #extra-message {
+		display: block;
+		margin-top: 1em;
+		color: #c4dcff;
+		font-size: 0.85em;
 	}
+}
 
-	100% {}
+body.boot-error, body.boot-error #boot {
+	background-color: #bf2020;
 }
 
 /* On-screen controller artwork; numeric layout and hit testing live in the view/model. */
