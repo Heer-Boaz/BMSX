@@ -44,13 +44,6 @@ inline uint16x8_t colorChannel5(uint16x8_t bytes, uint16x8_t dither) {
 	return vshrq_n_u16(bytes, 3);
 }
 
-// Apply the dither at product precision so modulation needs only one shift.
-template<bool DitherEnabled>
-inline uint16x8_t modulatedChannel5(uint16x8_t texture5, uint16x8_t vertex8, uint16x8_t dither) {
-	const auto product = DitherEnabled ? vmlaq_u16(vshlq_n_u16(dither, 4), texture5, vertex8) : vmulq_u16(texture5, vertex8);
-	return vminq_u16(vshrq_n_u16(product, 7), vdupq_n_u16(31u));
-}
-
 // Keep each RGB555 word packed while blending. Red and blue occupy separate
 // bytes; green straddles the byte boundary and needs a halfword operation.
 template<u32 BlendMode>
@@ -65,22 +58,18 @@ inline PixelLanes blendRgb555(PixelLanes source, PixelLanes destination) {
 	const auto g = vdupq_n_u16(0x03e0u);
 	const auto dstRB = vandq_u16(destination, rb);
 	const auto dstG = vandq_u16(destination, g);
-	if constexpr (BlendMode == 3u) source = vshrq_n_u16(source, 2);
-	const auto srcRB = vandq_u16(source, BlendMode == 3u ? vdupq_n_u16(0x1c07u) : rb);
-	const auto srcG = vandq_u16(source, BlendMode == 3u ? vdupq_n_u16(0x00e0u) : g);
+	const auto srcRB = vandq_u16(source, rb);
+	const auto srcG = vandq_u16(source, g);
 	if constexpr (BlendMode == 2u) {
 		const auto diffRB = vqsubq_u8(vreinterpretq_u8_u16(dstRB), vreinterpretq_u8_u16(srcRB));
 		return vorrq_u16(vreinterpretq_u16_u8(diffRB), vqsubq_u16(dstG, srcG));
 	}
-	const auto sumRB = vminq_u8(vreinterpretq_u8_u16(vaddq_u16(dstRB, srcRB)), vreinterpretq_u8_u16(rb));
-	return vorrq_u16(vreinterpretq_u16_u8(sumRB), vminq_u16(vaddq_u16(dstG, srcG), g));
-}
-
-inline uint16x8_t channelOf(uint16x8_t word, int channel) {
-	const uint16x8_t mask = vdupq_n_u16(0x1fu);
-	return channel == 0 ? vandq_u16(word, mask)
-		: channel == 1 ? vandq_u16(vshrq_n_u16(word, 5), mask)
-		: vandq_u16(vshrq_n_u16(word, 10), mask);
+	// VSRA shifts the low bits of B into G, and those of G into R.
+	// Selecting G after saturation discards both without extra masks.
+	const auto rbSum = BlendMode == 3u ? vsraq_n_u16(dstRB, srcRB, 2) : vaddq_u16(dstRB, srcRB);
+	const auto gSum = BlendMode == 3u ? vsraq_n_u16(dstG, srcG, 2) : vaddq_u16(dstG, srcG);
+	const auto sumRB = vminq_u8(vreinterpretq_u8_u16(rbSum), vreinterpretq_u8_u16(rb));
+	return vbslq_u16(g, vminq_u16(gSum, g), vreinterpretq_u16_u8(sumRB));
 }
 
 inline uint16x8_t packChannels(uint16x8_t r5, uint16x8_t g5, uint16x8_t b5) {
@@ -133,6 +122,14 @@ inline __m128i packChannels(__m128i r, __m128i g, __m128i b) {
 	return _mm_or_si128(r, _mm_or_si128(_mm_slli_epi16(g, 5), _mm_slli_epi16(b, 10)));
 }
 #endif
+
+inline PixelLanes splatWord(u16 word) {
+#if defined(__ARM_NEON)
+	return vdupq_n_u16(word);
+#else
+	return _mm_set1_epi16(word);
+#endif
+}
 
 // Generate the two halves of one 8-pixel attribute from four accumulators.
 // Step size, phase and window mask are constant for an entire span.
@@ -216,31 +213,47 @@ inline PixelLanes blockMask(u32 bits) {
 
 // A nonzero texel modulated to black still writes. Test the original
 // word for transparency, not the shaded result.
-inline PixelLanes textureMask(u32 drawMask, PixelLanes samples) {
+inline PixelLanes textureMask(PixelLanes keep, PixelLanes samples) {
 #if defined(__ARM_NEON)
-	return vorrq_u16(blockMask(drawMask), vceqq_u16(samples, vdupq_n_u16(0)));
+	return vorrq_u16(keep, vceqq_u16(samples, vdupq_n_u16(0)));
 #else
-	return _mm_or_si128(blockMask(drawMask), _mm_cmpeq_epi16(samples, _mm_setzero_si128()));
+	return _mm_or_si128(keep, _mm_cmpeq_epi16(samples, _mm_setzero_si128()));
 #endif
 }
 
+#if defined(__ARM_NEON)
+// gpu_neon multiplies byte lanes. Apply the unsigned BMSX dither at
+// product precision and saturate to a byte before packing its high bits.
+template<bool Dither>
+inline PixelLanes modulateTexture(PixelLanes texel, uint8x8_t r, uint8x8_t g, uint8x8_t b, PixelLanes dither) {
+	const auto apply = [dither](uint8x8_t channel, uint8x8_t gain) {
+		const auto product = Dither ? vmlal_u8(vshlq_n_u16(dither, 4), channel, gain) : vmull_u8(channel, gain);
+		return vqshrn_n_u16(product, 4);
+	};
+	const auto mask = vdup_n_u8(31u);
+	const auto red = apply(vand_u8(vmovn_u16(texel), mask), r);
+	const auto green = apply(vand_u8(vshrn_n_u16(texel, 5), mask), g);
+	const auto blue = apply(vshr_n_u8(vshrn_n_u16(texel, 7), 3), b);
+	const auto stp = vandq_u16(texel, vdupq_n_u16(0x8000u));
+	auto pixels = vaddw_u8(stp, vshr_n_u8(red, 3));
+	pixels = vmlal_u8(pixels, vand_u8(green, vdup_n_u8(0xf8u)), vdup_n_u8(4u));
+	return vmlal_u8(pixels, vand_u8(blue, vdup_n_u8(0xf8u)), vdup_n_u8(128u));
+}
+#else
 template<bool Dither>
 inline PixelLanes modulateTexture(PixelLanes texel, PixelLanes r, PixelLanes g, PixelLanes b, PixelLanes dither) {
 	const auto rgb = packChannels(
 		modulatedChannel5<Dither>(channelOf(texel, 0), r, dither),
 		modulatedChannel5<Dither>(channelOf(texel, 1), g, dither),
 		modulatedChannel5<Dither>(channelOf(texel, 2), b, dither));
-#if defined(__ARM_NEON)
-	return vsriq_n_u16(texel, vshlq_n_u16(rgb, 1), 1);
-#else
 	return _mm_or_si128(rgb, _mm_and_si128(texel, _mm_set1_epi16(-32768)));
-#endif
 }
+#endif
 
 // Final RGB555 combiner, shared by staged blocks and consecutive sprite
 // runs. STP selects the blend per textured lane. E6 applies at the write.
 template<bool Textured, bool Blend, u32 Mode>
-inline void writeBlock(u16* target, PixelLanes pixels, PixelLanes keep, u16 check, u16 mask, u32 drawMask) {
+inline void writeBlock(u16* target, PixelLanes pixels, PixelLanes keep, u16 check, PixelLanes mask, u32 drawMask) {
 #if defined(__ARM_NEON)
 	if (Textured || Blend || check || drawMask) {
 		const auto old = vld1q_u16(target);
@@ -253,8 +266,8 @@ inline void writeBlock(u16* target, PixelLanes pixels, PixelLanes keep, u16 chec
 			}
 			pixels = blended;
 		}
-		pixels = vbslq_u16(keep, old, vorrq_u16(pixels, vdupq_n_u16(mask)));
-	} else pixels = vorrq_u16(pixels, vdupq_n_u16(mask));
+		pixels = vbslq_u16(keep, old, vorrq_u16(pixels, mask));
+	} else pixels = vorrq_u16(pixels, mask);
 	vst1q_u16(target, pixels);
 #else
 	if (Textured || Blend || check || drawMask) {
@@ -269,8 +282,8 @@ inline void writeBlock(u16* target, PixelLanes pixels, PixelLanes keep, u16 chec
 			}
 			pixels = blended;
 		}
-		pixels = _mm_or_si128(_mm_and_si128(old, keep), _mm_andnot_si128(keep, _mm_or_si128(pixels, _mm_set1_epi16(mask))));
-	} else pixels = _mm_or_si128(pixels, _mm_set1_epi16(mask));
+		pixels = _mm_or_si128(_mm_and_si128(old, keep), _mm_andnot_si128(keep, _mm_or_si128(pixels, mask)));
+	} else pixels = _mm_or_si128(pixels, mask);
 	_mm_storeu_si128(reinterpret_cast<__m128i*>(target), pixels);
 #endif
 }

@@ -23,6 +23,7 @@ void gxGpuSoftwareTransferRun(u16* target, const u8* source, u32 count, u16 chec
 		u32 remaining = count;
 #if defined(__ARM_NEON) || defined(__SSE2__)
 		using namespace gx_gpu_block_detail;
+		const auto set = splatWord(mask);
 		while (remaining >= GX_GPU_BLOCK_PIXELS) {
 			const u32 x = Reverse ? remaining - GX_GPU_BLOCK_PIXELS : count - remaining;
 			// A byte load also covers odd-width GP0 rows without bouncing
@@ -33,7 +34,7 @@ void gxGpuSoftwareTransferRun(u16* target, const u8* source, u32 count, u16 chec
 #else
 			const auto pixels = _mm_loadu_si128(reinterpret_cast<const __m128i*>(bytes));
 #endif
-			writeBlock<false, false, 0>(target + x, pixels, PixelLanes{}, protect, mask, 0u);
+			writeBlock<false, false, 0>(target + x, pixels, PixelLanes{}, protect, set, 0u);
 			remaining -= GX_GPU_BLOCK_PIXELS;
 		}
 #endif

@@ -76,10 +76,8 @@ void setupOpaqueTriangle(GxGpuSoftwareState& software) {
 	const auto& spans = software.triangle;
 	const u16 word = spans.solid | software.blocks.mask;
 	constexpr u16 check = Check ? 0x8000u : 0u;
-#if defined(__ARM_NEON)
-	const auto pixels = vdupq_n_u16(word);
-#elif defined(__SSE2__)
-	const auto pixels = _mm_set1_epi16(word);
+#if defined(__ARM_NEON) || defined(__SSE2__)
+	const auto pixels = splatWord(word);
 #endif
 	u16* const vram = software.vram.data();
 	for (u32 row = 0, count = spans.count; row < count; ++row) {
@@ -90,7 +88,7 @@ void setupOpaqueTriangle(GxGpuSoftwareState& software) {
 #if defined(__ARM_NEON) || defined(__SSE2__)
 		u16* const end = target + (width & ~(GX_GPU_BLOCK_PIXELS - 1u));
 		for (; target != end; target += GX_GPU_BLOCK_PIXELS) {
-			writeBlock<false, false, 0>(target, pixels, PixelLanes{}, check, 0u, 0u);
+			writeBlock<false, false, 0>(target, pixels, PixelLanes{}, check, PixelLanes{}, 0u);
 		}
 		const u32 tail = width & (GX_GPU_BLOCK_PIXELS - 1u);
 		if (!tail) continue;
@@ -101,7 +99,7 @@ void setupOpaqueTriangle(GxGpuSoftwareState& software) {
 			const u32 x = edge.right - tail;
 			const u32 shift = x > last ? x - last : 0u;
 			const u32 keep = 0xffu ^ (((1u << tail) - 1u) << shift);
-			writeBlock<false, false, 0>(target - shift, pixels, blockMask(keep), check, 0u, keep);
+			writeBlock<false, false, 0>(target - shift, pixels, blockMask(keep), check, PixelLanes{}, keep);
 		} else {
 			// gpu_neon writes 4/2/1 pixels without reading the framebuffer.
 			const u32 pair = word | (static_cast<u32>(word) << 16u);
@@ -135,6 +133,9 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 	constexpr bool flat = !Textured && !Shaded;
 	constexpr u16 check = Check ? 0x8000u : 0u;
 	const u16 solid = flat ? spans.solid : 0u;
+#if defined(__ARM_NEON) || defined(__SSE2__)
+	const auto mask = splatWord(queue.mask);
+#endif
 	for (u32 row = 0; row < spans.count; ++row) {
 		const auto& edge = spans.edges[row];
 		if (edge.left == edge.right) continue;
@@ -197,7 +198,7 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 					colorChannel5<Dither>(g.next(255), dither),
 					colorChannel5<Dither>(b.next(255), dither));
 				if constexpr (Direct) {
-					writeBlock<false, false, 0>(software.vram.data() + offset, color, blockMask(drawMask), check, queue.mask, drawMask);
+					writeBlock<false, false, 0>(software.vram.data() + offset, color, blockMask(drawMask), check, mask, drawMask);
 				} else {
 #if defined(__ARM_NEON)
 					vst1q_u16(block.pixels, color);
@@ -307,7 +308,11 @@ void shadeBlocks(GxGpuSoftwareState& software) {
 	auto& queue = software.blocks;
 	const u32 color = queue.color;
 	const u32 count = queue.count;
+#if defined(__ARM_NEON) || defined(__SSE2__)
+	const auto mask = splatWord(queue.mask);
+#else
 	const u16 mask = queue.mask;
+#endif
 	u16* const vram = software.vram.data();
 	for (u32 i = 0; i < count; ++i) {
 		auto& block = queue.data[i];
@@ -320,7 +325,7 @@ void shadeBlocks(GxGpuSoftwareState& software) {
 		const auto dither = ditherLanes(0, block.target >> 10u);
 		const auto gain = [&](u32 c) {
 #if defined(__ARM_NEON)
-			return Shaded ? vmovl_u8(vld1_u8(block.colors[c])) : vdupq_n_u16((color >> (c * 8u)) & 255u);
+			return Shaded ? vld1_u8(block.colors[c]) : vdup_n_u8(color >> (c * 8u));
 #else
 			return Shaded
 				? _mm_unpacklo_epi8(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(block.colors[c])), _mm_setzero_si128())
@@ -335,7 +340,7 @@ void shadeBlocks(GxGpuSoftwareState& software) {
 			_mm_store_si128(reinterpret_cast<__m128i*>(block.pixels), pixels);
 #endif
 		} else {
-			writeBlock<true, false, 0>(vram + block.target, pixels, textureMask(block.drawMask, texture), Check ? 0x8000u : 0u, mask, block.drawMask);
+			writeBlock<true, false, 0>(vram + block.target, pixels, textureMask(blockMask(block.drawMask), texture), Check ? 0x8000u : 0u, mask, block.drawMask);
 		}
 #else
 		u16 shaded[GX_GPU_BLOCK_PIXELS];
@@ -364,7 +369,11 @@ template<bool Textured, bool Raw, bool Blend, u32 Mode, bool Check>
 void blendBlocks(GxGpuSoftwareState& software) {
 	const auto& queue = software.blocks;
 	const u32 count = queue.count;
+#if defined(__ARM_NEON) || defined(__SSE2__)
+	const auto mask = splatWord(queue.mask);
+#else
 	const u16 mask = queue.mask;
+#endif
 	u16* const vram = software.vram.data();
 	for (u32 i = 0; i < count; ++i) {
 		const auto& block = queue.data[i];
@@ -379,7 +388,7 @@ void blendBlocks(GxGpuSoftwareState& software) {
 		const auto src = _mm_load_si128(reinterpret_cast<const __m128i*>(pixels));
 		auto keep = Textured ? _mm_load_si128(reinterpret_cast<const __m128i*>(block.samples)) : blockMask(block.drawMask);
 #endif
-		if constexpr (Textured) keep = textureMask(block.drawMask, keep);
+		if constexpr (Textured) keep = textureMask(blockMask(block.drawMask), keep);
 		writeBlock<Textured, Blend, Mode>(target, src, keep, check, mask, block.drawMask);
 #else
 		for (u32 lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {

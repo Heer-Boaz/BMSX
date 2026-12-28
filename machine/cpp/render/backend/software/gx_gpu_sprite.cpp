@@ -115,16 +115,15 @@ void drawSpriteVectors(GxGpuSoftwareState& software, const GxGpuSprite& sprite, 
 	const auto& cache = software.textureCache;
 	const u32 gain = Modulate ? sprite.modulation : 0u;
 	const u16 tile = Textured ? 0u : sprite.solid;
-	const u16 check = Check ? 0x8000u : 0u, mask = sprite.mask;
+	constexpr u16 check = Check ? 0x8000u : 0u;
+	const auto mask = splatWord(sprite.mask);
+	const auto solid = splatWord(tile);
+	const PixelLanes zero{};
 #if defined(__ARM_NEON)
-	const auto zero = vdupq_n_u16(0);
-	const auto solid = vdupq_n_u16(tile);
-	const auto red = vdupq_n_u16(gain & 255u);
-	const auto green = vdupq_n_u16((gain >> 8u) & 255u);
-	const auto blue = vdupq_n_u16(gain >> 16u);
+	const auto red = vdup_n_u8(gain);
+	const auto green = vdup_n_u8(gain >> 8u);
+	const auto blue = vdup_n_u8(gain >> 16u);
 #else
-	const auto zero = _mm_setzero_si128();
-	const auto solid = _mm_set1_epi16(tile);
 	const auto red = _mm_set1_epi16(gain & 255u);
 	const auto green = _mm_set1_epi16((gain >> 8u) & 255u);
 	const auto blue = _mm_set1_epi16(gain >> 16u);
@@ -137,6 +136,7 @@ void drawSpriteVectors(GxGpuSoftwareState& software, const GxGpuSprite& sprite, 
 	const i32 dv = Textured ? sprite.dv : 0;
 	const u32 start = run.source;
 	const u32 whole = run.whole, keepBits = run.keep;
+	const auto edge = keepBits ? blockMask(keepBits) : zero;
 	u32 offset = run.target;
 	u32 v = Textured ? sprite.v : 0u;
 	for (u32 rows = sprite.rows; rows; --rows, offset += pitch) {
@@ -165,7 +165,7 @@ void drawSpriteVectors(GxGpuSoftwareState& software, const GxGpuSprite& sprite, 
 #endif
 				if constexpr (Edge) {
 					if (run.turn) pixels = alignSpriteEdge(pixels, run.turn);
-					keep = textureMask(keepBits, pixels);
+					keep = textureMask(edge, pixels);
 				} else {
 #if defined(__ARM_NEON)
 					keep = vceqq_u16(pixels, zero);
@@ -175,7 +175,7 @@ void drawSpriteVectors(GxGpuSoftwareState& software, const GxGpuSprite& sprite, 
 				}
 				if constexpr (Modulate) pixels = modulateTexture<false>(pixels, red, green, blue, zero);
 			} else if constexpr (Edge) {
-				keep = blockMask(keepBits);
+				keep = edge;
 			}
 			writeBlock<Textured, Blend, Mode>(target + block, pixels, keep, check, mask, Edge ? keepBits : 0u);
 		};

@@ -491,6 +491,11 @@ check('blending and mask bits', [
 		[0x0000, 0x8000, 0x1ce3, 0xffff, 0x9ce3, 0x001f, 0x83e0, 0xfc00, 0x9ce3].forEach((word, x) => s.poke(x, 64, word));
 		s.gp0(0xe6000002, 0x67000000, at(8, 8), 64 << 8, at(9, 1)).peek(...row(8, 8, 9, 10, 11, 12, 13, 14, 15, 16));
 	}, [0x7445, 0xb822, 0x1ce3, 0x8585, 0xc884, 0x001f, 0xba02, 0xf822, 0xc884]],
+	['quarter-add discards the low bits of each modulated channel independently through a mirrored sprite', s => {
+		s.area(0, 0, 63, 31).fill(8, 16, 24, 0, 8, 32, 1).poke(12, 8, 0x9234).poke(17, 8, 0x7bde);
+		[0x8c60, 0xffff, 0x7fff, 0, 0xffff, 0xfc00, 0x83e0, 0x801f, 0x8c60, 0xffff, 0x1042].forEach((word, i) => s.poke(10 - i, 64, word));
+		s.gp0(0xe1001560, 0xe6000003, 0x664080ff, at(8, 8), 0x400a, at(11, 1)).peek(...row(8, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19));
+	}, [0x8c41, 0x9928, 0xbfff, 0x0c41, 0x9234, 0x9841, 0x8d21, 0x8c48, 0x8c41, 0xffff, 0x8843, 0x0c41]],
 	['check mask protects a pixel with bit 15 set; set mask sets bit 15 in what is written', s => s
 		.area(0, 0, 63, 31).gp0(0xe1000400).poke(8, 8, 0xf445).poke(9, 8, 0x7445)
 		.gp0(0xe6000002, 0x68383818, at(8, 8), 0x68383818, at(9, 8)).peek([8, 8], [9, 8]).gp0(0xe6000001, 0x68383818, at(9, 8)).peek([9, 8]),
