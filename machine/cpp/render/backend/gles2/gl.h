@@ -11,7 +11,7 @@
 	X(glActiveTexture) X(glAttachShader) X(glBindAttribLocation) X(glBindBuffer) X(glBindFramebuffer) \
 	X(glBindRenderbuffer) X(glBindTexture) X(glBlendColor) X(glBlendEquationSeparate) X(glBlendFuncSeparate) \
 	X(glBufferData) X(glBufferSubData) X(glClear) X(glClearColor) X(glClearDepthf) X(glColorMask) X(glCompileShader) \
-	X(glCopyTexSubImage2D) X(glCreateProgram) X(glCreateShader) X(glDeleteBuffers) X(glDeleteFramebuffers) \
+	X(glCreateProgram) X(glCreateShader) X(glDeleteBuffers) X(glDeleteFramebuffers) \
 	X(glDeleteProgram) X(glDeleteRenderbuffers) X(glDeleteShader) X(glDeleteTextures) X(glDepthMask) X(glDisable) \
 	X(glDisableVertexAttribArray) X(glDrawArrays) X(glDrawElements) X(glEnable) X(glEnableVertexAttribArray) X(glFinish) \
 	X(glFramebufferRenderbuffer) X(glFramebufferTexture2D) X(glGenBuffers) X(glGenFramebuffers) X(glGenRenderbuffers) \
@@ -50,7 +50,6 @@ extern GLFunctions gl;
 #define glClearDepthf ::bmsx::gl.glClearDepthf
 #define glColorMask ::bmsx::gl.glColorMask
 #define glCompileShader ::bmsx::gl.glCompileShader
-#define glCopyTexSubImage2D ::bmsx::gl.glCopyTexSubImage2D
 #define glCreateProgram ::bmsx::gl.glCreateProgram
 #define glCreateShader ::bmsx::gl.glCreateShader
 #define glDeleteBuffers ::bmsx::gl.glDeleteBuffers

@@ -1,7 +1,97 @@
 #include "render/backend/gles2/gx_gpu_draw_targets.h"
-#include <span>
+#include "render/backend/gles2/gx_gpu_geometry.h"
+#include "render/backend/gles2/shaders/gx_gpu_shaders.h"
+#include "render/backend/gles2/texture_units.h"
 
 namespace bmsx {
+namespace {
+constexpr GLuint kGxGpuTransferPositionAttrib = 0u;
+constexpr GLuint kGxGpuTransferSourceAttrib = 1u;
+constexpr std::array<GLES2AttributeBinding, 2u> kGxGpuTransferAttributeBindings{{
+	{ kGxGpuTransferPositionAttrib, "a_position" },
+	{ kGxGpuTransferSourceAttrib, "a_source" },
+}};
+
+} // namespace
+
+void GxGpuDrawTargets::Transfer::initialize(OpenGLES2Backend& backend,
+	const char* vramShaderDefines, std::span<u16> quadIndices) {
+	const GLuint transferVertexShader = backend.compileShader(
+		GL_VERTEX_SHADER, kGxGpuTransferVertexShader, "gx_gpu_transfer", "vertex", vramShaderDefines);
+	try {
+		program = backend.buildProgramWithVertexShader(transferVertexShader,
+			kGxGpuTransferFragmentShader, "gx_gpu_transfer", vramShaderDefines, kGxGpuTransferAttributeBindings);
+		checkpointProgram = backend.buildProgramWithVertexShader(transferVertexShader,
+			kGxGpuCheckpointFragmentShader, "gx_gpu_checkpoint", vramShaderDefines, kGxGpuTransferAttributeBindings);
+		glDeleteShader(transferVertexShader);
+	} catch (...) {
+		glDeleteShader(transferVertexShader);
+		throw;
+	}
+	backend.drawState.useProgram(program);
+	glUniform1i(glGetUniformLocation(program, "u_source"), GLES2_TEXTURE_UNIT_GX_TRANSFER);
+	setMaskBitUniform = glGetUniformLocation(program, "u_setMaskBit");
+	sourceScale = glGetUniformLocation(program, "u_sourceScale");
+	backend.drawState.useProgram(checkpointProgram);
+	checkpointVram.initialize(checkpointProgram);
+	glGenBuffers(1, &vertexBuffer);
+	glGenBuffers(1, &indexBuffer);
+	// Transfer strips always expand the same way. Build their immutable
+	// indices once, in the stream storage before its first draw.
+	static_assert(kQuadCapacity <= GxGpuGeometry::kCapacity);
+	for (u32 i = 0; i < kQuadCapacity; ++i)
+		gxGpuWriteQuadIndices(quadIndices.data() + i * 6u, i * 4u);
+	backend.drawState.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, kQuadCapacity * 6u * sizeof(u16), quadIndices.data(), GL_STATIC_DRAW);
+}
+
+void GxGpuDrawTargets::drawTransferGeometry(u32 maskBitModeWord) {
+	using Vertex = Transfer::Vertex;
+	const auto& transfer = m_transfer;
+	const GLsizeiptr vertexByteCount = static_cast<GLsizeiptr>(transfer.quadCount * 4u * sizeof(Vertex));
+	auto& state = m_backend->drawState;
+	state.bindBuffer(GL_ARRAY_BUFFER, transfer.vertexBuffer);
+	state.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, transfer.indexBuffer);
+	glBufferData(GL_ARRAY_BUFFER, vertexByteCount, transfer.vertices.data(), GL_STREAM_DRAW);
+	state.disable(GLES2Capability::DepthTest);
+	state.depthMask(GL_FALSE);
+	state.disable(GLES2Capability::CullFace);
+	bindOpaque(maskBitModeWord);
+	state.disable(GLES2Capability::ScissorTest);
+	state.enableVertexAttribArray(kGxGpuTransferPositionAttrib);
+	state.vertexAttribPointer(kGxGpuTransferPositionAttrib, 2, GL_UNSIGNED_SHORT, GL_FALSE,
+		sizeof(Vertex), nullptr);
+	state.enableVertexAttribArray(kGxGpuTransferSourceAttrib);
+	state.vertexAttribPointer(kGxGpuTransferSourceAttrib, 2, GL_UNSIGNED_SHORT, GL_FALSE,
+		sizeof(Vertex), reinterpret_cast<const void*>(offsetof(Vertex, u)));
+	for (size_t i = 0; i < transfer.drawCount; ++i) {
+		const auto& draw = transfer.draws[i];
+		state.bindFramebuffer(draw.framebuffer);
+		state.viewport(-draw.left, -draw.top, m_base->width, m_base->height);
+		glDrawElements(GL_TRIANGLES, draw.quadCount * 6u, GL_UNSIGNED_SHORT,
+			reinterpret_cast<const void*>(draw.firstQuad * 6u * sizeof(u16)));
+	}
+}
+
+// A nearest transfer connects distinct color attachments. Unlike GP0
+// pages and VRAM, a resident surface need not have power-of-two dimensions.
+void GxGpuDrawTargets::blit(GLES2Texture& source, u32 maskBitMode) {
+	auto& transfer = m_transfer;
+	m_backend->drawState.useProgram(transfer.program);
+	if (source.width != transfer.sourceWidth || source.height != transfer.sourceHeight) {
+		glUniform2f(transfer.sourceScale, 1.0f / source.width, 1.0f / source.height);
+		transfer.sourceWidth = source.width;
+		transfer.sourceHeight = source.height;
+	}
+	const bool set = gxGpuMaskBitSetWhileDrawing(maskBitMode);
+	if (transfer.setMaskBit != set) {
+		glUniform1i(transfer.setMaskBitUniform, set);
+		transfer.setMaskBit = set;
+	}
+	m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_TRANSFER);
+	m_backend->bindTexture2D(&source);
+	drawTransferGeometry(maskBitMode);
+}
 
 void GxGpuDrawTargets::Transfer::append(u32 x, u32 y, u32 width, u32 height, u32 u, u32 v) {
 	const u16 x0 = static_cast<u16>(x), x1 = static_cast<u16>(x + width);
@@ -19,8 +109,9 @@ void GxGpuDrawTargets::Transfer::append(u32 x, u32 y, u32 width, u32 height, u32
 // before emitting vertices, so each framebuffer receives a single draw and
 // no pixel or quad is replayed through another owner's scissor.
 template<u8 Kind, class Emit>
-void GxGpuDrawTargets::prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 width,
+void GxGpuDrawTargets::prepareTransfer(u32 x, u32 y, u32 width,
 	u32 rows, u32 tail, u32 yAddressWord, Emit emit) {
+	auto& transfer = m_transfer;
 	transfer.quadCount = 0;
 	transfer.drawCount = 0;
 	// Up to two horizontal and two vertical spans, plus a partial final row.
@@ -56,7 +147,7 @@ void GxGpuDrawTargets::prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 wid
 		};
 		for (const auto& bounds : area) appendBase(appendBase, bounds, 0);
 		if (transfer.quadCount != 0)
-			transfer.draws[transfer.drawCount++] = {m_baseFramebuffer, 0, 0, 0, transfer.quadCount};
+			transfer.draws[transfer.drawCount++] = {m_base->framebuffer, 0, 0, 0, transfer.quadCount};
 	}
 	for (auto& entry : m_entries) {
 		if (!entry.valid) continue;
@@ -67,15 +158,20 @@ void GxGpuDrawTargets::prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 wid
 			entry.dirty.mark(GxGpuVramCells::rectangle(damage.left, damage.top, damage.right, damage.bottom, m_base->height - 1u));
 			emit(damage);
 		}
-		if (transfer.quadCount != first)
+		if (transfer.quadCount != first) {
+#if BMSX_PLATFORM_SNESMINI
+			entry.readers.acquire();
+#endif
 			transfer.draws[transfer.drawCount++] = {entry.color.framebuffer, entry.bounds.left, entry.bounds.top,
 				first, transfer.quadCount - first};
+		}
 	}
 }
 
 // History textures have the same physical layout as VRAM. Emit one transfer
 // over all the changed cells in this slot, reading the live owners directly.
-void GxGpuDrawTargets::prepareCheckpoint(Transfer& transfer, size_t slot) {
+bool GxGpuDrawTargets::captureCheckpoint(size_t slot) {
+	auto& transfer = m_transfer;
 	publishDamage();
 	if (slot >= m_checkpoints.size()) m_checkpoints.resize(slot + 1u);
 	auto& checkpoint = m_checkpoints[slot];
@@ -92,24 +188,40 @@ void GxGpuDrawTargets::prepareCheckpoint(Transfer& transfer, size_t slot) {
 	});
 	transfer.drawCount = 1u;
 	transfer.draws[0] = {target.framebuffer, 0, 0, 0, transfer.quadCount};
+	if (!transfer.quadCount) return false;
+	auto& state = m_backend->drawState;
+	state.disable(GLES2Capability::Dither);
+	state.disable(GLES2Capability::StencilTest);
+	state.colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	state.useProgram(transfer.checkpointProgram);
+	publishReadUniforms(transfer.checkpointVram);
+	bindReadTextures();
+	drawTransferGeometry(0);
+	return true;
 }
 
-GLES2Texture& GxGpuDrawTargets::prepareRestore(Transfer& transfer, size_t slot) {
+void GxGpuDrawTargets::restoreCheckpoint(size_t slot) {
+	auto& transfer = m_transfer;
 	replace(false);
 	auto& checkpoint = m_checkpoints[slot];
 	checkpoint.damage.clear();
 	transfer.quadCount = 0;
 	transfer.append(0, 0, m_base->width, m_base->height, 0, 0);
 	transfer.drawCount = 1u;
-	transfer.draws[0] = {m_baseFramebuffer, 0, 0, 0, 1};
-	return checkpoint.color;
+	transfer.draws[0] = {m_base->framebuffer, 0, 0, 0, 1};
+	auto& state = m_backend->drawState;
+	state.disable(GLES2Capability::Dither);
+	state.disable(GLES2Capability::StencilTest);
+	state.colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	blit(checkpoint.color, 0);
 }
 
-void GxGpuDrawTargets::prepareUpload(Transfer& transfer, u32 sourceOffset, u32 x, u32 y,
-	u32 width, u32 rows, u32 tail, u32 yAddressWord) {
+void GxGpuDrawTargets::upload(GLES2Texture& source, u32 sourceOffset, u32 x, u32 y,
+	u32 width, u32 rows, u32 tail, u32 yAddressWord, u32 maskBitMode) {
+	auto& transfer = m_transfer;
 	constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
 	const u32 yMask = gxGpuVramYAddressMask(yAddressWord) & (m_base->height - 1u);
-	prepareTransfer<GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM>(transfer, x, y, width, rows, tail, yAddressWord, [&](const GxGpuVramCopyRect& rect) {
+	prepareTransfer<GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM>(x, y, width, rows, tail, yAddressWord, [&](const GxGpuVramCopyRect& rect) {
 		const u32 start = sourceOffset + ((rect.top - y) & yMask) * width + ((rect.left - x) & xMask);
 		const u32 height = rect.bottom - rect.top;
 		// A full-pitch payload has the same source span on every row.
@@ -128,10 +240,12 @@ void GxGpuDrawTargets::prepareUpload(Transfer& transfer, u32 sourceOffset, u32 x
 			}
 		}
 	});
+	if (transfer.quadCount) blit(source, maskBitMode);
 }
 
-void GxGpuDrawTargets::prepareCopy(Transfer& transfer, GxGpuDirtyRegions& demand, u32 sourceX, u32 sourceY,
-	u32 x, u32 y, u32 width, u32 height, u32 yAddressWord, u32 feedbackX) {
+void GxGpuDrawTargets::copy(GxGpuDirtyRegions& demand, u32 sourceX, u32 sourceY, u32 x, u32 y,
+	u32 width, u32 height, u32 yAddressWord, u32 feedbackX, u32 maskBitMode) {
+	auto& transfer = m_transfer;
 	constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
 	const u32 yMask = gxGpuVramYAddressMask(yAddressWord) & (m_base->height - 1u);
 	// Piece p can point at p earlier pieces and at itself. Project once
@@ -153,7 +267,7 @@ void GxGpuDrawTargets::prepareCopy(Transfer& transfer, GxGpuDirtyRegions& demand
 			});
 	});
 	if (dirty) synchronizeSource(demand);
-	prepareTransfer<GX_GPU_COMMAND_COPY_VRAM_TO_VRAM>(transfer, x, y, width, height, 0u, yAddressWord,
+	prepareTransfer<GX_GPU_COMMAND_COPY_VRAM_TO_VRAM>(x, y, width, height, 0u, yAddressWord,
 		[&](const GxGpuVramCopyRect& rect) {
 			const u32 first = (rect.left - x) & xMask, end = first + rect.right - rect.left;
 			const u32 v = (sourceY + rect.top - y) & yMask;
@@ -171,6 +285,7 @@ void GxGpuDrawTargets::prepareCopy(Transfer& transfer, GxGpuDirtyRegions& demand
 					});
 			}
 		});
+	blit(*m_base, maskBitMode);
 }
 
 } // namespace bmsx

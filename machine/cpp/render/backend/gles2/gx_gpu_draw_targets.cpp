@@ -6,9 +6,11 @@
 
 namespace bmsx {
 
-void GxGpuDrawTargets::initialize(OpenGLES2Backend& backend,
-	GLES2Texture& base, GLuint baseFramebuffer) {
-	m_backend = &backend; m_base = &base; m_baseFramebuffer = baseFramebuffer;
+void GxGpuDrawTargets::initialize(OpenGLES2Backend& backend, GLES2Texture& base,
+	const char* vramShaderDefines, std::span<u16> quadIndices) {
+	m_backend = &backend;
+	m_base = &base;
+	m_transfer.initialize(backend, vramShaderDefines, quadIndices);
 	m_baseBounds = {0, 0, base.width, base.height};
 }
 
@@ -27,24 +29,24 @@ void GxGpuDrawTargets::allocate(GLES2Texture& color, i32 width, i32 height) {
 	m_backend->framebufferName(&color);
 }
 
-// Copy from the framebuffer that owns the source. Reading the old
-// attachment with a draw and clearing it on reuse can race on Mali-400.
-void GxGpuDrawTargets::copy(GLuint framebuffer, GLES2Texture& target,
-	i32 sourceX, i32 sourceY, i32 targetX, i32 targetY, i32 width, i32 height) {
-	m_backend->drawState.bindFramebuffer(framebuffer);
-	m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_UPLOAD);
-	m_backend->bindTexture2D(&target);
-	glCopyTexSubImage2D(GL_TEXTURE_2D, 0, targetX, targetY, sourceX, sourceY, width, height);
-}
-
+// Only the demanded dirty cells change owner. A single indexed draw
+// transfers all runs from this source, including disjoint texture and CLUT reads.
 void GxGpuDrawTargets::materialize(Entry& entry, const GxGpuDirtyRegions* demand) {
-	entry.dirty.consume(demand,
-		[&](i32 left, i32 top, i32 right, i32 bottom) {
-			copy(entry.color.framebuffer, *m_base,
-				left - entry.bounds.left, top - entry.bounds.top, left, top,
-				right - left, bottom - top);
-			++m_resolves;
-		});
+	auto& transfer = m_transfer;
+	transfer.quadCount = 0;
+	entry.dirty.consume(demand, [&](i32 left, i32 top, i32 right, i32 bottom) {
+		transfer.append(left, top, right - left, bottom - top, left - entry.bounds.left, top - entry.bounds.top);
+	});
+	if (!transfer.quadCount) return;
+	transfer.drawCount = 1u;
+	transfer.draws[0] = {m_base->framebuffer, 0, 0, 0, transfer.quadCount};
+	blit(entry.color, 0);
+	m_resolves += transfer.quadCount;
+#if BMSX_PLATFORM_SNESMINI
+	// On the Mali-400 reusing the attachment can overtake its sampling
+	// draw. Fence the read but wait only when this surface is written.
+	entry.readers.submitted();
+#endif
 }
 
 static GxGpuVramCopyRect allocationRegion(const GxGpuVramCopyRect& bounds) {
@@ -59,6 +61,9 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 	for (size_t i = 0; i < m_entries.size(); ++i) {
 		auto& entry = m_entries[i];
 		if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, bounds)) {
+#if BMSX_PLATFORM_SNESMINI
+			entry.readers.acquire();
+#endif
 			m_current = i; entry.used = ++m_clock;
 			return overwrite && gxGpuPhysicalVramRectContains(bounds, entry.bounds);
 		}
@@ -72,6 +77,9 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 	m_current = !m_entries[0].valid ? 0 : (!m_entries[1].valid ? 1 : (m_entries[0].used <= m_entries[1].used ? 0 : 1));
 	auto& entry = m_entries[m_current];
 	if (entry.valid) materialize(entry);
+#if BMSX_PLATFORM_SNESMINI
+	entry.readers.acquire();
+#endif
 	const i32 width = region.right - region.left, height = region.bottom - region.top;
 	// Ownership follows the current rectangle; storage follows the largest
 	// use of each axis in this slot. A smaller area needs no glTexImage2D
@@ -81,7 +89,14 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 		++m_resizes;
 	}
 	entry.bounds = region; entry.valid = true; entry.used = ++m_clock;
-	if (!overwrite) copy(m_baseFramebuffer, entry.color, region.left, region.top, 0, 0, width, height);
+	if (!overwrite) {
+		auto& transfer = m_transfer;
+		transfer.quadCount = 0;
+		transfer.append(0, 0, width, height, region.left, region.top);
+		transfer.drawCount = 1u;
+		transfer.draws[0] = {entry.color.framebuffer, 0, 0, 0, 1};
+		blit(*m_base, 0);
+	}
 	++m_revision;
 	return overwrite;
 }
@@ -256,6 +271,10 @@ void GxGpuDrawTargets::bindHardwareBlend(const GxGpuBatchState& state) {
 
 void GxGpuDrawTargets::shutdown() {
 	releaseCheckpoints();
+	glDeleteProgram(m_transfer.program);
+	glDeleteProgram(m_transfer.checkpointProgram);
+	glDeleteBuffers(1, &m_transfer.vertexBuffer);
+	glDeleteBuffers(1, &m_transfer.indexBuffer);
 	if (m_backend->profilesGxUploads()) std::fprintf(stderr,
 		"[gx-cache] selections=%llu resizes=%llu resolves=%llu\n",
 		static_cast<unsigned long long>(m_selections), static_cast<unsigned long long>(m_resizes),

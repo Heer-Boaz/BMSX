@@ -4,6 +4,10 @@
 #include "render/backend/gles2/gx_gpu_vram_rect.h"
 #include "render/backend/gx_gpu_dirty_regions.h"
 #include "render/backend/gx_gpu_render_rules.h"
+#if BMSX_PLATFORM_SNESMINI
+#include "render/backend/gles2/snesmini/mali_fence.h"
+#endif
+#include <span>
 #include <vector>
 
 namespace bmsx {
@@ -23,8 +27,8 @@ public:
 	static constexpr i32 kViewportMin = -GX_GPU_VERTEX_COORD_PERIOD;
 	static constexpr i32 kViewportExtent = GX_GPU_VERTEX_COORD_PERIOD * 2;
 
-	void initialize(OpenGLES2Backend& backend,
-		GLES2Texture& base, GLuint baseFramebuffer);
+	void initialize(OpenGLES2Backend& backend, GLES2Texture& base,
+		const char* vramShaderDefines, std::span<u16> quadIndices);
 	void shutdown();
 	void bindOpaque(u32 maskBitMode);
 	void bindHardwareBlend(const GxGpuBatchState& state);
@@ -33,30 +37,17 @@ public:
 	void selectCopy(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
 	void markDrawn(const GxGpuVramCopyRect& bounds);
 
-	struct Transfer {
-		struct Vertex { u16 x, y, u, v; };
-		struct Draw { GLuint framebuffer; i32 left, top; u32 firstQuad, quadCount; };
-		// A row can cross a source wrap, a destination wrap and both edges
-		// of every resident region. Each resulting strip emits one quad.
-		static constexpr size_t kRowSegments = 3u + 2u * kRegionCount;
-		static constexpr size_t kQuadCapacity = GX_GPU_TRANSFER_MAX_HEIGHT * kRowSegments;
-		std::array<Vertex, kQuadCapacity * 4u> vertices;
-		std::array<Draw, kRegionCount + 1u> draws;
-		u32 quadCount;
-		size_t drawCount;
-		void append(u32 x, u32 y, u32 width, u32 height, u32 u, u32 v);
-	};
-	void prepareUpload(Transfer& transfer, u32 sourceOffset, u32 x, u32 y, u32 width,
-		u32 rows, u32 tail, u32 yAddressWord);
-	void prepareCopy(Transfer& transfer, GxGpuDirtyRegions& demand, u32 sourceX, u32 sourceY,
-		u32 x, u32 y, u32 width, u32 height, u32 yAddressWord, u32 feedbackX);
+	void upload(GLES2Texture& source, u32 sourceOffset, u32 x, u32 y, u32 width,
+		u32 rows, u32 tail, u32 yAddressWord, u32 maskBitMode);
+	void copy(GxGpuDirtyRegions& demand, u32 sourceX, u32 sourceY, u32 x, u32 y,
+		u32 width, u32 height, u32 yAddressWord, u32 feedbackX, u32 maskBitMode);
 
 	bool hasDirtyTargets() const;
 	void synchronizeSource(GxGpuDirtyRegions& demand);
 	void replace(bool fromSnapshot);
 	GxGpuVramCopyRect takeSnapshotDamage();
-	void prepareCheckpoint(Transfer& transfer, size_t slot);
-	GLES2Texture& prepareRestore(Transfer& transfer, size_t slot);
+	bool captureCheckpoint(size_t slot);
+	void restoreCheckpoint(size_t slot);
 	void releaseCheckpoints();
 	void bind(i32 logicalYBase);
 	const GxGpuVramCopyRect& bounds() const;
@@ -71,10 +62,34 @@ public:
 	void publishReadUniforms(ReadUniforms& uniforms) const;
 
 private:
+	struct Transfer {
+		struct Vertex { u16 x, y, u, v; };
+		struct Draw { GLuint framebuffer; i32 left, top; u32 firstQuad, quadCount; };
+		// A row can cross a source wrap, a destination wrap and both edges
+		// of every resident region. Each resulting strip emits one quad.
+		static constexpr size_t kRowSegments = 3u + 2u * kRegionCount;
+		static constexpr size_t kQuadCapacity = GX_GPU_TRANSFER_MAX_HEIGHT * kRowSegments;
+		std::array<Vertex, kQuadCapacity * 4u> vertices;
+		std::array<Draw, kRegionCount + 1u> draws;
+		u32 quadCount;
+		size_t drawCount;
+		GLuint vertexBuffer = 0, indexBuffer = 0;
+		GLuint program = 0, checkpointProgram = 0;
+		ReadUniforms checkpointVram;
+		GLint setMaskBitUniform = -1, sourceScale = -1;
+		i32 sourceWidth = 0, sourceHeight = 0;
+		bool setMaskBit = false;
+
+		void initialize(OpenGLES2Backend& backend, const char* vramShaderDefines, std::span<u16> quadIndices);
+		void append(u32 x, u32 y, u32 width, u32 height, u32 u, u32 v);
+	};
 	struct Entry {
 		GLES2Texture color{};
 		GxGpuVramCopyRect bounds{};
 		GxGpuDirtyRegions dirty;
+#if BMSX_PLATFORM_SNESMINI
+		MaliFence readers;
+#endif
 		u64 used = 0;
 		bool valid = false;
 	};
@@ -87,14 +102,14 @@ private:
 	void materialize(Entry& entry, const GxGpuDirtyRegions* demand = nullptr);
 	void invalidate(const GxGpuVramCopyRect& bounds, bool overwrite);
 	template<u8 Kind, class Emit>
-	void prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 width, u32 rows,
+	void prepareTransfer(u32 x, u32 y, u32 width, u32 rows,
 		u32 tail, u32 yAddressWord, Emit emit);
-	void copy(GLuint framebuffer, GLES2Texture& target,
-		i32 sourceX, i32 sourceY, i32 targetX, i32 targetY, i32 width, i32 height);
+	void drawTransferGeometry(u32 maskBitMode);
+	void blit(GLES2Texture& source, u32 maskBitMode);
 
 	OpenGLES2Backend* m_backend = nullptr;
 	GLES2Texture* m_base = nullptr;
-	GLuint m_baseFramebuffer = 0;
+	Transfer m_transfer;
 	GxGpuVramCopyRect m_baseBounds{}, m_snapshotDirty{};
 	// Accumulate bounds per draw target and for transfers. Only a capture
 	// distributes those writes to the CPU snapshot and individual history slots.
