@@ -11,7 +11,7 @@ import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
 import { DeviceQuantizeMode } from 'bmsx-machine/render/post/device_quantize/mode';
 import { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
-import { GX_GPU_PCRTC_DISPLAY1_HIGH, GX_GPU_PCRTC_DISPLAY1_LOW, GX_GPU_PCRTC_PMODE_LOW, gxGpuPcrtcRegisterAddress } from 'bmsx-spec/gx/pcrtc';
+import { GX_GPU_PCRTC_DISPFB1_LOW, GX_GPU_PCRTC_DISPLAY1_HIGH, GX_GPU_PCRTC_DISPLAY1_LOW, GX_GPU_PCRTC_PMODE_LOW, gxGpuPcrtcRegisterAddress } from 'bmsx-spec/gx/pcrtc';
 
 class LifecycleBackend extends HeadlessGPUBackend {
 	readonly live = new Set<HeadlessTexture>();
@@ -49,6 +49,7 @@ function setup() {
 	const machine = new Machine(memory, input, PSX_MACHINE_SPEC);
 	machine.resetDevices();
 	const gpu = machine.gxGpu;
+	gpu.setTiming(PSX_MACHINE_SPEC.cpuFreqHz, machine.scheduler.nowCycles);
 	memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_PMODE_LOW), 0xff21);
 	memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPLAY1_LOW), 0x01800000);
 	memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPLAY1_HIGH), 7);
@@ -56,32 +57,28 @@ function setup() {
 	backend.resizePresentationTarget(2, 1);
 	const presenter = new VideoPresenter(new OffscreenVideoOutput(2, 1), backend, 2, 1);
 	presenter.initialize();
-	const upload = (pixels: number) => {
-		gpu.writeGp0(0xa0000000);
-		gpu.writeGp0(0);
-		gpu.writeGp0(0x00010002);
-		gpu.writeGp0(pixels);
-		machine.scheduler.advanceTo(machine.scheduler.nowCycles + gpu.captureState().pendingCommandCycles);
+	const submit = (commit: boolean, ...words: number[]) => {
+		for (const word of words) gpu.writeGp0(word);
+		machine.scheduler.advanceTo(machine.scheduler.nowCycles + gpu.readPcrtcTiming().nextVblankCycleBudget);
 		gpu.presentReadyFrameOnVblankEdge();
+		presenter.present(gpu.readDeviceOutput(), commit);
+		gpu.retirePresentedCommands();
 	};
-	return { backend, presenter, gpu, upload };
+	return { backend, presenter, gpu, memory, submit };
 }
 
 test('a hold submits sealed GP0 work without rescanning VRAM or replacing the completed picture', async () => {
-	const { backend, presenter, gpu, upload } = setup();
+	const { backend, presenter, gpu, submit } = setup();
 	const committed: number[] = [];
 	presenter.setGameFrameObserver({ committed(sequence) {
 		assert.equal(backend.latestPresentedFrame.frameIndex, sequence - 1);
 		committed.push(sequence);
 	} });
-	upload(0x03e0001f);
-	presenter.present(gpu.readDeviceOutput(), true);
-	gpu.retirePresentedCommands();
+	submit(true, 0xa0000000, 0, 0x00010002, 0x03e0001f);
 	const redGreen = new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255]);
 	assert.deepEqual(backend.borrowPresentedPixels(), redGreen);
-	upload(0x7fff7c00);
 	presenter.deviceQuantizeMode = DeviceQuantizeMode.Rgb565;
-	presenter.present(gpu.readDeviceOutput(), false);
+	submit(false, 0xa0000000, 0, 0x00010002, 0x7fff7c00);
 	assert.deepEqual((await presenter.captureGameFrame()).pixels, redGreen);
 	assert.deepEqual(backend.borrowPresentedPixels(), redGreen);
 	assert.equal(backend.submissions, 2);
@@ -101,10 +98,32 @@ test('a hold submits sealed GP0 work without rescanning VRAM or replacing the co
 	assert.equal(backend.live.size, 0);
 });
 
+test('a held scanout survives a clear, a partial upload and a copy over the displayed VRAM', async () => {
+	const { backend, presenter, gpu, memory, submit } = setup();
+	presenter.crt_postprocessing_enabled = false;
+	// Show pixels (21,15) and (22,15) of the 64x64 picture.
+	memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPFB1_LOW), 21 | (15 << 11));
+	submit(true, 0x020000ff, 0, 0x00400040);
+	// Do not capture the completed image until GP0 has overwritten it.
+	for (const [command, held] of [
+		[[0x02ff0000, 0, 0x00400040], new Uint8Array([255, 0, 0, 255, 255, 0, 0, 255])],
+		[[0xa0000000, 0x000f0016, 0x00010001, 0x03e0], new Uint8Array([0, 0, 255, 255, 0, 0, 255, 255])],
+		[[0x80000000, 0x000f0016, 0x000f0015, 0x00010001], new Uint8Array([0, 0, 255, 255, 0, 255, 0, 255])],
+	] as const) {
+		const sequence = presenter.gameFrameSequence;
+		submit(false, ...command);
+		assert.equal(presenter.gameFrameSequence, sequence);
+		assert.deepEqual(backend.borrowPresentedPixels(), held);
+		assert.deepEqual((await presenter.captureGameFrame()).pixels, held);
+		presenter.present(gpu.readDeviceOutput(), true);
+	}
+	assert.deepEqual(backend.borrowPresentedPixels(), new Uint8Array([0, 255, 0, 255, 0, 255, 0, 255]));
+	presenter.dispose();
+});
+
 test('only an initial hold needs a clear; resize releases display and LUT targets and invalidates capture', () => {
-	const { presenter, backend, gpu, upload } = setup();
-	upload(0x7fff7c00);
-	presenter.present(gpu.readDeviceOutput(), false);
+	const { presenter, backend, gpu, submit } = setup();
+	submit(false, 0xa0000000, 0, 0x00010002, 0x7fff7c00);
 	assert.deepEqual(backend.borrowPresentedPixels(), new Uint8Array([0, 0, 0, 255, 0, 0, 0, 255]));
 	assert.throws(() => presenter.captureGameFrame(), /No completed game frame/);
 	presenter.deviceQuantizeMode = DeviceQuantizeMode.Msx10Rgb343;

@@ -56,6 +56,52 @@ int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id) 
 }
 bool RETRO_CALLCONV supervisorRequest() { return false; }
 
+// During reconstruction, GP0 can overwrite the displayed VRAM while the host
+// holds the completed picture. A skipped backbuffer still commits that picture.
+void checkHeldScanout(Machine& machine, VideoPresenter& presenter) {
+	auto& gpu = machine.gxGpu;
+	gpu.reset();
+	presenter.setScanoutSize(2, 1);
+	machine.memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_PMODE_LOW), 0xff21);
+	machine.memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPLAY1_LOW), 0x01800000);
+	machine.memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPLAY1_HIGH), 7);
+	// Show pixels (21,15) and (22,15) of the 64x64 picture.
+	machine.memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_DISPFB1_LOW), 21 | (15 << 11));
+	const auto submit = [&](std::initializer_list<u32> words, bool commit) {
+		for (u32 word : words) gpu.writeGp0(word);
+		machine.scheduler.advanceTo(machine.scheduler.nowCycles() + gpu.readPcrtcTiming().nextVblankCycleBudget);
+		gpu.presentReadyFrameOnVblankEdge();
+		const auto& output = gpu.readDeviceOutput();
+		presenter.backend().executeGxGpuPresentation(output);
+		presenter.present(output.pcrtcScanout, commit);
+		gpu.retirePresentedCommands();
+	};
+	const auto checkPixels = [&](std::initializer_list<u8> expected) {
+		const auto image = presenter.captureGameFrame();
+		require(image.width == 2 && image.height == 1
+			&& std::equal(expected.begin(), expected.end(), image.pixels.begin(), image.pixels.end()),
+			"completed picture must show the pixels of the last commit");
+	};
+	for (bool visible : {true, false}) {
+		presenter.presentToBackbuffer = visible;
+		submit({0x020000ff, 0, 0x00400040}, true);
+		const auto hold = [&](std::initializer_list<u32> words, std::initializer_list<u8> expected) {
+			const auto sequence = presenter.gameFrameSequence();
+			presenter.presentToBackbuffer = true;
+			submit(words, false);
+			// Do not capture the completed image until GP0 has overwritten it.
+			require(presenter.gameFrameSequence() == sequence, "hold must not advance the completed frame");
+			checkPixels(expected);
+			presenter.presentToBackbuffer = visible;
+			presenter.present(gpu.readDeviceOutput().pcrtcScanout, true);
+		};
+		hold({0x02ff0000, 0, 0x00400040}, {255, 0, 0, 255, 255, 0, 0, 255});
+		hold({0xa0000000, 0x000f0016, 0x00010001, 0x03e0}, {0, 0, 255, 255, 0, 0, 255, 255});
+		hold({0x80000000, 0x000f0016, 0x000f0015, 0x00010001}, {0, 0, 255, 255, 0, 255, 0, 255});
+		checkPixels({0, 255, 0, 255, 0, 255, 0, 255});
+	}
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -324,6 +370,9 @@ int main(int argc, char** argv) {
 		require(!rewind.active && menu.executionMode() == HostMenuExecution::Live
 			&& history.checkpointCycles(history.checkpointCount() - 1) == startBranch,
 			"START takes over the exact selected point, independently of pointer acceptance");
+		checkHeldScanout(runtime.machine, presenter);
+		require(software.framebuffer()[0] == 0xff0000ff && software.framebuffer()[1] == 0xff00ff00,
+			"the final hidden commit leaves the visible hold on the backbuffer");
 		std::cout << "RUNTIME-HOST-REWIND:PASS\n";
 		return 0;
 	} catch (const std::exception& error) {
