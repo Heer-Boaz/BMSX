@@ -13,6 +13,7 @@ import {
 	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
 	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE,
 	gxGpuTextureAxisBounds,
+	gxGpuTextureWordShift,
 	GX_GPU_TRIANGLE_COLOR_COMPONENTS,
 	GX_GPU_TRIANGLE_UV_COMPONENTS,
 	gxGpuCommandRawTextureEnabled,
@@ -102,7 +103,7 @@ function latchGxGpuSoftwareTextureReads(software: GxGpuSoftwareState,
 	rowU: number, rowV: number, uStepX: number, uStepY: number, vStepX: number, vStepY: number,
 	andX: number, orX: number, andY: number, orY: number): number {
 	const rowMask = software.vramWordMask >>> 10;
-	const shift = textureMode === GX_GPU_TEXTURE_MODE_PALETTE4 ? 2 : textureMode === GX_GPU_TEXTURE_MODE_PALETTE8 ? 1 : 0;
+	const shift = gxGpuTextureWordShift(textureMode);
 	const pageWidth = 256 >>> shift;
 	let latched = 0;
 	if (gxGpuVramLogicalAreaOverlapsBounds(pageX, pageY, pageWidth, 256, left, top, right, bottom, vramYAddressExtensionWord, rowMask)) {
@@ -562,6 +563,10 @@ export function drawGxGpuSoftwareTexturedTriangle(software: GxGpuSoftwareState,
 	const textureWords = (latched & 1) !== 0 ? software.textureLatchScratch : software.vram;
 	const clutWords = (latched & 2) !== 0 ? software.textureLatchScratch : software.vram;
 	const clutRow = gxGpuSoftwareVramIndex(software, 0, clutBaseY);
+	// The window sets only bits it masks out, always in whole words.
+	// A 256-row page is Y-aligned; only X can wrap inside the page.
+	const page = gxGpuSoftwareVramIndex(software, 0, pageY + textureWindowOrY);
+	const xBase = pageX + (textureWindowOrX >>> gxGpuTextureWordShift(textureMode));
 	// An opaque raw texel is the VRAM word itself. The drawing area keeps x inside a row.
 	const direct = rawTextureEnabled && !semiTransparencyEnabled && !checkMaskBit;
 	const vram = software.vram;
@@ -585,18 +590,18 @@ export function drawGxGpuSoftwareTexturedTriangle(software: GxGpuSoftwareState,
 				let bFixed = rowB + (firstOffset * bStepX);
 				let uFixed = rowU + (firstOffset * uStepX);
 				let vFixed = rowV + (firstOffset * vStepX);
-				let row = gxGpuSoftwareVramIndex(software, 0, pageY + textureWindowCoord(vFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndY, textureWindowOrY));
+				let row = page + ((vFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & textureWindowAndY) * GX_GPU_VRAM_X_ADDRESS_PERIOD;
 				const spanEnd = left + triangleSpanBounds[1];
 				if (direct) {
 					const target = gxGpuSoftwareVramIndex(software, 0, y);
 					for (let x = left + firstOffset; x <= spanEnd; x += 1) {
-						const u = textureWindowCoord(uFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndX, textureWindowOrX);
-						const sampleWord = sampleGxGpuSoftwareTextureRow(textureWords, row, clutWords, clutRow, pageX, clutBaseX, textureMode, u);
+						const u = (uFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & textureWindowAndX;
+						const sampleWord = sampleGxGpuSoftwareTextureRow(textureWords, row, clutWords, clutRow, xBase, clutBaseX, textureMode, u);
 						if (sampleWord !== 0) vram[target + x] = sampleWord | setBit;
 						uFixed += uStepX;
 						if (vStepX !== 0) {
 							vFixed += vStepX;
-							row = gxGpuSoftwareVramIndex(software, 0, pageY + textureWindowCoord(vFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndY, textureWindowOrY));
+							row = page + ((vFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & textureWindowAndY) * GX_GPU_VRAM_X_ADDRESS_PERIOD;
 						}
 					}
 				} else {
@@ -604,8 +609,8 @@ export function drawGxGpuSoftwareTexturedTriangle(software: GxGpuSoftwareState,
 						const r8 = interpolatesColor ? (rFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff : r0;
 						const g8 = interpolatesColor ? (gFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff : g0;
 						const b8 = interpolatesColor ? (bFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff : b0;
-						const u = textureWindowCoord(uFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndX, textureWindowOrX);
-						const sampleWord = sampleGxGpuSoftwareTextureRow(textureWords, row, clutWords, clutRow, pageX, clutBaseX, textureMode, u);
+						const u = (uFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & textureWindowAndX;
+						const sampleWord = sampleGxGpuSoftwareTextureRow(textureWords, row, clutWords, clutRow, xBase, clutBaseX, textureMode, u);
 						writeGxGpuSoftwareTexturedPixel(software,
 							x,
 							y,
@@ -628,7 +633,7 @@ export function drawGxGpuSoftwareTexturedTriangle(software: GxGpuSoftwareState,
 						uFixed += uStepX;
 						if (vStepX !== 0) {
 							vFixed += vStepX;
-							row = gxGpuSoftwareVramIndex(software, 0, pageY + textureWindowCoord(vFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndY, textureWindowOrY));
+							row = page + ((vFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & textureWindowAndY) * GX_GPU_VRAM_X_ADDRESS_PERIOD;
 						}
 					}
 				}

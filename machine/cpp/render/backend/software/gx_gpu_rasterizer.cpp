@@ -59,7 +59,7 @@ inline u32 latchGxGpuSoftwareTextureReads(GxGpuSoftwareState& software,
 	u32 rowU, u32 rowV, u32 uStepX, u32 uStepY, u32 vStepX, u32 vStepY,
 	u32 andX, u32 orX, u32 andY, u32 orY) {
 	const u32 rowMask = static_cast<u32>(software.vramWordMask >> 10u);
-	const u32 shift = textureMode == GX_GPU_TEXTURE_MODE_PALETTE4 ? 2u : textureMode == GX_GPU_TEXTURE_MODE_PALETTE8 ? 1u : 0u;
+	const u32 shift = gxGpuTextureWordShift(textureMode);
 	const u32 pageWidth = 256u >> shift;
 	u32 latched = 0u;
 	if (gxGpuVramLogicalAreaOverlapsBounds(pageX, pageY, pageWidth, 256u, left, top, right, bottom, vramYAddressExtensionWord, rowMask)) {
@@ -531,9 +531,12 @@ void drawGxGpuSoftwareTexturedTriangleImpl(
 	const bool byteRow = TextureMode == GX_GPU_TEXTURE_MODE_PALETTE8 && RawTextureEnabled && !SemiTransparencyEnabled
 		&& std::endian::native == std::endian::little && vStepX == 0u && textureWindowAndX == 0xffu
 		&& pageX + 128u <= GX_GPU_VRAM_X_ADDRESS_PERIOD && clutBaseX + 256u <= GX_GPU_VRAM_X_ADDRESS_PERIOD;
-	const auto textureRow = [&](u32 v) {
-		const u32 y = gxGpuSoftwareTextureWindowCoord(v >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndY, textureWindowOrY);
-		return textureWords + gxGpuSoftwareVramIndex(software, 0, pageY + y);
+	// The window sets only bits it masks out, always in whole words.
+	// A 256-row page is Y-aligned; only X can wrap inside the page.
+	const u16* page = textureWords + gxGpuSoftwareVramIndex(software, 0, pageY + textureWindowOrY);
+	const u32 xBase = pageX + (textureWindowOrX >> gxGpuTextureWordShift(TextureMode));
+	const auto textureRow = [=](u32 v) {
+		return page + ((v >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & textureWindowAndY) * GX_GPU_VRAM_X_ADDRESS_PERIOD;
 	};
 	rowW0 -= gxGpuTriangleEdgeCoverageMinimum(edge0StepX, edge0StepY);
 	rowW1 -= gxGpuTriangleEdgeCoverageMinimum(edge1StepX, edge1StepY);
@@ -586,9 +589,9 @@ void drawGxGpuSoftwareTexturedTriangleImpl(
 						software, left + firstOffset, y, count, span, sampleByte);
 #endif
 				} else {
-					auto sampler = [&]() {
-						const u32 u = gxGpuSoftwareTextureWindowCoord(uFixed >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndX, textureWindowOrX);
-						const u32 sample = sampleGxGpuSoftwareTextureRow<TextureMode>(row, clutRow, pageX, clutBaseX, u);
+					auto sampler = [=]() mutable {
+						const u32 u = (uFixed >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & textureWindowAndX;
+						const u32 sample = sampleGxGpuSoftwareTextureRow<TextureMode>(row, clutRow, xBase, clutBaseX, u);
 						uFixed += uStepX;
 						if (vStepX != 0u) {
 							vFixed += vStepX;

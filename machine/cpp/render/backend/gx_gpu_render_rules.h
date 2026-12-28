@@ -353,6 +353,10 @@ inline u32 gxGpuDrawModeTextureMode(u32 drawModeWord) {
 	return (drawModeWord >> 7u) & 0x03u;
 }
 
+constexpr u32 gxGpuTextureWordShift(u32 textureMode) {
+	return textureMode == GX_GPU_TEXTURE_MODE_PALETTE4 ? 2u : textureMode == GX_GPU_TEXTURE_MODE_PALETTE8 ? 1u : 0u;
+}
+
 inline u32 gxGpuDrawModeTransparencyMode(u32 drawModeWord) {
 	return (drawModeWord >> 5u) & 0x03u;
 }

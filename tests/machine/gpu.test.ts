@@ -107,6 +107,11 @@ check('polygons', [
 		.area(0, 0, 63, 31).gp0(0x2d000000, at(40, 24), 0x7d300aff, at(48, 24), 0x008e0afb, at(40, 28), 0x0aff, at(48, 28), 0x0afb)
 		.peek(...row(26, 40, 41, 42, 43, 44, 45, 46, 47)),
 		[0x7fff, 0x7fff, 0x7c00, 0x7c00, 0x03e0, 0x03e0, 0x001f, 0x001f]],
+	['the texture window fixes U and V bits before a slanted row wraps at the VRAM edge', s => s
+		// U = 56..71 with bit 3 set, V = 0..15 with bit 4 set. Page (960, 256).
+		.poke(1016, 272, 0x1111).poke(1023, 279, 0x2222).poke(8, 280, 0x3333).poke(15, 287, 0x4444)
+		.area(0, 0, 63, 31).gp0(0xe1000400, 0xe2010441, 0x25000000, at(8, 8), 0x0038, at(24, 8), 0x011f1048, at(8, 12), 0x0438)
+		.peek(...row(8, 8, 15, 16, 23)), [0x1111, 0x2222, 0x3333, 0x4444]],
 	['a Gouraud textured triangle modulates, dithers and blends', s => shadedTexturedTriangle(s)
 		.poke(42, 26, 0xa505).poke(43, 26, 0xa505).gp0(0x36c08040, ...SHADED).peek([42, 26], [43, 26]).status(0x87ff)
 		.poke(42, 26, 0xa505).gp0(0x34c08040, ...SHADED).peek([42, 26])

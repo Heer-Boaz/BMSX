@@ -2,6 +2,8 @@ import {
 	GX_GPU_DRAW_MODE_DITHER_ENABLED,
 	GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_X_FLIP,
 	GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_Y_FLIP,
+	GX_GPU_TEXTURE_MODE_PALETTE4,
+	GX_GPU_TEXTURE_MODE_PALETTE8,
 	gxGpuSigned11,
 	gxGpuTextureAttribute,
 } from 'bmsx-spec/gx/gp0';
@@ -345,6 +347,10 @@ export function gxGpuDrawModeTexturePageBaseY(drawModeWord: number, vramYAddress
 
 export function gxGpuDrawModeTextureMode(drawModeWord: number): number {
 	return (drawModeWord >>> 7) & 0x03;
+}
+
+export function gxGpuTextureWordShift(textureMode: number): number {
+	return textureMode === GX_GPU_TEXTURE_MODE_PALETTE4 ? 2 : textureMode === GX_GPU_TEXTURE_MODE_PALETTE8 ? 1 : 0;
 }
 
 export function gxGpuDrawModeTransparencyMode(drawModeWord: number): number {
