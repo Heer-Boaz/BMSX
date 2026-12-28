@@ -284,10 +284,6 @@ inline void submitGxGpuVramCopy(const GxGpuCommandStorage& commandBuffer, size_t
 	}
 }
 
-inline u32 gxGpuTransferPixelWord(u32 payloadWord, u32 pixelIndex) {
-	return (pixelIndex & 1u) == 0u ? payloadWord & 0xffffu : payloadWord >> 16u;
-}
-
 inline u32 gxGpuTransferPayloadPixelCount(u32 commandWordCount) {
 	return (commandWordCount - 3u) << 1u;
 }

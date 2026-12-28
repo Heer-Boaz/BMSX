@@ -8,9 +8,7 @@
 #include "render/backend/software/gx_gpu_triangle.h"
 #include "render/backend/software/gx_gpu_vram.h"
 
-#include <bit>
 #include <chrono>
-#include <cstring>
 
 namespace bmsx {
 namespace {
@@ -50,52 +48,27 @@ u32 executeCpuToVram(
 	const u32 wordStart = commandBuffer.commandWordStart[commandIndex];
 	const u32 xyWord = commandBuffer.words[wordStart + 1u];
 	const u32 sizeWord = commandBuffer.words[wordStart + 2u];
-	const u32 vramYAddressExtensionWord = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
-	const i32 x = static_cast<i32>(gxGpuTransferX(xyWord));
-	const u32 y = gxGpuTransferY(xyWord, vramYAddressExtensionWord);
+	const u32 ext = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
+	const u32 x = gxGpuTransferX(xyWord);
+	const u32 y = gxGpuTransferY(xyWord, ext);
 	const u32 width = gxGpuTransferWidth(sizeWord);
 	const u32 height = gxGpuTransferHeight(sizeWord);
 	const u32 emittedPixels = gxGpuTransferEmittedPixelCount(width, height, commandBuffer.commandWordCount[commandIndex]);
-	const u32 payloadWordStart = wordStart + 3u;
-	const u32 maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
-	const bool checkMaskBit = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
-	const bool setMaskBit = gxGpuMaskBitSetWhileDrawing(maskBitModeWord);
-	u32 emittedPixel = 0u;
-	for (u32 row = 0u; row < height && emittedPixel < emittedPixels; row += 1u) {
-		const u32 rowRemaining = emittedPixels - emittedPixel;
-		const u32 rowWidth = rowRemaining < width ? rowRemaining : width;
-		const u32 targetY = gxGpuVramYAddress(y + row, vramYAddressExtensionWord);
-		if constexpr (std::endian::native == std::endian::little) {
-			if (!checkMaskBit && !setMaskBit) {
-				// Raw upload words already contain the two VRAM pixels in order.
-				// Split only at X wrap; an odd row continues in the same payload word.
-				const u32 first = std::min(rowWidth, GX_GPU_VRAM_X_ADDRESS_PERIOD - static_cast<u32>(x));
-				const size_t target = gxGpuSoftwareVramIndex(software, x, static_cast<i32>(targetY));
-				const u8* source = reinterpret_cast<const u8*>(commandBuffer.words.data() + payloadWordStart)
-					+ emittedPixel * sizeof(u16);
-				std::memcpy(software.vram.data() + target, source, first * sizeof(u16));
-				if (first != rowWidth) {
-					std::memcpy(software.vram.data() + target - x, source + first * sizeof(u16), (rowWidth - first) * sizeof(u16));
-				}
-				emittedPixel += rowWidth;
-				continue;
-			}
-		}
-		for (u32 column = 0u; column < rowWidth; column += 1u) {
-			const u32 payloadWord = commandBuffer.words[payloadWordStart + (emittedPixel >> 1u)];
-			gxGpuSoftwareWriteMaskedVramWord(
-				software,
-				gxGpuSoftwareVramIndex(
-					software,
-					x + static_cast<i32>(column),
-					static_cast<i32>(targetY)),
-				gxGpuTransferPixelWord(payloadWord, emittedPixel),
-				checkMaskBit,
-				setMaskBit);
-			emittedPixel += 1u;
-		}
+	const u32 e6 = commandBuffer.commandMaskBitModeWord[commandIndex];
+	const u16 check = gxGpuMaskBitCheckBeforeDraw(e6) ? 0x8000u : 0u;
+	const u16 mask = gxGpuMaskBitSetWhileDrawing(e6) ? 0x8000u : 0u;
+	// Odd rows and masked destinations still consume consecutive halfwords.
+	const u8* source = reinterpret_cast<const u8*>(commandBuffer.words.data() + wordStart + 3u);
+	for (u32 row = 0, remaining = emittedPixels; remaining; ++row) {
+		const u32 count = std::min(remaining, width);
+		const u32 first = gxGpuVramWrappedWidth(x, count);
+		auto* target = software.vram.data() + gxGpuSoftwareVramIndex(software, 0, gxGpuVramYAddress(y + row, ext));
+		gxGpuSoftwareTransferRun(target + x, source, first, check, mask, false);
+		if (first != count) gxGpuSoftwareTransferRun(target, source + first * sizeof(u16), count - first, check, mask, false);
+		source += count * sizeof(u16);
+		remaining -= count;
 	}
-	software.textureCache.update(software.vram.data(), x, y, width, height, vramYAddressExtensionWord);
+	software.textureCache.update(software.vram.data(), x, y, width, height, ext);
 	return emittedPixels;
 }
 
@@ -108,7 +81,7 @@ void executeVramToVram(
 	const u32 targetWord = commandBuffer.words[wordStart + 2u];
 	const u32 sizeWord = commandBuffer.words[wordStart + 3u];
 	const u32 ext = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
-	const u32 mask = commandBuffer.commandMaskBitModeWord[commandIndex];
+	const u32 e6 = commandBuffer.commandMaskBitModeWord[commandIndex];
 	const u32 sourceX = gxGpuTransferX(sourceWord);
 	const u32 sourceY = gxGpuTransferY(sourceWord, ext);
 	const u32 targetX = gxGpuTransferX(targetWord);
@@ -116,30 +89,30 @@ void executeVramToVram(
 	const u32 width = gxGpuTransferWidth(sizeWord);
 	const u32 height = gxGpuTransferHeight(sizeWord);
 
-	const bool checkMaskBit = gxGpuMaskBitCheckBeforeDraw(mask);
-	const bool setMaskBit = gxGpuMaskBitSetWhileDrawing(mask);
+	const u16 check = gxGpuMaskBitCheckBeforeDraw(e6) ? 0x8000u : 0u;
+	const u16 mask = gxGpuMaskBitSetWhileDrawing(e6) ? 0x8000u : 0u;
 	constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
 	const u32 distanceX = (targetX - sourceX) & xMask;
 	const bool sameRow = gxGpuSoftwareVramIndex(software, 0, sourceY) == gxGpuSoftwareVramIndex(software, 0, targetY);
 	const u32 runWidth = gxGpuVramCopyRunWidth(width, distanceX, sameRow);
-	// In-place rows already expose earlier writes. Reverse only inside a
-	// run when its own output would destroy source words still in the latch.
+	// The next latch sees this one's writes. Split runs at either X edge,
+	// walking the pieces from the same end as the lanes inside each one.
 	const bool reverse = sameRow && distanceX != 0u && distanceX < runWidth;
-	for (u32 y = 0u; y < height; y += 1u) {
-		const size_t source = gxGpuSoftwareVramIndex(software, 0, gxGpuVramYAddress(sourceY + y, ext));
-		const size_t target = gxGpuSoftwareVramIndex(software, 0, gxGpuVramYAddress(targetY + y, ext));
-		for (u32 x = 0u; x < width; x += runWidth) {
+	for (u32 y = 0; y < height; ++y) {
+		const auto* source = software.vram.data() + gxGpuSoftwareVramIndex(software, 0, gxGpuVramYAddress(sourceY + y, ext));
+		auto* target = software.vram.data() + gxGpuSoftwareVramIndex(software, 0, gxGpuVramYAddress(targetY + y, ext));
+		for (u32 x = 0; x < width; x += runWidth) {
 			const u32 count = std::min(runWidth, width - x);
-			const u32 sx = (sourceX + x) & xMask;
-			const u32 tx = (targetX + x) & xMask;
-			if (!checkMaskBit && !setMaskBit && std::max(sx, tx) + count <= GX_GPU_VRAM_X_ADDRESS_PERIOD) {
-				std::memmove(software.vram.data() + target + tx, software.vram.data() + source + sx, count * sizeof(u16));
-				continue;
-			}
-			for (u32 i = 0u; i < count; i += 1u) {
-				const u32 column = reverse ? count - 1u - i : i;
-				const u16 pixel = software.vram[source + ((sx + column) & xMask)];
-				gxGpuSoftwareWriteMaskedVramWord(software, target + ((tx + column) & xMask), pixel, checkMaskBit, setMaskBit);
+			for (u32 remaining = count; remaining;) {
+				const u32 edge = x + (reverse ? remaining - 1u : count - remaining);
+				const u32 sx = (sourceX + edge) & xMask;
+				const u32 tx = (targetX + edge) & xMask;
+				const u32 span = reverse ? std::min(remaining, std::min(sx, tx) + 1u)
+					: gxGpuVramWrappedWidth(std::max(sx, tx), remaining);
+				const u32 back = reverse ? span - 1u : 0u;
+				gxGpuSoftwareTransferRun(target + (tx - back), reinterpret_cast<const u8*>(source + (sx - back)),
+					span, check, mask, reverse);
+				remaining -= span;
 			}
 		}
 	}

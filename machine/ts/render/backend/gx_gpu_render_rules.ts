@@ -281,10 +281,6 @@ export function submitGxGpuVramCopy<State>(gx: State, commandBuffer: GxGpuComman
 	}
 }
 
-export function gxGpuTransferPixelWord(payloadWord: number, pixelIndex: number): number {
-	return (pixelIndex & 1) === 0 ? payloadWord & 0xffff : payloadWord >>> 16;
-}
-
 export function gxGpuTransferPayloadPixelCount(commandWordCount: number): number {
 	return (commandWordCount - 3) << 1;
 }

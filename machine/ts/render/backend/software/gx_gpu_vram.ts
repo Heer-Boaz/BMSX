@@ -61,13 +61,46 @@ export function gxGpuSoftwareModulateTexture(texel: number, color: number, dithe
 	return (texel & 0x8000) | r | (g << 5) | (b << 10);
 }
 
-export function gxGpuSoftwareWriteMaskedVramWord(software: GxGpuSoftwareState, index: number, word: number, checkMaskBit: boolean, setMaskBit: boolean): void {
-	const dstWord = software.vram[index];
-	if (checkMaskBit && (dstWord & 0x8000) !== 0) {
+// Two RGB555 lanes per word. Peel a single destination halfword if the
+// run starts off-pair. Read both source lanes before overwriting either.
+export function gxGpuSoftwareTransferRun(software: GxGpuSoftwareState, target: number, source: Uint16Array, start: number,
+	count: number, check: number, mask: number, reverse: boolean): void {
+	const vram = software.vram;
+	if (source === vram && !(check | mask)) {
+		vram.copyWithin(target, start, start + count);
 		return;
 	}
-	const maskBit = setMaskBit ? 0x8000 : word & 0x8000;
-	software.vram[index] = (word & 0x7fff) | maskBit;
+	const step = reverse ? -1 : 1;
+	const first = reverse ? count - 1 : 0;
+	let remaining = count;
+	let from = start + first;
+	let to = target + first;
+	if ((to & 1) !== +reverse) {
+		gxGpuSoftwareWriteRgb555(vram, to, source[from], false, 0, check, mask);
+		to += step;
+		from += step;
+		--remaining;
+	}
+	const pairs = software.vramPairs;
+	const set = mask | (mask << 16);
+	let dst = to >>> 1;
+	from -= +reverse;
+	if (check) {
+		for (let n = remaining >>> 1; n; --n, dst += step, from += 2 * step) {
+			const pixels = source[from] | (source[from + 1] << 16);
+			const old = pairs[dst];
+			const keep = Math.imul((old >>> 15) & 0x00010001, 0xffff);
+			pairs[dst] = (old & keep) | ((pixels | set) & ~keep);
+		}
+	} else {
+		for (let n = remaining >>> 1; n; --n, dst += step, from += 2 * step) {
+			pairs[dst] = source[from] | (source[from + 1] << 16) | set;
+		}
+	}
+	if (remaining & 1) {
+		const last = reverse ? 0 : count - 1;
+		gxGpuSoftwareWriteRgb555(vram, target + last, source[start + last], false, 0, check, mask);
+	}
 }
 
 export function gxGpuSoftwareBlendRgb555(sourceWord: number, destinationWord: number, blendMode: number): number {

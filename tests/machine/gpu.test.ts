@@ -343,6 +343,20 @@ check('texture sources between primitives', [
 		sample(6).poke(1, 96, 0x4444);
 		sample(7).peek(...row(0, 0, 1, 2, 3, 4, 5, 6, 7));
 	}, [0x1111, 0x2222, 0x3333, 0x1111, 0x2222, 0x3333, 0x1111, 0x4444]],
+	['masked upload and copy refresh cached 4-bit texels without replacing protected words', s => {
+		s.area(0, 0, 511, 255).gp0(0xe1000402).fill(0, 0, 0, 128, 16, 32, 1)
+			.poke(1, 96, 0x1111).poke(2, 96, 0x2222).poke(3, 96, 0x3333)
+			.poke(132, 16, 1).poke(136, 16, 0x8002).poke(148, 16, 0x8001);
+		const sample = (x: number, u: number) => s.gp0(0x6d000000, at(x, 0), 0x18001000 | u);
+		sample(0, 16).gp0(0xe6000003, 0xa0000000, at(132, 16), at(9, 1),
+			0x00030003, 0x00030003, 0x00030003, 0x00030003, 0xffff0003, 0xe6000000);
+		sample(1, 16);
+		sample(2, 32);
+		sample(3, 48).gp0(0xe6000002, 0x80000000, at(132, 16), at(144, 16), at(9, 1), 0xe6000000);
+		sample(4, 64);
+		sample(5, 80);
+		sample(6, 96).peek(...row(0, 0, 1, 2, 3, 4, 5, 6), [141, 16]);
+	}, [0x1111, 0x3333, 0x2222, 0x3333, 0x3333, 0x1111, 0x3333, 0]],
 	['8-bit pages on both sides of the X seam share a slice, independently of the wrapping CLUT', s => s
 		.gp1(0x09000001).area(0, 0, 511, 255)
 		.poke(0, 785, 0x1211).poke(1, 80, 0x1111).poke(2, 80, 0x2222)
@@ -438,6 +452,19 @@ check('fill, upload, readback and copy', [
 		points.forEach(([x, y], index) => s.poke(x, y, before[index]));
 		s.gp0(0xe6000003, 0xbf123456, 0x01ff03fe, 0x00030003, 0xe1800000, 0x5abc5def, 0x00008000, 0xa0007c00, 0xe1001234).peek(...points);
 	}, [0x8000, 0xe180, 0x8001, 0xdabc, 0x8000, 0x8333, 0xfc00, 0x8555, 0x9234]],
+	['odd upload rows consume every halfword across both VRAM seams and protected pixels', s => s
+		.gp1(0x09000001).fill(0, 0, 0, 1008, 1023, 32, 3)
+		.poke(1022, 1023, 0x8abc).poke(0, 0, 0x8bcd).poke(9, 1, 0x8cde).poke(10, 1, 0x1234)
+		.gp0(0xe6000003, 0xa0000000, at(1015, 1023), at(19, 3))
+		.lua('for i = 0, 28 do *gp0 = (0x100 + 2*i) | ((0x101 + 2*i) << 16) end')
+		.peek(...row(1023, 1015, 1022, 1023, 0, 9), ...row(0, 1015, 1023, 0, 1, 9), ...row(1, 1015, 0, 8, 9, 10)),
+		[0x8100, 0x8abc, 0x8108, 0x8109, 0x8112, 0x8113, 0x811b, 0x8bcd, 0x811d, 0x8125, 0x8126, 0x812f, 0x8137, 0x8cde, 0x1234]],
+	['ending a masked upload mid-row leaves the remaining destinations untouched', s => s
+		.fill(0, 0, 0, 32, 100, 32, 2).poke(36, 100, 0x8abc)
+		.gp0(0xe6000003, 0xa0000000, at(33, 100), at(9, 2))
+		.lua('for i = 0, 6 do *gp0 = (1 + 2*i) | ((2 + 2*i) << 16) end')
+		.gp1(0x01000000).peek(...row(100, 33, 36, 40, 41), ...row(101, 33, 37, 38, 41)),
+		[0x8001, 0x8abc, 0x8008, 0x8009, 0x800a, 0x800e, 0, 0]],
 	['a readback returns two pixels per word, and its last word again afterwards', s => {
 		[0x0011, 0x8022, 0x0033].forEach((word, index) => s.poke((1023 + index) & 1023, 511, word));
 		[0x0044, 0x8055, 0x0066].forEach((word, index) => s.poke((1023 + index) & 1023, 0, word));
@@ -507,6 +534,12 @@ check('fill, upload, readback and copy', [
 			0x80000000, at(1, 21), at(0, 21), at(1024, 1))
 			.peek(...row(20, 0, 1, 2), ...row(21, 0, 1022, 1023));
 	}, [3, 1, 2, 2, 3, 2]],
+	['a three-word shift latches across both X seams, then reuses masked output in the next piece', s => s
+		.gp0(0xa0000000, at(1017, 73), at(148, 1))
+		.lua('for i = 0, 73 do *gp0 = (0x10 + 2*i) | ((0x11 + 2*i) << 16) end')
+		.poke(119, 73, 0x8abc).gp0(0xe6000002, 0x80000000, at(1017, 73), at(1020, 73), at(145, 1))
+		.peek(...row(73, 1020, 1023, 0, 119, 120, 121, 122, 123, 124, 125, 126, 127, 140)),
+		[0x10, 0x13, 0x14, 0x8abc, 0x8c, 0x8d, 0x8abc, 0x8f, 0x8d, 0x8abc, 0x8f, 0x93, 0xa0]],
 	['a protected destination feeds the next latch without restarting at X wrap', s => s
 		.fill(0, 0, 0, 896, 20, 144, 1)
 		.poke(1022, 20, 0x11).poke(1023, 20, 0x22).poke(0, 20, 0x33).poke(2, 20, 0x55)

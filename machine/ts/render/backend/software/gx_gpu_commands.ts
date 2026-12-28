@@ -19,16 +19,16 @@ import {
 	gxGpuMaskBitCheckBeforeDraw,
 	gxGpuMaskBitSetWhileDrawing,
 	gxGpuTransferEmittedPixelCount,
-	gxGpuTransferPixelWord,
 	gxGpuTransferX,
 	gxGpuTransferY,
 	gxGpuVramCopyRunWidth,
+	gxGpuVramWrappedWidth,
 } from '../gx_gpu_render_rules';
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddress } from 'bmsx-spec/gx/vram';
 import {
 	gxGpuSoftwareRgb888WordToRgb555,
 	gxGpuSoftwareVramIndex,
-	gxGpuSoftwareWriteMaskedVramWord,
+	gxGpuSoftwareTransferRun,
 } from './gx_gpu_vram';
 import { drawGxGpuSoftwareLine } from './gx_gpu_line';
 import { drawGxGpuSoftwareSprite } from './gx_gpu_sprite';
@@ -64,45 +64,28 @@ function executeCpuToVram(software: GxGpuSoftwareState, commandBuffer: GxGpuComm
 	const wordStart = commandBuffer.commandWordStart[commandIndex];
 	const xyWord = commandBuffer.words[wordStart + 1];
 	const sizeWord = commandBuffer.words[wordStart + 2];
-	const vramYAddressExtensionWord = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
+	const ext = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
 	const x = gxGpuTransferX(xyWord);
-	const y = gxGpuTransferY(xyWord, vramYAddressExtensionWord);
+	const y = gxGpuTransferY(xyWord, ext);
 	const width = gxGpuTransferWidth(sizeWord);
 	const height = gxGpuTransferHeight(sizeWord);
 	const emittedPixels = gxGpuTransferEmittedPixelCount(width, height, commandBuffer.commandWordCount[commandIndex]);
-	const payloadWordStart = wordStart + 3;
-	const maskBitModeWord = commandBuffer.commandMaskBitModeWord[commandIndex];
-	const checkMaskBit = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
-	const setMaskBit = gxGpuMaskBitSetWhileDrawing(maskBitModeWord);
-	let emittedPixel = 0;
-	for (let row = 0; row < height && emittedPixel < emittedPixels; row += 1) {
-		const rowRemaining = emittedPixels - emittedPixel;
-		const rowWidth = rowRemaining < width ? rowRemaining : width;
-		const targetY = gxGpuVramYAddress(y + row, vramYAddressExtensionWord);
-		if (!checkMaskBit && !setMaskBit) {
-			// The raw halfwords already have payload order; odd rows do not pad.
-			const first = Math.min(rowWidth, GX_GPU_VRAM_X_ADDRESS_PERIOD - x);
-			const target = gxGpuSoftwareVramIndex(software, x, targetY);
-			const source = (payloadWordStart << 1) + emittedPixel;
-			const pixels = commandBuffer.wordHalves;
-			const vram = software.vram;
-			for (let column = 0; column < first; column += 1) {
-				vram[target + column] = pixels[source + column];
-			}
-			const wrappedTarget = target - x;
-			for (let column = first; column < rowWidth; column += 1) {
-				vram[wrappedTarget + column - first] = pixels[source + column];
-			}
-			emittedPixel += rowWidth;
-			continue;
-		}
-		for (let column = 0; column < rowWidth; column += 1) {
-			const payloadWord = commandBuffer.words[payloadWordStart + (emittedPixel >>> 1)];
-			gxGpuSoftwareWriteMaskedVramWord(software, gxGpuSoftwareVramIndex(software, x + column, targetY), gxGpuTransferPixelWord(payloadWord, emittedPixel), checkMaskBit, setMaskBit);
-			emittedPixel += 1;
-		}
+	const e6 = commandBuffer.commandMaskBitModeWord[commandIndex];
+	const check = gxGpuMaskBitCheckBeforeDraw(e6) ? 0x8000 : 0;
+	const mask = gxGpuMaskBitSetWhileDrawing(e6) ? 0x8000 : 0;
+	// Odd rows and masked destinations still consume consecutive halfwords.
+	const source = commandBuffer.wordHalves;
+	let start = (wordStart + 3) << 1;
+	for (let row = 0, remaining = emittedPixels; remaining; ++row) {
+		const count = Math.min(remaining, width);
+		const first = gxGpuVramWrappedWidth(x, count);
+		const target = gxGpuSoftwareVramIndex(software, 0, gxGpuVramYAddress(y + row, ext));
+		gxGpuSoftwareTransferRun(software, target + x, source, start, first, check, mask, false);
+		if (first !== count) gxGpuSoftwareTransferRun(software, target, source, start + first, count - first, check, mask, false);
+		start += count;
+		remaining -= count;
 	}
-	software.textureCache.update(software.vram, x, y, width, height, vramYAddressExtensionWord);
+	software.textureCache.update(software.vram, x, y, width, height, ext);
 }
 
 function executeVramToVram(software: GxGpuSoftwareState, commandBuffer: GxGpuCommandBufferView, commandIndex: number): void {
@@ -111,7 +94,7 @@ function executeVramToVram(software: GxGpuSoftwareState, commandBuffer: GxGpuCom
 	const targetWord = commandBuffer.words[wordStart + 2];
 	const sizeWord = commandBuffer.words[wordStart + 3];
 	const ext = commandBuffer.commandVramYAddressExtensionWord[commandIndex];
-	const mask = commandBuffer.commandMaskBitModeWord[commandIndex];
+	const e6 = commandBuffer.commandMaskBitModeWord[commandIndex];
 	const sourceX = gxGpuTransferX(sourceWord);
 	const sourceY = gxGpuTransferY(sourceWord, ext);
 	const targetX = gxGpuTransferX(targetWord);
@@ -119,30 +102,30 @@ function executeVramToVram(software: GxGpuSoftwareState, commandBuffer: GxGpuCom
 	const width = gxGpuTransferWidth(sizeWord);
 	const height = gxGpuTransferHeight(sizeWord);
 
-	const checkMaskBit = gxGpuMaskBitCheckBeforeDraw(mask);
-	const setMaskBit = gxGpuMaskBitSetWhileDrawing(mask);
+	const check = gxGpuMaskBitCheckBeforeDraw(e6) ? 0x8000 : 0;
+	const mask = gxGpuMaskBitSetWhileDrawing(e6) ? 0x8000 : 0;
 	const xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1;
 	const distanceX = (targetX - sourceX) & xMask;
 	const sameRow = gxGpuSoftwareVramIndex(software, 0, sourceY) === gxGpuSoftwareVramIndex(software, 0, targetY);
 	const runWidth = gxGpuVramCopyRunWidth(width, distanceX, sameRow);
-	// In-place rows already expose earlier writes. Reverse only inside a
-	// run when its own output would destroy source words still in the latch.
+	// The next latch sees this one's writes. Split runs at either X edge,
+	// walking the pieces from the same end as the lanes inside each one.
 	const reverse = sameRow && distanceX !== 0 && distanceX < runWidth;
-	for (let y = 0; y < height; y += 1) {
+	for (let y = 0; y < height; ++y) {
 		const source = gxGpuSoftwareVramIndex(software, 0, gxGpuVramYAddress(sourceY + y, ext));
 		const target = gxGpuSoftwareVramIndex(software, 0, gxGpuVramYAddress(targetY + y, ext));
 		for (let x = 0; x < width; x += runWidth) {
 			const count = Math.min(runWidth, width - x);
-			const sx = (sourceX + x) & xMask;
-			const tx = (targetX + x) & xMask;
-			if (!checkMaskBit && !setMaskBit && Math.max(sx, tx) + count <= GX_GPU_VRAM_X_ADDRESS_PERIOD) {
-				software.vram.copyWithin(target + tx, source + sx, source + sx + count);
-				continue;
-			}
-			for (let i = 0; i < count; i += 1) {
-				const column = reverse ? count - 1 - i : i;
-				const pixel = software.vram[source + ((sx + column) & xMask)];
-				gxGpuSoftwareWriteMaskedVramWord(software, target + ((tx + column) & xMask), pixel, checkMaskBit, setMaskBit);
+			for (let remaining = count; remaining;) {
+				const edge = x + (reverse ? remaining - 1 : count - remaining);
+				const sx = (sourceX + edge) & xMask;
+				const tx = (targetX + edge) & xMask;
+				const span = reverse ? Math.min(remaining, Math.min(sx, tx) + 1)
+					: gxGpuVramWrappedWidth(Math.max(sx, tx), remaining);
+				const back = reverse ? span - 1 : 0;
+				gxGpuSoftwareTransferRun(software, target + tx - back, software.vram, source + sx - back,
+					span, check, mask, reverse);
+				remaining -= span;
 			}
 		}
 	}

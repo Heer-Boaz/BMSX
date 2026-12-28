@@ -64,19 +64,7 @@ inline u16 gxGpuSoftwareModulateTexture(u32 texel, u32 color, u32 dither) {
 	return (texel & 0x8000u) | r | (g << 5u) | (b << 10u);
 }
 
-inline void gxGpuSoftwareWriteMaskedVramWord(
-	GxGpuSoftwareState& software,
-	size_t index,
-	u32 word,
-	bool checkMaskBit,
-	bool setMaskBit) {
-	const u16 dstWord = software.vram[index];
-	if (checkMaskBit && (dstWord & 0x8000u) != 0u) {
-		return;
-	}
-	const u32 maskBit = setMaskBit ? 0x8000u : word & 0x8000u;
-	software.vram[index] = static_cast<u16>((word & 0x7fffu) | maskBit);
-}
+void gxGpuSoftwareTransferRun(u16* target, const u8* source, u32 count, u16 check, u16 mask, bool reverse);
 
 inline u32 gxGpuSoftwareBlendRgb555(u32 sourceWord, u32 destinationWord, u32 blendMode) {
 	u32 source = sourceWord | 0x8000u;
