@@ -15,6 +15,7 @@ import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddressMask } from 'bmsx-spec/g
 import { GX_GPU_GP0_COMMANDS, GX_GPU_MAX_PRIMITIVE_HEIGHT, gxGpuTriangleExceedsPrimitiveSize } from '../../../machine/devices/gx/gpu_packet';
 import { GX_GPU_SKIPPED_LINE_NONE, type GxGpuCommandBufferView } from '../../../machine/devices/gx/gpu_command_buffer';
 import {
+	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE,
 	GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES,
 	GX_GPU_TRIANGLE_COLOR_COMPONENTS,
 	GX_GPU_TRIANGLE_UV_COMPONENTS,
@@ -145,46 +146,8 @@ function setupSpans(spans: GxGpuTriangleSpans, a: Vertex, b: Vertex, c: Vertex, 
 	if (!covered) spans.count = 0;
 }
 
-// PCSX-ReARMed prim_try_simplify_quad_t/gt (STRICT): both triangles
-// must sample the same integer texel grid. A reversed vertex order is
-// valid when XY and UV both run right to left. E1 flips are sprite-only.
-function tryQuadSprite(software: GxGpuSoftwareState, commands: GxGpuCommandBufferView, index: number,
-	state: number, a: Vertex, b: Vertex, c: Vertex, d: Vertex): boolean {
-	const dx = b.x - a.x, height = c.y - a.y;
-	if (dx !== gxGpuTextureU(b.texture) - gxGpuTextureU(a.texture)
-		|| height !== gxGpuTextureV(c.texture) - gxGpuTextureV(a.texture)
-		|| !dx || height <= 0) return false;
-	if (a.y !== b.y || a.x !== c.x || c.y !== d.y || b.x !== d.x) return false;
-	if (gxGpuTextureV(a.texture) !== gxGpuTextureV(b.texture) || gxGpuTextureU(a.texture) !== gxGpuTextureU(c.texture)
-		|| gxGpuTextureV(c.texture) !== gxGpuTextureV(d.texture) || gxGpuTextureU(b.texture) !== gxGpuTextureU(d.texture)) return false;
-	// All eight gain bits affect GX modulation, not only the top five.
-	if ((state & GxGpuBlockState.Shade) && (((a.color ^ b.color) | (a.color ^ c.color) | (a.color ^ d.color)) & 0xffffff)) return false;
-
-	const origin = dx < 0 ? b : a;
-	const x = origin.x + gxGpuTriangleRasterShift(a.x, b.x, c.x);
-	const y = origin.y + gxGpuTriangleRasterShift(a.y, b.y, c.y);
-	const width = dx < 0 ? -dx : dx;
-	const mode = commands.commandDrawModeWord[index];
-	const ext = commands.commandVramYAddressExtensionWord[index];
-	const format = gxGpuDrawModeTextureMode(mode);
-	// A second triangle can sample the first one's writes. Keep separate
-	// latches when the destination intersects the page or the palette.
-	const xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1;
-	const yMask = gxGpuVramYAddressMask(ext) & (software.vramWordMask >>> 10);
-	if (gxGpuVramRunsOverlap(y, height, gxGpuDrawModeTexturePageBaseY(mode, ext), 256, yMask)
-		&& gxGpuVramRunsOverlap(x, width, gxGpuDrawModeTexturePageBaseX(mode), 256 >>> gxGpuTextureWordShift(format), xMask)) return false;
-	if (format < GX_GPU_TEXTURE_MODE_DIRECT16
-		&& gxGpuVramRunsOverlap(y, height, gxGpuTextureClutBaseY(a.texture, ext), 1, yMask)
-		&& gxGpuVramRunsOverlap(x, width, gxGpuTextureClutBaseX(a.texture), format === GX_GPU_TEXTURE_MODE_PALETTE4 ? 16 : 256, xMask)) return false;
-
-	const texture = gxGpuPair16(origin.texture, gxGpuTextureAttribute(a.texture));
-	drawGxGpuSoftwareSprite(software, commands, index, x, y, gxGpuPair16(width, height), true, texture,
-		mode & ~(GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_X_FLIP | GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_Y_FLIP));
-	return true;
-}
-
 function drawTriangle(software: GxGpuSoftwareState, commands: GxGpuCommandBufferView, index: number,
-	state: number, a: Vertex, b: Vertex, c: Vertex): void {
+	state: number, a: Vertex, b: Vertex, c: Vertex, clipTop: number, clipBottom: number): void {
 	if (gxGpuTriangleExceedsPrimitiveSize(a.x, a.y, b.x, b.y, c.x, c.y)) return;
 	const determinant = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 	if (!determinant) return;
@@ -195,8 +158,8 @@ function drawTriangle(software: GxGpuSoftwareState, commands: GxGpuCommandBuffer
 	const br = commands.commandDrawingAreaBottomRightWord[index];
 	const left = Math.max(gxGpuDrawingAreaLeft(tl, br), Math.min(a.x, b.x, c.x) + shiftX);
 	const right = Math.min(gxGpuDrawingAreaRightExclusive(tl, br), Math.max(a.x, b.x, c.x) + shiftX);
-	const top = Math.max(gxGpuDrawingAreaTop(tl, br, ext), Math.min(a.y, b.y, c.y) + shiftY);
-	const bottom = Math.min(gxGpuDrawingAreaBottomExclusive(tl, br, ext), Math.max(a.y, b.y, c.y) + shiftY);
+	const top = Math.max(clipTop, Math.min(a.y, b.y, c.y) + shiftY);
+	const bottom = Math.min(clipBottom, Math.max(a.y, b.y, c.y) + shiftY);
 	const skipped = commands.commandSkippedLineParity[index];
 	const lineShift = skipped === GX_GPU_SKIPPED_LINE_NONE ? 0 : 1;
 	const y = (top & 1) === skipped ? top + 1 : top;
@@ -247,6 +210,86 @@ function drawTriangle(software: GxGpuSoftwareState, commands: GxGpuCommandBuffer
 	setupTriangleBlocks(software);
 }
 
+// PCSX-ReARMed prim_try_simplify_quad_t/gt: a one-texel difference
+// needs one split per plane and axis at most. Use the Q12 transition,
+// not a geometric midpoint. Only the UV direction controls flips.
+function tryQuadSprite(software: GxGpuSoftwareState, commands: GxGpuCommandBufferView, index: number,
+	state: number, a: Vertex, b: Vertex, c: Vertex, d: Vertex, clipTop: number, clipBottom: number): boolean {
+	const dx = b.x - a.x, width = Math.abs(dx), height = c.y - a.y;
+	const du = gxGpuTextureU(b.texture) - gxGpuTextureU(a.texture);
+	const dv = gxGpuTextureV(c.texture) - gxGpuTextureV(a.texture);
+	if (Math.abs(width - Math.abs(du)) > 1 || Math.abs(height - Math.abs(dv)) > 1 || !width || height <= 0) return false;
+	if (a.y !== b.y || a.x !== c.x || c.y !== d.y || b.x !== d.x) return false;
+	if (gxGpuTextureV(a.texture) !== gxGpuTextureV(b.texture) || gxGpuTextureU(a.texture) !== gxGpuTextureU(c.texture)
+		|| gxGpuTextureV(c.texture) !== gxGpuTextureV(d.texture) || gxGpuTextureU(b.texture) !== gxGpuTextureU(d.texture)) return false;
+	// All eight gain bits affect GX modulation, not only the top five.
+	if ((state & GxGpuBlockState.Shade) && (((a.color ^ b.color) | (a.color ^ c.color) | (a.color ^ d.color)) & 0xffffff)) return false;
+
+	const origin = dx < 0 ? b : a;
+	const x = origin.x + gxGpuTriangleRasterShift(a.x, b.x, c.x);
+	const y = origin.y + gxGpuTriangleRasterShift(a.y, b.y, c.y);
+	const mode = commands.commandDrawModeWord[index];
+	const ext = commands.commandVramYAddressExtensionWord[index];
+	const format = gxGpuDrawModeTextureMode(mode);
+	// A second triangle can sample the first one's writes. Keep separate
+	// latches when the destination intersects the page or the palette.
+	const xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1;
+	const yMask = gxGpuVramYAddressMask(ext) & (software.vramWordMask >>> 10);
+	if (gxGpuVramRunsOverlap(y, height, gxGpuDrawModeTexturePageBaseY(mode, ext), 256, yMask)
+		&& gxGpuVramRunsOverlap(x, width, gxGpuDrawModeTexturePageBaseX(mode), 256 >>> gxGpuTextureWordShift(format), xMask)) return false;
+	if (format < GX_GPU_TEXTURE_MODE_DIRECT16
+		&& gxGpuVramRunsOverlap(y, height, gxGpuTextureClutBaseY(a.texture, ext), 1, yMask)
+		&& gxGpuVramRunsOverlap(x, width, gxGpuTextureClutBaseX(a.texture), format === GX_GPU_TEXTURE_MODE_PALETTE4 ? 16 : 256, xMask)) return false;
+
+	// Both planes start at the left edge, but ABC uses the top V
+	// anchor and CBD the bottom. A residual of +1/2 advances the
+	// texel; -1/2 still rounds up. Even with Q12 truncation the
+	// total error is below 1.5 texels (at most 256 pixels per axis).
+	const scale = GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE;
+	const half = scale >> 1;
+	const deltaU = dx < 0 ? -du : du;
+	const stepU = deltaU < 0 ? -1 : 1, stepV = dv < 0 ? -1 : 1;
+	const errorU = deltaU - stepU * width, errorV = dv - stepV * height;
+	let split = width, upper = height, lower = height;
+	if (errorU) {
+		const rate = Math.abs(((deltaU * scale / width) | 0) - stepU * scale);
+		split = 1 + (((half - (errorU > 0 ? 1 : 0)) / rate) | 0);
+	}
+	if (errorV) {
+		const rate = Math.abs(((dv * scale / height) | 0) - stepV * scale);
+		const first = 1 + (((half - (errorV > 0 ? 1 : 0)) / rate) | 0);
+		const second = height - (((half - (errorV < 0 ? 1 : 0)) / rate) | 0);
+		upper = Math.min(first, second);
+		lower = Math.max(first, second);
+	}
+
+	let spriteMode = mode & ~(GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_X_FLIP | GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_Y_FLIP);
+	if (stepU < 0) spriteMode |= GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_X_FLIP;
+	if (stepV < 0) spriteMode |= GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_Y_FLIP;
+	for (let row = 0; row < height; row = row ? height : lower) {
+		const end = row ? height : upper;
+		const v = gxGpuTextureV(origin.texture) + row * stepV + (row ? errorV : 0);
+		for (let col = 0; col < width;) {
+			const right = col ? width : split;
+			const u = gxGpuTextureU(origin.texture) + col * stepU + (col ? errorU : 0);
+			const texture = gxGpuPair16(u | (v << 8), gxGpuTextureAttribute(a.texture));
+			drawGxGpuSoftwareSprite(software, commands, index, x + col, y + row,
+				gxGpuPair16(right - col, end - row), true, texture, spriteMode);
+			col = right;
+		}
+	}
+	// Where rounding differs across the diagonal, let the original
+	// triangles cover only the intervening rows.
+	if (upper !== lower) {
+		const top = Math.max(clipTop, y + upper), bottom = Math.min(clipBottom, y + lower);
+		if (top < bottom) {
+			drawTriangle(software, commands, index, state, a, b, c, top, bottom);
+			drawTriangle(software, commands, index, state, c, b, d, top, bottom);
+		}
+	}
+	return true;
+}
+
 export function drawGxGpuSoftwarePolygon(software: GxGpuSoftwareState, commands: GxGpuCommandBufferView, index: number): void {
 	const start = commands.commandWordStart[index];
 	const command = GX_GPU_GP0_COMMANDS[commands.commandOpcode[index]];
@@ -268,8 +311,13 @@ export function drawGxGpuSoftwarePolygon(software: GxGpuSoftwareState, commands:
 		vertex.color = commands.words[start + i * command.colorStride];
 		if (state & GxGpuBlockState.Texture) vertex.texture = commands.words[position + 2];
 	}
+	const ext = commands.commandVramYAddressExtensionWord[index];
+	const tl = commands.commandDrawingAreaTopLeftWord[index];
+	const br = commands.commandDrawingAreaBottomRightWord[index];
+	const top = gxGpuDrawingAreaTop(tl, br, ext);
+	const bottom = gxGpuDrawingAreaBottomExclusive(tl, br, ext);
 	if (count === 4 && (state & GxGpuBlockState.Texture) && !gxGpuDrawModeDitherEnabled(commands.commandDrawModeWord[index])
-		&& tryQuadSprite(software, commands, index, state, vertices[0], vertices[1], vertices[2], vertices[3])) return;
-	drawTriangle(software, commands, index, state, vertices[0], vertices[1], vertices[2]);
-	if (count === 4) drawTriangle(software, commands, index, state, vertices[2], vertices[1], vertices[3]);
+		&& tryQuadSprite(software, commands, index, state, vertices[0], vertices[1], vertices[2], vertices[3], top, bottom)) return;
+	drawTriangle(software, commands, index, state, vertices[0], vertices[1], vertices[2], top, bottom);
+	if (count === 4) drawTriangle(software, commands, index, state, vertices[2], vertices[1], vertices[3], top, bottom);
 }

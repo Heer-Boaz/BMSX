@@ -123,6 +123,29 @@ check('polygons', [
 			0x2d000000, at(1, 80), 0x14000000, at(5, 80), 0x00010004, at(1, 82), 0x0200, at(5, 82), 0x0204)
 		.peek(...row(32, 1, 2, 3, 4), ...row(33, 1, 2, 3, 4), ...row(81, 1, 2, 3, 4)),
 		[1, 2, 3, 4, 1, 2, 2, 4, 0x1111, 0x1111, 0x2222, 0x2222]],
+	['near-unit quads preserve the separate Q12 row anchors on either side of the diagonal', s => s
+		.poke(614, 0, 1).poke(615, 0, 2)
+		.poke(512, 102, 3).poke(512, 111, 4).poke(512, 112, 5)
+		.poke(721, 102, 6).poke(721, 103, 7).poke(721, 112, 8)
+		// 211 × 215 with UV extent 210 × 214. Both Q12 steps are 4076.
+		// The U correction is at column 103; V changes at rows 103 and 113.
+		.area(32, 32, 242, 246).gp0(0xe1000400, 0x2d000000,
+			at(32, 32), 0, at(243, 32), 0x010800d2, at(32, 247), 0xd600, at(243, 247), 0xd6d2)
+		.peek(...row(32, 134, 135, 136), ...row(134, 32, 242), ...row(135, 32, 242), ...row(144, 32, 242), ...row(145, 32, 242)),
+		[1, 1, 2, 3, 6, 3, 7, 4, 8, 5, 8]],
+	['a clipped reflected quad rounds opposite half-texel ties toward increasing UV', s => s
+		.poke(519, 11, 1).poke(518, 11, 2).poke(516, 11, 3).poke(519, 10, 4).poke(518, 10, 5).poke(516, 10, 6)
+		// Left to right U=8..3; top to bottom V=12..9. Clip away the first column and row.
+		.area(17, 17, 19, 19).gp0(0xe1000400, 0x2d000000,
+			at(20, 16), 0x0c03, at(16, 16), 0x01080c08, at(20, 20), 0x0903, at(16, 20), 0x0908)
+		.peek(...row(17, 17, 18, 19), ...row(18, 17, 18, 19), ...row(19, 17, 18, 19)),
+		[1, 2, 3, 1, 2, 3, 4, 5, 6]],
+	['near-unit quads preserve feedback into the second triangle before repeating texels', s => s
+		.lua('for y = 32, 35 do for x = 0, 3 do poke(x, y, x + 1) end end')
+		.area(0, 32, 4, 35).gp0(0xe1000400, 0x2d000000,
+			at(1, 32), 0x2000, at(5, 32), 0x01002003, at(1, 36), 0x2300, at(5, 36), 0x2303)
+		.peek(...row(32, 1, 2, 3, 4), ...row(33, 1, 2, 3, 4), ...row(34, 1, 2, 3, 4), ...row(35, 1, 2, 3, 4)),
+		[1, 2, 3, 3, 1, 2, 3, 2, 1, 2, 2, 2, 1, 1, 2, 2]],
 	['a quadrilateral of one colour covers its pixels without the right and bottom edge', s => s
 		.fill(16, 32, 48, 32, 16, 16, 16).gp0(0xe1000420).area(0, 0, 63, 31).gp0(0xe5000000, 0xe6000000, 0x28a0647c, ...QUAD)
 		.peek([40, 24], [45, 25], [46, 24], [40, 26], [39, 25])
