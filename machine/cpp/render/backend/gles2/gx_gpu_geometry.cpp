@@ -59,16 +59,10 @@ GxGpuBatchState classifyDraw(const GxGpuCommandStorage& commands, u32 index) {
 	state.textureWindow = commands.commandTextureWindowWord[index];
 	state.textureMode = std::min(gxGpuDrawModeTextureMode(mode), 2u);
 	state.material = GxGpuMaterial::Textured;
-	state.rawTexture = gxGpuCommandRawTextureEnabled(opcode);
-	if (state.renderMode == GxGpuRenderMode::Opaque && state.textureWindow == 0u &&
-		(state.rawTexture || !polygon || !gxGpuCommandGouraud(opcode))) {
-		const u32 gain = commands.words[commands.commandWordStart[index]] & 0x00ffffffu;
-		if (state.rawTexture || gain == 0x00808080u || gain == 0u) {
-			state.material = !state.rawTexture && gain == 0u ? GxGpuMaterial::ZeroGain : GxGpuMaterial::OpaqueWord;
-			state.rawTexture = false;
-			state.dither = false;
-		}
-	}
+	// 128 is unit gain: the dither offset cannot cross a 5-bit boundary.
+	state.rawTexture = gxGpuCommandRawTextureEnabled(opcode) || ((!polygon || !gxGpuCommandGouraud(opcode))
+		&& (commands.words[commands.commandWordStart[index]] & 0x00ffffffu) == 0x00808080u);
+	if (state.rawTexture) state.dither = false;
 	return state;
 }
 

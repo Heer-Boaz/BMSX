@@ -36,7 +36,7 @@ inline void gxGpuWriteQuadIndices(u16* indices, u32 base) {
 	indices[3] = base + 2; indices[4] = base + 1; indices[5] = base + 3;
 }
 
-enum class GxGpuMaterial : u8 { Solid, Textured, OpaqueWord, ZeroGain, Transfer };
+enum class GxGpuMaterial : u8 { Solid, Textured, Transfer };
 
 enum class GxGpuRenderMode : u8 { Opaque, Hardware, TwoPass, ShaderBlend };
 

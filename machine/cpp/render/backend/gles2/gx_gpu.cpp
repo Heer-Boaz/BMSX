@@ -36,8 +36,6 @@ constexpr i32 kGxGpuReadbackPackWidth = kGxGpuVramXAddressPeriod / 2;
 constexpr char kGxGpuScanoutFieldShowShaderDefines[] =
 	"#define GX_GPU_INTERLACED_FIELD_SHOW 1\n#define GX_GPU_SCANOUT_STORAGE_PATH 6\n";
 constexpr char kGxGpuInterlacedFieldShaderDefine[] = "#define GX_GPU_INTERLACED_FIELD 1\n";
-constexpr char kGxGpuFramebufferFetchArmShaderDefine[] = "#define GX_GPU_FRAMEBUFFER_FETCH_ARM 1\n";
-constexpr char kGxGpuFramebufferFetchExtShaderDefine[] = "#define GX_GPU_FRAMEBUFFER_FETCH_EXT 1\n";
 constexpr size_t kGxGpuScanoutCircuitUniformVectorCount = 4u;
 // A scanout program is selected by linear sampling (bit 0) and doubled alpha (bit 1).
 constexpr size_t kGxGpuScanoutLinearProgram = 1u;
@@ -124,9 +122,7 @@ struct OpenGLES2GxGpuState {
 	u32 generation = 0u;
 	i32 vramTextureRows = 0;
 	u32 vramTextureRowMask = 0u;
-	GxGpuRasterProgram solidProgram{}, halfSolidProgram{};
-	GxGpuRasterProgram texturedProgram{}, halfTexturedProgram{};
-	std::array<std::array<GxGpuRasterProgram, 3>, 2> opaqueWordPrograms{};
+	GxGpuRasterPrograms rasterPrograms;
 	GxGpuTransferProgram transferProgram{};
 	std::array<GxGpuScanoutProgram, kGxGpuScanoutProgramCount> scanoutPrograms{};
 	std::array<GxGpuScanoutProgram, kGxGpuScanoutProgramCount> scanoutFieldPrograms{};
@@ -199,33 +195,12 @@ void initGxGpu(OpenGLES2Backend& backend) {
 	gx.vramTextureRowMask = static_cast<u32>(gx.vramTextureRows) - 1u;
 	gx.pixelTransferScratch.resize(static_cast<size_t>(kGxGpuVramXAddressPeriod) * gx.vramTextureRows);
 	gx.vramSnapshotScratch.resize(gx.pixelTransferScratch.size() * sizeof(u16));
-	const auto read = backend.framebufferRead();
-	const char* destinationDefine = read == GLES2FramebufferRead::ArmFetch ? kGxGpuFramebufferFetchArmShaderDefine
-		: read == GLES2FramebufferRead::ExtFetch ? kGxGpuFramebufferFetchExtShaderDefine
-		: read == GLES2FramebufferRead::TextureBarrier ? "#define GX_GPU_TEXTURE_BARRIER 1\n" : "";
 	char vramShaderDefines[256]{};
 	std::snprintf(vramShaderDefines, sizeof(vramShaderDefines),
 		"#define GX_GPU_VRAM_X_ADDRESS_PERIOD %u\n"
 		"#define GX_GPU_VRAM_TEXTURE_ROWS %d\n",
 		GX_GPU_VRAM_X_ADDRESS_PERIOD, gx.vramTextureRows);
-	char rasterShaderDefines[384]{};
-	std::snprintf(rasterShaderDefines, sizeof(rasterShaderDefines), "%s#define GX_GPU_RASTER_VIEWPORT_EXTENT %d\n",
-		vramShaderDefines, GxGpuDrawTargets::kViewportExtent);
-	gx.solidProgram.initialize(backend, false, "gx_gpu_fill", rasterShaderDefines);
-	gx.texturedProgram.initialize(backend, true, "gx_gpu_textured", rasterShaderDefines);
-	char blendDefines[512]{};
-	std::snprintf(blendDefines, sizeof(blendDefines), "%s%s#define GX_GPU_SHADER_BLEND 1\n", rasterShaderDefines, destinationDefine);
-	gx.halfSolidProgram.initialize(backend, false, "gx_gpu_half_fill", blendDefines);
-	gx.halfTexturedProgram.initialize(backend, true, "gx_gpu_half_textured", blendDefines);
-	for (size_t output = 0u; output < gx.opaqueWordPrograms.size(); ++output) {
-		for (size_t mode = 0u; mode < gx.opaqueWordPrograms[output].size(); ++mode) {
-			char defines[896]{}, label[48]{};
-			std::snprintf(defines, sizeof(defines), "%s#define %s 1\n#define GX_GPU_TEXTURE_MODE %zu\n", rasterShaderDefines,
-				output == 0u ? "GX_GPU_RAW_OPAQUE_TEXTURE" : "GX_GPU_ZERO_GAIN_OPAQUE_TEXTURE", mode);
-			std::snprintf(label, sizeof(label), "gx_gpu_word_%zu_%zu", output, mode);
-			gx.opaqueWordPrograms[output][mode].initialize(backend, true, label, defines);
-		}
-	}
+	gx.rasterPrograms.initialize(backend, vramShaderDefines);
 
 	gx.transferProgram.id = gx.backend->buildProgram(
 		kGxGpuTransferVertexShader,
@@ -394,14 +369,8 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 		glDeleteBuffers(static_cast<GLsizei>(buffers.size()), buffers.data());
 
 		gx.drawTargets.shutdown();
-		for (const auto& output : gx.opaqueWordPrograms) {
-			for (const auto& program : output) glDeleteProgram(program.id);
-		}
-		const std::array<GLuint, 7> programs{
-			gx.solidProgram.id,
-			gx.halfSolidProgram.id,
-			gx.texturedProgram.id,
-			gx.halfTexturedProgram.id,
+		gx.rasterPrograms.shutdown();
+		const std::array<GLuint, 3> programs{
 			gx.transferProgram.id,
 			gx.scanoutFieldShowProgram,
 			gx.readbackProgram,
@@ -688,9 +657,7 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 	const auto& state = batch.state;
 	const bool textured = state.material != GxGpuMaterial::Solid;
 	const bool shaderBlend = state.renderMode == GxGpuRenderMode::ShaderBlend;
-	auto& program = !textured ? (shaderBlend ? gx.halfSolidProgram : gx.solidProgram)
-		: state.material == GxGpuMaterial::Textured ? (shaderBlend ? gx.halfTexturedProgram : gx.texturedProgram)
-		: gx.opaqueWordPrograms[state.material == GxGpuMaterial::ZeroGain][state.textureMode];
+	auto& program = gx.rasterPrograms.select(*gx.backend, state);
 	const auto read = gx.backend->framebufferRead();
 	const bool barrier = shaderBlend && read == GLES2FramebufferRead::TextureBarrier;
 	const auto& rect = batch.bounds;
@@ -730,9 +697,9 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 				break;
 			case GxGpuRenderMode::TwoPass:
 				gx.drawTargets.bindOpaque(state.maskBitMode);
-				glUniform1i(program.blendClass, 1);
+				glUniform1i(program.blendClass, 0);
 				glDrawElements(GL_TRIANGLES, batch.indexCount, GL_UNSIGNED_SHORT, indices);
-				glUniform1i(program.blendClass, 2);
+				glUniform1i(program.blendClass, 1);
 				[[fallthrough]];
 			case GxGpuRenderMode::Hardware:
 				gx.drawTargets.bindHardwareBlend(state);
