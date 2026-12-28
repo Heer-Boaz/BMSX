@@ -473,6 +473,14 @@ set_target_properties(bmsx_host_support PROPERTIES
 	POSITION_INDEPENDENT_CODE ON
 )
 
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+	# ARMv7 NEON flushes subnormals, so GCC otherwise scalarizes even explicit
+	# float vectors. Limit this to the host CRT's normalized display samples.
+	# Keep operation order and the machine's separate multiply/add contract.
+	set_source_files_properties(render/post/crt/software/crt_processor.cpp PROPERTIES COMPILE_OPTIONS
+		"-funsafe-math-optimizations;-fno-associative-math;-fno-reciprocal-math;-ffp-contract=off")
+endif()
+
 if(BMSX_SNESMINI_TARGET)
 	enable_language(ASM)
 	target_sources(bmsx_host_support PRIVATE

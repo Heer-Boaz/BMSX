@@ -236,14 +236,20 @@ void checkCrtPresentation() {
 	const auto blueMinusGreen = [](uint32_t pixel) {
 		return static_cast<int>(pixel & 255u) - static_cast<int>((pixel >> 8u) & 255u);
 	};
-	const size_t sample = static_cast<size_t>(height - 8u) * width + 8u;
-	require(blueMinusGreen(pixels[sample]) > 0 && blueMinusGreen(pixels[sample + 1]) < 0,
-		"the default CRT grille uses complementary columns");
+	// A full row below the menu crosses scalar edge pixels, SIMD blocks and the grain wrap.
+	const auto crtWidth = width, crtHeight = height;
+	const size_t row = static_cast<size_t>(height - 8u) * width;
+	for (unsigned x = 0; x < width; x += 2) {
+		require(blueMinusGreen(pixels[row + x]) > 0 && blueMinusGreen(pixels[row + x + 1]) < 0,
+			"the default CRT grille uses complementary columns across the whole picture");
+	}
 	crtAperture = "off";
 	variablesUpdated = true;
 	frame();
-	require(blueMinusGreen(pixels[sample]) <= 0 && blueMinusGreen(pixels[sample + 1]) <= 0,
-		"the grille switches off independently of the CRT");
+	require(width == crtWidth && height == crtHeight, "switching only the grille keeps the CRT picture size");
+	for (unsigned x = 0; x < width; ++x) {
+		require(blueMinusGreen(pixels[row + x]) <= 0, "the grille switches off independently of the CRT");
+	}
 	press(quickMenu);
 	crtAperture = nullptr;
 	variablesUpdated = true;
