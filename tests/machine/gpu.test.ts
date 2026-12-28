@@ -165,18 +165,26 @@ check('lines and rectangles', [
 		[0x7fff]],
 ]);
 
-const blend = (s: Stream, selection: number) => s.poke(8, 8, 0x7445).gp0(0xe1000400 | selection << 5, 0x6a383818, at(8, 8)).peek([8, 8]);
+// The same source colour over two different backgrounds and over a masked
+// copy of the first background. With mask checking off, bit 15 is not colour.
+const blend = (s: Stream, selection: number) => s.poke(8, 8, 0x7445).poke(13, 8, 0x87ff).poke(16, 8, 0xf445)
+	.gp0(0xe1000400 | selection << 5, 0x62383818, at(8, 8), at(9, 1)).peek([8, 8], [13, 8], [16, 8]);
 /** A 1 x 1 rectangle with a raw 16-bit texel, over 7445H. */
 const texel = (s: Stream, word: number, command: number, setMask = 0) => s.gp0(0xe6000000).poke(8, 8, 0x7445).poke(0, 64, word).gp0(0xe6000000 | setMask, command << 24, at(8, 8), 64 << 8).peek([8, 8]);
 
 check('blending and mask bits', [
 	['the four blending selections', s => { s.area(0, 0, 63, 31); for (let selection = 0; selection < 4; selection++) blend(s, selection); },
-		[0x4884, 0x7d28, 0x5802, 0x7865]],
+		[0x4884, 0x1271, 0x4884, 0x7d28, 0x23ff, 0x7d28, 0x5802, 0x031c, 0x5802, 0x7865, 0x0bff, 0x7865]],
 	['a texel is blended only where its bit 15 is set, and 0000H is not drawn', s => {
 		s.area(0, 0, 63, 31).gp0(0xe1000500);
 		texel(s, 0x8000, 0x6f); texel(s, 0x8000, 0x6d); texel(s, 0x1ce3, 0x6f); texel(s, 0x9ce3, 0x6d); texel(s, 0x9ce3, 0x6f);
 		texel(s, 0x0000, 0x6f, 1); texel(s, 0x1ce3, 0x6f, 1);
 	}, [0xb822, 0x8000, 0x1ce3, 0x9ce3, 0xc884, 0x7445, 0x9ce3]],
+	['one raw textured row mixes transparent, opaque, blended and protected pixels', s => {
+		s.area(0, 0, 63, 31).gp0(0xe1000500).fill(40, 16, 232, 0, 8, 32, 1).poke(11, 8, 0x8585);
+		[0x0000, 0x8000, 0x1ce3, 0xffff, 0x9ce3, 0x001f, 0x83e0, 0xfc00, 0x9ce3].forEach((word, x) => s.poke(x, 64, word));
+		s.gp0(0xe6000002, 0x67000000, at(8, 8), 64 << 8, at(9, 1)).peek(...row(8, 8, 9, 10, 11, 12, 13, 14, 15, 16));
+	}, [0x7445, 0xb822, 0x1ce3, 0x8585, 0xc884, 0x001f, 0xba02, 0xf822, 0xc884]],
 	['check mask protects a pixel with bit 15 set; set mask sets bit 15 in what is written', s => s
 		.area(0, 0, 63, 31).gp0(0xe1000400).poke(8, 8, 0xf445).poke(9, 8, 0x7445)
 		.gp0(0xe6000002, 0x68383818, at(8, 8), 0x68383818, at(9, 8)).peek([8, 8], [9, 8]).gp0(0xe6000001, 0x68383818, at(9, 8)).peek([9, 8]),

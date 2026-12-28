@@ -4,7 +4,6 @@
 #include "render/backend/gx_gpu_render_rules.h"
 #include "render/backend/software/gx_gpu_state.h"
 #include "render/backend/software/gx_gpu_vram.h"
-#include "spec/gx/vram.h"
 
 #include "render/backend/software/gx_gpu_span_lanes.h"
 
@@ -41,20 +40,16 @@ inline void writeColorVectors(GxGpuSoftwareState& software, i32 x, i32 y, i32 ve
 	ColorLanes<InterpolatesColor> colors(span);
 	const bool readsDestination = BlendEnabled || span.checkMaskBit;
 	for (i32 done = 0; done < vectorPixels; done += SPAN_PIXELS) {
-		auto r5 = colorChannel5<DitherEnabled>(colors.next(0), dither);
-		auto g5 = colorChannel5<DitherEnabled>(colors.next(1), dither);
-		auto b5 = colorChannel5<DitherEnabled>(colors.next(2), dither);
+		auto output = packChannels(
+			colorChannel5<DitherEnabled>(colors.next(0), dither),
+			colorChannel5<DitherEnabled>(colors.next(1), dither),
+			colorChannel5<DitherEnabled>(colors.next(2), dither));
 #if defined(__ARM_NEON)
 		const auto destination = readsDestination ? vld1q_u16(target + done) : vdupq_n_u16(0);
 #else
 		const auto destination = readsDestination ? _mm_loadu_si128(reinterpret_cast<const __m128i*>(target + done)) : _mm_setzero_si128();
 #endif
-		if constexpr (BlendEnabled) {
-			r5 = blendChannel<BlendMode>(r5, channelOf(destination, 0));
-			g5 = blendChannel<BlendMode>(g5, channelOf(destination, 1));
-			b5 = blendChannel<BlendMode>(b5, channelOf(destination, 2));
-		}
-		auto output = packChannels(r5, g5, b5);
+		if constexpr (BlendEnabled) output = blendRgb555<BlendMode>(output, destination);
 		storeColorLanes(target + done, output, destination, span.checkMaskBit, span.setMaskBit);
 	}
 	advanceColors<InterpolatesColor>(span, static_cast<u32>(vectorPixels));
@@ -82,16 +77,13 @@ inline void writeTexturedVectors(GxGpuSoftwareState& software, i32 x, i32 y, i32
 			sample = _mm_load_si128(reinterpret_cast<const __m128i*>(samples));
 #endif
 		}
-		auto r5 = channelOf(sample, 0);
-		auto g5 = channelOf(sample, 1);
-		auto b5 = channelOf(sample, 2);
-		if constexpr (!RawTextureEnabled) {
-			r5 = modulatedChannel5<DitherEnabled>(r5, colors.next(0), dither);
-			g5 = modulatedChannel5<DitherEnabled>(g5, colors.next(1), dither);
-			b5 = modulatedChannel5<DitherEnabled>(b5, colors.next(2), dither);
-		}
 		auto color = sample;
-		if constexpr (!RawTextureEnabled || SemiTransparencyEnabled) color = packChannels(r5, g5, b5);
+		if constexpr (!RawTextureEnabled) {
+			color = packChannels(
+				modulatedChannel5<DitherEnabled>(channelOf(sample, 0), colors.next(0), dither),
+				modulatedChannel5<DitherEnabled>(channelOf(sample, 1), colors.next(1), dither),
+				modulatedChannel5<DitherEnabled>(channelOf(sample, 2), colors.next(2), dither));
+		}
 		if constexpr (!SemiTransparencyEnabled && requires { sampler.fetch8(); }) {
 			// The common sprite vector. Loading a destination row the primitive
 			// has not touched before is a cache miss the result does not need.
@@ -109,10 +101,7 @@ inline void writeTexturedVectors(GxGpuSoftwareState& software, i32 x, i32 y, i32
 		const auto destination = _mm_loadu_si128(reinterpret_cast<const __m128i*>(target + done));
 #endif
 		if constexpr (SemiTransparencyEnabled) {
-			const auto blended = packChannels(
-				blendChannel<BlendMode>(r5, channelOf(destination, 0)),
-				blendChannel<BlendMode>(g5, channelOf(destination, 1)),
-				blendChannel<BlendMode>(b5, channelOf(destination, 2)));
+			const auto blended = blendRgb555<BlendMode>(color, destination);
 #if defined(__ARM_NEON)
 			color = vbslq_u16(vtstq_u16(sample, vdupq_n_u16(0x8000)), blended, color);
 #else
@@ -136,41 +125,29 @@ inline void dispatchBlendMode(u32 blendMode, Write&& write) {
 	}
 }
 
-// VRAM rows are contiguous until the X address wraps.
-template<typename Run>
-inline void forEachContiguousRun(i32 x, i32 count, Run&& run) {
-	while (count > 0) {
-		const i32 rowRemaining = static_cast<i32>(GX_GPU_VRAM_X_ADDRESS_PERIOD - (static_cast<u32>(x) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u)));
-		const i32 length = count < rowRemaining ? count : rowRemaining;
-		run(x, length, length & ~(SPAN_PIXELS - 1));
-		x += length;
-		count -= length;
-	}
-}
-
 #endif
 
 } // namespace gx_gpu_span_detail
 
+// The drawing area has already clipped each span to a single VRAM row.
 template<bool InterpolatesColor, bool DitherEnabled, bool BlendEnabled>
 inline void gxGpuSoftwareWriteColorSpan(GxGpuSoftwareState& software, i32 x, i32 y, i32 count, GxGpuSoftwareColorSpan span) {
 	using namespace gx_gpu_span_detail;
 #if defined(__ARM_NEON) || defined(__SSE2__)
-	forEachContiguousRun(x, count, [&](i32 runX, i32 length, i32 vectorPixels) {
-		if (vectorPixels != 0) {
-			if constexpr (BlendEnabled) {
-				dispatchBlendMode(span.blendMode, [&]<u32 BlendMode>() {
-					writeColorVectors<InterpolatesColor, DitherEnabled, true, BlendMode>(software, runX, y, vectorPixels, span);
-				});
-			} else {
-				writeColorVectors<InterpolatesColor, DitherEnabled, false, 0u>(software, runX, y, vectorPixels, span);
-			}
+	if (count >= SPAN_PIXELS) {
+		const i32 vectorPixels = count & ~(SPAN_PIXELS - 1);
+		if constexpr (BlendEnabled) {
+			dispatchBlendMode(span.blendMode, [&]<u32 BlendMode>() {
+				writeColorVectors<InterpolatesColor, DitherEnabled, true, BlendMode>(software, x, y, vectorPixels, span);
+			});
+		} else {
+			writeColorVectors<InterpolatesColor, DitherEnabled, false, 0u>(software, x, y, vectorPixels, span);
 		}
-		writeColorScalar<InterpolatesColor, DitherEnabled, BlendEnabled>(software, runX + vectorPixels, y, length - vectorPixels, span);
-	});
-#else
-	writeColorScalar<InterpolatesColor, DitherEnabled, BlendEnabled>(software, x, y, count, span);
+		x += vectorPixels;
+		count -= vectorPixels;
+	}
 #endif
+	writeColorScalar<InterpolatesColor, DitherEnabled, BlendEnabled>(software, x, y, count, span);
 }
 
 // sampler() returns the next pixel's fetched texture word, in pixel order.
@@ -178,24 +155,22 @@ template<bool RawTextureEnabled, bool SemiTransparencyEnabled, bool Interpolates
 inline void gxGpuSoftwareWriteTexturedSpan(GxGpuSoftwareState& software, i32 x, i32 y, i32 count, GxGpuSoftwareColorSpan span, Sampler& sampler) {
 	using namespace gx_gpu_span_detail;
 #if defined(__ARM_NEON) || defined(__SSE2__)
-	forEachContiguousRun(x, count, [&](i32 runX, i32 length, i32 vectorPixels) {
-		if (vectorPixels != 0) {
-			if constexpr (SemiTransparencyEnabled) {
-				dispatchBlendMode(span.blendMode, [&]<u32 BlendMode>() {
-					writeTexturedVectors<RawTextureEnabled, true, InterpolatesColor, DitherEnabled, BlendMode>(
-						software, runX, y, vectorPixels, span, sampler);
-				});
-			} else {
-				writeTexturedVectors<RawTextureEnabled, false, InterpolatesColor, DitherEnabled, 0u>(
-					software, runX, y, vectorPixels, span, sampler);
-			}
+	if (count >= SPAN_PIXELS) {
+		const i32 vectorPixels = count & ~(SPAN_PIXELS - 1);
+		if constexpr (SemiTransparencyEnabled) {
+			dispatchBlendMode(span.blendMode, [&]<u32 BlendMode>() {
+				writeTexturedVectors<RawTextureEnabled, true, InterpolatesColor, DitherEnabled, BlendMode>(
+					software, x, y, vectorPixels, span, sampler);
+			});
+		} else {
+			writeTexturedVectors<RawTextureEnabled, false, InterpolatesColor, DitherEnabled, 0u>(
+				software, x, y, vectorPixels, span, sampler);
 		}
-		writeTexturedScalar<RawTextureEnabled, SemiTransparencyEnabled, InterpolatesColor, DitherEnabled>(
-			software, runX + vectorPixels, y, length - vectorPixels, span, sampler);
-	});
-#else
-	writeTexturedScalar<RawTextureEnabled, SemiTransparencyEnabled, InterpolatesColor, DitherEnabled>(software, x, y, count, span, sampler);
+		x += vectorPixels;
+		count -= vectorPixels;
+	}
 #endif
+	writeTexturedScalar<RawTextureEnabled, SemiTransparencyEnabled, InterpolatesColor, DitherEnabled>(software, x, y, count, span, sampler);
 }
 
 } // namespace bmsx
