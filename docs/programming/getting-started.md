@@ -97,15 +97,6 @@ legend explains the regions. Running the ordinary ROM shows the picture;
 it does not run the retained-value assertion suite. The memory-result and
 other inspection routes below remain separate.
 
-### Show the whole frame
-
-The player defaults to overscan, which can crop the picture's edges. To compare
-the whole frame, click the page to focus it and select `PICTURE = FIT`.
-Tap **Right Ctrl + Right Alt** together and release in less than 500 ms to open
-the menu. Use **Up/Down** to select `PICTURE`, **Left/Right** to choose `FIT`,
-then **Escape** to close the menu. Holding the combination for 500 ms requests
-rewind instead. These are player controls, not cartridge input code.
-
 ## Find the hardware operation
 
 With the first picture running, use the task below to choose your next
@@ -199,28 +190,6 @@ rows and source-scope names. Select the desired pair with
 copied words with `0x` because bare command counts are decimal. The BIOS-consumed
 diagnostic directory supplies these names and availability intervals. Private
 host symbols are a different artifact.
-
-## Trace selection in the supplied build routes
-
-The [BLua extension reference](../book1/blua-programs.md#sec-blua-programs-intrinsic-calls-blua32)
-describes `blua32.trace` and `blua32.trace_sink`. Their selection is a compilation
-choice, not a switch that a running cartridge can use to restore erased code.
-
-The ordinary cartridge builder defaults to erasing these statements. Its
-current command-line options do not expose a trace-channel selection switch;
-`--debug` does not supply one. Do not expect the tracing fragment to record
-anything merely because it appears in a debug cartridge's source.
-
-The compilation interface supports `traceStatements` set to `'erase'`, `'emit'`,
-or an array of exact channel names. That interface setting is not an additional
-BLua statement or an advertised cartridge-builder command-line option.
-The existing derived integration-image producer selects `'emit'`. A tracing
-observation on that route therefore does not establish tracing in the ordinary
-ROM. Keep those build routes distinct when comparing results.
-
-Ordinary-ROM trace selection is not exposed by the cartridge builder. The
-source forms remain documented, including their erasure and evaluation rules;
-no undocumented flag or replacement build wrapper is required here.
 
 ## BIOS link information for independent tools
 
