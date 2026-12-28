@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <string>
 #include <array>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <span>
@@ -92,6 +93,20 @@ static std::string g_system_dir;
 static std::unique_ptr<bmsx::LibretroInput> g_input;
 static std::unique_ptr<bmsx::LibretroAudioOutput> g_audio_output;
 static bmsx::LibretroVideoOutput g_video_output;
+#if BMSX_ENABLE_GLES2
+// The frontend supplies a framebuffer for the visible part only. Move the
+// final pass (including overlays) into it without a copy or an extra pass.
+class LibretroGLES2Backend final : public bmsx::OpenGLES2Backend {
+public:
+	using OpenGLES2Backend::OpenGLES2Backend;
+	void activateDefaultRenderTarget() override {
+		OpenGLES2Backend::activateDefaultRenderTarget();
+		const auto& raster = g_video_output.raster();
+		if (raster.insetX || raster.insetY)
+			drawState.viewport(-raster.insetX, -raster.insetY, raster.width, raster.height);
+	}
+};
+#endif
 static std::unique_ptr<bmsx::VideoPresenter> g_video_presenter;
 static std::unique_ptr<bmsx::Font> g_default_font;
 static const bmsx::SoftwarePresentationTarget* g_software_target = nullptr;
@@ -274,6 +289,21 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		},
 		kRenderBackendSoftware
 #endif
+	},
+	{
+		bmsx::PICTURE_OPTION,
+		"Picture",
+		"Picture",
+		"Fit the whole picture or zoom in, cropping up to the selected percentage per edge.",
+		nullptr,
+		"video",
+		{
+			bmsx::PICTURE_MODES[0].option,
+			bmsx::PICTURE_MODES[1].option,
+			bmsx::PICTURE_MODES[2].option,
+			{nullptr, nullptr},
+		},
+		bmsx::PICTURE_MODES[0].option.value
 	},
 	{
 		kOptionCrtPostprocessing,
@@ -569,6 +599,14 @@ static const char* option_default(const char* key) {
 static const char* read_option(const char* key) {
 	retro_variable var{key, nullptr};
 	return environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value ? var.value : option_default(key);
+}
+
+static bmsx::i32 read_picture() {
+	const char* value = read_option(bmsx::PICTURE_OPTION);
+	for (bmsx::i32 index = 0; index < std::ssize(bmsx::PICTURE_MODES); ++index) {
+		if (std::strcmp(value, bmsx::PICTURE_MODES[index].option.value) == 0) return index;
+	}
+	throw std::invalid_argument(std::string("Unknown libretro picture option: ") + value);
 }
 
 #if BMSX_ENABLE_GLES2
@@ -1005,7 +1043,7 @@ void retro_init(void) {
 		}
 	}
 
-	g_video_output.resetAvInfo();
+	g_video_output.resetAvInfo(read_picture());
 	g_current_ufps_scaled = bmsx::GX_GPU_PCRTC_RESET_REFRESH_UFPS_SCALED;
 
 	g_input = std::make_unique<bmsx::LibretroInput>(g_supervisor_request_line_cb);
@@ -1027,7 +1065,7 @@ void retro_init(void) {
 	switch (g_active_backend) {
 		case bmsx::BackendType::OpenGLES2: {
 #if BMSX_ENABLE_GLES2
-			backend = std::make_unique<bmsx::OpenGLES2Backend>(
+			backend = std::make_unique<LibretroGLES2Backend>(
 				viewportWidth,
 				viewportHeight,
 				profile_gx_uploads,
@@ -1063,6 +1101,8 @@ void retro_init(void) {
 	g_video_presenter->applyFringing = g_crt_fringing_enabled;
 	g_video_presenter->applyAperture = g_crt_aperture_enabled;
 	g_video_output.stageScanoutSize(viewportWidth, viewportHeight, g_video_presenter->crtActive());
+	bmsx_display_aspect_t displayAspect = [](float aspect) { g_video_output.setDisplayAspect(aspect); };
+	environ_cb(BMSX_ENVIRONMENT_SET_DISPLAY_ASPECT_CALLBACK, &displayAspect);
 	g_video_presenter->setDeviceQuantizeMode(g_device_quantize_mode);
 	g_video_presenter->showResourceUsageGizmo = g_resource_usage_gizmo_enabled;
 	// The passes build what the presenter's options ask for, so those are set first. A hardware
@@ -1075,7 +1115,7 @@ void retro_init(void) {
 	g_keyboard_model.emplace(*g_input, bmsx::NATIVE_KEYBOARD_PAGES);
 	g_keyboard_view.emplace(*g_keyboard_model);
 	g_keyboard_interaction.emplace(*g_keyboard_model, *g_keyboard_view);
-	g_overlay_menu.emplace(*g_input, *g_keyboard_interaction);
+	g_overlay_menu.emplace(*g_input, *g_keyboard_interaction, g_video_output);
 	g_presentation.emplace();
 	g_runtime_ufps_scaled = 0;
 	if (isHardwareBackendActive()) {
@@ -1259,6 +1299,7 @@ void retro_run(void) {
 #endif
 	bool vars_updated = false;
 	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &vars_updated) && vars_updated) {
+		g_video_output.setPicture(read_picture());
 		const RenderBackendPreference new_preference = read_backend_preference();
 		if (new_preference != g_backend_preference) {
 			g_backend_preference = new_preference;
@@ -1351,8 +1392,7 @@ void retro_run(void) {
 #endif
 	const bmsx::f64 deltaTime = g_frame_time_sec;
 	g_input->poll(
-		static_cast<bmsx::i32>(g_video_presenter->displayedViewportSize.x),
-		static_cast<bmsx::i32>(g_video_presenter->displayedViewportSize.y),
+		g_video_output.visibleViewportBounds,
 		std::chrono::duration<bmsx::f64, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count());
 	bmsx::Runtime& runtime = g_content->runtime;
 #if defined(BMSX_DIAGNOSTIC_GEO)
@@ -1450,8 +1490,8 @@ void retro_run(void) {
 	// Output video
 	const bool publish_video_frame =
 		video_frame_presented && !suppress_hardware_frame;
+	const auto& geometry = g_video_output.avInfo().geometry;
 	if (hardware_frame) {
-		const auto& geometry = g_video_output.avInfo().geometry;
 		video_cb(
 			publish_video_frame ? RETRO_HW_FRAME_BUFFER_VALID : nullptr,
 			geometry.base_width,
@@ -1459,10 +1499,11 @@ void retro_run(void) {
 			0);
 	} else {
 		const auto& framebuffer = *g_software_target;
+		const auto& raster = g_video_output.raster();
 		video_cb(
-			publish_video_frame ? framebuffer.data() : nullptr,
-			static_cast<unsigned>(framebuffer.width()),
-			static_cast<unsigned>(framebuffer.height()),
+			publish_video_frame ? framebuffer.data() + raster.insetY * framebuffer.width() + raster.insetX : nullptr,
+			geometry.base_width,
+			geometry.base_height,
 			static_cast<size_t>(framebuffer.pitch()));
 	}
 

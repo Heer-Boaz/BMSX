@@ -3,6 +3,7 @@
 #include "common/rect.h"
 #include "input.h"
 #include "rewind.h"
+#include "video_output.h"
 #include "render/shared/bitmap_font.h"
 #include "machine/runtime/runtime.h"
 #include "render/video_presenter.h"
@@ -19,6 +20,9 @@ namespace {
 
 constexpr const char* kToggleValues[] = {"OFF", "ON"};
 constexpr const char* kDeviceQuantizeValues[] = {"OFF", "RGB565", "MSX10 3:4:3"};
+constexpr const char* kPictureValues[] = {
+	PICTURE_MODES[0].option.label, PICTURE_MODES[1].option.label, PICTURE_MODES[2].option.label,
+};
 constexpr std::array<const char*, INPUT_CONTROLLER_PAD_COUNT> kPlayerLabels{"PLAYER 1", "PLAYER 2", "PLAYER 3", "PLAYER 4"};
 constexpr std::array<const char*, PLAYER_DEVICE_COUNT> kPlayerDeviceLabels{
 	"   KEYBOARD  <>", "   GAMEPAD 1  <>", "   GAMEPAD 2  <>", "   GAMEPAD 3  <>", "   GAMEPAD 4  <>"};
@@ -73,6 +77,7 @@ constexpr HostMenuOptionDef kRootOptions[] = {
 constexpr HostMenuOptionDef kDisplayOptions[] = {
 	{HostMenuOptionId::CrtPage, "CRT OPTIONS  >", nullptr, 0},
 	{HostMenuOptionId::DeviceQuantize, "Output Quantize", kDeviceQuantizeValues, 3},
+	{HostMenuOptionId::Picture, "PICTURE", kPictureValues, std::size(kPictureValues)},
 	{HostMenuOptionId::HostShowFps, "HOST: SHOW FPS", kToggleValues, 2},
 	{HostMenuOptionId::ShowUsageGizmo, "Show Usage Gizmo", kToggleValues, 2},
 	{HostMenuOptionId::Back, "BACK", nullptr, 0},
@@ -108,59 +113,6 @@ i32 boolIndex(bool value) {
 
 bool boolFromIndex(i32 index) {
 	return index != 0;
-}
-
-i32 optionIndex(bool showFps, VideoPresenter& presenter, HostMenuOptionId option) {
-	switch (option) {
-		case HostMenuOptionId::ShowUsageGizmo: return boolIndex(presenter.showResourceUsageGizmo);
-		case HostMenuOptionId::CrtPost: return boolIndex(presenter.crt_postprocessing_enabled);
-		case HostMenuOptionId::CrtNoise: return boolIndex(presenter.applyNoise);
-		case HostMenuOptionId::CrtColorBleed: return boolIndex(presenter.applyColorBleed);
-		case HostMenuOptionId::CrtScanlines: return boolIndex(presenter.applyScanlines);
-		case HostMenuOptionId::CrtBlur: return boolIndex(presenter.applyBlur);
-		case HostMenuOptionId::CrtGlow: return boolIndex(presenter.applyGlow);
-		case HostMenuOptionId::CrtFringing: return boolIndex(presenter.applyFringing);
-		case HostMenuOptionId::CrtAperture: return boolIndex(presenter.applyAperture);
-		case HostMenuOptionId::DeviceQuantize: return static_cast<i32>(presenter.deviceQuantizeMode());
-		case HostMenuOptionId::HostShowFps: return boolIndex(showFps);
-		case HostMenuOptionId::DisplayPage:
-		case HostMenuOptionId::CrtPage:
-		case HostMenuOptionId::ControlsPage:
-		case HostMenuOptionId::Player:
-		case HostMenuOptionId::PlayerDevice:
-		case HostMenuOptionId::Back:
-		case HostMenuOptionId::Rewind:
-		case HostMenuOptionId::OnScreenKeyboard: return 0;
-		case HostMenuOptionId::RebootCart: return 0;
-		case HostMenuOptionId::ExitGame: return 0;
-	}
-	return 0;
-}
-
-void setOptionIndex(bool& showFps, VideoPresenter& presenter, HostMenuOptionId option, i32 value) {
-	switch (option) {
-		case HostMenuOptionId::ShowUsageGizmo: presenter.showResourceUsageGizmo = boolFromIndex(value); break;
-		case HostMenuOptionId::CrtPost: presenter.crt_postprocessing_enabled = boolFromIndex(value); break;
-		case HostMenuOptionId::CrtNoise: presenter.applyNoise = boolFromIndex(value); break;
-		case HostMenuOptionId::CrtColorBleed: presenter.applyColorBleed = boolFromIndex(value); break;
-		case HostMenuOptionId::CrtScanlines: presenter.applyScanlines = boolFromIndex(value); break;
-		case HostMenuOptionId::CrtBlur: presenter.applyBlur = boolFromIndex(value); break;
-		case HostMenuOptionId::CrtGlow: presenter.applyGlow = boolFromIndex(value); break;
-		case HostMenuOptionId::CrtFringing: presenter.applyFringing = boolFromIndex(value); break;
-		case HostMenuOptionId::CrtAperture: presenter.applyAperture = boolFromIndex(value); break;
-		case HostMenuOptionId::DeviceQuantize: presenter.setDeviceQuantizeMode(static_cast<DeviceQuantizeMode>(value)); break;
-		case HostMenuOptionId::HostShowFps: showFps = boolFromIndex(value); break;
-		case HostMenuOptionId::DisplayPage:
-		case HostMenuOptionId::CrtPage:
-		case HostMenuOptionId::ControlsPage:
-		case HostMenuOptionId::Player:
-		case HostMenuOptionId::PlayerDevice:
-		case HostMenuOptionId::Back:
-		case HostMenuOptionId::Rewind:
-		case HostMenuOptionId::OnScreenKeyboard: break;
-		case HostMenuOptionId::RebootCart: break;
-		case HostMenuOptionId::ExitGame: break;
-	}
 }
 
 void configureRect(RectRenderSubmission& submission, u32 color) {
@@ -222,7 +174,8 @@ void formatUsagePercentCode(char* target, size_t targetSize, i32 code) {
 
 } // namespace
 
-HostOverlayMenu::HostOverlayMenu(LibretroInput& input, HostKeyboardInteraction& keyboard) : m_input(input), uiInput(input), m_keyboard(keyboard) {
+HostOverlayMenu::HostOverlayMenu(LibretroInput& input, HostKeyboardInteraction& keyboard, LibretroVideoOutput& output)
+	: m_input(input), uiInput(input), m_keyboard(keyboard), m_output(output) {
 	static_assert(kMenuPages.size() == MenuPageCount);
 	static_assert(std::max({std::size(kRootOptions), std::size(kDisplayOptions), std::size(kCrtOptions)}) <= OptionCapacity);
 	configureRect(m_panelRect, kPanelColor);
@@ -422,8 +375,9 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 	const char* const title = kMenuPages[static_cast<size_t>(m_menuPage)].title;
 	const auto options = pageOptions();
 	const i32 selected = m_selected[static_cast<size_t>(m_menuPage)];
-	const bool textWasDirty = m_dirtyText;
+	const bool textWasDirty = m_dirtyText || m_layoutPicture != m_output.picture();
 	if (textWasDirty) {
+		m_layoutPicture = m_output.picture();
 		rebuildText(presenter);
 	}
 	BFont* font = presenter.default_font;
@@ -699,6 +653,61 @@ void HostOverlayMenu::showPage(MenuPage page, HostRewind& rewind) {
 	transitionTo(Page::Options, rewind);
 }
 
+i32 HostOverlayMenu::optionIndex(const VideoPresenter& presenter, HostMenuOptionId option) const {
+	switch (option) {
+		case HostMenuOptionId::ShowUsageGizmo: return boolIndex(presenter.showResourceUsageGizmo);
+		case HostMenuOptionId::CrtPost: return boolIndex(presenter.crt_postprocessing_enabled);
+		case HostMenuOptionId::CrtNoise: return boolIndex(presenter.applyNoise);
+		case HostMenuOptionId::CrtColorBleed: return boolIndex(presenter.applyColorBleed);
+		case HostMenuOptionId::CrtScanlines: return boolIndex(presenter.applyScanlines);
+		case HostMenuOptionId::CrtBlur: return boolIndex(presenter.applyBlur);
+		case HostMenuOptionId::CrtGlow: return boolIndex(presenter.applyGlow);
+		case HostMenuOptionId::CrtFringing: return boolIndex(presenter.applyFringing);
+		case HostMenuOptionId::CrtAperture: return boolIndex(presenter.applyAperture);
+		case HostMenuOptionId::DeviceQuantize: return static_cast<i32>(presenter.deviceQuantizeMode());
+		case HostMenuOptionId::Picture: return m_output.picture();
+		case HostMenuOptionId::HostShowFps: return boolIndex(m_showFps);
+		case HostMenuOptionId::DisplayPage:
+		case HostMenuOptionId::CrtPage:
+		case HostMenuOptionId::ControlsPage:
+		case HostMenuOptionId::Player:
+		case HostMenuOptionId::PlayerDevice:
+		case HostMenuOptionId::Back:
+		case HostMenuOptionId::Rewind:
+		case HostMenuOptionId::OnScreenKeyboard: return 0;
+		case HostMenuOptionId::RebootCart: return 0;
+		case HostMenuOptionId::ExitGame: return 0;
+	}
+	return 0;
+}
+
+void HostOverlayMenu::setOptionIndex(VideoPresenter& presenter, HostMenuOptionId option, i32 value) {
+	switch (option) {
+		case HostMenuOptionId::ShowUsageGizmo: presenter.showResourceUsageGizmo = boolFromIndex(value); break;
+		case HostMenuOptionId::CrtPost: presenter.crt_postprocessing_enabled = boolFromIndex(value); break;
+		case HostMenuOptionId::CrtNoise: presenter.applyNoise = boolFromIndex(value); break;
+		case HostMenuOptionId::CrtColorBleed: presenter.applyColorBleed = boolFromIndex(value); break;
+		case HostMenuOptionId::CrtScanlines: presenter.applyScanlines = boolFromIndex(value); break;
+		case HostMenuOptionId::CrtBlur: presenter.applyBlur = boolFromIndex(value); break;
+		case HostMenuOptionId::CrtGlow: presenter.applyGlow = boolFromIndex(value); break;
+		case HostMenuOptionId::CrtFringing: presenter.applyFringing = boolFromIndex(value); break;
+		case HostMenuOptionId::CrtAperture: presenter.applyAperture = boolFromIndex(value); break;
+		case HostMenuOptionId::DeviceQuantize: presenter.setDeviceQuantizeMode(static_cast<DeviceQuantizeMode>(value)); break;
+		case HostMenuOptionId::Picture: m_output.selectPicture(value); break;
+		case HostMenuOptionId::HostShowFps: m_showFps = boolFromIndex(value); break;
+		case HostMenuOptionId::DisplayPage:
+		case HostMenuOptionId::CrtPage:
+		case HostMenuOptionId::ControlsPage:
+		case HostMenuOptionId::Player:
+		case HostMenuOptionId::PlayerDevice:
+		case HostMenuOptionId::Back:
+		case HostMenuOptionId::Rewind:
+		case HostMenuOptionId::OnScreenKeyboard: break;
+		case HostMenuOptionId::RebootCart: break;
+		case HostMenuOptionId::ExitGame: break;
+	}
+}
+
 void HostOverlayMenu::changeSelected(VideoPresenter& presenter, HostRewind& rewind, i32 direction) {
 	const HostMenuOptionDef& option = pageOptions()[static_cast<size_t>(m_selected[static_cast<size_t>(m_menuPage)])];
 	switch (option.id) {
@@ -721,8 +730,8 @@ void HostOverlayMenu::changeSelected(VideoPresenter& presenter, HostRewind& rewi
 			break;
 	}
 	if (option.valueCount == 0) return;
-	const i32 current = optionIndex(m_showFps, presenter, option.id);
-	setOptionIndex(m_showFps, presenter, option.id, (current + option.valueCount + direction) % option.valueCount);
+	const i32 current = optionIndex(presenter, option.id);
+	setOptionIndex(presenter, option.id, (current + option.valueCount + direction) % option.valueCount);
 	m_dirtyText = true;
 }
 
@@ -778,7 +787,7 @@ void HostOverlayMenu::rebuildText(VideoPresenter& presenter) {
 		if (option.valueCount == 0) {
 			m_lineText[static_cast<size_t>(index)] = option.label;
 		} else {
-			m_lineText[static_cast<size_t>(index)] = std::string(option.label) + "  " + option.values[optionIndex(m_showFps, presenter, option.id)];
+			m_lineText[static_cast<size_t>(index)] = std::string(option.label) + "  " + option.values[optionIndex(presenter, option.id)];
 		}
 		GlyphRenderSubmission& items = m_optionGlyphs[static_cast<size_t>(index)];
 		items.items[0] = m_lineText[static_cast<size_t>(index)];

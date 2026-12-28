@@ -17,6 +17,7 @@ namespace bmsx {
 class Runtime;
 class VideoPresenter;
 class LibretroInput;
+class LibretroVideoOutput;
 class HostRewind;
 
 enum class HostMenuInput : u8 {
@@ -51,6 +52,7 @@ enum class HostMenuOptionId : i32 {
 	CrtFringing,
 	CrtAperture,
 	DeviceQuantize,
+	Picture,
 	HostShowFps,
 	OnScreenKeyboard,
 	Rewind,
@@ -88,7 +90,7 @@ class HostOverlayMenu {
 	};
 public:
 	enum class Outcome { Cancel, Accept, Discard, Retain };
-	HostOverlayMenu(LibretroInput& input, HostKeyboardInteraction& keyboard);
+	HostOverlayMenu(LibretroInput& input, HostKeyboardInteraction& keyboard, LibretroVideoOutput& output);
 	HostMenuInput tickInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind, f64 currentTimeMs);
 	void resetInputState(HostRewind& rewind);
 	void dismiss(HostRewind& rewind, Outcome outcome = Outcome::Retain);
@@ -117,6 +119,8 @@ private:
 	void rebuildControls(HostMenuOptionId selectedId, u8 selectedDevice);
 	void moveSelection(i32 direction);
 	void changeSelected(VideoPresenter& presenter, HostRewind& rewind, i32 direction);
+	i32 optionIndex(const VideoPresenter& presenter, HostMenuOptionId option) const;
+	void setOptionIndex(VideoPresenter& presenter, HostMenuOptionId option, i32 value);
 	static MenuPage parentPage(MenuPage page) { return page == MenuPage::Crt ? MenuPage::Display : MenuPage::Root; }
 	void openPage(MenuPage page, HostRewind& rewind);
 	void showPage(MenuPage page, HostRewind& rewind);
@@ -132,6 +136,7 @@ private:
 	Font timelineFont{FontVariant::Tiny};
 	Page m_page = Page::Closed;
 	HostKeyboardInteraction& m_keyboard;
+	LibretroVideoOutput& m_output;
 	bool m_showFps = false;
 	MenuPage m_menuPage = MenuPage::Root;
 	std::array<i32, MenuPageCount> m_selected{};
@@ -139,6 +144,7 @@ private:
 	size_t m_controlsOptionCount = 0;
 	u32 m_playerDeviceRevision = 0;
 	bool m_dirtyText = true;
+	i32 m_layoutPicture = -1;
 	std::array<std::string, OptionCapacity> m_lineText;
 	RectRenderSubmission m_panelRect;
 	RectRenderSubmission m_highlightRect;

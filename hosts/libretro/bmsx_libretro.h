@@ -34,6 +34,11 @@ extern "C" {
 	(RETRO_ENVIRONMENT_PRIVATE | 0x4258u)
 #define BMSX_ENVIRONMENT_SET_APU_PROFILE_INTERFACE \
 	(RETRO_ENVIRONMENT_PRIVATE | 0x425bu)
+/* The frontend reports the available surface, before fitting the core's
+ * picture, at registration in retro_init and on window size changes. */
+#define BMSX_ENVIRONMENT_SET_DISPLAY_ASPECT_CALLBACK \
+	(RETRO_ENVIRONMENT_PRIVATE | 0x425cu)
+typedef void (RETRO_CALLCONV *bmsx_display_aspect_t)(float aspect);
 /* The frontend writes a bool. When true, retro_run never starts a second
  * guest tick after completing the first; a partial tick remains pending. */
 #define BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK \

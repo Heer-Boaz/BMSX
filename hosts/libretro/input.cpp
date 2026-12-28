@@ -197,8 +197,7 @@ LibretroInput::LibretroInput(
 		m_gamepad_host_shortcut_targets(HOST_GAMEPAD_SHORTCUT_TARGETS) {}
 
 void LibretroInput::poll(
-		i32 viewportWidth,
-		i32 viewportHeight,
+		const RectBounds& visible,
 		f64 currentTimeMs) {
 	m_current_time_ms = currentTimeMs;
 	for (unsigned port = 0u; port < m_rumble_deadlines_ms.size(); port += 1u) {
@@ -211,6 +210,9 @@ void LibretroInput::poll(
 	}
 
 	m_input_poll_callback();
+	// Window events in the poll above may have changed the visible picture.
+	const i32 left = static_cast<i32>(visible.left), top = static_cast<i32>(visible.top);
+	const i32 right = static_cast<i32>(visible.right), bottom = static_cast<i32>(visible.bottom);
 	m_host_supervisor_request_high = m_supervisor_request_line();
 	m_routed_physical_keyboard_usage_words = m_keyboard_usage_words;
 	m_polled_virtual_keyboard_usage_words = m_virtual_keyboard_usage_words;
@@ -355,8 +357,8 @@ void LibretroInput::poll(
 			m_pointer_contacts.emplace_back();
 		}
 		m_pointer_contacts[m_pointer_contact_count++] = {
-			pointerAxisToViewport(rawX, viewportWidth),
-			pointerAxisToViewport(rawY, viewportHeight),
+			left + pointerAxisToViewport(rawX, right - left),
+			top + pointerAxisToViewport(rawY, bottom - top),
 		};
 	}
 
@@ -404,9 +406,9 @@ void LibretroInput::poll(
 	if (mouseDeltaX != 0 || mouseDeltaY != 0 || m_mouse_buttons != 0u) {
 		m_mouse_position_valid = true;
 		m_mouse_x = std::clamp(
-			m_mouse_x + static_cast<i32>(mouseDeltaX), 0, viewportWidth - 1);
+			m_mouse_x + static_cast<i32>(mouseDeltaX), left, right - 1);
 		m_mouse_y = std::clamp(
-			m_mouse_y + static_cast<i32>(mouseDeltaY), 0, viewportHeight - 1);
+			m_mouse_y + static_cast<i32>(mouseDeltaY), top, bottom - 1);
 	}
 
 	if (m_pointer_contact_count != 0) {
@@ -417,12 +419,10 @@ void LibretroInput::poll(
 		m_pointer_position_valid = true;
 		m_pointer_x = std::clamp(
 			m_pointer_x + static_cast<i32>(mouseDeltaX),
-			0,
-			viewportWidth - 1);
+			left, right - 1);
 		m_pointer_y = std::clamp(
 			m_pointer_y + static_cast<i32>(mouseDeltaY),
-			0,
-			viewportHeight - 1);
+			top, bottom - 1);
 	}
 
 	m_pointer_x_q16 = encodeSignedFix16(static_cast<f32>(m_pointer_x));

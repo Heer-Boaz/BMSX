@@ -1,7 +1,6 @@
 #include "video_presenter.h"
 
 #include <GLES2/gl2.h>
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,12 +52,8 @@ typedef struct VideoPresenter {
 	struct retro_hw_render_callback hw_render;
 	bool uses_hw_render;
 	bool core_context_pending_reset;
-	unsigned render_target_width;
-	unsigned render_target_height;
-	unsigned source_width;
-	unsigned source_height;
-	float geometry_aspect;
-	bool render_target_dirty;
+	struct retro_game_geometry geometry;
+	bmsx_display_aspect_t display_aspect;
 	int destination_x;
 	int destination_y;
 	int destination_width;
@@ -69,7 +64,6 @@ typedef struct VideoPresenter {
 	bool presented_frame;
 	double target_fps;
 	uint8_t* software_row;
-	size_t software_row_capacity;
 	uint8_t* capture_pixels;
 	size_t capture_pixel_capacity;
 	GLuint hw_framebuffer;
@@ -211,66 +205,41 @@ static uint64_t presenter_monotonic_ns(void) {
 	return (uint64_t)time.tv_sec * 1000000000ull + (uint64_t)time.tv_nsec;
 }
 
-static void presenter_resize_software_row(void) {
-	VideoPresenter* presenter = &g_presenter;
-	const size_t required_bytes =
-			(size_t)presenter->surface->width * sizeof(uint32_t);
-	if (required_bytes <= presenter->software_row_capacity) {
-		return;
-	}
-	uint8_t* row = (uint8_t*)realloc(presenter->software_row, required_bytes);
-	if (!row) {
-		host_fatal("Software presentation row allocation failed for %zu bytes", required_bytes);
-	}
-	presenter->software_row = row;
-	presenter->software_row_capacity = required_bytes;
-}
-
 static void presenter_update_layout(void) {
 	VideoPresenter* presenter = &g_presenter;
 	const int surface_width = presenter->surface->width;
 	const int surface_height = presenter->surface->height;
-	const unsigned source_width = presenter->source_width;
-	const unsigned source_height = presenter->source_height;
-	const double aspect = presenter->geometry_aspect;
+	const double aspect = presenter->geometry.aspect_ratio;
 	int destination_width = surface_width;
 	int destination_height = (int)((double)surface_width / aspect + 0.5);
-	presenter->integer_scale = 0;
 	if (destination_height > surface_height) {
 		destination_height = surface_height;
 		destination_width = (int)((double)surface_height * aspect + 0.5);
 	}
-	const double source_aspect = (double)source_width / (double)source_height;
-	if (fabs(aspect - source_aspect) <= 0.01) {
-		const double scale_x = (double)destination_width / (double)source_width;
-		const double scale_y = (double)destination_height / (double)source_height;
-		const int integer_scale = (int)(scale_x < scale_y ? scale_x : scale_y);
-		if (integer_scale >= 1) {
-			const int snapped_width = (int)source_width * integer_scale;
-			const int snapped_height = (int)source_height * integer_scale;
-			if (snapped_width <= surface_width && snapped_height <= surface_height) {
-				destination_width = snapped_width;
-				destination_height = snapped_height;
-				presenter->integer_scale = (unsigned)integer_scale;
-			}
-		}
-	}
 	if (destination_width < 1) destination_width = 1;
 	if (destination_height < 1) destination_height = 1;
+	// Integer replication is a blitter shortcut, never a constraint on the fit.
+	if (!presenter->uses_hw_render && presenter->surface->pixels) {
+		const unsigned source_width = presenter->geometry.base_width;
+		const unsigned source_height = presenter->geometry.base_height;
+		const unsigned scale = (unsigned)destination_width / source_width;
+		presenter->integer_scale = source_width * scale == (unsigned)destination_width &&
+				source_height * scale == (unsigned)destination_height ? scale : 0;
+		if (!presenter->software_row) {
+			presenter->software_row = malloc((size_t)surface_width * sizeof(uint32_t));
+			if (!presenter->software_row) host_fatal("Software presentation row allocation failed");
+		}
+		// fbdev has no clear on swap. Erase any bars exposed by the new fit.
+		if (!presenter->destination_width || destination_width < presenter->destination_width ||
+				destination_height < presenter->destination_height) {
+			memset(presenter->surface->pixels, 0, (size_t)surface_height * presenter->surface->stride);
+		}
+	}
 	presenter->destination_x = (surface_width - destination_width) / 2;
 	presenter->destination_y = (surface_height - destination_height) / 2;
 	presenter->destination_width = destination_width;
 	presenter->destination_height = destination_height;
 	presenter->layout_dirty = false;
-}
-
-static void presenter_set_source_size(unsigned width, unsigned height) {
-	VideoPresenter* presenter = &g_presenter;
-	if (presenter->source_width != width || presenter->source_height != height) {
-		presenter->source_width = width;
-		presenter->source_height = height;
-		presenter->layout_dirty = true;
-	}
 }
 
 static bool gl_load(void) {
@@ -488,14 +457,12 @@ static void scanout_open(unsigned width, unsigned height) {
 
 static uintptr_t RETRO_CALLCONV hw_get_current_framebuffer(void) {
 	VideoPresenter* presenter = &g_presenter;
-	if (presenter->render_target_dirty ||
-			presenter->scanout_width != presenter->render_target_width ||
-			presenter->scanout_height != presenter->render_target_height) {
+	if (presenter->scanout_width != presenter->geometry.base_width ||
+			presenter->scanout_height != presenter->geometry.base_height) {
 		if (presenter->scanout_width) {
 			scanout_close();
 		}
-		scanout_open(presenter->render_target_width, presenter->render_target_height);
-		presenter->render_target_dirty = false;
+		scanout_open(presenter->geometry.base_width, presenter->geometry.base_height);
 	}
 	snesmini_scanout_wait_flip();
 	return (uintptr_t)presenter->scanout_framebuffers[presenter->scanout_buffer];
@@ -503,17 +470,7 @@ static uintptr_t RETRO_CALLCONV hw_get_current_framebuffer(void) {
 #else
 static uintptr_t RETRO_CALLCONV hw_get_current_framebuffer(void) {
 	VideoPresenter* presenter = &g_presenter;
-	if (presenter->render_target_dirty ||
-			!presenter->hw_texture ||
-			presenter->hw_texture_width != presenter->render_target_width ||
-			presenter->hw_texture_height != presenter->render_target_height) {
-		if (!hw_ensure_framebuffer(
-				presenter->render_target_width,
-				presenter->render_target_height)) {
-			return 0;
-		}
-		presenter->render_target_dirty = false;
-	}
+	if (!hw_ensure_framebuffer(presenter->geometry.base_width, presenter->geometry.base_height)) return 0;
 	return (uintptr_t)presenter->hw_framebuffer;
 }
 #endif
@@ -1161,9 +1118,17 @@ static void message_render_software(void) {
 	if (!message->frames_left) {
 		return;
 	}
-	if (message->dirty) {
+	const bool dirty = message->dirty;
+	if (dirty) {
 		message_rebuild_surface();
 	}
+#ifdef BMSX_LIBRETRO_HOST_SDL
+	if (!g_presenter.surface->pixels) {
+		bmsx_video_context_draw_message(message->surface, message->surface_width, message->surface_height,
+				message->surface_stride, message->x, message->y, dirty);
+		return;
+	}
+#endif
 	message_blit_software();
 }
 
@@ -1174,8 +1139,8 @@ static inline void write_xrgb8888_as_rgba(uint8_t* target, uint32_t pixel) {
 	target[3] = 255;
 }
 
-static void copy_surface_row_to_rgba(uint8_t* target, const uint8_t* source, int width) {
-	switch (g_presenter.surface->bits_per_pixel) {
+static void copy_surface_row_to_rgba(uint8_t* target, const uint8_t* source, int width, int bpp) {
+	switch (bpp) {
 		case 32: {
 			const uint32_t* pixels = (const uint32_t*)source;
 			for (int x = 0; x < width; ++x) {
@@ -1195,7 +1160,7 @@ static void copy_surface_row_to_rgba(uint8_t* target, const uint8_t* source, int
 		default:
 			host_fatal(
 					"Unsupported video surface bpp: %d",
-					g_presenter.surface->bits_per_pixel);
+					bpp);
 	}
 }
 
@@ -1214,14 +1179,17 @@ static uint8_t* capture_pixels(size_t required_bytes) {
 	return presenter->capture_pixels;
 }
 
-static uint8_t* capture_software_pixels(void) {
-	BmsxVideoSurface* surface = g_presenter.surface;
-	uint8_t* pixels = capture_pixels((size_t)surface->width * surface->height * 4u);
-	for (int y = 0; y < surface->height; ++y) {
-		copy_surface_row_to_rgba(
-				pixels + (size_t)y * (size_t)surface->width * 4u,
-				surface->pixels + (size_t)y * (size_t)surface->stride,
-				surface->width);
+static uint8_t* capture_software_pixels(
+		const uint8_t* data, unsigned width, unsigned height, size_t pitch, int bpp) {
+	uint8_t* pixels = capture_pixels((size_t)width * height * 4u);
+#ifdef BMSX_LIBRETRO_HOST_SDL
+	if (!data) {
+		bmsx_video_context_read_software(pixels);
+		return pixels;
+	}
+#endif
+	for (unsigned y = 0; y < height; ++y) {
+		copy_surface_row_to_rgba(pixels + (size_t)y * width * 4u, data + (size_t)y * pitch, (int)width, bpp);
 	}
 	return pixels;
 }
@@ -1302,28 +1270,23 @@ bool video_presenter_save_screenshot(const char* path) {
 	}
 	BmsxVideoSurface* surface = presenter->surface;
 	return screenshot_save_png(path, (uint32_t)surface->width, (uint32_t)surface->height,
-			capture_software_pixels());
+			capture_software_pixels(surface->pixels, surface->width, surface->height,
+					surface->stride, surface->bits_per_pixel));
 }
 
-static void capture_software_frame(void) {
-	VideoPresenter* presenter = &g_presenter;
+static void capture_software_frame(const uint8_t* data, unsigned width, unsigned height, size_t pitch) {
 	uint64_t capture_frame;
-	const bool controlled = host_control_capture_pending();
-	if (!controlled && !input_timeline_consume_presented_capture(&capture_frame)) {
-		return;
+	if (host_control_capture_pending()) {
+		const BmsxVideoSurface* surface = g_presenter.surface;
+		const bool saved = video_presenter_save_screenshot(host_control_capture_filename());
+		host_control_capture_complete(surface->width, surface->height, saved);
+	} else if (input_timeline_consume_presented_capture(&capture_frame)) {
+		char filename[128];
+		snprintf(filename, sizeof(filename), "frame_%05llu.png", (unsigned long long)capture_frame);
+		if (!screenshot_save_png(filename, width, height, capture_software_pixels(data, width, height, pitch, 32))) {
+			host_fatal("Screenshot save failed: %s", filename);
+		}
 	}
-	BmsxVideoSurface* surface = presenter->surface;
-	uint8_t* pixels = capture_software_pixels();
-	char filename[128];
-	if (!controlled) snprintf(filename, sizeof(filename), "frame_%05llu.png", (unsigned long long)capture_frame);
-	const char* capture_filename = controlled ? host_control_capture_filename() : filename;
-	const bool saved = screenshot_save_png(
-			capture_filename,
-			(uint32_t)surface->width,
-			(uint32_t)surface->height,
-			pixels);
-	if (controlled) host_control_capture_complete(surface->width, surface->height, saved);
-	else if (!saved) host_fatal("Screenshot save failed: %s", filename);
 }
 
 static void capture_hardware_frame(GLuint framebuffer, unsigned width, unsigned height) {
@@ -1363,9 +1326,6 @@ static bool present_hardware_frame(void) {
 	if (!presenter->scanout_width) {
 		return false;
 	}
-	if (presenter->layout_dirty) {
-		presenter_update_layout();
-	}
 	const unsigned buffer = presenter->scanout_buffer;
 	const GLuint framebuffer = presenter->scanout_framebuffers[buffer];
 	glBindFramebuffer_ptr(GL_FRAMEBUFFER, framebuffer);
@@ -1394,16 +1354,12 @@ static bool present_hardware_frame(void) {
 	if (!presenter->hw_texture) {
 		return false;
 	}
-	if (presenter->layout_dirty) {
-		presenter_update_layout();
-	}
 	glBindFramebuffer_ptr(GL_FRAMEBUFFER, 0);
-	glViewport_ptr(0, 0, presenter->surface->width, presenter->surface->height);
 	glClearColor_ptr(0.0f, 0.0f, 0.0f, 1.0f);
 	glClear_ptr(GL_COLOR_BUFFER_BIT);
 	glViewport_ptr(
 			presenter->destination_x,
-			presenter->destination_y,
+			presenter->surface->height - presenter->destination_height - presenter->destination_y,
 			presenter->destination_width,
 			presenter->destination_height);
 	glDisable_ptr(GL_BLEND);
@@ -1434,17 +1390,11 @@ void video_presenter_open(
 	g_presenter = (VideoPresenter){
 		.surface = surface,
 		.frame_timing = frame_timing,
-		.source_width = 320,
-		.source_height = 240,
-		.geometry_aspect = 4.0f / 3.0f,
-		.layout_dirty = true,
 		.blit_position_attribute = -1,
 		.blit_texcoord_attribute = -1,
 		.blit_texture_uniform = -1,
 		.blit_flip_uniform = -1,
 	};
-	presenter_resize_software_row();
-	presenter_update_layout();
 }
 
 void video_presenter_close(void) {
@@ -1475,22 +1425,8 @@ void video_presenter_close(void) {
 }
 
 void video_presenter_update_geometry(const struct retro_game_geometry* geometry) {
-	VideoPresenter* presenter = &g_presenter;
-	presenter->render_target_width = geometry->base_width;
-	presenter->render_target_height = geometry->base_height;
-	presenter->geometry_aspect = geometry->aspect_ratio > 0.0f
-		? geometry->aspect_ratio
-		: (float)geometry->base_width / (float)geometry->base_height;
-	presenter->render_target_dirty = true;
-	presenter->layout_dirty = true;
-	presenter_set_source_size(geometry->base_width, geometry->base_height);
-#ifdef BMSX_LIBRETRO_HOST_SDL
-	if (bmsx_video_context_prepare_software_frame(
-			geometry->base_width,
-			geometry->base_height)) {
-		video_presenter_surface_changed();
-	}
-#endif
+	g_presenter.geometry = *geometry;
+	g_presenter.layout_dirty = true;
 }
 
 void video_presenter_update_av_info(const struct retro_system_av_info* av_info) {
@@ -1559,10 +1495,16 @@ void video_presenter_post_message(const struct retro_message* message) {
 	message_mark_dirty();
 }
 
+void video_presenter_set_display_aspect_callback(bmsx_display_aspect_t callback) {
+	g_presenter.display_aspect = callback;
+	video_presenter_surface_changed();
+}
+
 void video_presenter_surface_changed(void) {
-	presenter_resize_software_row();
+	const BmsxVideoSurface* surface = g_presenter.surface;
 	g_presenter.layout_dirty = true;
 	message_mark_dirty();
+	g_presenter.display_aspect((float)surface->width / surface->height);
 }
 
 void video_presenter_begin_frame(bool drop_presentation) {
@@ -1594,13 +1536,11 @@ void video_presenter_refresh(
 	if (presenter->message.frames_left) {
 		message_tick();
 	}
-	if (width && height) {
-		presenter_set_source_size(width, height);
-	}
-	if (presenter->drop_presentation) {
+	if (presenter->drop_presentation || !data) {
 		return;
 	}
-	if (presenter->uses_hw_render && data == RETRO_HW_FRAME_BUFFER_VALID) {
+	if (presenter->layout_dirty) presenter_update_layout();
+	if (data == RETRO_HW_FRAME_BUFFER_VALID) {
 		if (present_hardware_frame()) {
 			presenter->presented_frame = true;
 		}
@@ -1619,29 +1559,32 @@ void video_presenter_refresh(
 		}
 		return;
 	}
-	if (!data || !width || !height) {
-		return;
+#ifdef BMSX_LIBRETRO_HOST_SDL
+	if (!presenter->surface->pixels) {
+		bmsx_video_context_draw_software(data, (int)width, (int)height, (int)pitch,
+				presenter->destination_x, presenter->destination_y,
+				presenter->destination_width, presenter->destination_height);
+	} else
+#endif
+	{
+		bmsx_software_frame_blit_xrgb8888(
+				presenter->surface,
+				presenter->destination_x,
+				presenter->destination_y,
+				presenter->destination_width,
+				presenter->destination_height,
+				presenter->integer_scale,
+				presenter->software_row,
+				data,
+				width,
+				height,
+				pitch);
 	}
-	if (presenter->layout_dirty) {
-		presenter_update_layout();
-	}
-	bmsx_software_frame_blit_xrgb8888(
-			presenter->surface,
-			presenter->destination_x,
-			presenter->destination_y,
-			presenter->destination_width,
-			presenter->destination_height,
-			presenter->integer_scale,
-			presenter->software_row,
-			data,
-			width,
-			height,
-			pitch);
-	capture_software_frame();
 	message_render_software();
+	capture_software_frame(data, width, height, pitch);
 	presenter->presented_frame = true;
 #ifdef BMSX_LIBRETRO_HOST_SDL
-	bmsx_video_context_present_software();
+	if (!presenter->surface->pixels) bmsx_video_context_swap_buffers();
 #endif
 }
 
@@ -1667,9 +1610,7 @@ void video_presenter_map_surface_point(
 		int16_t* pointer_y,
 		bool* inside_game_viewport) {
 	VideoPresenter* presenter = &g_presenter;
-	if (presenter->layout_dirty) {
-		presenter_update_layout();
-	}
+	if (presenter->layout_dirty) presenter_update_layout();
 	*pointer_x = pointer_axis(
 			surface_x,
 			presenter->destination_x,

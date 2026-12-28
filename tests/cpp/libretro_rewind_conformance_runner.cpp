@@ -41,6 +41,9 @@ bool acceptShutdownReason = true;
 const char* gamepadHoldAction = nullptr;
 const char* crtPostprocessing = "off";
 const char* crtAperture = nullptr;
+const char* picture = nullptr;
+bmsx_display_aspect_t displayAspect = nullptr;
+float resizeAspect = 0;
 retro_game_geometry geometry{};
 bool variablesUpdated = false;
 constexpr uint16_t quickMenu = (1u << RETRO_DEVICE_ID_JOYPAD_SELECT)
@@ -80,8 +83,29 @@ bool environment(unsigned command, void* data) {
 			geometry = static_cast<retro_system_av_info*>(data)->geometry; return true;
 		case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
 			return *static_cast<retro_pixel_format*>(data) == RETRO_PIXEL_FORMAT_XRGB8888;
+		case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2: {
+			for (auto* definition = static_cast<retro_core_options_v2*>(data)->definitions; definition->key; ++definition) {
+				if (std::strcmp(definition->key, "bmsx_picture") != 0) continue;
+				require(std::strcmp(definition->default_value, "fit") == 0 &&
+						std::strcmp(definition->values[1].value, "overscan_2_5") == 0 &&
+						std::strcmp(definition->values[2].value, "overscan_5") == 0,
+					"the frontend can select fit and both overscan levels");
+				picture = definition->default_value;
+			}
+			return true;
+		}
+		case BMSX_ENVIRONMENT_SET_DISPLAY_ASPECT_CALLBACK:
+			displayAspect = *static_cast<bmsx_display_aspect_t*>(data); return true;
+		case RETRO_ENVIRONMENT_SET_VARIABLE: {
+			const auto& variable = *static_cast<retro_variable*>(data);
+			if (std::strcmp(variable.key, "bmsx_picture") != 0) return false;
+			picture = variable.value;
+			variablesUpdated = true;
+			return true;
+		}
 		case RETRO_ENVIRONMENT_GET_VARIABLE: {
 			auto& variable = *static_cast<retro_variable*>(data);
+			if (std::strcmp(variable.key, "bmsx_picture") == 0) { variable.value = picture; return true; }
 			if (std::strcmp(variable.key, "bmsx_render_backend") == 0) { variable.value = "software"; return true; }
 			if (std::strcmp(variable.key, "bmsx_crt_postprocessing") == 0) { variable.value = crtPostprocessing; return true; }
 			if (std::strcmp(variable.key, "bmsx_crt_aperture") == 0 && crtAperture) { variable.value = crtAperture; return true; }
@@ -139,7 +163,12 @@ size_t audio(const int16_t* samples, size_t frames) {
 	return frames;
 }
 
-void poll() {}
+void poll() {
+	if (resizeAspect) {
+		displayAspect(resizeAspect);
+		resizeAspect = 0;
+	}
+}
 int16_t input(unsigned port, unsigned device, unsigned, unsigned id) {
 	return port == 0 && device == RETRO_DEVICE_JOYPAD && (buttons & (1u << id)) != 0 ? 1 : 0;
 }
@@ -221,6 +250,45 @@ void installState(std::vector<bmsx::u8>& envelope, const bmsx::RuntimeSaveState&
 	const auto payload = bmsx::encodeRuntimeSaveState(state);
 	bmsx::writeLE32(envelope.data() + 4u, static_cast<bmsx::u32>(payload.size()));
 	std::memcpy(envelope.data() + bmsx::LIBRETRO_STATE_HEADER_BYTES, payload.data(), payload.size());
+}
+
+void checkPicturePresentation() {
+	press(quickMenu);
+	require(picture && width == 320 && height == 240, "fit shows the full scanout");
+	const auto fit = pixels;
+	picture = "overscan_2_5";
+	variablesUpdated = true;
+	frame();
+	require(width == 304 && height == 228 && geometry.aspect_ratio == 4.0f / 3.0f,
+		"a standard frontend gets a centred crop inside its 4:3 viewport");
+	for (unsigned y = 0; y < height; ++y) {
+		require(std::memcmp(&pixels[y * width], &fit[(y + 6) * 320 + 8], width * 4) == 0,
+			"overscan submits the original rows at the original pitch");
+	}
+	resizeAspect = 16.0f / 9.0f;
+	frame();
+	require(width == 320 && height == 228 && geometry.aspect_ratio > 1.40f && geometry.aspect_ratio < 1.41f,
+		"wide output uses the side bars rather than cropping both axes");
+	press(1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
+	press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
+	press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
+	press(1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
+	require(std::strcmp(picture, "overscan_5") == 0 && width == 320 && height == 216,
+		"changing the picture in the paused menu updates the core option live");
+	resizeAspect = 3.0f / 4.0f;
+	frame();
+	require(width == 288 && height == 240, "portrait loses only the left and right edges");
+	crtPostprocessing = "on";
+	variablesUpdated = true;
+	frame();
+	require(width == 576 && height == 480, "the CRT doubles the same visible scanout");
+	press(1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
+	require(std::strcmp(picture, "fit") == 0 && width == 640 && height == 480,
+		"fit recovers the full CRT picture without a restart");
+	crtPostprocessing = "off";
+	variablesUpdated = true;
+	resizeAspect = 4.0f / 3.0f;
+	press(quickMenu);
 }
 
 /** The picture has the platform's scale only while the CRT draws it, and a loaded state keeps that. */
@@ -399,6 +467,7 @@ int main(int argc, char** argv) {
 		require(retro_unserialize(saved.data(), saved.size()), "frontend state load failed");
 		require(capture().machineState.schedulerNowCycles == savedCycles, "frontend load restores machine time");
 		for (int index = 0; index < 5; ++index) frame();
+		checkPicturePresentation();
 		checkCrtPresentation();
 		checkPausedExternalRestore();
 		press(quickMenu);

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import type { Locator } from 'playwright';
+import type { Locator, Page } from 'playwright';
 import { PNG } from 'pngjs';
 import { renderPlayerPage } from '../../scripts/products/player_page';
-import { openBrowserTestPage } from '../helpers/browser_test_pages';
+import { openBrowserTestPage, pressStudioChord, waitForBrowserFrame } from '../helpers/browser_test_pages';
 
 // Contract 17: the browser player shows a cart's picture, and a key pressed in
 // the browser reaches the cart. carts/host_smoke shows blue, red while A is held.
@@ -31,17 +31,8 @@ async function waitForPicture(screen: Locator, wanted: 'red' | 'blue') {
 	assert.fail(`the player did not show ${wanted}; the centre was ${seen}`);
 }
 
-test('the browser player shows the cart picture, passes a held key to the cart and leaves the browser its own keys', async t => {
+async function loadPlayer(page: Page) {
 	const template = await readFile('dist/player.debug.template.html', 'utf8');
-	const page = await openBrowserTestPage(t);
-	const errors: string[] = [];
-	page.on('pageerror', error => errors.push(error.message));
-	// Registered before the player's own listeners; read after they ran.
-	await page.addInitScript(() => {
-		const blocked: Record<string, boolean> = (window as any).blockedKeys = {};
-		window.addEventListener('keydown', event => { setTimeout(() => { blocked[event.code] = event.defaultPrevented; }); }, true);
-	});
-
 	await page.route('http://localhost/player/**', async route => {
 		const name = new URL(route.request().url()).pathname.slice('/player/'.length);
 		if (name === '') return route.fulfill({ contentType: 'text/html', headers: ISOLATED,
@@ -52,6 +43,19 @@ test('the browser player shows the cart picture, passes a held key to the cart a
 	await page.goto('http://localhost/player/');
 	const screen = page.locator('#gamescreen');
 	await waitForPicture(screen, 'blue');
+	return screen;
+}
+
+test('the browser player shows the cart picture, passes a held key to the cart and leaves the browser its own keys', async t => {
+	const page = await openBrowserTestPage(t);
+	const errors: string[] = [];
+	page.on('pageerror', error => errors.push(error.message));
+	// Registered before the player's own listeners; read after they ran.
+	await page.addInitScript(() => {
+		const blocked: Record<string, boolean> = (window as any).blockedKeys = {};
+		window.addEventListener('keydown', event => { setTimeout(() => { blocked[event.code] = event.defaultPrevented; }); }, true);
+	});
+	const screen = await loadPlayer(page);
 	await page.keyboard.down('KeyA');
 	await waitForPicture(screen, 'red');
 	await page.keyboard.up('KeyA');
@@ -61,4 +65,39 @@ test('the browser player shows the cart picture, passes a held key to the cart a
 	await page.waitForFunction(() => 'F10' in (window as any).blockedKeys);
 	assert.deepEqual(await page.evaluate(() => (window as any).blockedKeys), { KeyA: true, F11: false, F12: false, F10: true });
 	assert.deepEqual(errors, []);
+});
+
+test('picture fits the available 4:3 frame independently of CRT, then zooms around the centre', async t => {
+	const page = await openBrowserTestPage(t, { viewport: { width: 1366, height: 768 } });
+	const screen = await loadPlayer(page);
+	const fit = { x: 171, y: 0, width: 1024, height: 768 };
+	assert.deepEqual(await screen.boundingBox(), fit);
+	const rasterWidth = () => screen.evaluate((canvas: HTMLCanvasElement) => canvas.width);
+	const crtWidth = await rasterWidth();
+	for (const key of ['F10', 'ArrowRight', 'ArrowRight', 'ArrowLeft']) await pressStudioChord(page, key);
+	assert.equal(await rasterWidth(), crtWidth / 2);
+	assert.deepEqual(await screen.boundingBox(), fit);
+	for (const key of ['F10', 'F10', 'ArrowRight', 'ArrowDown', 'ArrowDown']) await pressStudioChord(page, key);
+	for (const visible of [0.95, 0.9, 1]) {
+		await pressStudioChord(page, 'ArrowRight');
+		const box = (await screen.boundingBox())!;
+		assert.ok(Math.abs(box.width - fit.width / visible) < 0.1);
+		assert.ok(Math.abs(box.height - fit.height / visible) < 0.1);
+		assert.ok(Math.abs(box.x + box.width / 2 - 683) < 0.1);
+		assert.ok(Math.abs(box.y + box.height / 2 - 384) < 0.1);
+		assert.equal(await rasterWidth(), crtWidth / 2);
+	}
+	await pressStudioChord(page, 'ArrowRight');
+	// Rotate without reopening the player. The short axis switches, so the
+	// crop must switch with it instead of removing pixels from all four edges.
+	await page.setViewportSize({ width: 390, height: 844 });
+	await waitForBrowserFrame(page);
+	const portrait = (await screen.boundingBox())!;
+	assert.ok(Math.abs(-portrait.x / portrait.width - 0.025) < 0.001);
+	assert.ok(portrait.y > 0 && portrait.y + portrait.height < 844);
+	await page.setViewportSize({ width: 844, height: 390 });
+	await waitForBrowserFrame(page);
+	const landscape = (await screen.boundingBox())!;
+	assert.ok(Math.abs(-landscape.y / landscape.height - 0.025) < 0.001);
+	assert.ok(landscape.x > 0 && landscape.x + landscape.width < 844);
 });

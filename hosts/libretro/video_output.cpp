@@ -4,16 +4,23 @@
 #include "machine/devices/gx/gpu_display.h"
 #include "machine/devices/gx/gpu_pcrtc.h"
 #include "spec/bmsx/model.h"
+#include <algorithm>
 
 namespace bmsx {
+
+static constexpr f32 DISPLAY_ASPECT = static_cast<f32>(GX_GPU_DISPLAY_ASPECT_WIDTH) / GX_GPU_DISPLAY_ASPECT_HEIGHT;
 
 LibretroVideoOutput::LibretroVideoOutput()
 	: VideoOutput(gxGpuDisplayModeScreenWidth(GX_GPU_RESET_DISPLAY_MODE_WORD),
 		gxGpuVerticalVisibleLines(GX_GPU_RESET_VERTICAL_DISPLAY_RANGE_WORD, GX_GPU_RESET_DISPLAY_MODE_WORD)) {
-	resetAvInfo();
+	resetAvInfo(0);
 }
 
-void LibretroVideoOutput::resetAvInfo() {
+void LibretroVideoOutput::resetAvInfo(i32 picture) {
+	m_picture = picture;
+	// Standard libretro promises only the core's picture. Our own frontends
+	// also report the space outside it, which needn't be cut off by overscan.
+	m_displayAspect = DISPLAY_ASPECT;
 	m_avInfo = {};
 	m_avInfo.geometry.max_width = 1920u;
 	m_avInfo.geometry.max_height = 1080u;
@@ -31,13 +38,41 @@ void LibretroVideoOutput::getSystemAvInfo(retro_system_av_info& info) {
 	m_frontendAvInfoValid = true;
 }
 
+void LibretroVideoOutput::setDisplayAspect(f32 aspect) {
+	m_displayAspect = aspect;
+	if (m_picture != 0) setDisplaySize(m_raster.width, m_raster.height, m_viewportWidth, m_viewportHeight);
+}
+
+void LibretroVideoOutput::setPicture(i32 index) {
+	if (m_picture == index) return;
+	m_picture = index;
+	setDisplaySize(m_raster.width, m_raster.height, m_viewportWidth, m_viewportHeight);
+}
+
+void LibretroVideoOutput::selectPicture(i32 index) {
+	retro_variable variable{PICTURE_OPTION, PICTURE_MODES[index].option.value};
+	m_environment(RETRO_ENVIRONMENT_SET_VARIABLE, &variable);
+	setPicture(index);
+}
+
 void LibretroVideoOutput::stageDisplaySize(i32 width, i32 height, i32 viewportWidth, i32 viewportHeight) {
-	visibleViewportBounds = RectBounds{0.0f, 0.0f, static_cast<f32>(viewportWidth), static_cast<f32>(viewportHeight), 0.0f};
+	m_viewportWidth = viewportWidth;
+	m_viewportHeight = viewportHeight;
+	// Zoom the fitted picture, clipping only where it crosses the screen.
+	// Pick whole scanout pixels before applying CRT scale, so switching CRT
+	// doesn't move the picture, pointer or overlay by half a game pixel.
+	const f32 fraction = PICTURE_MODES[m_picture].visibleFraction;
+	const f32 visibleX = std::min(1.0f, fraction * std::max(1.0f, m_displayAspect / DISPLAY_ASPECT));
+	const f32 visibleY = std::min(1.0f, fraction * std::max(1.0f, DISPLAY_ASPECT / m_displayAspect));
+	const i32 x = static_cast<i32>((1.0f - visibleX) * viewportWidth * 0.5f + 0.5f);
+	const i32 y = static_cast<i32>((1.0f - visibleY) * viewportHeight * 0.5f + 0.5f);
+	write_rect_bounds(visibleViewportBounds, static_cast<f32>(x), static_cast<f32>(y),
+		static_cast<f32>(viewportWidth - x), static_cast<f32>(viewportHeight - y));
+	m_raster = {width, height, x * width / viewportWidth, y * height / viewportHeight};
 	auto& geometry = m_avInfo.geometry;
-	geometry.base_width = static_cast<unsigned>(width);
-	geometry.base_height = static_cast<unsigned>(height);
-	geometry.aspect_ratio = static_cast<float>(GX_GPU_DISPLAY_ASPECT_WIDTH)
-		/ static_cast<float>(GX_GPU_DISPLAY_ASPECT_HEIGHT);
+	geometry.base_width = static_cast<unsigned>(width - 2 * m_raster.insetX);
+	geometry.base_height = static_cast<unsigned>(height - 2 * m_raster.insetY);
+	geometry.aspect_ratio = DISPLAY_ASPECT * (visibleX / visibleY);
 	if (geometry.base_width > geometry.max_width) {
 		geometry.max_width = geometry.base_width;
 	}

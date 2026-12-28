@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 #include "frame_timing.h"
-#include "libretro.h"
+#include "bmsx_libretro.h"
 #include "video_context.h"
 
 void video_presenter_open(BmsxVideoSurface* surface, BmsxFrameTimingState* frame_timing);
@@ -19,6 +19,7 @@ void video_presenter_activate_core_context(void);
 void video_presenter_destroy_core_context(void);
 
 void video_presenter_post_message(const struct retro_message* message);
+void video_presenter_set_display_aspect_callback(bmsx_display_aspect_t callback);
 void video_presenter_surface_changed(void);
 void video_presenter_begin_frame(bool drop_presentation);
 bool video_presenter_frame_enabled(void);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "bmsx_libretro.h"
+#include "common/rect.h"
 #include "host_shortcuts.h"
 #include "hid_keys.h"
 #include "machine/devices/input/contracts.h"
@@ -45,7 +46,7 @@ public:
 	explicit LibretroInput(
 		bmsx_supervisor_request_line_t supervisorRequestLine);
 
-	void poll(i32 viewportWidth, i32 viewportHeight, f64 currentTimeMs);
+	void poll(const RectBounds& visible, f64 currentTimeMs);
 	void setInputPollCallback(retro_input_poll_t callback) { m_input_poll_callback = callback; }
 	void setInputStateCallback(retro_input_state_t callback) { m_input_state_callback = callback; }
 	void installRumbleInterface(retro_rumble_interface rumbleInterface);

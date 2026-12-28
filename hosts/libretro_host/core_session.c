@@ -279,6 +279,9 @@ bool core_session_environment(unsigned command, void* data) {
 		case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
 			keyboard_input_set_callback(*(const struct retro_keyboard_callback*)data);
 			return true;
+		case BMSX_ENVIRONMENT_SET_DISPLAY_ASPECT_CALLBACK:
+			video_presenter_set_display_aspect_callback(*(bmsx_display_aspect_t*)data);
+			return true;
 		case RETRO_ENVIRONMENT_SET_GEOMETRY:
 			video_presenter_update_geometry((const struct retro_game_geometry*)data);
 			return true;

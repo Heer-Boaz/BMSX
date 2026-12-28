@@ -61,6 +61,9 @@ typedef struct BmsxVideoContext {
 	SDL_Window* window;
 	SDL_Renderer* renderer;
 	SDL_Texture* texture;
+	int texture_width;
+	int texture_height;
+	SDL_Texture* message;
 	SDL_GLContext gl_context;
 #endif
 } BmsxVideoContext;
@@ -320,35 +323,6 @@ static void egl_close(void) {
 }
 
 #ifdef BMSX_LIBRETRO_HOST_SDL
-static void sdl_resize_software_surface(unsigned width, unsigned height) {
-	BmsxVideoContext* context = &g_video_context;
-	BmsxVideoSurface* surface = &context->surface;
-	surface->width = (int)width;
-	surface->height = (int)height;
-	surface->bits_per_pixel = 32;
-	surface->stride = (int)(width * 4u);
-	const size_t pixel_bytes = (size_t)surface->stride * (size_t)surface->height;
-	uint8_t* pixels = (uint8_t*)realloc(surface->pixels, pixel_bytes);
-	if (!pixels) {
-		host_fatal("realloc(%zu) failed", pixel_bytes);
-	}
-	surface->pixels = pixels;
-	memset(surface->pixels, 0, pixel_bytes);
-	if (context->texture) {
-		SDL_DestroyTexture(context->texture);
-	}
-	context->texture = SDL_CreateTexture(
-			context->renderer,
-			SDL_PIXELFORMAT_XRGB8888,
-			SDL_TEXTUREACCESS_STREAMING,
-			surface->width,
-			surface->height);
-	if (!context->texture) {
-		host_fatal("SDL_CreateTexture failed: %s", SDL_GetError());
-	}
-	SDL_RenderSetLogicalSize(context->renderer, surface->width, surface->height);
-}
-
 static void sdl_open(bool hidden_window) {
 	BmsxVideoContext* context = &g_video_context;
 	if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
@@ -391,25 +365,17 @@ static void sdl_open(bool hidden_window) {
 			host_fatal("SDL_GL_MakeCurrent failed: %s", SDL_GetError());
 		}
 		SDL_GL_SetSwapInterval(0);
-		context->surface.width = (int)frame_width;
-		context->surface.height = (int)frame_height;
-		context->surface.bits_per_pixel = 32;
-		context->surface.stride = (int)(frame_width * 4u);
-		bmsx_video_context_refresh_drawable_size();
 	} else {
 		context->renderer = SDL_CreateRenderer(context->window, -1, 0);
 		if (!context->renderer) {
 			host_fatal("SDL_CreateRenderer failed: %s", SDL_GetError());
 		}
-		sdl_resize_software_surface(frame_width, frame_height);
 	}
+	bmsx_video_context_refresh_drawable_size();
 }
 
 static void sdl_close(void) {
 	BmsxVideoContext* context = &g_video_context;
-	if (context->texture) {
-		SDL_DestroyTexture(context->texture);
-	}
 	if (context->gl_context) {
 		SDL_GL_DeleteContext(context->gl_context);
 	}
@@ -419,7 +385,6 @@ static void sdl_close(void) {
 	if (context->window) {
 		SDL_DestroyWindow(context->window);
 	}
-	free(context->surface.pixels);
 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 #endif
@@ -486,6 +451,10 @@ void* bmsx_video_context_egl_display(void) {
 
 void bmsx_video_context_swap_buffers(void) {
 #ifdef BMSX_LIBRETRO_HOST_SDL
+	if (g_video_context.kind == BMSX_VIDEO_CONTEXT_SDL_SOFTWARE) {
+		SDL_RenderPresent(g_video_context.renderer);
+		return;
+	}
 	if (g_video_context.kind == BMSX_VIDEO_CONTEXT_SDL_GLES2) {
 		SDL_GL_SwapWindow(g_video_context.window);
 		return;
@@ -495,43 +464,60 @@ void bmsx_video_context_swap_buffers(void) {
 }
 
 #ifdef BMSX_LIBRETRO_HOST_SDL
-bool bmsx_video_context_prepare_software_frame(unsigned width, unsigned height) {
-	if (g_video_context.kind == BMSX_VIDEO_CONTEXT_SDL_SOFTWARE &&
-			(g_video_context.surface.width != (int)width ||
-				g_video_context.surface.height != (int)height)) {
-		sdl_resize_software_surface(width, height);
-		return true;
-	}
-	return false;
-}
-
 bool bmsx_video_context_refresh_drawable_size(void) {
-	if (g_video_context.kind == BMSX_VIDEO_CONTEXT_SDL_GLES2) {
-		int drawable_width = 0;
-		int drawable_height = 0;
-		SDL_GL_GetDrawableSize(g_video_context.window, &drawable_width, &drawable_height);
-		if (drawable_width > 0 && drawable_height > 0 &&
-				(g_video_context.surface.width != drawable_width ||
-					g_video_context.surface.height != drawable_height)) {
-			g_video_context.surface.width = drawable_width;
-			g_video_context.surface.height = drawable_height;
-			g_video_context.surface.bits_per_pixel = 32;
-			g_video_context.surface.stride = drawable_width * 4;
-			return true;
-		}
+	BmsxVideoContext* context = &g_video_context;
+	int width, height;
+	if (context->kind == BMSX_VIDEO_CONTEXT_SDL_GLES2) {
+		SDL_GL_GetDrawableSize(context->window, &width, &height);
+	} else if (SDL_GetRendererOutputSize(context->renderer, &width, &height) != 0) {
+		host_fatal("SDL_GetRendererOutputSize failed: %s", SDL_GetError());
 	}
-	return false;
+	if (width <= 0 || height <= 0 ||
+			(context->surface.width == width && context->surface.height == height)) return false;
+	context->surface = (BmsxVideoSurface){
+		.width = width, .height = height, .bits_per_pixel = 32, .stride = width * 4,
+	};
+	return true;
 }
 
-void bmsx_video_context_present_software(void) {
+void bmsx_video_context_draw_software(const void* data, int width, int height, int pitch,
+		int x, int y, int destination_width, int destination_height) {
 	BmsxVideoContext* context = &g_video_context;
-	if (context->kind != BMSX_VIDEO_CONTEXT_SDL_SOFTWARE) {
-		return;
+	if (width != context->texture_width || height != context->texture_height) {
+		if (context->texture) SDL_DestroyTexture(context->texture);
+		context->texture = SDL_CreateTexture(context->renderer, SDL_PIXELFORMAT_XRGB8888,
+				SDL_TEXTUREACCESS_STREAMING, width, height);
+		if (!context->texture) host_fatal("SDL_CreateTexture failed: %s", SDL_GetError());
+		context->texture_width = width;
+		context->texture_height = height;
 	}
-	SDL_UpdateTexture(context->texture, NULL, context->surface.pixels, context->surface.stride);
+	const SDL_Rect destination = {x, y, destination_width, destination_height};
+	SDL_UpdateTexture(context->texture, NULL, data, pitch);
 	SDL_RenderClear(context->renderer);
-	SDL_RenderCopy(context->renderer, context->texture, NULL, NULL);
-	SDL_RenderPresent(context->renderer);
+	SDL_RenderCopy(context->renderer, context->texture, NULL, &destination);
+}
+
+void bmsx_video_context_draw_message(const uint8_t* rgba, int width, int height, int stride,
+		int x, int y, bool dirty) {
+	BmsxVideoContext* context = &g_video_context;
+	if (dirty) {
+		if (context->message) SDL_DestroyTexture(context->message);
+		context->message = SDL_CreateTexture(context->renderer, SDL_PIXELFORMAT_RGBA32,
+				SDL_TEXTUREACCESS_STATIC, width, height);
+		if (!context->message) host_fatal("SDL_CreateTexture failed: %s", SDL_GetError());
+		SDL_UpdateTexture(context->message, NULL, rgba, stride);
+		SDL_SetTextureBlendMode(context->message, SDL_BLENDMODE_BLEND);
+	}
+	const SDL_Rect destination = {x, y, width, height};
+	SDL_RenderCopy(context->renderer, context->message, NULL, &destination);
+}
+
+void bmsx_video_context_read_software(uint8_t* rgba) {
+	BmsxVideoContext* context = &g_video_context;
+	if (SDL_RenderReadPixels(context->renderer, NULL, SDL_PIXELFORMAT_RGBA32,
+			rgba, context->surface.stride) != 0) {
+		host_fatal("SDL_RenderReadPixels failed: %s", SDL_GetError());
+	}
 }
 
 bool bmsx_video_context_window_point_to_surface(
@@ -540,22 +526,6 @@ bool bmsx_video_context_window_point_to_surface(
 		int* surface_x,
 		int* surface_y) {
 	BmsxVideoContext* context = &g_video_context;
-	if (context->kind == BMSX_VIDEO_CONTEXT_SDL_SOFTWARE) {
-		SDL_Rect viewport;
-		SDL_RenderGetViewport(context->renderer, &viewport);
-		if (viewport.w <= 0 || viewport.h <= 0) {
-			return false;
-		}
-		*surface_x = map_window_axis_to_surface(
-				window_x - viewport.x,
-				viewport.w,
-				context->surface.width);
-		*surface_y = map_window_axis_to_surface(
-				window_y - viewport.y,
-				viewport.h,
-				context->surface.height);
-		return true;
-	}
 	int window_width = 0;
 	int window_height = 0;
 	SDL_GetWindowSize(context->window, &window_width, &window_height);

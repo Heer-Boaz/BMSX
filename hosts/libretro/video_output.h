@@ -5,6 +5,22 @@
 
 namespace bmsx {
 
+inline constexpr char PICTURE_OPTION[] = "bmsx_picture";
+struct PictureMode {
+	retro_core_option_value option;
+	f32 visibleFraction;
+};
+inline constexpr PictureMode PICTURE_MODES[] = {
+	{{"fit", "FIT"}, 1.0f},
+	{{"overscan_2_5", "OVERSCAN 2.5%"}, 0.95f},
+	{{"overscan_5", "OVERSCAN 5%"}, 0.90f},
+};
+
+struct PresentationRaster {
+	i32 width, height;
+	i32 insetX, insetY;
+};
+
 enum class LibretroAvInfoNotification : u8 {
 	None,
 	Geometry,
@@ -15,11 +31,16 @@ class LibretroVideoOutput final : public VideoOutput {
 public:
 	LibretroVideoOutput();
 	void setEnvironment(retro_environment_t callback) { m_environment = callback; }
-	void resetAvInfo();
+	void resetAvInfo(i32 picture);
 	void clearFrontendAvInfo() { m_frontendAvInfoValid = false; }
 	void getSystemAvInfo(retro_system_av_info& info);
 	const retro_system_av_info& avInfo() const { return m_avInfo; }
 	void setFrameRate(i64 ufpsScaled);
+	void setDisplayAspect(f32 aspect);
+	i32 picture() const { return m_picture; }
+	void setPicture(i32 index);
+	void selectPicture(i32 index);
+	const PresentationRaster& raster() const { return m_raster; }
 	// Init/reset/restore can stage parameters outside retro_run. Only the
 	// presentation path publishes in-envelope geometry before acquiring its FBO.
 	void stageScanoutSize(i32 width, i32 height, bool crt);
@@ -33,6 +54,11 @@ private:
 	void stageDisplaySize(i32 width, i32 height, i32 viewportWidth, i32 viewportHeight);
 	LibretroAvInfoNotification pendingAvInfoNotification() const;
 	retro_environment_t m_environment = nullptr;
+	i32 m_picture = 0;
+	f32 m_displayAspect;
+	PresentationRaster m_raster{};
+	i32 m_viewportWidth = 0;
+	i32 m_viewportHeight = 0;
 	retro_system_av_info m_avInfo{};
 	retro_system_av_info m_frontendAvInfo{};
 	bool m_frontendAvInfoValid = false;

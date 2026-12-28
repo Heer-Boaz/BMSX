@@ -10,7 +10,7 @@ import { BrowserOnscreenGamepad } from './onscreen_gamepad';
 import { BrowserOnscreenGamepadView } from './onscreen_gamepad_view';
 import { BrowserHostClock } from './timing';
 import { BrowserFrameLoop } from './frame_loop';
-import { BrowserVideoOutput } from './video_output';
+import { BrowserVideoOutput, PICTURE_MODES } from './video_output';
 import { createAudioContext, resumeAudio, type BootAudioState } from './boot_audio';
 import { createBrowserBackend } from './backend';
 import type { HostAudioSink } from '../common/audio_output';
@@ -78,13 +78,13 @@ export async function prepareBrowserStartup(debug: boolean): Promise<BrowserStar
 			setIndex: index => onscreenGamepad.setDirectionalMode(index === 0 ? 'dpad' : 'stick'),
 		});
 	}
-	const videoOutput = new BrowserVideoOutput(gamescreen, controlView, 'fit');
+	const videoOutput = new BrowserVideoOutput(gamescreen, controlView);
 	videoOutput.refreshLayout();
 	const display: HostMenuValueOption[] = [{
 		kind: 'value', label: 'PICTURE',
-		values: [{ label: 'FIT' }, { label: 'OVERSCAN 5%' }],
-		getIndex: () => videoOutput.screenFit === 'fit' ? 0 : 1,
-		setIndex: index => videoOutput.setScreenFit(index === 0 ? 'fit' : 'overscan'),
+		values: PICTURE_MODES,
+		getIndex: () => videoOutput.picture,
+		setIndex: index => videoOutput.setPicture(index),
 	}];
 	const frames = new BrowserFrameLoop(videoOutput);
 	const inputHub = new BrowserInputHub(

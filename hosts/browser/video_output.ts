@@ -2,14 +2,18 @@ import type { VideoOutput, VideoOutputBounds } from 'bmsx-machine/render/video_o
 import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { GX_GPU_DISPLAY_ASPECT_HEIGHT, GX_GPU_DISPLAY_ASPECT_WIDTH } from 'bmsx-spec/bmsx/model';
 import type { BrowserOnscreenGamepadView } from './onscreen_gamepad_view';
-import { CONTROL_GAP, WIDE_PORTRAIT_WIDTH } from './onscreen_gamepad_layout';
+import { CONTROL_GAP } from './onscreen_gamepad_layout';
 import { WorkspaceDisplay } from '../common/workspace_display';
 import type { PointerCursor } from '../common/input/pointer_event';
 import { DisplayGeometry } from '../common/display_geometry';
 
-export type BrowserScreenFit = 'fit' | 'overscan';
-// An explicit presentation policy, not a claim that carts author safe borders.
-const OVERSCAN_VISIBLE_FRACTION = 0.9;
+// Only the limiting axis loses the full inset on each side.
+export const PICTURE_MODES = [
+	{ label: 'FIT', visibleFraction: 1 },
+	{ label: 'OVERSCAN 2.5%', visibleFraction: 0.95 },
+	{ label: 'OVERSCAN 5%', visibleFraction: 0.9 },
+] as const;
+const DISPLAY_ASPECT = GX_GPU_DISPLAY_ASPECT_WIDTH / GX_GPU_DISPLAY_ASPECT_HEIGHT;
 
 /** Visible player bounds, canvas fitting and independent control-overlay layout. */
 export class BrowserVideoOutput implements VideoOutput {
@@ -27,15 +31,12 @@ export class BrowserVideoOutput implements VideoOutput {
 	private fittingPending = true;
 	private readonly availableBounds = create_rect_bounds();
 	private portrait = false;
-	private phone = false;
-	private selectedScreenFit: BrowserScreenFit;
+	private selectedPicture = 0;
 
 	public constructor(
 		private readonly canvas: HTMLCanvasElement,
 		private readonly controlView: BrowserOnscreenGamepadView | null,
-		screenFit: BrowserScreenFit,
 	) {
-		this.selectedScreenFit = screenFit;
 		this.geometry.update(0, 0, 0, 0, canvas.width, canvas.height, canvas.width, canvas.height);
 		this.visibleViewportBounds = { left: 0, top: 0, right: canvas.width, bottom: canvas.height };
 		this.playerSurface = canvas.ownerDocument.getElementById('player-surface');
@@ -69,7 +70,7 @@ export class BrowserVideoOutput implements VideoOutput {
 		this.visibleViewportBounds.right *= widthScale;
 		this.visibleViewportBounds.top *= heightScale;
 		this.visibleViewportBounds.bottom *= heightScale;
-		if (width !== this.geometry.targetWidth || height !== this.geometry.targetHeight) this.fittingPending = true;
+		if (this.workspace.active && (width !== this.geometry.targetWidth || height !== this.geometry.targetHeight)) this.fittingPending = true;
 		const bounds = this.geometry.bounds;
 		this.geometry.update(bounds.left, bounds.top, bounds.width, bounds.height, width, height, viewportWidth, viewportHeight);
 	}
@@ -84,11 +85,10 @@ export class BrowserVideoOutput implements VideoOutput {
 		this.canvas.style.cursor = cursor;
 	}
 
-	public get screenFit(): BrowserScreenFit { return this.selectedScreenFit; }
+	public get picture(): number { return this.selectedPicture; }
 
-	public setScreenFit(mode: BrowserScreenFit): void {
-		if (mode === this.selectedScreenFit) return;
-		this.selectedScreenFit = mode;
+	public setPicture(index: number): void {
+		this.selectedPicture = index;
 		this.fitDisplay();
 	}
 
@@ -143,15 +143,13 @@ export class BrowserVideoOutput implements VideoOutput {
 		if (this.controlView) {
 			const controlWidth = Math.max(0, fullWidth - insetLeft - insetRight);
 			const controlHeight = Math.max(0, fullHeight - insetTop - insetBottom);
-			this.phone = Math.min(fullWidth, fullHeight) < WIDE_PORTRAIT_WIDTH;
 			const deckHeight = this.controlView.measurePortraitDeckHeight(controlWidth, controlHeight);
 			const portrait = deckHeight !== 0;
 			// A width-derived video slot keeps control placement independent of
 			// scanout resolution, DPR, overscan and visual-only viewport changes.
 			// Portrait has vertical room: reserve the tallest permitted width
 			// even in Fit, instead of needlessly cropping top/bottom game text.
-			const slotHeight = Math.min(controlWidth * GX_GPU_DISPLAY_ASPECT_HEIGHT
-				/ (GX_GPU_DISPLAY_ASPECT_WIDTH * OVERSCAN_VISIBLE_FRACTION),
+			const slotHeight = Math.min(controlWidth / (DISPLAY_ASPECT * PICTURE_MODES[PICTURE_MODES.length - 1].visibleFraction),
 				controlHeight - deckHeight - CONTROL_GAP);
 			this.controlView.layout(controlLeft, controlTop,
 				controlWidth, controlHeight, portrait ? controlTop + slotHeight + CONTROL_GAP : undefined);
@@ -172,29 +170,17 @@ export class BrowserVideoOutput implements VideoOutput {
 		const { left, top, right, bottom } = this.availableBounds;
 		const width = right - left, height = bottom - top;
 		const workspace = this.workspace.active;
-		// The workspace maps raster pixels to device pixels; the game frame fits
-		// its scanout size, whatever raster the presentation target holds.
+		// Fit the 4:3 picture, not the CRT raster. Only the workspace maps
+		// raster pixels to device pixels.
 		const geometry = this.geometry;
-		const renderWidth = workspace ? geometry.targetWidth : geometry.viewportWidth;
-		const renderHeight = workspace ? geometry.targetHeight : geometry.viewportHeight;
-		const presentationHeight = workspace ? renderHeight : renderWidth * GX_GPU_DISPLAY_ASPECT_HEIGHT / GX_GPU_DISPLAY_ASPECT_WIDTH;
-		const overscan = !workspace && this.selectedScreenFit === 'overscan';
-		const visibleFraction = overscan ? OVERSCAN_VISIBLE_FRACTION : 1;
-		const dpr = window.devicePixelRatio;
-		let scale: number;
-		if (workspace) {
-			scale = 1 / this.workspace.devicePixelRatio;
-		} else {
-			scale = Math.min(width / renderWidth, height / presentationHeight) / visibleFraction;
-			// A single CSS pixel lost on rotation can otherwise cost a phone
-			// half a framebuffer of physical pixels.
-			if (!this.phone) scale = Math.trunc(scale * dpr * 2) / (dpr * 2);
-		}
-		const displayWidth = renderWidth * scale;
-		const displayHeight = presentationHeight * scale;
+		const { visibleFraction } = PICTURE_MODES[this.selectedPicture];
+		const overscan = !workspace && visibleFraction < 1;
+		const displayWidth = workspace ? geometry.targetWidth / this.workspace.devicePixelRatio
+			: Math.min(width, height * DISPLAY_ASPECT) / visibleFraction;
+		const displayHeight = workspace ? geometry.targetHeight / this.workspace.devicePixelRatio : displayWidth / DISPLAY_ASPECT;
 		const displayLeft = left + (width - displayWidth) / 2;
-		const displayTop = !this.portrait ? top + (height - displayHeight) / 2
-			: top + (overscan ? Math.min(0, (height - displayHeight) / 2) : 0);
+		const offsetY = (height - displayHeight) / 2;
+		const displayTop = top + (this.portrait ? Math.min(0, offsetY) : offsetY);
 		this.canvas.style.width = `${displayWidth}px`;
 		this.canvas.style.height = `${displayHeight}px`;
 		this.canvas.style.left = `${displayLeft}px`;
@@ -218,7 +204,7 @@ export class BrowserVideoOutput implements VideoOutput {
 		// Publish browser-arranged geometry, not the unquantized CSS request. Input
 		// and native text positioning never measure the DOM independently.
 		const bounds = this.canvas.getBoundingClientRect();
-		this.geometry.update(bounds.left, bounds.top, bounds.width, bounds.height, renderWidth, renderHeight, viewportWidth, viewportHeight);
+		geometry.update(bounds.left, bounds.top, bounds.width, bounds.height, geometry.targetWidth, geometry.targetHeight, viewportWidth, viewportHeight);
 	}
 
 	public dispose(): void {

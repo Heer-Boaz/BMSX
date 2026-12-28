@@ -156,6 +156,27 @@ void checkSealedScanout(Runtime& runtime, VideoPresenter& presenter) {
 int main(int argc, char** argv) {
 	try {
 		require(argc == 3 || argc == 4, "Usage: bmsx_host_rewind_conformance_runner SYSTEM_DIRECTORY CART_ROM [OUTPUT_DIRECTORY]");
+		{
+			LibretroInput input(supervisorRequest);
+			input.setInputPollCallback(poll);
+			input.setInputStateCallback(inputState);
+			LibretroVideoOutput video;
+			video.resetAvInfo(1);
+			video.stageScanoutSize(320, 240, true);
+			pointerPressed = true;
+			pointerX = -32767; pointerY = 32767;
+			input.poll(video.visibleViewportBounds, 0);
+			i32 x, y;
+			require(input.pointerPosition(x, y) && x == 8 && y == 233,
+				"the frontend pointer covers the visible scanout, not the doubled CRT target");
+			video.setDisplayAspect(16.0f / 9.0f);
+			pointerX = 32767; pointerY = -32767;
+			input.poll(video.visibleViewportBounds, 0);
+			require(input.pointerPosition(x, y) && x == 319 && y == 6,
+				"the pointer reaches both horizontal edges on a wide display");
+			pointerPressed = false;
+			pointerX = pointerY = 0;
+		}
 		LibretroInput input(supervisorRequest);
 		input.setInputPollCallback(poll);
 		input.setInputStateCallback(inputState);
@@ -186,7 +207,7 @@ int main(int argc, char** argv) {
 		OnScreenKeyboard keyboard(input, NATIVE_KEYBOARD_PAGES);
 		HostOnScreenKeyboard keyboardView(keyboard);
 		HostKeyboardInteraction keyboardInteraction(keyboard, keyboardView);
-		HostOverlayMenu menu(input, keyboardInteraction);
+		HostOverlayMenu menu(input, keyboardInteraction, video);
 		LibretroAudioOutput audio;
 		f64 totalTime = 0;
 		size_t audioFrames = 0;
@@ -196,7 +217,7 @@ int main(int argc, char** argv) {
 			const f64 delta = runtime.timing.frameDurationMs / 1000.0;
 			input.setFrameDurationMs(runtime.timing.frameDurationMs);
 			totalTime += delta;
-			input.poll(static_cast<i32>(presenter.viewportSize.x), static_cast<i32>(presenter.viewportSize.y), totalTime * 1000.0);
+			input.poll(video.visibleViewportBounds, totalTime * 1000.0);
 			mouseDeltaX = 0;
 			runLibretroFrame(runtime, input, menu, rewind, presentation, presenter, delta);
 			if (rewind.seeking() && !rewind.playing()) require(presenter.gameFrameSequence() == publishedSequence, "seek reconstruction must retain the published game image");
