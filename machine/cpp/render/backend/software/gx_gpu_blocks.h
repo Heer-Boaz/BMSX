@@ -57,7 +57,11 @@ struct GxGpuBlockBuffer {
 	u32 color = 0;
 	u16 mask = 0;
 
+#if defined(BMSX_PLATFORM_SNESMINI)
+	void flush(GxGpuSoftwareState& software) __asm__("bmsx_gx_flush_blocks");
+#else
 	void flush(GxGpuSoftwareState& software);
+#endif
 	GxGpuRenderBlock* reserve(GxGpuSoftwareState& software, u32 size) {
 		if (count + size > GX_GPU_BLOCK_BATCH) flush(software);
 		auto* first = data.data() + count;

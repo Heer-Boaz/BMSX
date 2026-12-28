@@ -12,6 +12,18 @@ namespace bmsx {
 
 #if defined(BMSX_PLATFORM_SNESMINI)
 static_assert(offsetof(GxGpuRenderBlock, samples) == 0 && offsetof(GxGpuRenderBlock, addresses) == 0);
+static_assert(offsetof(GxGpuRenderBlock, colors) == 32 && offsetof(GxGpuRenderBlock, drawMask) == 56
+	&& offsetof(GxGpuRenderBlock, target) == 60);
+static_assert(GX_GPU_BLOCK_BATCH == 64 && offsetof(GxGpuBlockBuffer, data) == 0
+	&& offsetof(GxGpuBlockBuffer, count) == 8196);
+static_assert(GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS == 12 && GX_GPU_VRAM_X_ADDRESS_PERIOD == 1024);
+static_assert(sizeof(GxGpuTriangleSpan) == 6 && offsetof(GxGpuTriangleSpan, left) == 0
+	&& offsetof(GxGpuTriangleSpan, right) == 2 && offsetof(GxGpuTriangleSpan, y) == 4);
+static_assert(offsetof(GxGpuTriangleSpans, edges) == 0 && offsetof(GxGpuTriangleSpans, uvrg) == 3072
+	&& offsetof(GxGpuTriangleSpans, blue) == 11264 && offsetof(GxGpuTriangleSpans, dx) == 13312
+	&& offsetof(GxGpuTriangleSpans, blueDx) == 13328 && offsetof(GxGpuTriangleSpans, count) == 13336);
+extern "C" void bmsx_gx_setup_indexed(GxGpuSoftwareState&, GxGpuBlockBuffer&, const GxGpuTriangleSpans&, u32, uint32x4_t);
+extern "C" void bmsx_gx_setup_direct(GxGpuSoftwareState&, GxGpuBlockBuffer&, const GxGpuTriangleSpans&, u32, uint32x4_t);
 extern "C" void bmsx_gx_texture4(GxGpuRenderBlock*, u32, const u8*, const u16*);
 extern "C" void bmsx_gx_texture8(GxGpuRenderBlock*, u32, const u8*, const u16*);
 extern "C" void bmsx_gx_sprite8(GxGpuRenderBlock*, u32, const u16*, const u8*);
@@ -43,6 +55,18 @@ using namespace gx_gpu_block_detail;
 #endif
 
 void noStage(GxGpuSoftwareState&) {}
+
+#if defined(BMSX_PLATFORM_SNESMINI)
+// Pass only the selected texture's address registers, not the cache layout.
+// Both kernels produce the same color and coverage planes as the other hosts.
+template<bool Swizzled>
+void setupGouraudTextureBlocks(GxGpuSoftwareState& software) {
+	const auto& cache = software.textureCache;
+	const uint32x4_t texture{cache.directX, cache.directStride, cache.andX, cache.andY};
+	constexpr auto setup = Swizzled ? bmsx_gx_setup_indexed : bmsx_gx_setup_direct;
+	setup(software, software.blocks, software.triangle, software.vramWordMask, texture);
+}
+#endif
 
 // gpu_neon's flat direct setup starts at the first covered word. As in
 // DuckStation, fold the E6 test into the store instead of staging a row
@@ -407,6 +431,9 @@ constexpr auto blockHandler() {
 	} else {
 		constexpr bool swizzle = textured && mode < GX_GPU_TEXTURE_MODE_DIRECT16;
 		if constexpr (textured) output.texture = swizzle ? textureIndexedBlocks<mode> : textureDirectBlocks;
+#if defined(BMSX_PLATFORM_SNESMINI)
+		if constexpr (textured && shaded) return GxGpuTriangleHandler{setupGouraudTextureBlocks<swizzle>, output};
+#endif
 		return GxGpuTriangleHandler{
 			setupTriangleBlocks<textured, shaded, dither, swizzle, direct, direct && check>,
 			output,
