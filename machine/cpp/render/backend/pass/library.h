@@ -59,8 +59,6 @@ struct CRTPipelineOptions {
 struct PresentPipelineState {
 	i32 width = 0;
 	i32 height = 0;
-	i32 srcWidth = 0;
-	i32 srcHeight = 0;
 	TextureHandle colorTex = nullptr;
 };
 

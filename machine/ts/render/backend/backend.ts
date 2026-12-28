@@ -330,8 +330,6 @@ export interface DeviceQuantizePipelineState {
 export type PresentPipelineState = {
 	width: number;
 	height: number;
-	srcWidth: number;
-	srcHeight: number;
 	colorTex: TextureHandle;
 	targetColorTex?: TextureHandle;
 };

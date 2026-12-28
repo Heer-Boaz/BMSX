@@ -38,8 +38,6 @@ export function writePresentationHistoryPassState(ctx: RenderGraphPassContext, s
 	const presenter = ctx.presenter;
 	state.width = presenter.offscreenCanvasSize.x;
 	state.height = presenter.offscreenCanvasSize.y;
-	state.srcWidth = presenter.offscreenCanvasSize.x;
-	state.srcHeight = presenter.offscreenCanvasSize.y;
 	state.colorTex = currentFrameSourceTexture(ctx, presenter);
 }
 
@@ -47,8 +45,6 @@ export function createPresentPassState(): PresentPipelineState {
 	return {
 		width: 0,
 		height: 0,
-		srcWidth: 0,
-		srcHeight: 0,
 		colorTex: null,
 	};
 }
@@ -57,8 +53,6 @@ export function writePresentPassState(ctx: RenderGraphPassContext, state: Presen
 	const presenter = ctx.presenter;
 	state.width = presenter.canvasSize.x;
 	state.height = presenter.canvasSize.y;
-	state.srcWidth = presenter.offscreenCanvasSize.x;
-	state.srcHeight = presenter.offscreenCanvasSize.y;
 	state.colorTex = presentedHistoryTexture(ctx);
 }
 

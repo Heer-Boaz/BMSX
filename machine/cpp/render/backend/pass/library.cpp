@@ -46,8 +46,6 @@ void writeAutoPresentPipelineState(
 	PresentPipelineState& presentState = state.present;
 	presentState.width = static_cast<i32>(presenter->canvasSize.x);
 	presentState.height = static_cast<i32>(presenter->canvasSize.y);
-	presentState.srcWidth = static_cast<i32>(presenter->offscreenCanvasSize.x);
-	presentState.srcHeight = static_cast<i32>(presenter->offscreenCanvasSize.y);
 	presentState.colorTex = presentedHistoryTexture(ctx);
 }
 
@@ -60,8 +58,6 @@ void writePresentationHistoryPipelineState(
 	PresentPipelineState& presentState = state.present;
 	presentState.width = static_cast<i32>(presenter->offscreenCanvasSize.x);
 	presentState.height = static_cast<i32>(presenter->offscreenCanvasSize.y);
-	presentState.srcWidth = static_cast<i32>(presenter->offscreenCanvasSize.x);
-	presentState.srcHeight = static_cast<i32>(presenter->offscreenCanvasSize.y);
 	presentState.colorTex = currentFrameSourceTexture(ctx);
 }
 
