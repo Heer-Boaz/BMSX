@@ -1,10 +1,8 @@
-// Actual C++ PCRTC traversal + scanout pixel + blend owners cross-check.
-#include "render/backend/software/gx_gpu_scanout.cpp"
-#include "render/backend/software/gx_gpu_state.h"
+#include "gfx_pcrtc_pixel.h"
 #include <iostream>
 using namespace bmsx;
 static u32 word(u32 a){const u32 i=a>>1;return ((a&1u?0xa5a5u:0x5a5au)^(i&0xffffu)^(i>>16))&0xffffu;}
-int main(){GxGpuSoftwareState software(2u<<20,0);for(u32 i=0;i<software.vram.size();i++)software.vram[i]=word(i);unsigned count;std::cin>>count;
+int main(){GxGpuSoftwareState software(2u<<20);for(u32 i=0;i<software.vram.size();i++)software.vram[i]=word(i);unsigned count;std::cin>>count;
  for(unsigned n=0;n<count;n++){
   u32 tag,pm,bg,sm1,sm2,field,running,ox,sy,f1,d1l,d1h,f2,d2l,d2h,expected_mask,ex1,ey1,ex2,ey2,expected;
   std::cin>>std::hex>>tag>>pm>>bg>>sm1>>sm2>>field>>running>>ox>>sy>>f1>>d1l>>d1h>>f2>>d2l>>d2h>>expected_mask>>ex1>>ey1>>ex2>>ey2>>expected;
@@ -21,11 +19,7 @@ int main(){GxGpuSoftwareState software(2u<<20,0);for(u32 i=0;i<software.vram.siz
    }
   }
   if(mask!=expected_mask||((mask&1u)&&(out[0]!=ex1||out[1]!=ey1))||((mask&2u)&&(out[2]!=ex2||out[3]!=ey2))){std::cerr<<"coordinate mismatch "<<std::dec<<n<<'\n';return 1;}
-  const u32 c1=mask&1u?circuitPixel(software,out[0],out[1]):0u,c2=mask&2u?circuitPixel(software,out[2],out[3]):0u;
-  const bool a=pm&64u,slbg=pm&128u,m=pm&32u;u32 result=outputArgb(bg&0xffffffu);
-  if((pm&2u)&&(mask&2u)){if(!slbg)result=(result&0xff000000u)|(outputArgb(c2)&0xffffffu);if(a)result=(result&0xffffffu)|(c2&0xff000000u);}
-  if((pm&1u)&&(mask&1u)){const u32 alpha=m?(pm>>8)&255u:std::min((c1>>24)*2u,255u);result=blendOutputArgb(result,c1,alpha,a?(result&0xff000000u):(c1&0xff000000u));}
-  if(outputArgb(result)!=expected){std::cerr<<"pixel mismatch "<<std::dec<<n<<'\n';return 1;}
+  if(scanPixel(software,pm,bg,mask,out[0],out[1],out[2],out[3])!=expected){std::cerr<<"pixel mismatch "<<std::dec<<n<<'\n';return 1;}
  }
  std::cout<<"PASS "<<std::dec<<count<<" coordinate/fetch/composition samples vs actual TS/C++ scanout owners\n";
 }

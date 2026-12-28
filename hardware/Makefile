@@ -354,6 +354,10 @@ $(REPORTS)/gfx-memory-scheduler.txt: build/tests/gfx_memory_scheduler.vvp
 	$(VVP) $< > $@ || { cat $@; exit 1; }
 check-gfx: $(REPORTS)/gfx-memory-scheduler.txt check-gfx-pcrtc-pipeline check-gfx-pcrtc-compositor check-gfx-pcrtc-window check-gfx-pcrtc-join check-gfx-pcrtc-coordinate-join check-gfx-pcrtc-beam-phase check-gfx-scanout-cdc check-gfx-pcrtc-visibility check-gfx-video-launch
 
+PCRTC_SCANOUT_CPP = ../machine/cpp/machine/devices/gx/gpu_pcrtc.cpp \
+	../machine/cpp/render/backend/software/gx_gpu_scanout.cpp \
+	../machine/cpp/render/backend/software/gx_gpu_scanout_palette.cpp
+
 build/tests/gfx_pcrtc_sample_vectors.cjs $(REPORTS)/gfx-pcrtc-sample-inputs.json &: tests/gfx_pcrtc_sample_vectors.ts
 	@mkdir -p build/tests $(REPORTS)
 	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/gfx_pcrtc_sample_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-sample-inputs.json
@@ -361,7 +365,7 @@ build/tests/gfx_pcrtc_sample_vectors.cjs $(REPORTS)/gfx-pcrtc-sample-inputs.json
 -include build/tests/gfx_pcrtc_sample_ts.d
 build/tests/gfx-pcrtc-sample-vectors.txt: build/tests/gfx_pcrtc_sample_vectors.cjs
 	$(NODE) $< > $@
-build/tests/gfx_pcrtc_sample_cpp: tests/gfx_pcrtc_sample_vectors.cpp ../machine/cpp/render/backend/software/gx_gpu_scanout_palette.cpp
+build/tests/gfx_pcrtc_sample_cpp: tests/gfx_pcrtc_sample_vectors.cpp $(PCRTC_SCANOUT_CPP)
 	@mkdir -p $(@D)
 	$(CXX) -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp -MM -MT $@ $(filter %.cpp,$^) > build/tests/gfx_pcrtc_sample_cpp.d
 	$(CXX) -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp $(filter %.cpp,$^) -Wl,--gc-sections -o $@
@@ -393,7 +397,7 @@ build/tests/gfx_pcrtc_compositor_vectors.cjs $(REPORTS)/gfx-pcrtc-compositor-inp
 -include build/tests/gfx_pcrtc_compositor_ts.d
 build/tests/gfx-pcrtc-compositor-vectors.txt: build/tests/gfx_pcrtc_compositor_vectors.cjs
 	$(NODE) $< > $@
-build/tests/gfx_pcrtc_compositor_cpp: tests/gfx_pcrtc_compositor_vectors.cpp ../machine/cpp/render/backend/software/gx_gpu_scanout_palette.cpp
+build/tests/gfx_pcrtc_compositor_cpp: tests/gfx_pcrtc_compositor_vectors.cpp $(PCRTC_SCANOUT_CPP)
 	@mkdir -p $(@D)
 	$(CXX) -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp -MM -MT $@ $(filter %.cpp,$^) > build/tests/gfx_pcrtc_compositor_cpp.d
 	$(CXX) -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp $(filter %.cpp,$^) -Wl,--gc-sections -o $@
@@ -422,7 +426,7 @@ build/tests/gfx-pcrtc-join-vectors.txt: build/tests/gfx_pcrtc_join_vectors.cjs b
 	$(NODE) $< > $@
 build/tests/gfx-pcrtc-join-saturate.txt: build/tests/gfx_pcrtc_join_vectors.cjs build/tests/gfx-pcrtc-sample-vectors.txt
 	$(NODE) $< --saturate > $@
-build/tests/gfx_pcrtc_join_cpp: tests/gfx_pcrtc_join_vectors.cpp ../machine/cpp/render/backend/software/gx_gpu_scanout_palette.cpp
+build/tests/gfx_pcrtc_join_cpp: tests/gfx_pcrtc_join_vectors.cpp $(PCRTC_SCANOUT_CPP)
 	@mkdir -p $(@D)
 	$(CXX) -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp -MM -MT $@ $(filter %.cpp,$^) > build/tests/gfx_pcrtc_join_cpp.d
 	$(CXX) -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp $(filter %.cpp,$^) -Wl,--gc-sections -o $@
@@ -488,7 +492,7 @@ build/tests/gfx-pcrtc-coordinate-join-vectors.txt: build/tests/gfx_pcrtc_coordin
 	$(NODE) $< > $@
 build/tests/gfx-pcrtc-coordinate-join-saturate.txt: build/tests/gfx_pcrtc_coordinate_join_vectors.cjs build/tests/gfx-pcrtc-window-vectors.txt
 	$(NODE) $< --saturate > $@
-build/tests/gfx_pcrtc_coordinate_join_cpp: tests/gfx_pcrtc_coordinate_join_vectors.cpp ../machine/cpp/render/backend/software/gx_gpu_scanout_palette.cpp ../machine/cpp/machine/devices/gx/gpu_pcrtc.cpp
+build/tests/gfx_pcrtc_coordinate_join_cpp: tests/gfx_pcrtc_coordinate_join_vectors.cpp $(PCRTC_SCANOUT_CPP)
 	@mkdir -p $(@D)
 	$(CXX) -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp -MM -MT $@ $(filter %.cpp,$^) > build/tests/gfx_pcrtc_coordinate_join_cpp.d
 	$(CXX) -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp $(filter %.cpp,$^) -Wl,--gc-sections -o $@

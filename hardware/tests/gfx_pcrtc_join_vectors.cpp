@@ -1,19 +1,13 @@
-// Replays both source reads through actual C++ scanout owners, then uses the
-// actual C++ blend owner. Input/output words are console RGBA representation.
-#include "render/backend/software/gx_gpu_scanout.cpp"
-#include "render/backend/software/gx_gpu_state.h"
+#include "gfx_pcrtc_pixel.h"
 #include <iostream>
 using namespace bmsx;
 static u32 word(u32 a){u32 i=a>>1;return ((a&1?0xa5a5u:0x5a5au)^(i&0xffffu)^(i>>16))&0xffffu;}
-int main(){GxGpuSoftwareState s(2u<<20,0);for(u32 i=0;i<s.vram.size();i++)s.vram[i]=word(i);unsigned count;std::cin>>count;
+int main(){GxGpuSoftwareState s(2u<<20);for(u32 i=0;i<s.vram.size();i++)s.vram[i]=word(i);unsigned count;std::cin>>count;
  for(unsigned n=0;n<count;n++){
   u32 tag,pm,bg,in1,in2,x1,y1,c1,x2,y2,c2,expected;
   std::cin>>std::hex>>tag>>pm>>bg>>in1>>in2>>x1>>y1>>c1>>x2>>y2>>c2>>expected;
-  if(circuitPixel(s,x1,y1)!=c1||circuitPixel(s,x2,y2)!=c2){std::cerr<<"source mismatch "<<std::dec<<n<<'\n';return 1;}
-  const bool a=pm&64u,slbg=pm&128u,m=pm&32u;u32 out=outputArgb(bg&0xffffffu);
-  if((pm&2u)&&in2){if(!slbg)out=(out&0xff000000u)|(outputArgb(c2)&0xffffffu);if(a)out=(out&0xffffffu)|(c2&0xff000000u);}
-  if((pm&1u)&&in1){const u32 alpha=m?(pm>>8)&255u:std::min((c1>>24)*2u,255u);out=blendOutputArgb(out,c1,alpha,a?(out&0xff000000u):(c1&0xff000000u));}
-  if(outputArgb(out)!=expected){std::cerr<<"composite mismatch "<<std::dec<<n<<'\n';return 1;}
+  if(scanPixel(s,0xff21u,0,1,x1,y1,0,0)!=c1||scanPixel(s,0x42u,0,2,0,0,x2,y2)!=c2){std::cerr<<"source mismatch "<<std::dec<<n<<'\n';return 1;}
+  if(scanPixel(s,pm,bg,in1|(in2<<1),x1,y1,x2,y2)!=expected){std::cerr<<"composite mismatch "<<std::dec<<n<<'\n';return 1;}
  }
  std::cout<<"PASS "<<std::dec<<count<<" joined scanout/compositor samples vs actual TS/C++ owners\n";
 }
