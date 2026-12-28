@@ -11,7 +11,8 @@
 // framebuffer is not scanned while the scanout is open, so its 1280x720 costs
 // no memory bandwidth. Layer 0 is the only layer this firmware composes.
 
-enum { SNESMINI_SCANOUT_BUFFERS = 2 };
+// The HDMI panel clock is fixed at 720p60, independent of the cart's PCRTC.
+enum { SNESMINI_SCANOUT_BUFFERS = 2, SNESMINI_VBLANK_PERIOD_NS = 16666667 };
 
 typedef struct SnesminiScanoutWindow {
 	int x;
@@ -32,6 +33,8 @@ typedef struct SnesminiScanoutStatistics {
 void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, void* images[SNESMINI_SCANOUT_BUFFERS]);
 // Stops presenting, shows the console framebuffer again and frees every buffer.
 void snesmini_scanout_close(SnesminiScanoutStatistics* statistics);
+// CLOCK_MONOTONIC at the last completed flip, or zero before the first.
+uint64_t snesmini_scanout_vblank_ns(void);
 // Do not write to the previous front page until the new one has latched.
 void snesmini_scanout_wait_flip(void);
 // Fences the GL commands issued so far and hands the buffer to the display.

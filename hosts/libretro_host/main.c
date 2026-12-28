@@ -583,6 +583,12 @@ int main(int argc, char** argv) {
 				now_ns,
 				!unpaced_timeline,
 				session.frame_period_ns);
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+		if (!unpaced_timeline) {
+			bmsx_frame_pacer_lock_vblank(&frame_pacer,
+					snesmini_scanout_vblank_ns(), SNESMINI_VBLANK_PERIOD_NS);
+		}
+#endif
 	}
 	const uint64_t guest_ticks_completed = input_timeline_elapsed_frames();
 	const bool workload_complete = !session.single_guest_tick || guest_ticks_completed == guest_tick_limit;

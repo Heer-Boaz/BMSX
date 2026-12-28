@@ -89,6 +89,7 @@ typedef struct Scanout {
 	unsigned layer[LAYER_INFO_WORDS];
 	// One flip in flight: Mali completes the page, then disp2 latches it.
 	atomic_bool pending;
+	_Atomic uint64_t last_vblank_ns;
 	EGLSyncKHR fence;
 	unsigned address;
 	SnesminiScanoutWindow window;
@@ -164,6 +165,7 @@ static void* present_main(void* argument) {
 		// The replaced buffer is read until the display latches the new address.
 		unsigned crtc = 0;
 		ioctl(scanout->framebuffer, FBIO_WAITFORVSYNC, &crtc);
+		atomic_store_explicit(&scanout->last_vblank_ns, monotonic_ns(), memory_order_relaxed);
 
 		pthread_mutex_lock(&scanout->lock);
 		scanout->statistics.shown++;
@@ -239,6 +241,7 @@ void snesmini_scanout_close(SnesminiScanoutStatistics* statistics) {
 	// The last front page remains live up to the console's first scan.
 	unsigned crtc = 0;
 	ioctl(scanout->framebuffer, FBIO_WAITFORVSYNC, &crtc);
+	atomic_store_explicit(&scanout->last_vblank_ns, 0, memory_order_relaxed);
 	*statistics = scanout->statistics;
 	for (unsigned index = 0; index < SNESMINI_SCANOUT_BUFFERS; ++index) {
 		ScanoutBuffer* buffer = &scanout->buffers[index];
@@ -248,6 +251,10 @@ void snesmini_scanout_close(SnesminiScanoutStatistics* statistics) {
 	close(scanout->framebuffer);
 	close(scanout->display);
 	scanout->framebuffer = scanout->display = -1;
+}
+
+uint64_t snesmini_scanout_vblank_ns(void) {
+	return atomic_load_explicit(&g_scanout.last_vblank_ns, memory_order_relaxed);
 }
 
 void snesmini_scanout_wait_flip(void) {
