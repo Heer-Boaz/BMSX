@@ -148,6 +148,10 @@ to resume the game. The host stores a compressed libretro state, a screenshot,
 the accumulated playtime and the rewind recording that led to the point; Clover
 manages the slots.
 
+The GX read port now stores a live VRAM cursor. This changes the state layout
+to `BMS3`. Remove older BMSX suspend points in Clover before upgrading: they
+cannot resume or play as demos. The runtime installer does not delete saves.
+
 Holding Select and Start together on one controller for 500 ms exits the game
 through the same suspend-point path as RESET. A shorter press keeps the BMSX
 host-menu shortcut. This replaces the long-press rewind shortcut for Clover
@@ -244,7 +248,8 @@ the old page at vertical blank. The renderer waits only on actual reuse.
 `page_wait` measures that wait; `fence_wait` measures the display thread's
 wait. The cumulative `shown` and wait statistics include warmup. For rates
 near the fixed 60 Hz output the host locks the start of work to the display
-phase. It carries the fractional difference for 59.94 Hz instead of changing
+phase. It starts with a 2 ms lead and increases it after late flips, up to a
+quarter of a refresh. It carries the fractional difference for 59.94 Hz instead of changing
 the guest clock. A late flip can cost a presentation, never a guest tick.
 
 The host hands the display back to the console framebuffer on exit. A host
@@ -261,8 +266,13 @@ command order. Three 1 MiB upload textures rotate between submissions. The
 of that size. The Mini uses its tested hardware blend equations; shader reads
 implement operations the fixed blend unit cannot express.
 
-Scanout, GPUREAD and rewind checkpoints read the current owners. Rewind keeps
-its VRAM images on the GPU. Guest reads and full state exports pack pairs of
+Scanout, GPUREAD and rewind checkpoints read the current owners. A linear
+display inside one draw region can sample it directly. The image stays pinned
+for HOLD; a subsequent full overwrite exchanges images without a copy. Partial
+writes preserve the untouched pixels. Rewind blits changed regions directly
+from their owners into GPU-resident checkpoints.
+
+Guest reads and full state exports pack pairs of
 GX words into RGBA8 and update the machine's VRAM mirror. On the Mini the
 render target itself is a mapped ION buffer. After the EGL fence the CPU
 invalidates its cache over the written range. These host resources do not
