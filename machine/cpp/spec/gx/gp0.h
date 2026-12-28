@@ -61,7 +61,6 @@ constexpr u32 GX_GPU_TRANSFER_MAX_HEIGHT = 512u;
 // GP0(80h) latches this many VRAM words before writing each part of a row.
 constexpr u32 GX_GPU_VRAM_COPY_LATCH_WIDTH = 128u;
 constexpr size_t GX_GPU_TRANSFER_MAX_PIXEL_COUNT = static_cast<size_t>(GX_GPU_TRANSFER_MAX_WIDTH) * static_cast<size_t>(GX_GPU_TRANSFER_MAX_HEIGHT);
-constexpr size_t GX_GPU_TRANSFER_MAX_BYTE_COUNT = GX_GPU_TRANSFER_MAX_PIXEL_COUNT * 2u;
 
 inline u32 gxGpuPair16(u32 low, u32 high) {
 	return (low & 0xffffu) | ((high & 0xffffu) << 16u);

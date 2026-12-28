@@ -46,6 +46,7 @@ import { Memory } from 'bmsx-machine/machine/memory/memory';
 import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import type { InputControllerInputSource } from 'bmsx-machine/machine/devices/input/contracts';
 import { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from 'bmsx-machine/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from 'bmsx-machine/machine/runtime/save_state/codec';
 import { linkRawTestBlua32Pair, type TestBlua32Source, writeABC, writeAD, writeAJ } from '../helpers/blua32';
@@ -171,25 +172,21 @@ test('an unread GPUREAD continues from VRAM after the supervisor leaves, also ac
 	const machine = runtime.machine;
 	const gpu = machine.gxGpu;
 	const memory = machine.memory;
-	const source = gpu.readVramSnapshotBytes();
-	const expected = source[0]! | (source[1]! << 8);
+	const video = new HeadlessGPUBackend(runtime.model.gxGpuVramBytes);
+	const vram = gpu.readDeviceOutput().vram;
+	const first = (vram[0] | vram[1] << 16) >>> 0;
+	const acrossRows = (vram[2] | vram[1024] << 16) >>> 0;
+	const last = (vram[1025] | vram[1026] << 16) >>> 0;
 	gpu.writeGp0(GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24);
 	gpu.writeGp0(0);
-	gpu.writeGp0((1 << 16) | 1);
+	gpu.writeGp0((2 << 16) | 3);
 	const readbackDeadline = machine.scheduler.nowCycles + gpu.captureState().pendingCommandCycles;
 	machine.scheduler.advanceTo(readbackDeadline);
 	gpu.onService(readbackDeadline);
-	const readback = gpu.readDeviceOutput().readbackPort;
-	// The render backend's part: fetch the image from VRAM once the commands before it ran.
-	const fetchReadback = (): void => {
-		assert.equal(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.commandCount), true);
-		readback.pixelBytes[0] = source[0]!;
-		readback.pixelBytes[1] = source[1]!;
-		readback.completeReadback(readback.token);
-	};
-	fetchReadback();
-	gpu.retireExecutedCommands();
+	video.executeGxGpuReadback(gpu);
+	assert.equal(machine.scheduler.nowCycles, readbackDeadline);
 	assert.equal(gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_READY);
+	assert.equal(gpu.readGp0(), first);
 	memory.writeMappedU32LE(IO_SYS_CONTROL, SYS_CONTROL_SUPERVISOR_FAULT);
 	assert.equal(machine.systemController.cpuHeld(), true);
 	machine.systemController.onService();
@@ -198,13 +195,37 @@ test('an unread GPUREAD continues from VRAM after the supervisor leaves, also ac
 	assert.equal(gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_IDLE);
 	applyRuntimeSaveState(runtime, decodeRuntimeSaveState(
 		encodeRuntimeSaveState(captureRuntimeSaveState(runtime)),
-		memory.ramByteCount(), source.byteLength,
+		memory.ramByteCount(), vram.byteLength,
 	));
 	memory.writeMappedU32LE(IO_SYS_CONTROL, SYS_CONTROL_SUPERVISOR_LEAVE);
 	machine.systemController.onService();
 	assert.equal(machine.systemController.supervisorContextActive(), false);
-	fetchReadback();
-	assert.equal(gpu.readGp0(), expected);
+	video.executeGxGpuReadback(gpu);
+	assert.equal(gpu.readGp0(), acrossRows);
+	assert.equal(gpu.readGp0(), last);
+	assert.equal(gpu.readGp0(), last);
+	assert.equal(gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_IDLE);
+});
+
+test('a save during GPUREAD does not replay the drawing that supplied its pixels', () => {
+	const images = linkRawTestBlua32Pair(makeExecutionSelectorSystemSource(), makeClosureCartSource(1, 'readback_draw.lua', true));
+	const runtime = createSystemResetRuntime(images.systemRomBytes, images.cartRomBytes);
+	runtime.boot();
+	const { gxGpu: gpu, scheduler } = runtime.machine;
+	const video = new HeadlessGPUBackend(runtime.model.gxGpuVramBytes);
+	gpu.replaceVramSnapshotBytes(new Uint8Array(runtime.model.gxGpuVramBytes));
+	// Add two red levels at (2, 0), then read a three-pixel row.
+	for (const word of [0xe3000000, 0xe400fc3f, 0xe1000420, 0x6a000010, 2, 0xc0000000, 0, 0x00010003]) gpu.writeGp0(word);
+	const deadline = scheduler.nowCycles + gpu.captureState().pendingCommandCycles;
+	scheduler.advanceTo(deadline);
+	gpu.onService(deadline);
+	video.executeGxGpuReadback(gpu);
+	assert.equal(gpu.readGp0(), 0);
+	const save = captureRuntimeSaveState(runtime);
+	assert.equal(gpu.readGp0(), 2);
+	applyRuntimeSaveState(runtime, save);
+	video.executeGxGpuReadback(gpu);
+	assert.equal(gpu.readGp0(), 2);
 	assert.equal(gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_IDLE);
 });
 

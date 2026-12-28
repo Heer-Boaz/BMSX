@@ -12,8 +12,6 @@ import { GxGpuScanout } from './gx_gpu_scanout';
 import { WebGLGxGpuTransfer } from './gx_gpu_transfer';
 import fullscreenVertex from './shaders/gx_gpu_scanout.vert.glsl';
 
-type GxGpuVramSource = Pick<GxGpuDeviceOutput, 'commandBuffer' | 'readbackPort' | 'vramSnapshotBytes' | 'vramSnapshotSerial'>;
-
 export class WebGLGxGpuState {
 	readonly geometry = new GxGpuGeometry();
 	readonly inputReads = new GxGpuDirtyRegions();
@@ -22,7 +20,7 @@ export class WebGLGxGpuState {
 	readonly transfer: WebGLGxGpuTransfer;
 	readonly readback: GxGpuReadback;
 	readonly scanout: GxGpuScanout;
-	vramSnapshotSerial: bigint | null = null;
+	vramSerial = 0n;
 	processedCommandSerial = 0;
 	processedCommandCount = 0;
 
@@ -74,9 +72,9 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commands: GxGpuCommandBuff
 	gx.processedCommandCount = limit;
 }
 
-export function executeGxGpuVramCommands(gx: WebGLGxGpuState, source: GxGpuVramSource, commandLimit: number): void {
+export function executeGxGpuVramCommands(gx: WebGLGxGpuState, source: GxGpuDeviceOutput, commandLimit: number): void {
 	const commands = source.commandBuffer;
-	const replace = gx.vramSnapshotSerial !== source.vramSnapshotSerial;
+	const replace = gx.vramSerial !== source.vramSerial;
 	if (replace || gx.processedCommandSerial !== commands.serial) {
 		gx.processedCommandCount = commands.commandHead;
 		gx.processedCommandSerial = commands.serial;
@@ -85,9 +83,9 @@ export function executeGxGpuVramCommands(gx: WebGLGxGpuState, source: GxGpuVramS
 	if (replace || gx.processedCommandCount < limit) {
 		gx.targets.begin();
 		if (replace) {
-			gx.readback.snapshot.set(source.vramSnapshotBytes);
-			gx.transfer.replace(gx.readback.snapshotWords);
-			gx.vramSnapshotSerial = source.vramSnapshotSerial;
+			if (gx.readback.vramBytes?.buffer !== source.vram.buffer) gx.readback.vramBytes = new Uint8Array(source.vram.buffer);
+			gx.transfer.replace(source.vram);
+			gx.vramSerial = source.vramSerial;
 		}
 		if (gx.processedCommandCount < limit) executeNewGxGpuCommands(gx, commands, limit);
 		gx.targets.end();
@@ -95,14 +93,14 @@ export function executeGxGpuVramCommands(gx: WebGLGxGpuState, source: GxGpuVramS
 	gx.readback.complete(source.readbackPort, commandLimit);
 }
 
-export function captureRenderedVramSnapshot(gx: WebGLGxGpuState, gxGpu: GxGpu, output: GxGpuVramSource): void {
+export function captureRenderedVramSnapshot(gx: WebGLGxGpuState, gxGpu: GxGpu, output: GxGpuDeviceOutput): void {
 	const count = output.commandBuffer.commandCount;
 	executeGxGpuVramCommands(gx, output, count);
 	gx.readback.captureSnapshot();
-	gx.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(gx.readback.snapshot, count);
+	if (count) gxGpu.retireExecutedCommands();
 }
 
-export function captureGxGpuVramCheckpoint(gx: WebGLGxGpuState, gxGpu: GxGpu, output: GxGpuVramSource, slot: number): void {
+export function captureGxGpuVramCheckpoint(gx: WebGLGxGpuState, gxGpu: GxGpu, output: GxGpuDeviceOutput, slot: number): void {
 	const count = output.commandBuffer.commandCount;
 	executeGxGpuVramCommands(gx, output, count);
 	if (count) gxGpu.retireExecutedCommands();

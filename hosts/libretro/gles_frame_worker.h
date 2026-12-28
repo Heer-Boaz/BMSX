@@ -10,7 +10,6 @@
 #include <condition_variable>
 #include <exception>
 #include <mutex>
-#include <span>
 #include <thread>
 
 namespace bmsx {
@@ -30,14 +29,11 @@ public:
 	bool run(f64 deltaTime);
 
 private:
-	enum class Operation { Commands, Readback, ReplaceVram, Rumble, Present, FrameEnd };
+	enum class Operation { Commands, Readback, Rumble, Present, FrameEnd };
 	struct Submission {
 		Operation operation;
 		GxGpuCommandRange commands;
 		GxGpuReadbackRequest readback;
-		u8* pixels;
-		std::span<const u8> snapshot;
-		u64 snapshotSerial;
 		unsigned rumblePort;
 		u16 rumbleStrength;
 		RenderPresentation presentation;
@@ -63,7 +59,6 @@ private:
 	void workerMain();
 	void executeFrame(f64 hostDeltaMs);
 	bool runToFramePhase();
-	void publishSnapshot();
 	void publishPresentation(i64 previousTickSequence);
 	Submission& reserve(Operation operation);
 	void publish();
@@ -83,7 +78,6 @@ private:
 	Cursor m_published{1u};
 	u32 m_writeSequence = 1u;
 	u32 m_released = 0u;
-	u64 m_snapshotSerial = 0u;
 	std::exception_ptr m_workerError;
 	Cursor m_consumed{0u};
 	u32 m_readSequence = 1u;

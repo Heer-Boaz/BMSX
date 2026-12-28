@@ -84,7 +84,7 @@ struct GxGpuCommandStorage {
 	}
 };
 
-// The renderer produces bytes; only the device owner publishes their readiness.
+// The renderer synchronizes this physical footprint before the device publishes readiness.
 struct GxGpuReadbackRequest {
 	u32 x;
 	u32 y;

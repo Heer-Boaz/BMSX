@@ -10,8 +10,6 @@ import { GxGpuReadback } from './gx_gpu_readback';
 import { GxGpuScanout } from './gx_gpu_scanout';
 import { WebGpuGxGpuTransfer } from './gx_gpu_transfer';
 
-type GxGpuVramSource = Pick<GxGpuDeviceOutput, 'commandBuffer' | 'readbackPort' | 'vramSnapshotBytes' | 'vramSnapshotSerial'>;
-
 export class WebGpuGxGpuState {
 	readonly inputReads = new GxGpuDirtyRegions();
 	readonly targets: WebGpuGxGpuDrawTargets;
@@ -19,7 +17,7 @@ export class WebGpuGxGpuState {
 	readonly transfer: WebGpuGxGpuTransfer;
 	readonly readback: GxGpuReadback;
 	readonly scanout: GxGpuScanout;
-	vramSnapshotSerial: bigint | null = null;
+	vramSerial = 0n;
 	processedCommandSerial = 0;
 	processedCommandCount = 0;
 	gpureadCompletion: Promise<void> = null;
@@ -41,7 +39,9 @@ export class WebGpuGxGpuState {
 		this.gpureadDeferredGpu = null;
 		const source = gpu.readDeviceOutput(), port = source.readbackPort;
 		if (port.phase === GX_GPU_READBACK_SUBMITTED && port.token === this.gpureadDeferredToken) {
-			recordGxGpuVramCommands(this, source, port.fenceCommandCount, true);
+			const count = port.fenceCommandCount;
+			recordGxGpuVramCommands(this, source, count, true);
+			if (count) gpu.retireExecutedCommands();
 		}
 	};
 
@@ -79,17 +79,17 @@ function executeNewGxGpuCommands(gx: WebGpuGxGpuState, commands: GxGpuCommandBuf
 	gx.processedCommandCount = limit;
 }
 
-export function recordGxGpuVramCommands(gx: WebGpuGxGpuState, source: GxGpuVramSource,
+export function recordGxGpuVramCommands(gx: WebGpuGxGpuState, source: GxGpuDeviceOutput,
 	commandLimit: number, readbackClaimed: boolean): void {
 	const commands = source.commandBuffer;
-	const replace = gx.vramSnapshotSerial !== source.vramSnapshotSerial;
+	const replace = gx.vramSerial !== source.vramSerial;
 	if (replace || gx.processedCommandSerial !== commands.serial) {
 		gx.processedCommandCount = commands.commandHead;
 		gx.processedCommandSerial = commands.serial;
 	}
 	if (replace) {
-		gx.readback.replace(source.vramSnapshotBytes);
-		gx.vramSnapshotSerial = source.vramSnapshotSerial;
+		gx.readback.replace(source.vram);
+		gx.vramSerial = source.vramSerial;
 	}
 	const limit = commands.commandHead + commandLimit;
 	if (gx.processedCommandCount < limit) executeNewGxGpuCommands(gx, commands, limit);
@@ -99,12 +99,12 @@ export function recordGxGpuVramCommands(gx: WebGpuGxGpuState, source: GxGpuVramS
 	}
 }
 
-export function executeGxGpuVramCommands(gx: WebGpuGxGpuState, source: GxGpuVramSource, commandLimit: number): void {
+export function executeGxGpuVramCommands(gx: WebGpuGxGpuState, source: GxGpuDeviceOutput, commandLimit: number): void {
 	recordGxGpuVramCommands(gx, source, commandLimit, false);
 	gx.targets.stream.submit();
 }
 
-export function serviceGxGpuReadback(gx: WebGpuGxGpuState, gxGpu: GxGpu, source: GxGpuVramSource): void {
+export function serviceGxGpuReadback(gx: WebGpuGxGpuState, gxGpu: GxGpu, source: GxGpuDeviceOutput): void {
 	const port = source.readbackPort;
 	if (gx.gpureadCompletion) {
 		port.claimReadback(port.fenceCommandCount);
@@ -112,21 +112,23 @@ export function serviceGxGpuReadback(gx: WebGpuGxGpuState, gxGpu: GxGpu, source:
 		gx.gpureadDeferredToken = port.token;
 		return;
 	}
-	executeGxGpuVramCommands(gx, source, port.fenceCommandCount);
+	const count = port.fenceCommandCount;
+	executeGxGpuVramCommands(gx, source, count);
+	if (count) gxGpu.retireExecutedCommands();
 }
 
-export async function captureRenderedVramSnapshot(gx: WebGpuGxGpuState, gxGpu: GxGpu, output: GxGpuVramSource): Promise<void> {
+export async function captureRenderedVramSnapshot(gx: WebGpuGxGpuState, gxGpu: GxGpu, output: GxGpuDeviceOutput): Promise<void> {
 	const count = output.commandBuffer.commandCount;
 	recordGxGpuVramCommands(gx, output, count, false);
+	if (count) gxGpu.retireExecutedCommands();
 	if (gx.gpureadCompletion) {
 		gx.targets.stream.submit();
 		await gx.backend.finishGxGpuReadbacks();
 	}
 	await gx.readback.captureSnapshot();
-	gx.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(gx.readback.snapshot, count);
 }
 
-export function captureGxGpuVramCheckpoint(gx: WebGpuGxGpuState, gxGpu: GxGpu, output: GxGpuVramSource, slot: number): void {
+export function captureGxGpuVramCheckpoint(gx: WebGpuGxGpuState, gxGpu: GxGpu, output: GxGpuDeviceOutput, slot: number): void {
 	const count = output.commandBuffer.commandCount;
 	recordGxGpuVramCommands(gx, output, count, false);
 	if (count) gxGpu.retireExecutedCommands();

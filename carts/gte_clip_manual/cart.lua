@@ -149,7 +149,7 @@ for stage = 0, 1 do
 		*gp0 = 0x00010001
 		while (*gp1 & 0x08000000) == 0 do
 		end
-		result.probe_words[stage][probe] = *gp0
+		result.probe_words[stage][probe] = *gp0 & 0xffff
 	end
 	while (*gp1 & 0x04000000) == 0 do
 	end

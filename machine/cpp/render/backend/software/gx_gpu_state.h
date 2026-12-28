@@ -6,24 +6,24 @@
 #include "render/backend/software/gx_gpu_texture_cache.h"
 
 #include <cstddef>
+#include <span>
 #include <vector>
 
 namespace bmsx {
 
 struct GxGpuSoftwareState {
 	explicit GxGpuSoftwareState(size_t vramByteCount)
-		: vram(vramByteCount >> 1u)
-		, vramWordMask(vram.size() - 1u)
+		: vramWordMask((vramByteCount >> 1u) - 1u)
 		, textureCache(vramByteCount) {
 	}
 
-	std::vector<u16> vram;
+	std::span<u16> vram;
 	size_t vramWordMask;
 	GxGpuSoftwareTextureCache textureCache;
 	std::vector<std::vector<u16>> vramCheckpoints;
 	size_t processedCommandCount = 0u;
 	u32 processedCommandSerial = 0u;
-	u64 vramSnapshotSerial = 0u;
+	u64 vramSerial = 0u;
 	GxGpuBlockBuffer blocks;
 	GxGpuTriangleSpans triangle;
 };

@@ -113,7 +113,7 @@ for index = 0, #drawing_commands - 1 do
 	*gp0 = drawing_commands[index]
 end
 
--- Three pixels produce two reads. The final read has a zero high half.
+-- Three pixels produce two reads. The last high half is the pixel at (643,0).
 *gp0 = 0xc0000000
 *gp0 = 640
 *gp0 = 3 | (1 << 16)

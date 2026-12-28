@@ -91,9 +91,7 @@ public:
 	void executeGxGpuPresentation(const GxGpuDeviceOutput& output) override;
 	void executeGxGpuCommandDrain(GxGpu& gxGpu) override;
 	void executeGxGpuReadback(GxGpu& gxGpu) override;
-	void executeGxGpuCommands(const GxGpuCommandRange& commands);
-	void replaceGxGpuVramSnapshot(std::span<const u8> bytes, u64 serial);
-	void readGxGpuVram(const GxGpuReadbackRequest& request, u8* pixels);
+	void executeGxGpuCommands(const GxGpuCommandRange& commands, const GxGpuReadbackRequest* readback = nullptr);
 	void finishGxGpuReadbacks() override;
 	void captureGxGpuVramSnapshot(GxGpu& gxGpu) override;
 	void captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) override;

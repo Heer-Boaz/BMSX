@@ -7,13 +7,8 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <span>
 
 namespace bmsx {
-
-void loadGxGpuSoftwareVramBytes(
-	GxGpuSoftwareState& software,
-	std::span<const u8> source);
 
 inline size_t gxGpuSoftwareVramIndex(
 	const GxGpuSoftwareState& software,

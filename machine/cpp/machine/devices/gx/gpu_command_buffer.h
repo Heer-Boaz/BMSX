@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <memory>
+#include <span>
 #include <vector>
 
 namespace bmsx {
@@ -73,15 +73,11 @@ public:
 
 	u8 phase() const { return m_phase; }
 	size_t fenceCommandCount() const { return m_fenceCommandCount; }
-	u32 x() const { return m_x; }
-	u32 y() const { return m_y; }
-	u32 vramYAddressExtensionWord() const { return m_vramYAddressExtensionWord; }
-	u32 width() const { return m_width; }
-	u32 height() const { return m_height; }
-	u32 pixelCursor() const { return m_pixelCursor; }
 	u32 token() const { return m_token; }
-	u8* pixelBytes() { return m_pixelBytes.get(); }
-	const u8* pixelBytes() const { return m_pixelBytes.get(); }
+	GxGpuReadbackRequest request() const {
+		// The last GPUREAD word also fetches the next column of an odd transfer.
+		return {m_x, m_y, m_width + (m_width & m_height & 1u), m_height, m_vramYAddressExtensionWord};
+	}
 	void setDmaReadEnabled(bool enabled) {
 		m_dmaReadEnabled = enabled;
 		updateDmaRequest();
@@ -97,6 +93,9 @@ public:
 
 	void completeReadback(u32 token) {
 		if (m_phase == GX_GPU_READBACK_SUBMITTED && m_token == token) {
+			// Only a restored transfer can resume in the middle of a row.
+			m_row = m_pixelCursor ? m_pixelCursor / m_width : 0u;
+			m_column = m_pixelCursor - m_row * m_width;
 			m_phase = GX_GPU_READBACK_READY;
 			updateDmaRequest();
 		}
@@ -122,27 +121,25 @@ private:
 	friend class GxGpu;
 	friend struct GxGpuCommandBuffer;
 
-	u32 readWord() {
-		size_t byteIndex = static_cast<size_t>(m_pixelCursor) * 2u;
-		u32 word = static_cast<u32>(m_pixelBytes[byteIndex]) | (static_cast<u32>(m_pixelBytes[byteIndex + 1u]) << 8u);
-		m_pixelCursor += 1u;
-		const u32 pixelCount = m_width * m_height;
-		if (m_pixelCursor < pixelCount) {
-			byteIndex = static_cast<size_t>(m_pixelCursor) * 2u;
-			word |= (static_cast<u32>(m_pixelBytes[byteIndex]) | (static_cast<u32>(m_pixelBytes[byteIndex + 1u]) << 8u)) << 16u;
-			m_pixelCursor += 1u;
+	u32 readWord(std::span<const u16> vram) {
+		constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
+		const u32 yMask = gxGpuVramYAddressMask(m_vramYAddressExtensionWord)
+			& static_cast<u32>(vram.size() / GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u);
+		u32 word = 0u;
+		for (u32 shift = 0u; shift < 32u; shift += 16u) {
+			const u32 x = (m_x + m_column) & xMask;
+			const u32 row = ((m_y + m_row) & yMask) * GX_GPU_VRAM_X_ADDRESS_PERIOD;
+			word |= static_cast<u32>(vram[row + x]) << shift;
+			++m_pixelCursor;
+			if (++m_column != m_width) continue;
+			m_column = 0u;
+			if (++m_row != m_height) continue;
+			// A partial pair still drives both halves, wrapping X on the same line.
+			if (!shift) word |= static_cast<u32>(vram[row + ((x + 1u) & xMask)]) << 16u;
+			reset();
+			return word;
 		}
-		if (m_pixelCursor == pixelCount) {
-			m_phase = GX_GPU_READBACK_IDLE;
-			m_fenceCommandCount = 0u;
-			m_x = 0u;
-			m_y = 0u;
-			m_vramYAddressExtensionWord = 0u;
-			m_width = 0u;
-			m_height = 0u;
-			m_pixelCursor = 0u;
-		}
-		updateDmaRequest();
+		if (m_dmaReadEnabled) updateDmaRequest();
 		return word;
 	}
 
@@ -186,7 +183,8 @@ private:
 	u32 m_width = 0u;
 	u32 m_height = 0u;
 	u32 m_pixelCursor = 0u;
-	std::unique_ptr<u8[]> m_pixelBytes = std::make_unique<u8[]>(GX_GPU_TRANSFER_MAX_BYTE_COUNT);
+	u32 m_row = 0u;
+	u32 m_column = 0u;
 	u32 m_token = 0u;
 	bool m_dmaReadEnabled = false;
 	DmaController& m_dmaController;

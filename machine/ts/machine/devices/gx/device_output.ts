@@ -13,6 +13,6 @@ export type GxGpuDeviceOutput = Readonly<{
 	pcrtcWords: Uint32Array;
 	pcrtcTiming: GxGpuPcrtcTiming;
 	pcrtcScanout: GxGpuPcrtcScanout;
-	vramSnapshotBytes: Uint8Array;
-	vramSnapshotSerial: bigint;
+	vram: Uint16Array;
+	vramSerial: bigint;
 }>;

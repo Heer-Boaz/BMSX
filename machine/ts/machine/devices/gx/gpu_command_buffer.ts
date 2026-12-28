@@ -6,7 +6,6 @@ export { GX_GPU_COMMAND_DRAW_POLYGON, GX_GPU_COMMAND_DRAW_LINE, GX_GPU_COMMAND_D
 import { DmaEndpoint } from '../dma/endpoints';
 import type { DmaController } from '../dma/controller';
 import {
-	GX_GPU_TRANSFER_MAX_BYTE_COUNT,
 	GX_GPU_TRANSFER_MAX_HEIGHT,
 	GX_GPU_TRANSFER_MAX_PIXEL_COUNT,
 	GX_GPU_TRANSFER_MAX_WIDTH,
@@ -14,7 +13,7 @@ import {
 	gxGpuTransferHeight,
 	gxGpuTransferWidth,
 } from 'bmsx-spec/gx/gp0';
-import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddress } from 'bmsx-spec/gx/vram';
+import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddress, gxGpuVramYAddressMask } from 'bmsx-spec/gx/vram';
 
 export const GX_GPU_COMMAND_CAPACITY = 4096;
 export const GX_GPU_COMMAND_WORD_CAPACITY = 0x80000;
@@ -95,7 +94,7 @@ export type GxGpuReadbackView = {
 	readonly width: number;
 	readonly height: number;
 	readonly pixelCursor: number;
-	readonly pixelBytes: Uint8Array;
+	readonly readWidth: number;
 	readonly token: number;
 };
 
@@ -128,7 +127,8 @@ export class GxGpuReadbackContext {
 
 class GxGpuReadbackPort extends GxGpuReadbackContext implements GxGpuReadbackPortView {
 	public token = 0;
-	public readonly pixelBytes = new Uint8Array(GX_GPU_TRANSFER_MAX_BYTE_COUNT);
+	private row = 0;
+	private column = 0;
 	private dmaReadEnabled = false;
 
 	public constructor(private readonly dmaController: DmaController) {
@@ -190,16 +190,14 @@ class GxGpuReadbackPort extends GxGpuReadbackContext implements GxGpuReadbackPor
 
 	/** @internal Command-buffer owner transition; excluded from GxGpuReadbackPortView. */
 	public reset(): void {
-		this.phase = GX_GPU_READBACK_IDLE;
-		this.fenceCommandCount = 0;
-		this.x = 0;
-		this.y = 0;
-		this.vramYAddressExtensionWord = 0;
-		this.width = 0;
-		this.height = 0;
-		this.pixelCursor = 0;
+		this.clear();
 		this.token = (this.token + 1) >>> 0;
 		this.updateDmaRequest();
+	}
+
+	public get readWidth(): number {
+		// The last GPUREAD word also fetches the next column of an odd transfer.
+		return this.width + (this.width & this.height & 1);
 	}
 
 	public claimReadback(commandCount: number): boolean {
@@ -212,33 +210,34 @@ class GxGpuReadbackPort extends GxGpuReadbackContext implements GxGpuReadbackPor
 
 	public completeReadback(token: number): void {
 		if (this.phase === GX_GPU_READBACK_SUBMITTED && this.token === token) {
+			// Only a restored transfer can resume in the middle of a row.
+			this.row = this.pixelCursor ? (this.pixelCursor / this.width) >>> 0 : 0;
+			this.column = this.pixelCursor - this.row * this.width;
 			this.phase = GX_GPU_READBACK_READY;
 			this.updateDmaRequest();
 		}
 	}
 
 	/** @internal GPU-device consume datapath; excluded from GxGpuReadbackPortView. */
-	public readWord(): number {
-		let byteIndex = this.pixelCursor << 1;
-		let word = this.pixelBytes[byteIndex]! | (this.pixelBytes[byteIndex + 1]! << 8);
-		this.pixelCursor += 1;
-		const pixelCount = this.width * this.height;
-		if (this.pixelCursor < pixelCount) {
-			byteIndex = this.pixelCursor << 1;
-			word |= (this.pixelBytes[byteIndex]! | (this.pixelBytes[byteIndex + 1]! << 8)) << 16;
-			this.pixelCursor += 1;
+	public readWord(vram: Uint16Array): number {
+		const xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1;
+		const yMask = gxGpuVramYAddressMask(this.vramYAddressExtensionWord)
+			& (vram.length / GX_GPU_VRAM_X_ADDRESS_PERIOD - 1);
+		let word = 0;
+		for (let shift = 0; shift < 32; shift += 16) {
+			const x = (this.x + this.column) & xMask;
+			const row = ((this.y + this.row) & yMask) * GX_GPU_VRAM_X_ADDRESS_PERIOD;
+			word |= vram[row + x] << shift;
+			++this.pixelCursor;
+			if (++this.column !== this.width) continue;
+			this.column = 0;
+			if (++this.row !== this.height) continue;
+			// A partial pair still drives both halves, wrapping X on the same line.
+			if (!shift) word |= vram[row + ((x + 1) & xMask)] << 16;
+			this.reset();
+			return word >>> 0;
 		}
-		if (this.pixelCursor === pixelCount) {
-			this.phase = GX_GPU_READBACK_IDLE;
-			this.fenceCommandCount = 0;
-			this.x = 0;
-			this.y = 0;
-			this.vramYAddressExtensionWord = 0;
-			this.width = 0;
-			this.height = 0;
-			this.pixelCursor = 0;
-		}
-		this.updateDmaRequest();
+		if (this.dmaReadEnabled) this.updateDmaRequest();
 		return word >>> 0;
 	}
 

@@ -84,7 +84,6 @@ struct OpenGLES2GxGpuState {
 	GxGpuDrawTargets::Transfer transfer;
 	// CPU upload preparation and synchronous VRAM readback never overlap.
 	std::vector<u16> pixelTransferScratch;
-	std::vector<u8> vramSnapshotScratch;
 	OpenGLES2Backend* backend = nullptr;
 	u32 generation = 0u;
 	i32 vramTextureRows = 0;
@@ -107,8 +106,7 @@ struct OpenGLES2GxGpuState {
 	GxGpuDrawTargets::ReadUniforms readbackVram;
 	u32 processedCommandCount = 0;
 	u32 processedCommandSerial = 0;
-	u64 vramSnapshotSerial = 0u;
-	bool vramSnapshotValid = false;
+	u64 vramSerial = 0u;
 };
 
 void OpenGLES2GxGpuStateDeleter::operator()(OpenGLES2GxGpuState* state) const noexcept {
@@ -144,7 +142,6 @@ void initGxGpu(OpenGLES2Backend& backend) {
 	gx.vramTextureRows = static_cast<i32>(backend.gxGpuVramTextureRows());
 	gx.vramTextureRowMask = static_cast<u32>(gx.vramTextureRows) - 1u;
 	gx.pixelTransferScratch.resize(static_cast<size_t>(kGxGpuVramXAddressPeriod) * gx.vramTextureRows);
-	gx.vramSnapshotScratch.resize(gx.pixelTransferScratch.size() * sizeof(u16));
 	char vramShaderDefines[256]{};
 	std::snprintf(vramShaderDefines, sizeof(vramShaderDefines),
 		"#define GX_GPU_VRAM_X_ADDRESS_PERIOD %u\n"
@@ -269,18 +266,17 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 
 namespace {
 
-void uploadGxGpuVramSnapshot(OpenGLES2GxGpuState& gx, std::span<const u8> snapshotBytes) {
+void uploadGxGpuVram(OpenGLES2GxGpuState& gx, std::span<const u16> vram) {
 	gx.drawTargets.replace(true);
-	gxGpuPackRgb5A1(gx.pixelTransferScratch.data(), snapshotBytes.data(), gx.pixelTransferScratch.size());
+	gxGpuPackRgb5A1(gx.pixelTransferScratch.data(), vram.data(), vram.size());
 	gx.backend->setRenderTarget(0, kGxGpuVramXAddressPeriod, gx.vramTextureRows);
 	gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SCANOUT);
 	gx.backend->bindTexture2D(&gx.vramTexture);
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kGxGpuVramXAddressPeriod, gx.vramTextureRows, GL_RGBA,
 		GL_UNSIGNED_SHORT_5_5_5_1, gx.pixelTransferScratch.data());
-	std::copy(snapshotBytes.begin(), snapshotBytes.end(), gx.vramSnapshotScratch.begin());
 }
 
-void readGxGpuVram(OpenGLES2GxGpuState& gx, const GxGpuReadbackRequest& request, u8* pixels, size_t stride) {
+void readGxGpuVram(OpenGLES2GxGpuState& gx, const GxGpuReadbackRequest& request, std::span<u16> vram) {
 	// Two GX words per RGBA8 pixel. Keep rows independent: no large linear
 	// indices or divisions in a mediump fragment shader, even for full VRAM.
 	const u32 packedWidth = (request.width + 1u) >> 1u;
@@ -300,24 +296,22 @@ void readGxGpuVram(OpenGLES2GxGpuState& gx, const GxGpuReadbackRequest& request,
 	gx.drawTargets.bindReadTextures();
 	gx.backend->bindFullscreenTriangle();
 	glDrawArrays(GL_TRIANGLES, 0, 3);
-	const size_t rowBytes = static_cast<size_t>(request.width) * sizeof(u16);
-	const bool direct = stride == rowBytes && (request.width & 1u) == 0u;
+	const u32 y = request.y & yMask;
+	const bool direct = request.x == 0u && request.width == GX_GPU_VRAM_X_ADDRESS_PERIOD
+		&& y + request.height <= yMask + 1u;
+	u16* const pixels = direct ? vram.data() + y * GX_GPU_VRAM_X_ADDRESS_PERIOD : gx.pixelTransferScratch.data();
 	glPixelStorei(GL_PACK_ALIGNMENT, 4);
-	glReadPixels(0, 0, static_cast<GLsizei>(packedWidth), static_cast<GLsizei>(request.height),
-		GL_RGBA, GL_UNSIGNED_BYTE, direct ? pixels : reinterpret_cast<u8*>(gx.pixelTransferScratch.data()));
-	if (!direct) {
-		for (u32 row = 0; row < request.height; ++row) {
-			std::memcpy(pixels + row * stride, gx.pixelTransferScratch.data() + row * packedWidth * 2u, rowBytes);
-		}
+	glReadPixels(0, 0, static_cast<GLsizei>(packedWidth), static_cast<GLsizei>(request.height), GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+	if (direct) return;
+	// ES2 lacks PACK_ROW_LENGTH. Scatter the row pairs into physical VRAM,
+	// splitting at most once at the right edge.
+	const u32 first = std::min(request.width, GX_GPU_VRAM_X_ADDRESS_PERIOD - request.x);
+	for (u32 row = 0u; row < request.height; ++row) {
+		const u16* source = pixels + row * packedWidth * 2u;
+		u16* target = vram.data() + ((y + row) & yMask) * GX_GPU_VRAM_X_ADDRESS_PERIOD;
+		std::memcpy(target + request.x, source, first * sizeof(u16));
+		if (first < request.width) std::memcpy(target, source + first, (request.width - first) * sizeof(u16));
 	}
-}
-
-void completeGxGpuReadback(OpenGLES2GxGpuState& gx, size_t commandLimit, GxGpuReadbackPort& readback) {
-	if (!readback.claimReadback(commandLimit)) return;
-	const u32 token = readback.token();
-	const GxGpuReadbackRequest request{readback.x(), readback.y(), readback.width(), readback.height(), readback.vramYAddressExtensionWord()};
-	readGxGpuVram(gx, request, readback.pixelBytes(), request.width * sizeof(u16));
-	readback.completeReadback(token);
 }
 
 template <bool Profile>
@@ -669,17 +663,11 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 	gx.processedCommandCount = commandLimit;
 }
 
-void replaceGxGpuVramSnapshot(OpenGLES2GxGpuState& gx, std::span<const u8> bytes, u64 serial) {
-	if (!gx.vramSnapshotValid || gx.vramSnapshotSerial != serial) {
-		uploadGxGpuVramSnapshot(gx, bytes);
-		gx.processedCommandCount = 0u;
-		gx.processedCommandSerial = 0u;
-		gx.vramSnapshotSerial = serial;
-		gx.vramSnapshotValid = true;
-	}
-}
-
 void executeGxGpuCommandRange(OpenGLES2GxGpuState& gx, const GxGpuCommandRange& commands) {
+	if (gx.vramSerial != commands.vramSerial) {
+		uploadGxGpuVram(gx, commands.vram);
+		gx.vramSerial = commands.vramSerial;
+	}
 	if (gx.processedCommandSerial != commands.serial) {
 		gx.processedCommandCount = commands.first;
 		gx.processedCommandSerial = commands.serial;
@@ -693,10 +681,13 @@ void executeGxGpuCommandRange(OpenGLES2GxGpuState& gx, const GxGpuCommandRange& 
 	executeNewGxGpuCommands(gx, *commands.storage, commands.end);
 }
 
-void executeGxGpuVramCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commandBuffer, GxGpuReadbackPort& readback, std::span<const u8> snapshotBytes, u64 snapshotSerial, size_t commandLimit) {
-	replaceGxGpuVramSnapshot(gx, snapshotBytes, snapshotSerial);
-	executeGxGpuCommandRange(gx, {commandBuffer, commandLimit});
-	completeGxGpuReadback(gx, commandLimit, readback);
+void executeGxGpuVramCommands(OpenGLES2GxGpuState& gx, const GxGpuDeviceOutput& output, size_t commandLimit) {
+	executeGxGpuCommandRange(gx, {output, commandLimit});
+	auto& readback = output.readbackPort;
+	if (readback.claimReadback(commandLimit)) {
+		readGxGpuVram(gx, readback.request(), output.vram);
+		readback.completeReadback(readback.token());
+	}
 }
 
 } // namespace
@@ -708,32 +699,25 @@ void OpenGLES2Backend::renderGxGpuScanout(const GxGpuPipelineState&,
 
 void OpenGLES2Backend::executeGxGpuPresentation(const GxGpuDeviceOutput& output) {
 	invalidateContextState();
-	executeGxGpuVramCommands(*m_gx_gpu, output.commandBuffer, output.readbackPort,
-		output.vramSnapshotBytes, output.vramSnapshotSerial, output.commandBuffer.presentCommandCount);
+	executeGxGpuVramCommands(*m_gx_gpu, output, output.commandBuffer.presentCommandCount);
 }
 
-void OpenGLES2Backend::executeGxGpuCommands(const GxGpuCommandRange& commands) {
+void OpenGLES2Backend::executeGxGpuCommands(const GxGpuCommandRange& commands, const GxGpuReadbackRequest* readback) {
 	executeGxGpuCommandRange(*m_gx_gpu, commands);
-}
-
-void OpenGLES2Backend::replaceGxGpuVramSnapshot(std::span<const u8> bytes, u64 serial) {
-	bmsx::replaceGxGpuVramSnapshot(*m_gx_gpu, bytes, serial);
-}
-
-void OpenGLES2Backend::readGxGpuVram(const GxGpuReadbackRequest& request, u8* pixels) {
-	bmsx::readGxGpuVram(*m_gx_gpu, request, pixels, request.width * sizeof(u16));
+	if (readback) readGxGpuVram(*m_gx_gpu, *readback, commands.vram);
 }
 
 void OpenGLES2Backend::executeGxGpuReadback(GxGpu& gxGpu) {
-	OpenGLES2GxGpuState& gx = *m_gx_gpu;
-	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
-	executeGxGpuVramCommands(gx, output.commandBuffer, output.readbackPort, output.vramSnapshotBytes, output.vramSnapshotSerial, output.readbackPort.fenceCommandCount());
+	const auto& output = gxGpu.readDeviceOutput();
+	const size_t count = output.readbackPort.fenceCommandCount();
+	executeGxGpuVramCommands(*m_gx_gpu, output, count);
+	if (count != 0u) gxGpu.retireExecutedCommands();
 }
 
 void OpenGLES2Backend::executeGxGpuCommandDrain(GxGpu& gxGpu) {
 	OpenGLES2GxGpuState& gx = *m_gx_gpu;
 	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
-	executeGxGpuVramCommands(gx, output.commandBuffer, output.readbackPort, output.vramSnapshotBytes, output.vramSnapshotSerial, output.commandBuffer.commandCount);
+	executeGxGpuVramCommands(gx, output, output.commandBuffer.commandCount);
 	gxGpu.retireExecutedCommands();
 }
 
@@ -744,19 +728,14 @@ void OpenGLES2Backend::finishGxGpuReadbacks() {
 void OpenGLES2Backend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {
 	OpenGLES2GxGpuState& gx = *m_gx_gpu;
 	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
-	executeGxGpuVramCommands(gx, output.commandBuffer, output.readbackPort, output.vramSnapshotBytes, output.vramSnapshotSerial, output.commandBuffer.commandCount);
+	executeGxGpuVramCommands(gx, output, output.commandBuffer.commandCount);
 	const auto dirty = gx.drawTargets.takeSnapshotDamage();
 	if (dirty.right > dirty.left && dirty.bottom > dirty.top) {
 		const GxGpuReadbackRequest request{static_cast<u32>(dirty.left), static_cast<u32>(dirty.top),
 			static_cast<u32>(dirty.right - dirty.left), static_cast<u32>(dirty.bottom - dirty.top), 1u};
-		bmsx::readGxGpuVram(gx, request,
-			gx.vramSnapshotScratch.data() + dirty.top * GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT + dirty.left * sizeof(u16),
-			GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT);
+		readGxGpuVram(gx, request, output.vram);
 	}
-	gx.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(
-		gx.vramSnapshotScratch,
-		output.commandBuffer.commandCount);
-	gx.vramSnapshotValid = true;
+	if (output.commandBuffer.commandCount != 0u) gxGpu.retireExecutedCommands();
 }
 
 // A history slot keeps rendered VRAM in a texture of its own.
@@ -764,7 +743,7 @@ void OpenGLES2Backend::captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) {
 	OpenGLES2GxGpuState& gx = *m_gx_gpu;
 	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
 	const size_t commandCount = output.commandBuffer.commandCount;
-	executeGxGpuVramCommands(gx, output.commandBuffer, output.readbackPort, output.vramSnapshotBytes, output.vramSnapshotSerial, commandCount);
+	executeGxGpuVramCommands(gx, output, commandCount);
 	if (commandCount != 0u) gxGpu.retireExecutedCommands();
 	gx.drawTargets.resolveAll();
 	if (gx.vramCheckpointTextures.size() <= slot) gx.vramCheckpointTextures.resize(slot + 1u);

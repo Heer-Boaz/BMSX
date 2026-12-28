@@ -3,20 +3,19 @@
 #include "machine/devices/gx/gpu.h"
 #include "render/backend/gx_gpu_command_range.h"
 #include "render/backend/software/gx_gpu_commands.h"
-#include "render/backend/software/gx_gpu_vram.h"
+#include "render/backend/software/gx_gpu_state.h"
+
+#include <algorithm>
 
 namespace bmsx {
 
-void replaceGxGpuSoftwareVramSnapshot(GxGpuSoftwareState& software, std::span<const u8> bytes, u64 serial) {
-	if (software.vramSnapshotSerial == serial) return;
-	loadGxGpuSoftwareVramBytes(software, bytes);
-	software.processedCommandCount = 0u;
-	software.processedCommandSerial = 0u;
-	software.vramSnapshotSerial = serial;
-}
-
 void executeGxGpuSoftwareCommandRange(GxGpuSoftwareState& software, const GxGpuCommandRange& commands,
 	GxUploadProfileFrame* profile) {
+	if (software.vramSerial != commands.vramSerial) {
+		software.vram = commands.vram;
+		software.vramSerial = commands.vramSerial;
+		software.textureCache.clear();
+	}
 	if (software.processedCommandSerial != commands.serial) {
 		software.processedCommandCount = commands.first;
 		software.processedCommandSerial = commands.serial;
@@ -26,53 +25,29 @@ void executeGxGpuSoftwareCommandRange(GxGpuSoftwareState& software, const GxGpuC
 		software, *commands.storage, software.processedCommandCount, commands.end, profile);
 }
 
-void readGxGpuSoftwareVram(const GxGpuSoftwareState& software, const GxGpuReadbackRequest& request, u8* pixels) {
-	size_t pixel = 0u;
-	for (u32 row = 0u; row < request.height; ++row) {
-		const u32 y = gxGpuVramYAddress(request.y + row, request.vramYAddressExtensionWord);
-		for (u32 column = 0u; column < request.width; ++column) {
-			const u32 x = (request.x + column) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u);
-			const u16 word = software.vram[(static_cast<size_t>(y) * GX_GPU_VRAM_X_ADDRESS_PERIOD + x) & software.vramWordMask];
-			pixels[pixel * 2u] = static_cast<u8>(word);
-			pixels[pixel * 2u + 1u] = static_cast<u8>(word >> 8u);
-			++pixel;
-		}
-	}
-}
-
 void executeGxGpuSoftwareVramCommands(GxGpuSoftwareState& software, const GxGpuDeviceOutput& output,
 	size_t limit, GxUploadProfileFrame* profile) {
-	replaceGxGpuSoftwareVramSnapshot(software, output.vramSnapshotBytes, output.vramSnapshotSerial);
-	executeGxGpuSoftwareCommandRange(software, {output.commandBuffer, limit}, profile);
+	executeGxGpuSoftwareCommandRange(software, {output, limit}, profile);
 	auto& readback = output.readbackPort;
-	if (readback.claimReadback(limit)) {
-		const u32 token = readback.token();
-		const GxGpuReadbackRequest request{readback.x(), readback.y(), readback.width(), readback.height(), readback.vramYAddressExtensionWord()};
-		readGxGpuSoftwareVram(software, request, readback.pixelBytes());
-		readback.completeReadback(token);
-	}
+	if (readback.claimReadback(limit)) readback.completeReadback(readback.token());
 }
 
 void captureGxGpuSoftwareVramSnapshot(GxGpuSoftwareState& software, GxGpu& gxGpu, GxUploadProfileFrame* profile) {
 	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
 	executeGxGpuSoftwareVramCommands(software, output, output.commandBuffer.commandCount, profile);
-	const auto* snapshotBytes = reinterpret_cast<const u8*>(software.vram.data());
-	software.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(std::span<const u8>(snapshotBytes, software.vram.size() * sizeof(u16)), output.commandBuffer.commandCount);
+	if (output.commandBuffer.commandCount != 0u) gxGpu.retireExecutedCommands();
 }
 
-// A history slot keeps rendered VRAM as the rasterizer holds it.
 void captureGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, GxGpu& gxGpu, size_t slot,
 	GxUploadProfileFrame* profile) {
-	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
-	const size_t commandCount = output.commandBuffer.commandCount;
-	executeGxGpuSoftwareVramCommands(software, output, commandCount, profile);
-	if (commandCount != 0u) gxGpu.retireExecutedCommands();
+	captureGxGpuSoftwareVramSnapshot(software, gxGpu, profile);
 	if (software.vramCheckpoints.size() <= slot) software.vramCheckpoints.resize(slot + 1u);
-	software.vramCheckpoints[slot] = software.vram;
+	software.vramCheckpoints[slot].assign(software.vram.begin(), software.vram.end());
 }
 
 void restoreGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, size_t slot) {
-	software.vram = software.vramCheckpoints[slot];
+	const auto& words = software.vramCheckpoints[slot];
+	std::copy(words.begin(), words.end(), software.vram.begin());
 	software.textureCache.clear();
 }
 

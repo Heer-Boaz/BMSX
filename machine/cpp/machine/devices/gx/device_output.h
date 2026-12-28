@@ -17,13 +17,13 @@ struct GxGpuDeviceOutput {
 		const std::array<u32, GX_GPU_PCRTC_CONFIG_WORD_COUNT>& pcrtcWordsOwner,
 		const GxGpuPcrtcTiming& pcrtcTimingOwner,
 		const GxGpuPcrtcScanout& pcrtcScanoutOwner,
-		std::span<const u8> vramSnapshotOwner)
+		std::span<u16> vramOwner)
 		: commandBuffer(commandBufferOwner)
 		, readbackPort(readbackPortOwner)
 		, pcrtcWords(pcrtcWordsOwner)
 		, pcrtcTiming(pcrtcTimingOwner)
 		, pcrtcScanout(pcrtcScanoutOwner)
-		, vramSnapshotBytes(vramSnapshotOwner) {
+		, vram(vramOwner) {
 	}
 
 	const GxGpuCommandBuffer& commandBuffer;
@@ -37,8 +37,8 @@ struct GxGpuDeviceOutput {
 	const std::array<u32, GX_GPU_PCRTC_CONFIG_WORD_COUNT>& pcrtcWords;
 	const GxGpuPcrtcTiming& pcrtcTiming;
 	const GxGpuPcrtcScanout& pcrtcScanout;
-	std::span<const u8> vramSnapshotBytes;
-	u64 vramSnapshotSerial = 0u;
+	std::span<u16> vram;
+	u64 vramSerial = 0u;
 };
 
 } // namespace bmsx

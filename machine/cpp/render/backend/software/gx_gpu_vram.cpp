@@ -10,13 +10,6 @@ namespace bmsx {
 
 static_assert(std::endian::native == std::endian::little);
 
-void loadGxGpuSoftwareVramBytes(
-	GxGpuSoftwareState& software,
-	std::span<const u8> source) {
-	std::memcpy(software.vram.data(), source.data(), source.size());
-	software.textureCache.clear();
-}
-
 // Source is either raw GP0 payload bytes or an overlapping VRAM run.
 // Like DuckStation's WriteVRAMImpl and CopyVRAMImpl, load the entire
 // vector before selecting protected lanes. The last vector may be partial.

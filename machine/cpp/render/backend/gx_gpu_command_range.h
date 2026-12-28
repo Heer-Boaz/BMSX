@@ -1,6 +1,6 @@
 #pragma once
 
-#include "machine/devices/gx/gpu_command_storage.h"
+#include "machine/devices/gx/device_output.h"
 
 namespace bmsx {
 
@@ -11,10 +11,13 @@ struct GxGpuCommandRange {
 	size_t first;
 	size_t end;
 	u32 serial;
+	std::span<u16> vram;
+	u64 vramSerial;
 
 	GxGpuCommandRange() = default;
-	GxGpuCommandRange(const GxGpuCommandStorage& source, size_t count)
-		: storage(&source), first(source.commandHead), end(first + count), serial(source.serial) {}
+	GxGpuCommandRange(const GxGpuDeviceOutput& output, size_t count)
+		: storage(&output.commandBuffer), first(storage->commandHead), end(first + count),
+		  serial(storage->serial), vram(output.vram), vramSerial(output.vramSerial) {}
 };
 
 } // namespace bmsx

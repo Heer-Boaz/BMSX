@@ -25,7 +25,7 @@ local function peek(x, y)
 	*gp0 = x | (y << 16)
 	*gp0 = 0x00010001
 	while (*gp1 & 0x08000000) == 0 do end
-	return *gp0
+	return *gp0 & 0xffff
 end
 local function ready()
 	while (*gp1 & 0x08000000) == 0 do end
@@ -505,18 +505,42 @@ check('fill, upload, readback and copy', [
 		[0x0011, 0x8022, 0x0033].forEach((word, index) => s.poke((1023 + index) & 1023, 511, word));
 		[0x0044, 0x8055, 0x0066].forEach((word, index) => s.poke((1023 + index) & 1023, 0, word));
 		[0x0077, 0x8088, 0x0099].forEach((word, index) => s.poke((1023 + index) & 1023, 1, word));
-		s.gp0(0xd9abcdef, 0x03ff03ff, 0x00030003).lua('ready()');
+		s.poke(2, 1, 0xface).gp0(0xd9abcdef, 0x03ff03ff, 0x00030003).lua('ready()');
 		for (let word = 0; word < 5; word++) s.read('*gp0').status(0x08000000);
 		s.read('*gp0');
-	}, [0x80220011, 0x08000000, 0x00440033, 0x08000000, 0x00668055, 0x08000000, 0x80880077, 0x08000000, 0x00000099, 0, 0x00000099]],
+	}, [0x80220011, 0x08000000, 0x00440033, 0x08000000, 0x00668055, 0x08000000, 0x80880077, 0x08000000, 0xface0099, 0, 0xface0099]],
+	['the extra halfword wraps X on the latched line, not at the start of the next row', s => s
+		.gp1(0x09000001).poke(0, 0, 0x7411).poke(0, 511, 0x2511)
+		.poke(1023, 1023, 0x69ac).poke(0, 1023, 0xbeef)
+		.gp0(0xc0000000, at(1023, 1023), at(1, 1)).lua('ready()').gp1(0x09000000)
+		.read('*gp0').status(0x08000000).read('*gp0'),
+		[0xbeef69ac, 0, 0xbeef69ac]],
+	['an odd transfer spanning the physical line reads its last pair at the X seam', s => s
+		.poke(1023, 75, 0x5678).poke(0, 75, 0x1234)
+		.gp0(0xc0000000, at(1, 75), at(1023, 1)).lua('ready()')
+		.lua('for i = 1, 511 do local word = *gp0 end').read('*gp0').status(0x08000000),
+		[0x12345678, 0]],
+	['DMA reads 81 pixels in 41 words before the queued fill can overwrite them', s => s
+		.lua(`bss received: word[42]
+local dst<const>: *word = received
+local dma<const>: *word = 0x0800000c`)
+		.poke(105, 72, 0xdeed)
+		.gp0(0xa0000000, at(96, 64), at(9, 9))
+		.lua('for i = 0, 40 do *gp0 = (0x100 + 2*i) | ((0x101 + 2*i) << 16) end')
+		.gp0(0xc0000000, at(96, 64), at(9, 9)).fill(248, 0, 0, 96, 64, 16, 9)
+		.lua('ready()').gp1(0x04000003)
+		.lua('dma[1] = received dma[2] = 41 dma[3] = 2 dma[5] = 1 while (dma[4] & 2) == 0 do end')
+		.read('dma[1] - received').read('dma[2]').read('dst[0]').read('dst[4]').read('dst[40]').read('dst[41]')
+		.read('*gp0').status(0x08000000).peek([96, 64], [104, 72]),
+		[164, 0, 0x01010100, 0x01090108, 0xdeed0150, 0, 0xdeed0150, 0, 31, 31]],
 	['a status query answers through GPUREAD until readback data is ready', s => s
-		.poke(100, 100, 0x001f).poke(101, 100, 0x03e0).poke(102, 100, 0x7c00).gp0(0xe2010c62).lua('idle()')
+		.poke(100, 100, 0x001f).poke(101, 100, 0x03e0).poke(102, 100, 0x7c00).poke(103, 100, 0x8108).gp0(0xe2010c62).lua('idle()')
 		.gp1(0x1f345672).read('*gp0').gp1(0x10000006).read('*gp0')
 		.gp0(0xc0000000, at(100, 100), at(3, 1)).lua('ready()').gp1(0x10000007).read('*gp0').read('*gp0').read('*gp0'),
-		[0x00010c62, 0x00010c62, 0x03e0001f, 0x00007c00, 0x00007c00]],
+		[0x00010c62, 0x00010c62, 0x03e0001f, 0x81087c00, 0x81087c00]],
 	['a command sent after a readback waits for its last word', s => s
 		.poke(100, 100, 0x1234).gp0(0xc0000000, at(100, 100), at(1, 1), 0x1f000000).lua('ready()').status(0x01000000)
-		.read('*gp0').lua('while (*gp1 & 0x01000000) == 0 do end').read('*irq_flags & 0x40')
+		.read('*gp0 & 0xffff').lua('while (*gp1 & 0x01000000) == 0 do end').read('*irq_flags & 0x40')
 		// The request is cleared in the GPU and in the interrupt controller separately.
 		.gp1(0x02000000).status(0x01000000).read('*irq_flags & 0x40').lua('*irq_ack = 0x40').read('*irq_flags & 0x40'),
 		[0, 0x1234, 0x40, 0, 0x40, 0]],

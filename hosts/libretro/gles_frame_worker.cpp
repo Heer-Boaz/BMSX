@@ -56,19 +56,6 @@ void GlesFrameWorker::synchronize() {
 	if (m_submissionError) std::rethrow_exception(m_submissionError);
 }
 
-void GlesFrameWorker::publishSnapshot() {
-	auto& gpu = m_runtime.machine.gxGpu;
-	const u64 serial = gpu.readVramSnapshotSerial();
-	if (m_snapshotSerial == serial) return;
-	auto& job = reserve(Operation::ReplaceVram);
-	job.snapshotSerial = serial;
-	job.snapshot = gpu.readVramSnapshotBytes();
-	publish();
-	synchronize();
-	m_snapshotSerial = serial;
-	gpu.completePublishedCommands();
-}
-
 // A host call ends seven eighths into the guest frame. The guest's work after a
 // VBlank then overlaps the drawing of the frame that VBlank sealed, whatever the
 // cart's startup took. The last eighth keeps the next VBlank out of this call.
@@ -80,7 +67,6 @@ bool GlesFrameWorker::runToFramePhase() {
 
 void GlesFrameWorker::executeFrame(f64 hostDeltaMs) {
 	auto& gpu = m_runtime.machine.gxGpu;
-	publishSnapshot();
 	auto& scheduler = m_runtime.frameScheduler;
 	const i64 startTickSequence = scheduler.lastTickSequence;
 	i64 presentedTickSequence = startTickSequence;
@@ -88,7 +74,6 @@ void GlesFrameWorker::executeFrame(f64 hostDeltaMs) {
 	bool phaseGranted = false;
 	bool tickCompleted = scheduler.runScheduledToNextLogicalTick(m_runtime, hostDeltaMs);
 	for (;;) {
-		publishSnapshot();
 		const auto& output = gpu.readDeviceOutput();
 		// Publish the sealed prefix before later commands can reach VRAM.
 		if (scheduler.lastTickSequence != presentedTickSequence && !gpu.backendSubmissionFencePending()) {
@@ -102,22 +87,22 @@ void GlesFrameWorker::executeFrame(f64 hostDeltaMs) {
 			gpu.completePublishedCommands();
 		} else if (gpu.backendCommandDrainPending()) {
 			auto& job = reserve(Operation::Commands);
-			job.commands = {output.commandBuffer, output.commandBuffer.commandCount};
+			job.commands = {output, output.commandBuffer.commandCount};
 			publish();
 			gpu.retirePublishedCommands();
 		} else if (output.readbackPort.phase() == GX_GPU_READBACK_PENDING) {
 			auto& readback = output.readbackPort;
+			const size_t count = readback.fenceCommandCount();
 			auto& job = reserve(Operation::Readback);
-			job.commands = {output.commandBuffer, readback.fenceCommandCount()};
-			job.readback = {readback.x(), readback.y(), readback.width(), readback.height(), readback.vramYAddressExtensionWord()};
-			// The renderer writes the port directly. Only the scheduler thread
-			// publishes readiness and changes DMA request state.
-			job.pixels = readback.pixelBytes();
+			job.commands = {output, count};
+			job.readback = readback.request();
+			// Publish DREQ only after all VRAM writes through the read fence.
 			const u32 token = readback.token();
-			readback.claimReadback(readback.fenceCommandCount());
+			readback.claimReadback(count);
 			publish();
 			synchronize();
 			readback.completeReadback(token);
+			if (count != 0u) gpu.retireExecutedCommands();
 			gpu.completePublishedCommands();
 		}
 		scheduler.synchronizeBackendService(m_runtime);
@@ -142,7 +127,7 @@ void GlesFrameWorker::publishPresentation(i64 previousTickSequence) {
 	if (output == nullptr) return;
 	if (m_captureUsage) job.usage = HostResourceUsage::capture(m_runtime);
 	const size_t count = output->commandBuffer.presentCommandCount;
-	job.commands = {output->commandBuffer, count};
+	job.commands = {*output, count};
 	const bool commit = job.presentation.commitFrame;
 	publish();
 	if (commit) {
@@ -208,7 +193,8 @@ bool GlesFrameWorker::run(f64 deltaTime) {
 			try {
 				switch (job.operation) {
 				case Operation::Present:
-					m_backend.executeGxGpuCommands(job.commands);
+					if (job.presentation.commitFrame || job.commands.first != job.commands.end)
+						m_backend.executeGxGpuCommands(job.commands);
 					m_overlayMenu.queueLiveOverlayCommands(m_presenter, 1.0 / deltaTime, job.usage);
 					m_presentation.present(m_presenter, job.presentation);
 					presented = true;
@@ -217,14 +203,10 @@ bool GlesFrameWorker::run(f64 deltaTime) {
 					m_backend.executeGxGpuCommands(job.commands);
 					break;
 				case Operation::Readback:
-					m_backend.executeGxGpuCommands(job.commands);
-					m_backend.readGxGpuVram(job.readback, job.pixels);
+					m_backend.executeGxGpuCommands(job.commands, &job.readback);
 					break;
 				case Operation::Rumble:
 					m_rumbleApplied = m_input.applyFrontendRumble(job.rumblePort, job.rumbleStrength);
-					break;
-				case Operation::ReplaceVram:
-					m_backend.replaceGxGpuVramSnapshot(job.snapshot, job.snapshotSerial);
 					break;
 				case Operation::FrameEnd:
 					break;

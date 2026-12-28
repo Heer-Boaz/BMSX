@@ -17,12 +17,12 @@ constexpr i32 GX_GPU_VRAM_POWER_ON_FORCE_THRESHOLD_2 = 914;
 
 } // namespace
 
-void initializeGxGpuVramPowerOn(std::span<u8> vramBytes) {
+void initializeGxGpuVramPowerOn(std::span<u16> vram) {
 	u32 pageHash = 0u;
 	u32 rowHash = 0u;
 	u32 macroHash = 0u;
 	u32 preferredWord = 0u;
-	const u32 blockCount = static_cast<u32>(vramBytes.size() / GX_GPU_VRAM_POWER_ON_BLOCK_BYTES);
+	const u32 blockCount = static_cast<u32>(vram.size_bytes() / GX_GPU_VRAM_POWER_ON_BLOCK_BYTES);
 	for (u32 blockIndex = 0u; blockIndex < blockCount; blockIndex += 1u) {
 		if ((blockIndex & 0x7ffu) == 0u) {
 			const u32 macroIndex = blockIndex >> 11u;
@@ -78,18 +78,16 @@ void initializeGxGpuVramPowerOn(std::span<u8> vramBytes) {
 
 		u32 baseState = (blockHash ^ 0xa1b2c3d4u) | 1u;
 		u32 bootState = fmix32(GX_GPU_VRAM_POWER_ON_BOOT_SEED ^ (blockIndex * 0x7f4a7c15u) ^ 0x31415926u) | 1u;
-		const size_t blockByteOffset = static_cast<size_t>(blockIndex) << 5u;
+		const size_t blockOffset = static_cast<size_t>(blockIndex) << 4u;
 		for (u32 wordIndex = 0u; wordIndex < GX_GPU_VRAM_POWER_ON_BLOCK_WORDS; wordIndex += 1u) {
 			baseState = xorshift32(baseState);
 			bootState = xorshift32(bootState);
 			const u32 baseWord = scramble32(baseState);
 			const u32 bootWord = scramble32(bootState);
 			const u32 word = ((baseWord & ~forceMask) | (preferredWord & forceMask)) ^ (bootWord & weakMask);
-			const size_t byteOffset = blockByteOffset + (static_cast<size_t>(wordIndex) << 2u);
-			vramBytes[byteOffset] = static_cast<u8>(word & 0xffu);
-			vramBytes[byteOffset + 1u] = static_cast<u8>((word >> 8u) & 0xffu);
-			vramBytes[byteOffset + 2u] = static_cast<u8>((word >> 16u) & 0xffu);
-			vramBytes[byteOffset + 3u] = static_cast<u8>(word >> 24u);
+			const size_t offset = blockOffset + (static_cast<size_t>(wordIndex) << 1u);
+			vram[offset] = static_cast<u16>(word);
+			vram[offset + 1u] = static_cast<u16>(word >> 16u);
 		}
 	}
 }

@@ -24,6 +24,7 @@ void SoftwareBackend::executeGxGpuReadback(GxGpu& gxGpu) {
 		m_gx_gpu_software,
 		output,
 		output.readbackPort.fenceCommandCount());
+	if (output.readbackPort.fenceCommandCount() != 0u) gxGpu.retireExecutedCommands();
 }
 
 void SoftwareBackend::executeGxGpuCommandDrain(GxGpu& gxGpu) {

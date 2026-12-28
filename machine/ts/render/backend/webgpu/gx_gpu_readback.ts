@@ -1,6 +1,6 @@
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddressMask } from 'bmsx-spec/gx/vram';
 import { GX_GPU_READBACK_SUBMITTED, type GxGpuReadbackPortView } from '../../../machine/devices/gx/gpu_command_buffer';
-import { GxGpuVramCopyRect } from '../gx_gpu_vram_rect';
+import { GxGpuVramCopyRect, GxGpuVramReadLayout } from '../gx_gpu_vram_rect';
 import type { WebGpuGxGpuDrawTargets } from './gx_gpu_draw_targets';
 import type { WebGpuGxGpuTransfer } from './gx_gpu_transfer';
 import readback from './shaders/gx_gpu_readback.wgsl';
@@ -10,8 +10,8 @@ import words from './shaders/gx_gpu_words.wgsl';
 type VramStorage = { words: GPUBuffer; read: GPUBindGroup; write: GPUBindGroup };
 
 export class GxGpuReadback {
-	readonly snapshot: Uint8Array;
-	private readonly snapshotWords: Uint32Array;
+	private vramPairs: Uint32Array;
+	private readonly layout = new GxGpuVramReadLayout();
 	private readonly damage = new GxGpuVramCopyRect();
 	private readonly params = new Uint32Array(8);
 	private readonly uniform: GPUBuffer;
@@ -24,8 +24,6 @@ export class GxGpuReadback {
 	constructor(private readonly targets: WebGpuGxGpuDrawTargets, private readonly transfer: WebGpuGxGpuTransfer) {
 		const backend = targets.backend, device = backend.device;
 		const size = GX_GPU_VRAM_X_ADDRESS_PERIOD * backend.gxGpuVramTextureRows * 2;
-		this.snapshot = new Uint8Array(size);
-		this.snapshotWords = new Uint32Array(this.snapshot.buffer);
 		this.uniform = device.createBuffer({ size: this.params.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 		this.mapped = device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
 		this.destinationLayout = device.createBindGroupLayout({ entries: [
@@ -42,7 +40,7 @@ export class GxGpuReadback {
 
 	private createStorage(usage: GPUBufferUsageFlags): VramStorage {
 		const device = this.targets.backend.device;
-		const words = device.createBuffer({ size: this.snapshot.byteLength, usage: GPUBufferUsage.STORAGE | usage });
+		const words = device.createBuffer({ size: this.mapped.size, usage: GPUBufferUsage.STORAGE | usage });
 		const write = device.createBindGroup({ layout: this.destinationLayout, entries: [
 			{ binding: 0, resource: { buffer: this.uniform } },
 			{ binding: 1, resource: { buffer: words } },
@@ -52,9 +50,9 @@ export class GxGpuReadback {
 
 	// GPUREAD maps a separate staging buffer. Restoring from the same
 	// packed exchange storage leaves the GP0 upload page free for this frame.
-	replace(snapshot: Uint8Array): void {
-		this.snapshot.set(snapshot);
-		this.targets.backend.device.queue.writeBuffer(this.host.words, 0, snapshot);
+	replace(vram: Uint16Array): void {
+		if (this.vramPairs?.buffer !== vram.buffer) this.vramPairs = new Uint32Array(vram.buffer);
+		this.targets.backend.device.queue.writeBuffer(this.host.words, 0, vram);
 		this.targets.regions.replace(true);
 		this.transfer.writeVram(this.host.read);
 	}
@@ -76,51 +74,46 @@ export class GxGpuReadback {
 		pass.end();
 	}
 
-	private async read(x: number, y: number, width: number, height: number, yMask: number): Promise<ArrayBuffer> {
-		const stream = this.targets.stream;
-		this.pack(this.host.write, x, y, width, height, yMask);
-		const bytes = (width * height * 2 + 3) & ~3;
+	private async read(x: number, y: number, width: number, height: number, yMask: number, port?: GxGpuReadbackPortView): Promise<void> {
+		// Another machine can bind its own VRAM before this map resolves.
+		const stream = this.targets.stream, layout = this.layout, token = port?.token, vram = this.vramPairs;
+		layout.set(x, y, width, height, yMask);
+		this.pack(this.host.write, layout.left, layout.top, layout.pairs * 2, height, yMask);
+		const bytes = layout.pairs * height * 4;
 		stream.outsidePass().copyBufferToBuffer(this.host.words, 0, this.mapped, 0, bytes);
 		stream.submit();
 		await this.mapped.mapAsync(GPUMapMode.READ, 0, bytes);
-		return this.mapped.getMappedRange(0, bytes);
-	}
-
-	async complete(port: GxGpuReadbackPortView): Promise<void> {
-		const token = port.token;
-		const mask = gxGpuVramYAddressMask(port.vramYAddressExtensionWord) & this.targets.backend.gxGpuVramTextureRowMask;
-		const contents = await this.read(port.x, port.y, port.width, port.height, mask);
-		// The supervisor may have switched read ports during mapAsync.
-		if (port.phase === GX_GPU_READBACK_SUBMITTED && port.token === token) {
-			port.pixelBytes.set(new Uint8Array(contents));
-			port.completeReadback(token);
+		// A supervisor switch or reset may have revoked the read while mapping.
+		if (!port || (port.phase === GX_GPU_READBACK_SUBMITTED && port.token === token)) {
+			const contents = new Uint32Array(this.mapped.getMappedRange(0, bytes));
+			const pitch = GX_GPU_VRAM_X_ADDRESS_PERIOD >> 1, left = layout.left >> 1;
+			if ((layout.pairs === pitch && layout.top + height <= yMask + 1) || (height === 1 && layout.firstPairs === layout.pairs)) {
+				vram.set(contents, layout.top * pitch + left);
+			} else {
+				let src = 0;
+				for (let row = 0; row < height; ++row) {
+					const dst = ((layout.top + row) & yMask) * pitch;
+					for (let i = 0; i < layout.firstPairs; ++i) vram[dst + left + i] = contents[src++];
+					for (let i = 0; i < layout.pairs - layout.firstPairs; ++i) vram[dst + i] = contents[src++];
+				}
+			}
+			if (port) port.completeReadback(token);
 		}
 		this.mapped.unmap();
 	}
 
-	async captureSnapshot(): Promise<void> {
+	complete(port: GxGpuReadbackPortView): Promise<void> {
+		const mask = gxGpuVramYAddressMask(port.vramYAddressExtensionWord) & this.targets.backend.gxGpuVramTextureRowMask;
+		return this.read(port.x, port.y, port.readWidth, port.height, mask, port);
+	}
+
+	captureSnapshot(): Promise<void> | void {
 		const dirty = this.targets.regions.takeSnapshotDamage(this.damage);
 		if (dirty.left >= dirty.right || dirty.top >= dirty.bottom) {
-			// A replacement already supplied the host bytes; only its upload
-			// can still be pending in the frame stream.
 			this.targets.stream.submit();
 			return;
 		}
-		const left = dirty.left & ~1, right = (dirty.right + 1) & ~1;
-		const width = right - left, height = dirty.bottom - dirty.top;
-		const contents = new Uint32Array(await this.read(left, dirty.top, width, height, this.targets.backend.gxGpuVramTextureRowMask));
-		const pitch = GX_GPU_VRAM_X_ADDRESS_PERIOD >> 1;
-		let dst = dirty.top * pitch + (left >> 1);
-		if (width === GX_GPU_VRAM_X_ADDRESS_PERIOD || height === 1) {
-			this.snapshotWords.set(contents, dst);
-		} else {
-			const words = width >> 1;
-			let src = 0;
-			for (let row = 0; row < height; ++row, dst += pitch) {
-				for (let i = 0; i < words; ++i) this.snapshotWords[dst + i] = contents[src++];
-			}
-		}
-		this.mapped.unmap();
+		return this.read(dirty.left, dirty.top, dirty.right - dirty.left, dirty.bottom - dirty.top, this.targets.backend.gxGpuVramTextureRowMask);
 	}
 
 	// Preserve the actual 16-bit words on the GPU. Neither direction

@@ -122,7 +122,7 @@ import {
 	type GxGpuPcrtcTiming,
 } from './gpu_pcrtc';
 
-let gxGpuNextVramSnapshotSerial = 0n;
+let gxGpuNextVramSerial = 0n;
 
 export const GX_GPU_SERVICE_RUNTIME_EDGE_MASK = 0x3;
 export const GX_GPU_SERVICE_TIMING_PUBLISHED = 1 << 2;
@@ -435,8 +435,7 @@ export class GxGpu {
 		gp0DmaIngress: new WordFifo(GX_GPU_DMA_INGRESS_WORD_CAPACITY),
 		readback: new GxGpuReadbackContext(),
 	};
-	private readonly vramSnapshotBytes: Uint8Array;
-	private vramSnapshotSerial = 0n;
+	private readonly vramBytes: Uint8Array;
 	private readonly deviceOutput: { -readonly [Key in keyof GxGpuDeviceOutput]: GxGpuDeviceOutput[Key] };
 
 	public constructor(
@@ -450,7 +449,8 @@ export class GxGpu {
 		this.dmaController.connectGpu(this);
 		this.commandBuffer = new GxGpuCommandBuffer(dmaController);
 		this.pcrtc = new GxGpuPcrtc();
-		this.vramSnapshotBytes = new Uint8Array(gxGpuVramBytes);
+		const vram = new Uint16Array(gxGpuVramBytes >>> 1);
+		this.vramBytes = new Uint8Array(vram.buffer);
 		this.deviceOutput = {
 			commandBuffer: this.commandBuffer,
 			readbackPort: this.commandBuffer.readback,
@@ -463,8 +463,8 @@ export class GxGpu {
 			pcrtcWords: this.pcrtc.presentWords,
 			pcrtcTiming: this.pcrtc.timing,
 			pcrtcScanout: this.pcrtc.scanout,
-			vramSnapshotBytes: this.vramSnapshotBytes,
-			vramSnapshotSerial: 0n,
+			vram,
+			vramSerial: 0n,
 		};
 		memory.mapIoRead(IO_GX_GPU_GP0, this, GxGpu.readGp0Thunk);
 		memory.mapIoWrite(IO_GX_GPU_GP0, this, GxGpu.writeGp0Thunk, IoWriteStorage.Device);
@@ -490,8 +490,8 @@ export class GxGpu {
 		this.vramYAddressExtensionWord = 0;
 		this.gpuReadWord = 0;
 		this.commandBuffer.reset();
-		initializeGxGpuVramPowerOn(this.vramSnapshotBytes);
-		this.publishVramSnapshotRevision();
+		initializeGxGpuVramPowerOn(this.deviceOutput.vram);
+		this.publishVramRevision();
 		this.clearGp0CommandState();
 		this.scanoutInterlacedField = 0;
 		this.scanoutInterlacedDisplayField = 0;
@@ -1022,33 +1022,18 @@ export class GxGpu {
 	}
 
 	public replaceVramSnapshotBytes(bytes: Uint8Array): void {
-		this.vramSnapshotBytes.set(bytes);
-		this.publishVramSnapshotRevision();
+		this.vramBytes.set(bytes);
+		this.publishVramRevision();
 		this.vramPresentationPending = true;
 	}
 
-	public commitRenderedVramSnapshotBytes(bytes: Uint8Array, renderedCommandCount: number): bigint {
-		this.vramSnapshotBytes.set(bytes);
-		this.publishVramSnapshotRevision();
-		if (renderedCommandCount !== 0) {
-			this.retireCommandPrefix(renderedCommandCount);
-			this.vramPresentationPending = true;
-		}
-		this.notifySupervisorBoundary();
-		return this.vramSnapshotSerial;
-	}
-
-	private publishVramSnapshotRevision(): void {
-		gxGpuNextVramSnapshotSerial = BigInt.asUintN(64, gxGpuNextVramSnapshotSerial + 1n);
-		this.vramSnapshotSerial = gxGpuNextVramSnapshotSerial;
+	private publishVramRevision(): void {
+		gxGpuNextVramSerial = BigInt.asUintN(64, gxGpuNextVramSerial + 1n);
+		this.deviceOutput.vramSerial = gxGpuNextVramSerial;
 	}
 
 	public readVramSnapshotBytes(): Uint8Array {
-		return this.vramSnapshotBytes;
-	}
-
-	public readVramSnapshotSerial(): bigint {
-		return this.vramSnapshotSerial;
+		return this.vramBytes;
 	}
 
 	public readGp0(busSignals: MappedBusSignals = MAPPED_BUS_MASTER_CPU): number {
@@ -1058,7 +1043,7 @@ export class GxGpu {
 		const readback = this.commandBuffer.readback;
 		const ready = readback.phase === GX_GPU_READBACK_READY;
 		if (ready && (dmaRead || !this.dmaController.ownsEndpoint(DmaEndpoint.GpuRead))) {
-			this.gpuReadWord = readback.readWord();
+			this.gpuReadWord = readback.readWord(this.deviceOutput.vram);
 			// Queued words wait for the last word of the transfer.
 			if (readback.phase === GX_GPU_READBACK_IDLE) {
 				this.drainGp0Pipeline(nowCycles);
@@ -1467,7 +1452,6 @@ export class GxGpu {
 		this.deviceOutput.vramYAddressExtensionWord = this.presentVramYAddressExtensionWord;
 		this.deviceOutput.horizontalDisplayRangeWord = this.presentHorizontalDisplayRangeWord;
 		this.deviceOutput.verticalDisplayRangeWord = this.presentVerticalDisplayRangeWord;
-		this.deviceOutput.vramSnapshotSerial = this.vramSnapshotSerial;
 		return this.deviceOutput;
 	}
 

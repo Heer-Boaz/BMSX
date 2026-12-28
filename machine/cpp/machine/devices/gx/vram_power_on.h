@@ -6,6 +6,6 @@
 
 namespace bmsx {
 
-void initializeGxGpuVramPowerOn(std::span<u8> vramBytes);
+void initializeGxGpuVramPowerOn(std::span<u16> vram);
 
 } // namespace bmsx

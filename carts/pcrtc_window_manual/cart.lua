@@ -72,7 +72,7 @@ for index = 0, #probes - 1 do
 	*gp0 = 0x00010001
 	while (*gp1 & 0x08000000) == 0 do
 	end
-	result.samples[index] = *gp0
+	result.samples[index] = *gp0 & 0xffff
 end
 while (*gp1 & 0x04000000) == 0 do
 end

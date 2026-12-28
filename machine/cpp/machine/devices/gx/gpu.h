@@ -231,9 +231,9 @@ public:
 	GxGpuState captureState();
 	void restoreState(const GxGpuState& state);
 	void replaceVramSnapshotBytes(std::span<const u8> bytes);
-	u64 commitRenderedVramSnapshotBytes(std::span<const u8> bytes, size_t renderedCommandCount);
-	std::span<const u8> readVramSnapshotBytes() const { return m_vramSnapshotBytes; }
-	u64 readVramSnapshotSerial() const { return m_vramSnapshotSerial; }
+	std::span<const u8> readVramSnapshotBytes() const {
+		return {reinterpret_cast<const u8*>(m_vram.data()), m_vram.size() * sizeof(u16)};
+	}
 	u32 readGp0(MappedBusSignals busSignals = MAPPED_BUS_MASTER_CPU);
 	void writeGp0(u32 word, MappedBusSignals busSignals = MAPPED_BUS_MASTER_CPU);
 	u32 readStatus();
@@ -375,13 +375,13 @@ private:
 	u8 m_skippedLineParity = GX_GPU_SKIPPED_LINE_NONE;
 	bool m_pcrtcTimingPublicationPending = false;
 	bool m_pcrtcPresentationPending = false;
-	std::vector<u8> m_vramSnapshotBytes;
-	u64 m_vramSnapshotSerial = 0u;
+	// Software rasterizes here. Hardware renderers synchronize GPUREAD
+	// regions and bring all modified words home for a save.
+	std::vector<u16> m_vram;
 	mutable GxGpuDeviceOutput m_deviceOutput;
-	inline static u64 nextVramSnapshotSerial = 0u;
+	inline static u64 nextVramSerial = 0u;
 
 	void powerOnVram();
-	void publishVramSnapshotRevision();
 	void clearRegisterContext(GxGpuRegisterContextState& context);
 	void storeLiveRegisterContext(GxGpuRegisterContextState& context) const;
 	void loadLiveRegisterContext(const GxGpuRegisterContextState& context);

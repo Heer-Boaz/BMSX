@@ -133,7 +133,7 @@ for index = 0, 3 do
 	*gp0 = 0x00010001
 	while (*gp1 & 0x08000000) == 0 do
 	end
-	result.swatch_words[index] = *gp0
+	result.swatch_words[index] = *gp0 & 0xffff
 end
 while (*gp1 & 0x04000000) == 0 do
 end
@@ -190,7 +190,7 @@ for index = 0, 2 do
 	*gp0 = 0x00010001
 	while (*gp1 & 0x08000000) == 0 do
 	end
-	result.material_words[index] = *gp0
+	result.material_words[index] = *gp0 & 0xffff
 end
 for index = 0, 3 do
 	*gp0 = 0xc0000000
@@ -198,7 +198,7 @@ for index = 0, 3 do
 	*gp0 = 0x00010001
 	while (*gp1 & 0x08000000) == 0 do
 	end
-	result.preserved_depth_words[index] = *gp0
+	result.preserved_depth_words[index] = *gp0 & 0xffff
 end
 while (*gp1 & 0x04000000) == 0 do
 end

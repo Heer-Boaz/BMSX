@@ -59,7 +59,6 @@ export const GX_GPU_TRANSFER_MAX_HEIGHT = 512;
 // GP0(80h) latches this many VRAM words before writing each part of a row.
 export const GX_GPU_VRAM_COPY_LATCH_WIDTH = 128;
 export const GX_GPU_TRANSFER_MAX_PIXEL_COUNT = GX_GPU_TRANSFER_MAX_WIDTH * GX_GPU_TRANSFER_MAX_HEIGHT;
-export const GX_GPU_TRANSFER_MAX_BYTE_COUNT = GX_GPU_TRANSFER_MAX_PIXEL_COUNT * 2;
 
 export function gxGpuPair16(low: number, high: number): number {
 	return ((low & 0xffff) | ((high & 0xffff) << 16)) >>> 0;

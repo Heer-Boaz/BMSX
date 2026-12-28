@@ -13,6 +13,7 @@
 #include "machine/scheduler/device.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace bmsx {
 
@@ -35,14 +36,14 @@ GxGpu::GxGpu(
 	, m_scheduler(scheduler)
 	, m_dmaController(dmaController)
 	, m_commandBuffer(dmaController)
-	, m_vramSnapshotBytes(vramByteCount)
+	, m_vram(vramByteCount >> 1u)
 	, m_deviceOutput(
 		m_commandBuffer,
 		m_commandBuffer.readback,
 		m_pcrtc.presentWords(),
 		m_pcrtc.timing,
 		m_pcrtc.scanout,
-		m_vramSnapshotBytes) {
+		m_vram) {
 	m_dmaController.connectGpu(*this);
 	memory.mapIoRead(IO_GX_GPU_GP0, this, &GxGpu::readGp0Thunk);
 	memory.mapIoWrite(IO_GX_GPU_GP0, this, &GxGpu::writeGp0Thunk, IoWriteStorage::Device);
@@ -529,31 +530,15 @@ void GxGpu::leaveSupervisorContext() {
 }
 
 void GxGpu::powerOnVram() {
-	initializeGxGpuVramPowerOn(m_vramSnapshotBytes);
-	publishVramSnapshotRevision();
+	initializeGxGpuVramPowerOn(m_vram);
+	m_deviceOutput.vramSerial = ++nextVramSerial;
 	m_vramPowerOnPending = false;
 }
 
 void GxGpu::replaceVramSnapshotBytes(std::span<const u8> bytes) {
-	std::copy_n(bytes.begin(), m_vramSnapshotBytes.size(), m_vramSnapshotBytes.begin());
-	publishVramSnapshotRevision();
+	std::memcpy(m_vram.data(), bytes.data(), bytes.size());
+	m_deviceOutput.vramSerial = ++nextVramSerial;
 	m_vramPresentationPending = true;
-}
-
-u64 GxGpu::commitRenderedVramSnapshotBytes(std::span<const u8> bytes, size_t renderedCommandCount) {
-	std::copy_n(bytes.begin(), m_vramSnapshotBytes.size(), m_vramSnapshotBytes.begin());
-	publishVramSnapshotRevision();
-	if (renderedCommandCount != 0u) {
-		retireCommandPrefix(renderedCommandCount);
-		m_vramPresentationPending = true;
-	}
-	notifySupervisorBoundary();
-	return m_vramSnapshotSerial;
-}
-
-void GxGpu::publishVramSnapshotRevision() {
-	nextVramSnapshotSerial += 1u;
-	m_vramSnapshotSerial = nextVramSnapshotSerial;
 }
 
 u32 GxGpu::readGp0(MappedBusSignals busSignals) {
@@ -562,7 +547,7 @@ u32 GxGpu::readGp0(MappedBusSignals busSignals) {
 	const bool dmaRead = (busSignals & MAPPED_BUS_MASTER_DMA) != 0u;
 	if ((dmaRead || !m_dmaController.ownsEndpoint(DmaEndpoint::GpuRead))
 		&& m_commandBuffer.readback.phase() == GX_GPU_READBACK_READY) {
-		m_gpuReadWord = m_commandBuffer.readback.readWord();
+		m_gpuReadWord = m_commandBuffer.readback.readWord(m_vram);
 		// Queued words wait for the last word of the transfer.
 		if (m_commandBuffer.readback.phase() == GX_GPU_READBACK_IDLE) {
 			drainGp0Pipeline(nowCycles);
@@ -969,7 +954,6 @@ const GxGpuDeviceOutput& GxGpu::readDeviceOutput() {
 	m_deviceOutput.vramYAddressExtensionWord = m_presentVramYAddressExtensionWord;
 	m_deviceOutput.horizontalDisplayRangeWord = m_presentHorizontalDisplayRangeWord;
 	m_deviceOutput.verticalDisplayRangeWord = m_presentVerticalDisplayRangeWord;
-	m_deviceOutput.vramSnapshotSerial = m_vramSnapshotSerial;
 	return m_deviceOutput;
 }
 

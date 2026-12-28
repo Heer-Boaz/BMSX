@@ -14,11 +14,6 @@ import {
 } from '../gx_gpu_render_rules';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 
-export function loadGxGpuSoftwareVramBytes(software: GxGpuSoftwareState, source: Uint8Array): void {
-	software.vramBytes.set(source);
-	software.textureCache.clear();
-}
-
 export function gxGpuSoftwareVramIndex(software: GxGpuSoftwareState, x: number, y: number): number {
 	return (y * GX_GPU_VRAM_X_ADDRESS_PERIOD + (x & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1))) & software.vramWordMask;
 }

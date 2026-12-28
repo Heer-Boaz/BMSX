@@ -9,15 +9,11 @@ struct Readback {
 
 @compute @workgroup_size(8, 8)
 fn pack(@builtin(global_invocation_id) id: vec3u) {
-	let width = request.extent.x;
-	let row = id.y;
-	// At odd widths, the final pair on each even row takes its high
-	// half from the next row. No row padding reaches the read port.
-	let x = (id.x << 1u) + (row & width & 1u);
-	if (x >= width || row >= request.extent.y) { return; }
-	let first = vec2u(x, row);
-	let second = select(vec2u(x + 1u, row), vec2u(0u, row + 1u), x + 1u == width);
-	let lo = gxWord(gxVramPixel((request.origin + first) & request.mask));
-	let hi = gxWord(gxVramPixel((request.origin + second) & request.mask));
-	destination[(row * width + x) >> 1u] = lo | (hi << 16u);
+	let offset = vec2u(id.x << 1u, id.y);
+	if (any(offset >= request.extent)) { return; }
+	// Physical word pairs never straddle a VRAM scanline.
+	let first = (request.origin + offset) & request.mask;
+	let lo = gxWord(gxVramPixel(first));
+	let hi = gxWord(gxVramPixel(first + vec2u(1u, 0u)));
+	destination[id.y * (request.extent.x >> 1u) + id.x] = lo | (hi << 16u);
 }

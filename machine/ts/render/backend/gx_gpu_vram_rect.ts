@@ -8,6 +8,24 @@ export class GxGpuVramCopyRect {
 	bottom = 0;
 }
 
+// Both web readback shaders exchange adjacent GX words in one 32-bit lane.
+// Align at both ends so the lanes can be placed straight into physical VRAM.
+export class GxGpuVramReadLayout {
+	left = 0;
+	top = 0;
+	pairs = 0;
+	firstPairs = 0;
+
+	set(x: number, y: number, width: number, height: number, yMask: number): void {
+		const pitch = GX_GPU_VRAM_X_ADDRESS_PERIOD >> 1;
+		this.pairs = Math.min(pitch, ((x & 1) + width + 1) >> 1);
+		// Once a dimension spans the whole period its origin is immaterial.
+		this.left = this.pairs === pitch ? 0 : x & ~1;
+		this.top = height === yMask + 1 ? 0 : y & yMask;
+		this.firstPairs = Math.min(this.pairs, pitch - (this.left >> 1));
+	}
+}
+
 export function includeGxGpuVramCopyRect(target: GxGpuVramCopyRect, source: GxGpuVramCopyRect): void {
 	if (target.right <= target.left || target.bottom <= target.top) {
 		target.left = source.left;

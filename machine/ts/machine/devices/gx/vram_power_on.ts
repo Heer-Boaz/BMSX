@@ -10,12 +10,12 @@ const GX_GPU_VRAM_POWER_ON_FORCE_THRESHOLD_0 = 228;
 const GX_GPU_VRAM_POWER_ON_FORCE_THRESHOLD_1 = 533;
 const GX_GPU_VRAM_POWER_ON_FORCE_THRESHOLD_2 = 914;
 
-export function initializeGxGpuVramPowerOn(vramBytes: Uint8Array): void {
+export function initializeGxGpuVramPowerOn(vram: Uint16Array): void {
 	let pageHash = 0;
 	let rowHash = 0;
 	let macroHash = 0;
 	let preferredWord = 0;
-	const blockCount = vramBytes.byteLength >>> 5;
+	const blockCount = vram.byteLength >>> 5;
 	for (let blockIndex = 0; blockIndex < blockCount; blockIndex += 1) {
 		if ((blockIndex & 0x7ff) === 0) {
 			const macroIndex = blockIndex >>> 11;
@@ -72,18 +72,16 @@ export function initializeGxGpuVramPowerOn(vramBytes: Uint8Array): void {
 
 		let baseState = ((blockHash ^ 0xa1b2c3d4) >>> 0) | 1;
 		let bootState = fmix32((GX_GPU_VRAM_POWER_ON_BOOT_SEED ^ Math.imul(blockIndex, 0x7f4a7c15) ^ 0x31415926) >>> 0) | 1;
-		const blockByteOffset = blockIndex << 5;
+		const blockOffset = blockIndex << 4;
 		for (let wordIndex = 0; wordIndex < GX_GPU_VRAM_POWER_ON_BLOCK_WORDS; wordIndex += 1) {
 			baseState = xorshift32(baseState);
 			bootState = xorshift32(bootState);
 			const baseWord = scramble32(baseState);
 			const bootWord = scramble32(bootState);
 			const word = (((baseWord & ~forceMask) | (preferredWord & forceMask)) ^ (bootWord & weakMask)) >>> 0;
-			const byteOffset = blockByteOffset + (wordIndex << 2);
-			vramBytes[byteOffset] = word & 0xff;
-			vramBytes[byteOffset + 1] = (word >>> 8) & 0xff;
-			vramBytes[byteOffset + 2] = (word >>> 16) & 0xff;
-			vramBytes[byteOffset + 3] = word >>> 24;
+			const offset = blockOffset + (wordIndex << 1);
+			vram[offset] = word;
+			vram[offset + 1] = word >>> 16;
 		}
 	}
 }

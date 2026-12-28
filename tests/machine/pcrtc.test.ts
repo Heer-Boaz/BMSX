@@ -50,7 +50,7 @@ local function peek(x, y)
 	*gp0 = x | (y << 16)
 	*gp0 = 0x00010001
 	while (*gp1 & 0x08000000) == 0 do end
-	return *gp0
+	return *gp0 & 0xffff
 end
 `;
 

@@ -63,7 +63,7 @@ while (*gp1 & 0x08000000) == 0 do
 end
 result.read_ready_status = *gp1
 
--- Wired GPUREAD -> RAM, forty-one packed words, not 81 reads.
+-- Wired GPUREAD -> RAM: 41 words. The last high half is the pixel at (105,72).
 *gp1 = 0x04000003
 -- FROM_GPU has a wired source.
 *dma_write = returned

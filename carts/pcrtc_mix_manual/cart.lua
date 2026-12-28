@@ -74,7 +74,7 @@ for index = 0, 2 do
 	*gp0 = 0x00010001
 	while (*gp1 & 0x08000000) == 0 do
 	end
-	result.source_words[index] = *gp0
+	result.source_words[index] = *gp0 & 0xffff
 end
 while (*gp1 & 0x04000000) == 0 do
 end
