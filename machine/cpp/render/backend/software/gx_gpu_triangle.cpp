@@ -213,7 +213,7 @@ void drawGxGpuSoftwarePolygon(GxGpuSoftwareState& software, const GxGpuCommandSt
 	const auto& command = GX_GPU_GP0_COMMANDS[commands.commandOpcode[index]];
 	const u32 color = commands.words[start] & 0xffffffu;
 	const u32 state = gxGpuBlockState(commands.commandOpcode[index], commands.commandDrawModeWord[index],
-		commands.commandMaskBitModeWord[index], true, color);
+		commands.commandMaskBitModeWord[index], color);
 	if (!(state & (GX_BLOCK_TEXTURE | GX_BLOCK_SHADE))) software.triangle.solid = gxGpuSoftwareRgb888WordToRgb555(color);
 	const u32 offset = commands.commandDrawingOffsetWord[index];
 	const i32 dx = gxGpuSigned11(offset);

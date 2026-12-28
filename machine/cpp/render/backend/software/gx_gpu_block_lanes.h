@@ -5,6 +5,7 @@
 
 #if defined(__ARM_NEON)
 #include <arm_neon.h>
+#include <cstring>
 #elif defined(__SSE2__)
 #include <emmintrin.h>
 #endif
@@ -30,6 +31,19 @@ inline constexpr DitherRows DITHER_ROWS = [] {
 
 #if defined(__ARM_NEON)
 using PixelLanes = uint16x8_t;
+
+// Use the original Q register as VTBL's consecutive D pair. Splitting
+// and rebuilding the pair with vget_low/high makes ARMv7 GCC spill it.
+inline uint8x8_t lookupBytes(uint8x16_t table, uint8x8_t index) {
+#if defined(__aarch64__)
+	return vqtbl1_u8(table, index);
+#else
+	uint8x8x2_t halves;
+	std::memcpy(&halves, &table, sizeof(table));
+	return vtbl2_u8(halves, index);
+#endif
+}
+
 // The dither offset has period four in X, so one vector serves a whole run.
 inline uint16x8_t ditherLanes(i32 x, i32 y) {
 	return vld1q_u16(DITHER_ROWS.offsets[y & 3] + (x & 3));
@@ -122,6 +136,14 @@ inline __m128i packChannels(__m128i r, __m128i g, __m128i b) {
 	return _mm_or_si128(r, _mm_or_si128(_mm_slli_epi16(g, 5), _mm_slli_epi16(b, 10)));
 }
 #endif
+
+inline auto splatGain(u32 channel) {
+#if defined(__ARM_NEON)
+	return vdup_n_u8(channel);
+#else
+	return _mm_set1_epi16(channel & 255u);
+#endif
+}
 
 inline PixelLanes splatWord(u16 word) {
 #if defined(__ARM_NEON)

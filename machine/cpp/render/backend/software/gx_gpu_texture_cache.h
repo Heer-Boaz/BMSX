@@ -16,6 +16,12 @@ constexpr u32 gxGpuSoftwareTextureOffset(u32 u, u32 v) {
 	return (u & 15u) | ((v & 15u) << 4u) | ((u & 240u) << 4u) | ((v & 240u) << 8u);
 }
 
+// V occupies bits 4..7 and 12..15. Fill the intervening X bits for
+// carry on positive steps; leave them clear for borrow on reverse steps.
+constexpr u32 gxGpuSoftwareTextureRowStep(i32 dv) {
+	return dv * 16 + (dv > 0 ? 0xf00 : 0);
+}
+
 struct GxGpuSoftwareTextureCache {
 	explicit GxGpuSoftwareTextureCache(size_t vramByteCount);
 

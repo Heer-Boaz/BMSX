@@ -198,7 +198,7 @@ export function drawGxGpuSoftwarePolygon(software: GxGpuSoftwareState, commands:
 	const command = GX_GPU_GP0_COMMANDS[commands.commandOpcode[index]];
 	const color = commands.words[start] & 0xffffff;
 	const state = gxGpuBlockState(commands.commandOpcode[index], commands.commandDrawModeWord[index],
-		commands.commandMaskBitModeWord[index], true, color);
+		commands.commandMaskBitModeWord[index], color);
 	if (!(state & (GxGpuBlockState.Texture | GxGpuBlockState.Shade))) software.triangle.solid = gxGpuSoftwareRgb888WordToRgb555(color);
 	const offset = commands.commandDrawingOffsetWord[index];
 	const dx = gxGpuSigned11(offset);

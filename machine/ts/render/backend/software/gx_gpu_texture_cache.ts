@@ -28,6 +28,12 @@ export function gxGpuSoftwareTextureOffset(u: number, v: number): number {
 	return (u & 15) | ((v & 15) << 4) | ((u & 240) << 4) | ((v & 240) << 8);
 }
 
+// V occupies bits 4..7 and 12..15. Fill the intervening X bits for
+// carry on positive steps; leave them clear for borrow on reverse steps.
+export function gxGpuSoftwareTextureRowStep(dv: number): number {
+	return dv * 16 + (dv > 0 ? 0xf00 : 0);
+}
+
 // An X wrap stays in the same 256-row band, even for an 8-bit page at X=960.
 function columns(left: number, right: number): number {
 	const first = left >>> 6;

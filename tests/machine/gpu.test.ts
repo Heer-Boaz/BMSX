@@ -359,6 +359,22 @@ check('lines and rectangles', [
 		.area(0, 0, 1023, 511).gp0(0xe1000421, 0xe6000002, 0x67808080, at(1000, 511), 0x4b00780f, at(24, 1))
 		.peek(...row(511, 999, 1000, 1001, 1002, 1003, 1004, 1016, 1017, 1023)),
 		[1, 0x8003, 0x8003, 1, 0x8010, 4, 5, 0x8003, 0x8007]],
+	['lighting a 4-bit palette to black preserves the original zero and STP through both partial blocks', s => s
+		.fill(8, 16, 24, 0, 40, 16, 1).poke(4, 40, 0x9234)
+		.poke(64, 32, 0x3210).poke(65, 32, 0x0123).poke(66, 32, 0x3210)
+		.poke(0, 300, 0).poke(1, 300, 0x001f).poke(2, 300, 0x83e0).poke(3, 300, 0x8000)
+		.area(0, 0, 15, 63).gp0(0xe1000421, 0xe6000002, 0x66000000, at(0, 40), 0x4b002001, at(10, 1))
+		.peek(...row(40, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)),
+		[0, 0x8c41, 0x8c41, 0x8c41, 0x9234, 0, 0x0c41, 0x0c41, 0, 0x8c41, 0x0c41]],
+	['an interlaced 8-bit sprite steps over the tile boundary in both directions before applying E2', s => s
+		.fill(0, 0, 0, 0, 40, 16, 8).fill(0, 0, 0, 1008, 40, 16, 8)
+		.poke(64, 5, 0x8181).poke(64, 7, 0x8282).poke(64, 17, 0x8383).poke(64, 19, 0x8484)
+		.poke(129, 300, 1).poke(130, 300, 2).poke(131, 300, 3).poke(132, 300, 4).lua('idle()')
+		// Odd lines sample V=13,15,17,19 or the reverse. E2 clears V bit 3.
+		.gp1(0x08000024).area(0, 0, 1023, 63).gp0(0xe1000081, 0xe2000020, 0x65000000, at(0, 40), 0x4b000c00, at(3, 8),
+			0xe1002081, 0x65000000, at(1021, 40), 0x4b001400, at(3, 8))
+		.peek([0, 40], [0, 41], [0, 43], [0, 45], [0, 47], [1021, 41], [1021, 43], [1021, 44], [1021, 45], [1021, 47]),
+		[0, 1, 2, 3, 4, 4, 3, 0, 2, 1]],
 	['a full-width sprite keeps its texel centres through four page wraps in both directions', s => s
 		.poke(159, 256, 0x1234).poke(160, 256, 0x2345).poke(191, 256, 0x3456).poke(960, 256, 0x4567)
 		.poke(187, 256, 0x5678).poke(987, 256, 0x6789).poke(986, 256, 0x789a)

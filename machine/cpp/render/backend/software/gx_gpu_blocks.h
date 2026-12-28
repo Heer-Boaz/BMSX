@@ -10,17 +10,11 @@ struct GxGpuSoftwareState;
 
 // PCSX-ReARMed's gpu_neon stages operate on one cache line at a time. Setup
 // produces tile indices or direct VRAM offsets; texturing replaces them
-// with RGB555 words. All primitives keep lane coverage in drawMask until
+// with RGB555 words. Triangle blocks keep lane coverage in drawMask until
 // the final write. Destination addresses are VRAM words.
 inline constexpr u32 GX_GPU_BLOCK_PIXELS = 8;
 inline constexpr u32 GX_GPU_BLOCK_BATCH = 64;
 inline constexpr u32 GX_GPU_BLOCK_ROW = GX_GPU_VRAM_X_ADDRESS_PERIOD / GX_GPU_BLOCK_PIXELS;
-
-// Coverage depends on the block origin (framebuffer or texture aligned).
-// The exclusive end of a full final block leaves all eight lanes writable.
-inline constexpr u32 gxGpuBlockRightMask(u32 end) {
-	return (0xffu << (((end - 1u) & 7u) + 1u)) & 0xffu;
-}
 
 struct alignas(64) GxGpuRenderBlock {
 	union {
@@ -78,7 +72,6 @@ enum GxGpuBlockState : u32 {
 	GX_BLOCK_CHECK_MASK = 8u,
 	GX_BLOCK_BLEND_SHIFT = 4u,
 	GX_BLOCK_TEXTURE_SHIFT = 6u,
-	GX_INDEXED_SPRITE_STATES = 128u,
 	GX_BLOCK_DITHER = 256u,
 	GX_BLOCK_SHADE = 512u,
 	GX_BLOCK_STATES = 1024u,
@@ -86,13 +79,13 @@ enum GxGpuBlockState : u32 {
 
 // The four GP0 blend modes and the two indexed/direct formats are independent
 // axes of the stage table. Keep unused state out of the batching key.
-inline u32 gxGpuBlockState(u32 opcode, u32 drawMode, u32 maskBitMode, bool polygon, u32 color) {
+inline u32 gxGpuBlockState(u32 opcode, u32 drawMode, u32 maskBitMode, u32 color) {
 	u32 state = gxGpuMaskBitCheckBeforeDraw(maskBitMode) ? GX_BLOCK_CHECK_MASK : 0u;
 	if (gxGpuCommandSemiTransparencyEnabled(opcode)) {
 		state |= GX_BLOCK_BLEND | (gxGpuDrawModeTransparencyMode(drawMode) << GX_BLOCK_BLEND_SHIFT);
 	}
 	const bool textured = gxGpuCommandTextureEnabled(opcode);
-	const bool gouraud = polygon && gxGpuCommandGouraud(opcode);
+	const bool gouraud = gxGpuCommandGouraud(opcode);
 	// A neutral factor produces 8 * texel before the GX 0..7 dither.
 	// Unlike signed PSX dither, it cannot change the high five bits.
 	const bool raw = textured && (gxGpuCommandRawTextureEnabled(opcode) || (!gouraud && color == 0x808080u));
@@ -100,7 +93,7 @@ inline u32 gxGpuBlockState(u32 opcode, u32 drawMode, u32 maskBitMode, bool polyg
 		state |= GX_BLOCK_TEXTURE | (gxGpuDrawModeTextureMode(drawMode) << GX_BLOCK_TEXTURE_SHIFT);
 		if (!raw) state |= GX_BLOCK_MODULATE;
 	}
-	if (polygon && !raw) {
+	if (!raw) {
 		if (gouraud) state |= GX_BLOCK_SHADE;
 		if (gxGpuDitheredPolygon(drawMode, opcode)) state |= GX_BLOCK_DITHER;
 	}
@@ -108,6 +101,5 @@ inline u32 gxGpuBlockState(u32 opcode, u32 drawMode, u32 maskBitMode, bool polyg
 }
 
 extern const std::array<GxGpuTriangleHandler, GX_BLOCK_STATES> gxGpuTriangleHandlers;
-extern const std::array<GxGpuBlockStages, GX_INDEXED_SPRITE_STATES> gxGpuIndexedSpriteStages;
 
 } // namespace bmsx

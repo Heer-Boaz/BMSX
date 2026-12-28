@@ -1,5 +1,6 @@
 #include "render/backend/software/gx_gpu_sprite.h"
 
+#include "common/endian.h"
 #include "machine/devices/gx/gpu_command_storage.h"
 #include "render/backend/software/gx_gpu_block_lanes.h"
 #include "render/backend/software/gx_gpu_state.h"
@@ -7,7 +8,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cstring>
 
 namespace bmsx {
 namespace {
@@ -28,39 +28,6 @@ struct GxGpuSprite {
 	};
 	u16 check, mask;
 };
-
-struct SpriteRow {
-	i32 x;
-	u32 count, firstMask, lastMask;
-
-	SpriteRow(const GxGpuSprite& sprite, u32 phase) {
-		const u32 end = phase + sprite.width;
-		x = static_cast<i32>(sprite.x) - static_cast<i32>(phase);
-		count = (end + 7u) >> 3u;
-		firstMask = (1u << phase) - 1u;
-		lastMask = gxGpuBlockRightMask(end);
-	}
-};
-
-// Blocks are aligned to the source, not the framebuffer. At the two VRAM
-// edges move the covered lanes into a complete, in-row destination vector.
-template<bool Palette8>
-void shiftEdge(GxGpuRenderBlock* column, u32 rows, u32 stride, i32 shift) {
-	const u32 left = shift > 0 ? shift : 0;
-	const u32 right = shift < 0 ? -shift : 0;
-	const u32 count = GX_GPU_BLOCK_PIXELS - left - right;
-	const u32 mask = ~(((~column->drawMask & 0xffu) >> left) << right) & 0xffu;
-	for (u32 row = 0; row < rows; ++row) {
-		auto& block = column[row * stride];
-		block.target += shift;
-		block.drawMask = mask;
-		if constexpr (Palette8) {
-			std::memmove(block.colors[0] + right, block.colors[0] + left, count);
-		} else {
-			std::memmove(block.samples + right, block.samples + left, count * sizeof(u16));
-		}
-	}
-}
 
 #if defined(__ARM_NEON) || defined(__SSE2__)
 // Keep consecutive texels in registers through the RGB555 write. As in
@@ -95,8 +62,17 @@ struct SpriteRun {
 	}
 };
 
-// Only a sub-vector run against opposite physical edges can require
-// different source and target alignment. Rotate its valid words in-lane.
+PixelLanes reverseSpritePixels(PixelLanes pixels) {
+#if defined(__ARM_NEON)
+	pixels = vrev64q_u16(pixels);
+	return vextq_u16(pixels, pixels, 4);
+#else
+	pixels = _mm_shufflelo_epi16(_mm_shufflehi_epi16(pixels, 0x1b), 0x1b);
+	return _mm_shuffle_epi32(pixels, 0x4e);
+#endif
+}
+
+// Rotate valid words in-lane when the physical row edge dictates the store address.
 PixelLanes alignSpriteEdge(PixelLanes pixels, u32 turn) {
 #if defined(__ARM_NEON)
 	if (turn & 1u) pixels = vextq_u16(pixels, pixels, 1);
@@ -119,15 +95,9 @@ void drawSpriteVectors(GxGpuSoftwareState& software, const GxGpuSprite& sprite, 
 	const auto mask = splatWord(sprite.mask);
 	const auto solid = splatWord(tile);
 	const PixelLanes zero{};
-#if defined(__ARM_NEON)
-	const auto red = vdup_n_u8(gain);
-	const auto green = vdup_n_u8(gain >> 8u);
-	const auto blue = vdup_n_u8(gain >> 16u);
-#else
-	const auto red = _mm_set1_epi16(gain & 255u);
-	const auto green = _mm_set1_epi16((gain >> 8u) & 255u);
-	const auto blue = _mm_set1_epi16(gain >> 16u);
-#endif
+	const auto red = splatGain(gain);
+	const auto green = splatGain(gain >> 8u);
+	const auto blue = splatGain(gain >> 16u);
 	u16* const vram = software.vram.data();
 	const u32 wordMask = software.vramWordMask;
 	const u32 pitch = GX_GPU_VRAM_X_ADDRESS_PERIOD << sprite.lineShift;
@@ -152,17 +122,10 @@ void drawSpriteVectors(GxGpuSoftwareState& software, const GxGpuSprite& sprite, 
 			if constexpr (Textured) {
 #if defined(__ARM_NEON)
 				pixels = vld1q_u16(source + sx);
-				if constexpr (Flip) {
-					pixels = vrev64q_u16(pixels);
-					pixels = vextq_u16(pixels, pixels, 4);
-				}
 #else
 				pixels = _mm_loadu_si128(reinterpret_cast<const __m128i*>(source + sx));
-				if constexpr (Flip) {
-					pixels = _mm_shufflelo_epi16(_mm_shufflehi_epi16(pixels, 0x1b), 0x1b);
-					pixels = _mm_shuffle_epi32(pixels, 0x4e);
-				}
 #endif
+				if constexpr (Flip) pixels = reverseSpritePixels(pixels);
 				if constexpr (Edge) {
 					if (run.turn) pixels = alignSpriteEdge(pixels, run.turn);
 					keep = textureMask(edge, pixels);
@@ -266,86 +229,150 @@ void drawLinearSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite, b
 	}
 }
 
-// Walk the swizzled page by tile columns. Each sub-tile reserves up to
-// 16 pairs of blocks together; only an exposed half needs a single block.
-template<bool FourBit>
-void setupIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite) {
-	const SpriteRow span(sprite, sprite.u & 7u);
+// Visit the swizzled tile one half-column at a time. The texture window
+// cannot change the low three U bits. Only the two exposed edges need
+// partial coverage; at the physical row ends rotate into an in-row store.
+// A 4-bit palette fits in NEON's 16-byte tables, one per output plane.
+// All other formats use the same CLUT gather after the page is unpacked.
+#if defined(__ARM_NEON) || defined(__SSE2__)
+template<bool Table, bool Modulate, bool Blend, u32 Mode>
+void drawIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite) {
 	const auto& cache = software.textureCache;
+	const auto* clut = cache.clut;
+	const auto mask = splatWord(sprite.mask);
+	const u16 check = sprite.check;
+	const u32 gain = Modulate ? sprite.modulation : 0u;
+	const PixelLanes zero{};
+	const auto red = splatGain(gain);
+	const auto green = splatGain(gain >> 8u);
+	const auto blue = splatGain(gain >> 16u);
 #if defined(__ARM_NEON)
-	uint8x8x2_t low, high;
-	if constexpr (FourBit) {
-		const auto words = vld2q_u8(reinterpret_cast<const u8*>(cache.clut));
-		low = {{vget_low_u8(words.val[0]), vget_high_u8(words.val[0])}};
-		high = {{vget_low_u8(words.val[1]), vget_high_u8(words.val[1])}};
+	uint8x16_t low, high, transparent;
+	if constexpr (Table) {
+		auto a = vld1q_u16(clut);
+		auto b = vld1q_u16(clut + 8);
+		if constexpr (Modulate) {
+			// SpriteLitClut in gpu_unai lights a small palette once. Keep
+			// zero detection separate: a lit black texel can still write.
+			transparent = vcombine_u8(vmovn_u16(vceqq_u16(a, zero)), vmovn_u16(vceqq_u16(b, zero)));
+			a = modulateTexture<false>(a, red, green, blue, zero);
+			b = modulateTexture<false>(b, red, green, blue, zero);
+		}
+		const auto words = vuzpq_u8(vreinterpretq_u8_u16(a), vreinterpretq_u8_u16(b));
+		low = words.val[0];
+		high = words.val[1];
 	}
 #endif
-	auto setup = [&]<bool Flip>() {
-		auto fetch = [&](GxGpuRenderBlock& block, const u8* source) {
+	auto* const vram = software.vram.data();
+	const u32 wordMask = software.vramWordMask;
+	const u32 pitch = GX_GPU_VRAM_X_ADDRESS_PERIOD << sprite.lineShift;
+	const u32 andY = gxGpuSoftwareTextureOffset(0u, cache.andY);
+	const u32 startV = gxGpuSoftwareTextureOffset(0u, sprite.v);
+	const u32 y = gxGpuSoftwareVramIndex(software, 0, sprite.y);
+	const u32 flip = sprite.flipX;
+	const u32 dv = gxGpuSoftwareTextureRowStep(sprite.dv);
+	for (u32 left = 0; left < sprite.width;) {
+		const u32 u = sprite.u + left;
+		const u32 phase = u & 7u;
+		const u32 count = std::min(sprite.width - left, GX_GPU_BLOCK_PIXELS - phase);
+		const u32 x = sprite.x + left;
+		const i32 alignedX = static_cast<i32>(x) - static_cast<i32>(phase);
+		const u32 dx = std::clamp<i32>(alignedX, 0, GX_GPU_VRAM_X_ADDRESS_PERIOD - GX_GPU_BLOCK_PIXELS);
+		const u32 first = x - dx;
+		const u32 turn = (phase - first) & 7u;
+		const u32 keepBits = 0xffu ^ (((1u << count) - 1u) << first);
+		const auto edge = blockMask(keepBits);
+		const auto* column = cache.indices + gxGpuSoftwareTextureOffset((u ^ flip) & cache.andX & ~7u, 0u);
 #if defined(__ARM_NEON)
-			auto indices = vld1_u8(source);
-			if constexpr (Flip) indices = vrev64_u8(indices);
-			if constexpr (FourBit) {
-				// Interleave the CLUT bytes in registers. A VST2 pair made
-				// from independent table results spills on ARMv7 GCC.
-				const auto pixels = vzip_u8(vtbl2_u8(low, indices), vtbl2_u8(high, indices));
-				vst1q_u8(reinterpret_cast<u8*>(block.samples), vcombine_u8(pixels.val[0], pixels.val[1]));
+		const uint8x8_t lanes = {0, 1, 2, 3, 4, 5, 6, 7};
+		const auto order = vand_u8(veor_u8(vadd_u8(lanes, vdup_n_u8(turn)), vdup_n_u8(flip)), vdup_n_u8(7u));
+		const auto words = vzip_u8(vshl_n_u8(order, 1), vsli_n_u8(vdup_n_u8(1u), order, 1));
+#endif
+		u32 offset = y + dx;
+		u32 v = startV;
+		for (u32 rows = sprite.rows; rows; --rows, offset = (offset + pitch) & wordMask, v = (v + dv) & ~0xf00u) {
+			const auto* source = column + (v & andY);
+			auto* target = vram + offset;
+			PixelLanes pixels, keep;
+#if defined(__ARM_NEON)
+			__builtin_prefetch(vram + ((offset + pitch) & wordMask));
+			if constexpr (Table) {
+				const auto indices = vtbl1_u8(vld1_u8(source), order);
+				const auto bytes = vzip_u8(lookupBytes(low, indices), lookupBytes(high, indices));
+				pixels = vreinterpretq_u16_u8(vcombine_u8(bytes.val[0], bytes.val[1]));
+				if constexpr (Modulate) {
+					const auto skip = vmovl_s8(vreinterpret_s8_u8(lookupBytes(transparent, indices)));
+					keep = vorrq_u16(edge, vreinterpretq_u16_s16(skip));
+				} else keep = textureMask(edge, pixels);
 			} else {
-				vst1_u8(block.colors[0], indices);
+				// gpu_unai do_4x_8bpp: unpack four byte indices from each
+				// word and move their four CLUT halfwords into one D register.
+				const auto lookup = [clut](const u8* indices) {
+					const u32 word = readLE32(indices);
+					const u32 a = gxGpuPair16(clut[word & 255u], clut[(word >> 8u) & 255u]);
+					const u32 b = gxGpuPair16(clut[(word >> 16u) & 255u], clut[word >> 24u]);
+					return vreinterpret_u16_u32(vset_lane_u32(b, vdup_n_u32(a), 1));
+				};
+				const auto colors = vreinterpretq_u8_u16(vcombine_u16(lookup(source), lookup(source + 4)));
+				pixels = vreinterpretq_u16_u8(vcombine_u8(lookupBytes(colors, words.val[0]), lookupBytes(colors, words.val[1])));
 			}
 #else
-			if constexpr (FourBit) {
-				for (u32 i = 0; i < GX_GPU_BLOCK_PIXELS; ++i) block.samples[i] = cache.clut[source[Flip ? 7u - i : i]];
-			} else if constexpr (Flip) std::reverse_copy(source, source + GX_GPU_BLOCK_PIXELS, block.colors[0]);
-			else std::copy_n(source, GX_GPU_BLOCK_PIXELS, block.colors[0]);
+			pixels = _mm_setr_epi16(
+				clut[source[0]], clut[source[1]], clut[source[2]], clut[source[3]],
+				clut[source[4]], clut[source[5]], clut[source[6]], clut[source[7]]);
+			if (flip) pixels = reverseSpritePixels(pixels);
+			if (turn) pixels = alignSpriteEdge(pixels, turn);
 #endif
-		};
-		auto column = [&]<u32 Width>(u32 first) {
-			const u32 u = (sprite.u & ~7u) + first * GX_GPU_BLOCK_PIXELS;
-			const i32 x = span.x + static_cast<i32>(first * GX_GPU_BLOCK_PIXELS);
-			const i32 right = static_cast<i32>(GX_GPU_VRAM_X_ADDRESS_PERIOD) - x - static_cast<i32>(Width * GX_GPU_BLOCK_PIXELS);
-			const u32 firstMask = first == 0 ? span.firstMask : 0u;
-			const u32 lastMask = first + Width == span.count ? span.lastMask : 0u;
-			const u32 sourceX = ((u ^ sprite.flipX) & cache.andX) & ~7u;
-			const u32 secondX = sourceX ^ (cache.andX & 8u);
-			const auto* a = cache.indices + gxGpuSoftwareTextureOffset(sourceX, 0u);
-			const auto* b = cache.indices + gxGpuSoftwareTextureOffset(secondX, 0u);
-			u32 v = sprite.v;
-			u32 y = sprite.y;
-			u32 rows = sprite.rows;
-			while (rows) {
-				const u32 toEdge = sprite.dv < 0 ? v & 15u : ~v & 15u;
-				const u32 run = std::min(rows, (toEdge >> sprite.lineShift) + 1u);
-				auto* blocks = software.blocks.reserve(software, run * Width);
-				const u32 tileY = (v & cache.andY & 0xf0u) << 8u;
-				for (u32 r = 0; r < run; ++r, y += 1u << sprite.lineShift, v += sprite.dv) {
-					const u32 target = (y * GX_GPU_VRAM_X_ADDRESS_PERIOD & software.vramWordMask) + x;
-					const u32 offset = tileY + ((v & cache.andY & 15u) << 4u);
-					auto* block = blocks + r * Width;
-					block->target = target;
-					block->drawMask = Width == 1 ? firstMask | lastMask : firstMask;
-					fetch(*block, a + offset);
-					if constexpr (Width == 2) {
-						block[1].target = target + GX_GPU_BLOCK_PIXELS;
-						block[1].drawMask = lastMask;
-						fetch(block[1], b + offset);
-					}
-				}
-				if (x < 0) shiftEdge<!FourBit>(blocks, run, Width, -x);
-				if (right < 0) shiftEdge<!FourBit>(blocks + Width - 1u, run, Width, right);
-				rows -= run;
+			if constexpr (!Table) {
+				keep = textureMask(edge, pixels);
+				if constexpr (Modulate) pixels = modulateTexture<false>(pixels, red, green, blue, zero);
 			}
-		};
-		u32 i = 0;
-		if (sprite.u & 8u) column.template operator()<1>(i++);
-		for (; i + 1u < span.count; i += 2u) column.template operator()<2>(i);
-		if (i < span.count) column.template operator()<1>(i);
-	};
-	if (sprite.flipX) setup.template operator()<true>();
-	else setup.template operator()<false>();
+			writeBlock<true, Blend, Mode>(target, pixels, keep, check, mask, keepBits);
+		}
+		left += count;
+	}
 }
 
-constexpr std::array indexedDrivers = {setupIndexedSprite<true>, setupIndexedSprite<false>};
+template<bool Table, bool Modulate>
+constexpr std::array indexedDrivers = {
+	drawIndexedSprite<Table, Modulate, false, 0>,
+	drawIndexedSprite<Table, Modulate, true, 0>,
+	drawIndexedSprite<Table, Modulate, true, 1>,
+	drawIndexedSprite<Table, Modulate, true, 2>,
+	drawIndexedSprite<Table, Modulate, true, 3>,
+};
+
+template<bool Table>
+constexpr std::array indexedHandlers = {indexedDrivers<Table, false>, indexedDrivers<Table, true>};
+#else
+void drawIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite, bool modulate, bool blend, u32 mode) {
+	const auto& cache = software.textureCache;
+	const i32 step = sprite.flipX ? -1 : 1;
+	const u32 andY = gxGpuSoftwareTextureOffset(0u, cache.andY);
+	const u32 startV = gxGpuSoftwareTextureOffset(0u, sprite.v);
+	const u32 dv = gxGpuSoftwareTextureRowStep(sprite.dv);
+	const u32 pitch = GX_GPU_VRAM_X_ADDRESS_PERIOD << sprite.lineShift;
+	const u32 targetBase = gxGpuSoftwareVramIndex(software, sprite.x, sprite.y);
+	for (u32 left = 0; left < sprite.width;) {
+		const u32 u = sprite.u + left;
+		const u32 count = std::min(sprite.width - left, GX_GPU_BLOCK_PIXELS - (u & 7u));
+		const auto* column = cache.indices + gxGpuSoftwareTextureOffset((u ^ sprite.flipX) & cache.andX, 0u);
+		u32 offset = targetBase + left;
+		u32 v = startV;
+		for (u32 rows = sprite.rows; rows; --rows, offset += pitch, v = (v + dv) & ~0xf00u) {
+			const auto* source = column + (v & andY);
+			auto* target = software.vram.data() + (offset & software.vramWordMask);
+			for (u32 x = 0; x < count; ++x) {
+				const u16 texel = cache.clut[source[static_cast<i32>(x) * step]];
+				if (!texel) continue;
+				const u16 pixel = modulate ? gxGpuSoftwareModulateTexture(texel, sprite.modulation, 0u) : texel;
+				gxGpuSoftwareWriteRgb555(target[x], pixel, blend && (texel & 0x8000u), mode, sprite.check, sprite.mask);
+			}
+		}
+		left += count;
+	}
+}
+#endif
 
 } // namespace
 
@@ -378,10 +405,7 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 	const u32 width = right - left;
 	const u32 rows = ((bottom - top - 1) >> lineShift) + 1;
 	const bool dot = width == 1u && rows == 1u;
-	const u32 format = gxGpuDrawModeTextureMode(mode);
-	const bool indexed = textured && format < GX_GPU_TEXTURE_MODE_DIRECT16;
-	auto& blocks = software.blocks;
-	if (blocks.count && (dot || !indexed)) blocks.flush(software);
+	software.blocks.flush(software);
 
 	GxGpuSprite sprite;
 	auto& cache = software.textureCache;
@@ -399,10 +423,6 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 			if (!texel) return;
 			sprite.solid = modulate ? gxGpuSoftwareModulateTexture(texel, color, 0u) : texel;
 		} else {
-			if (indexed) {
-				const u32 state = gxGpuBlockState(opcode, mode, mask, false, color);
-				blocks.select(software, gxGpuIndexedSpriteStages[state], modulate ? color : 0u, mask);
-			}
 			cache.select(software, mode, texture, window, ext);
 			cache.latch(software, left, top, right, bottom, ext,
 				u * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE, v * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE,
@@ -429,15 +449,29 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 	sprite.width = width;
 	sprite.rows = rows;
 	sprite.lineShift = lineShift;
-	if (indexed) {
-		indexedDrivers[format](software, sprite);
-		return;
-	}
 	sprite.check = check;
 	sprite.mask = set;
-	if (textured) sprite.modulation = color;
-	else cache.invalidate(left, top, right, bottom, ext);
-	drawLinearSprite(software, sprite, textured, modulate, blend, blendMode);
+	if (!textured) {
+		cache.invalidate(left, top, right, bottom, ext);
+		drawLinearSprite(software, sprite, false, false, blend, blendMode);
+		return;
+	}
+	sprite.modulation = color;
+	const u32 format = gxGpuDrawModeTextureMode(mode);
+	if (format < GX_GPU_TEXTURE_MODE_DIRECT16) {
+#if defined(__ARM_NEON) || defined(__SSE2__)
+#if defined(__ARM_NEON)
+		const auto& handlers = format == GX_GPU_TEXTURE_MODE_PALETTE4 ? indexedHandlers<true> : indexedHandlers<false>;
+#else
+		const auto& handlers = indexedHandlers<false>;
+#endif
+		handlers[modulate][blend ? 1u + blendMode : 0u](software, sprite);
+#else
+		drawIndexedSprite(software, sprite, modulate, blend, blendMode);
+#endif
+		return;
+	}
+	drawLinearSprite(software, sprite, true, modulate, blend, blendMode);
 }
 
 } // namespace bmsx

@@ -1,4 +1,4 @@
-import { GX_GPU_TEXTURE_MODE_DIRECT16, GX_GPU_TEXTURE_MODE_PALETTE8 } from 'bmsx-spec/gx/gp0';
+import { GX_GPU_TEXTURE_MODE_DIRECT16 } from 'bmsx-spec/gx/gp0';
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import {
 	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
@@ -27,11 +27,6 @@ export const GX_GPU_BLOCK_BATCH = 64;
 const GX_GPU_BLOCK_ROW = GX_GPU_VRAM_X_ADDRESS_PERIOD / GX_GPU_BLOCK_PIXELS;
 const LANES = GX_GPU_BLOCK_ROW * GX_GPU_BLOCK_PIXELS;
 
-// Coverage depends on the block origin (framebuffer or texture aligned).
-export function gxGpuBlockRightMask(end: number): number {
-	return (0xff << (((end - 1) & 7) + 1)) & 0xff;
-}
-
 export const enum GxGpuBlockState {
 	Modulate = 1,
 	Blend = 2,
@@ -41,16 +36,15 @@ export const enum GxGpuBlockState {
 	TextureShift = 6,
 	Dither = 256,
 	Shade = 512,
-	Sprite = 1024,
 }
 
-export function gxGpuBlockState(opcode: number, drawMode: number, maskBitMode: number, polygon: boolean, color: number): number {
+export function gxGpuBlockState(opcode: number, drawMode: number, maskBitMode: number, color: number): number {
 	let state = gxGpuMaskBitCheckBeforeDraw(maskBitMode) ? GxGpuBlockState.CheckMask : 0;
 	if (gxGpuCommandSemiTransparencyEnabled(opcode)) {
 		state |= GxGpuBlockState.Blend | (gxGpuDrawModeTransparencyMode(drawMode) << GxGpuBlockState.BlendShift);
 	}
 	const textured = gxGpuCommandTextureEnabled(opcode);
-	const gouraud = polygon && gxGpuCommandGouraud(opcode);
+	const gouraud = gxGpuCommandGouraud(opcode);
 	// A neutral factor produces 8 * texel before the GX 0..7 dither.
 	// Unlike signed PSX dither, it cannot change the high five bits.
 	const raw = textured && (gxGpuCommandRawTextureEnabled(opcode) || (!gouraud && color === 0x808080));
@@ -58,11 +52,9 @@ export function gxGpuBlockState(opcode: number, drawMode: number, maskBitMode: n
 		state |= GxGpuBlockState.Texture | (gxGpuDrawModeTextureMode(drawMode) << GxGpuBlockState.TextureShift);
 		if (!raw) state |= GxGpuBlockState.Modulate;
 	}
-	if (polygon && !raw) {
+	if (!raw) {
 		if (gouraud) state |= GxGpuBlockState.Shade;
 		if (gxGpuDitheredPolygon(drawMode, opcode)) state |= GxGpuBlockState.Dither;
-	} else if (!polygon) {
-		state |= GxGpuBlockState.Sprite;
 	}
 	return state;
 }
@@ -105,13 +97,7 @@ export class GxGpuBlockBuffer {
 		if (this.count === 0) return;
 		const blend = (this.state & GxGpuBlockState.Blend) !== 0;
 		if (this.state & GxGpuBlockState.Texture) {
-			if (!(this.state & GxGpuBlockState.Sprite)) {
-				textureTriangleBlocks(software);
-			} else if (((this.state >>> GxGpuBlockState.TextureShift) & 3) === GX_GPU_TEXTURE_MODE_PALETTE8) {
-				const cache = software.textureCache;
-				const count = this.count * GX_GPU_BLOCK_PIXELS;
-				for (let i = 0; i < count; ++i) this.samples[i] = cache.clut[cache.clutBase + this.red[i]];
-			}
+			textureTriangleBlocks(software);
 			if (this.state & GxGpuBlockState.Modulate) shadeBlocks(software, blend);
 		}
 		if (blend || !(this.state & GxGpuBlockState.Modulate)) blendBlocks(software);
@@ -159,7 +145,8 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 		const target = gxGpuSoftwareVramIndex(software, x, y);
 		const phase = spans.left[row] - x;
 		const count = (spans.right[row] - x + 7) >>> 3;
-		const rightMask = gxGpuBlockRightMask(spans.right[row]);
+		// An exclusive end at the block boundary leaves all eight lanes writable.
+		const rightMask = (0xff << (((spans.right[row] - 1) & 7) + 1)) & 0xff;
 		const attr = row * 4;
 		const firstBlock = direct ? 0 : queue.reserve(software, count);
 		let drawMask = (1 << phase) - 1;

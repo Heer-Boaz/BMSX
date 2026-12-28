@@ -1,6 +1,5 @@
 import {
 	GX_GPU_TEXTURE_MODE_DIRECT16,
-	GX_GPU_TEXTURE_MODE_PALETTE4,
 	gxGpuDrawingAreaBottomExclusive,
 	gxGpuDrawingAreaLeft,
 	gxGpuDrawingAreaRightExclusive,
@@ -24,9 +23,9 @@ import {
 	gxGpuTextureU,
 	gxGpuTextureV,
 } from '../gx_gpu_render_rules';
-import { GX_GPU_BLOCK_PIXELS, gxGpuBlockRightMask, gxGpuBlockState, type GxGpuBlockBuffer } from './gx_gpu_blocks';
+import { GX_GPU_BLOCK_PIXELS } from './gx_gpu_blocks';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
-import { gxGpuSoftwareTextureOffset } from './gx_gpu_texture_cache';
+import { gxGpuSoftwareTextureOffset, gxGpuSoftwareTextureRowStep } from './gx_gpu_texture_cache';
 import {
 	gxGpuSoftwareModulateTexture,
 	gxGpuSoftwareReadTexel,
@@ -35,7 +34,7 @@ import {
 	gxGpuSoftwareWriteRgb555,
 } from './gx_gpu_vram';
 
-// Reuse the clipped sprite and its source-aligned row across GP0 commands.
+// Reuse the clipped sprite across GP0 commands.
 export class GxGpuSprite {
 	public x = 0;
 	public y = 0;
@@ -50,29 +49,8 @@ export class GxGpuSprite {
 	public solid = 0;
 	public check = 0;
 	public mask = 0;
-	public count = 0;
-	public firstMask = 0;
-	public lastMask = 0;
 }
 
-// Only the first and last column can project masked lanes outside a VRAM row.
-function shiftEdge(queue: GxGpuBlockBuffer, palette8: boolean, column: number, rows: number, stride: number, shift: number): void {
-	const left = shift > 0 ? shift : 0;
-	const right = shift < 0 ? -shift : 0;
-	const count = GX_GPU_BLOCK_PIXELS - left - right;
-	const mask = ~(((~queue.drawMask[column] & 0xff) >>> left) << right);
-	const words = palette8 ? queue.red : queue.samples;
-	for (let row = 0; row < rows; ++row) {
-		const block = column + row * stride;
-		const offset = block * GX_GPU_BLOCK_PIXELS;
-		queue.target[block] += shift;
-		queue.drawMask[block] = mask;
-		words.copyWithin(offset + right, offset + left, offset + left + count);
-	}
-}
-
-// Only indexed sprites need the staged swizzled tile walk. A solid
-// tile or a direct run goes straight from source to the final write.
 function drawLinearSprite(software: GxGpuSoftwareState, textured: boolean, modulate: boolean, blend: boolean, mode: number): void {
 	const sprite = software.sprite;
 	const cache = software.textureCache;
@@ -121,57 +99,34 @@ function drawLinearSprite(software: GxGpuSoftwareState, textured: boolean, modul
 	}
 }
 
-// A full tile supplies two blocks per row. Only a partly covered first
-// or last tile can supply a single block. Fold E2 into both half-addresses.
-function setupIndexedSprite(software: GxGpuSoftwareState, fourBit: boolean): void {
+// Walk a swizzled tile half-column at a time, consuming the palette
+// lookup directly. The window cannot change the low three U bits.
+function drawIndexedSprite(software: GxGpuSoftwareState, modulate: boolean, blend: boolean, mode: number): void {
 	const sprite = software.sprite;
 	const cache = software.textureCache;
-	const queue = software.blocks;
 	const step = sprite.flipX ? -1 : 1;
-	const start = sprite.flipX ? 7 : 0;
-	let first = 0;
-	while (first < sprite.count) {
-		const u = sprite.u + first * GX_GPU_BLOCK_PIXELS;
-		const width = (u & 8) || first + 1 === sprite.count ? 1 : 2;
-		const x = sprite.x + first * GX_GPU_BLOCK_PIXELS;
-		const right = GX_GPU_VRAM_X_ADDRESS_PERIOD - x - width * GX_GPU_BLOCK_PIXELS;
-		const firstMask = first === 0 ? sprite.firstMask : 0;
-		const lastMask = first + width === sprite.count ? sprite.lastMask : 0;
-		const sourceX = (u ^ sprite.flipX) & cache.andX & ~7;
-		const secondX = sourceX ^ (cache.andX & 8);
-		const a = cache.indicesBase + gxGpuSoftwareTextureOffset(sourceX, 0) + start;
-		const b = cache.indicesBase + gxGpuSoftwareTextureOffset(secondX, 0) + start;
-		let v = sprite.v;
-		let y = sprite.y;
-		let rows = sprite.rows;
-		while (rows) {
-			const toEdge = sprite.dv < 0 ? v & 15 : ~v & 15;
-			const run = Math.min(rows, (toEdge >>> sprite.lineShift) + 1);
-			const blocks = queue.reserve(software, run * width);
-			const tileY = (v & cache.andY & 0xf0) << 8;
-			for (let r = 0; r < run; ++r, y += 1 << sprite.lineShift, v += sprite.dv) {
-				const target = (y * GX_GPU_VRAM_X_ADDRESS_PERIOD & software.vramWordMask) + x;
-				const offset = tileY + ((v & cache.andY & 15) << 4);
-				for (let half = 0; half < width; ++half) {
-					const block = blocks + r * width + half;
-					const source = (half ? b : a) + offset;
-					queue.target[block] = target + half * GX_GPU_BLOCK_PIXELS;
-					queue.drawMask[block] = width === 1 ? firstMask | lastMask : half ? lastMask : firstMask;
-					const dst = block * GX_GPU_BLOCK_PIXELS;
-					if (fourBit) {
-						for (let i = 0; i < GX_GPU_BLOCK_PIXELS; ++i) {
-							queue.samples[dst + i] = cache.clut[cache.clutBase + cache.indices[source + i * step]];
-						}
-					} else {
-						for (let i = 0; i < GX_GPU_BLOCK_PIXELS; ++i) queue.red[dst + i] = cache.indices[source + i * step];
-					}
-				}
+	const andY = gxGpuSoftwareTextureOffset(0, cache.andY);
+	const startV = gxGpuSoftwareTextureOffset(0, sprite.v);
+	const dv = gxGpuSoftwareTextureRowStep(sprite.dv);
+	const pitch = GX_GPU_VRAM_X_ADDRESS_PERIOD << sprite.lineShift;
+	const targetBase = gxGpuSoftwareVramIndex(software, sprite.x, sprite.y);
+	for (let left = 0; left < sprite.width;) {
+		const u = sprite.u + left;
+		const count = Math.min(sprite.width - left, GX_GPU_BLOCK_PIXELS - (u & 7));
+		const column = cache.indicesBase + gxGpuSoftwareTextureOffset((u ^ sprite.flipX) & cache.andX, 0);
+		let offset = targetBase + left;
+		let v = startV;
+		for (let rows = sprite.rows; rows; --rows, offset += pitch, v = (v + dv) & ~0xf00) {
+			const source = column + (v & andY);
+			const target = offset & software.vramWordMask;
+			for (let x = 0; x < count; ++x) {
+				const texel = cache.clut[cache.clutBase + cache.indices[source + x * step]];
+				if (!texel) continue;
+				const pixel = modulate ? gxGpuSoftwareModulateTexture(texel, sprite.modulation, 0) : texel;
+				gxGpuSoftwareWriteRgb555(software.vram, target + x, pixel, blend && (texel & 0x8000) !== 0, mode, sprite.check, sprite.mask);
 			}
-			if (x < 0) shiftEdge(queue, !fourBit, blocks, run, width, -x);
-			if (right < 0) shiftEdge(queue, !fourBit, blocks + width - 1, run, width, right);
-			rows -= run;
 		}
-		first += width;
+		left += count;
 	}
 }
 
@@ -204,10 +159,7 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 	const width = right - left;
 	const rows = ((bottom - top - 1) >>> lineShift) + 1;
 	const dot = width === 1 && rows === 1;
-	const format = gxGpuDrawModeTextureMode(mode);
-	const indexed = textured && format < GX_GPU_TEXTURE_MODE_DIRECT16;
-	const blocks = software.blocks;
-	if (blocks.count && (dot || !indexed)) blocks.flush(software);
+	software.blocks.flush(software);
 
 	const sprite = software.sprite;
 	const cache = software.textureCache;
@@ -225,10 +177,6 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 			if (!texel) return;
 			sprite.solid = modulate ? gxGpuSoftwareModulateTexture(texel, color, 0) : texel;
 		} else {
-			if (indexed) {
-				const state = gxGpuBlockState(opcode, mode, mask, false, color);
-				blocks.select(software, state, modulate ? color : 0, mask);
-			}
 			cache.select(software, mode, texture, window, ext);
 			cache.latch(software, left, top, right, bottom, ext,
 				u * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE, v * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE,
@@ -254,20 +202,15 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 	sprite.width = width;
 	sprite.rows = rows;
 	sprite.lineShift = lineShift;
-	if (indexed) {
-		const phase = sprite.u & 7;
-		const end = phase + sprite.width;
-		sprite.x -= phase;
-		sprite.u &= ~7;
-		sprite.count = (end + 7) >>> 3;
-		sprite.firstMask = (1 << phase) - 1;
-		sprite.lastMask = gxGpuBlockRightMask(end);
-		setupIndexedSprite(software, format === GX_GPU_TEXTURE_MODE_PALETTE4);
-		return;
-	}
 	sprite.check = check;
 	sprite.mask = set;
-	if (textured) sprite.modulation = color;
-	else cache.invalidate(left, top, right, bottom, ext);
-	drawLinearSprite(software, textured, modulate, blend, blendMode);
+	if (!textured) {
+		cache.invalidate(left, top, right, bottom, ext);
+		drawLinearSprite(software, false, false, blend, blendMode);
+		return;
+	}
+	sprite.modulation = color;
+	const format = gxGpuDrawModeTextureMode(mode);
+	if (format < GX_GPU_TEXTURE_MODE_DIRECT16) drawIndexedSprite(software, modulate, blend, blendMode);
+	else drawLinearSprite(software, true, modulate, blend, blendMode);
 }

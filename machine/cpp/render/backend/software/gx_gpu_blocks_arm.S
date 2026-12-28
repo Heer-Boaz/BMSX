@@ -292,32 +292,4 @@ bmsx_gx_texture16:
 	bx	lr
 .size bmsx_gx_texture16, .-bmsx_gx_texture16
 
-// r2 points to the CLUT and r3 to the first block's eight palette indices.
-// Read the two index words before writing RGB555 back into the sample plane.
-.p2align 4
-.global bmsx_gx_sprite8
-.hidden bmsx_gx_sprite8
-.type bmsx_gx_sprite8, %function
-.thumb_func
-bmsx_gx_sprite8:
-	push	{r4-r11}
-.Lsprite8:
-	ldrd	r4, r6, [r3]
-	add	r3, #64
-	uxtb	r8, r4, ror #8
-	uxtb	r10, r6, ror #8
-	uxtb	r5, r4, ror #16
-	uxtb	r7, r6, ror #16
-	uxtb	r9, r4, ror #24
-	uxtb	r11, r6, ror #24
-	uxtb	r4, r4
-	uxtb	r6, r6
-	fetch_words r2, 0
-	add	r0, #64
-	subs	r1, #1
-	bne	.Lsprite8
-	pop	{r4-r11}
-	bx	lr
-.size bmsx_gx_sprite8, .-bmsx_gx_sprite8
-
 .section .note.GNU-stack,"",%progbits

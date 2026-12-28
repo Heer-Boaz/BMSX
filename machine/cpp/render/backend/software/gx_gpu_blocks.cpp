@@ -26,7 +26,6 @@ extern "C" void bmsx_gx_setup_indexed(GxGpuSoftwareState&, GxGpuBlockBuffer&, co
 extern "C" void bmsx_gx_setup_direct(GxGpuSoftwareState&, GxGpuBlockBuffer&, const GxGpuTriangleSpans&, u32, uint32x4_t);
 extern "C" void bmsx_gx_texture4(GxGpuRenderBlock*, u32, const u8*, const u16*);
 extern "C" void bmsx_gx_texture8(GxGpuRenderBlock*, u32, const u8*, const u16*);
-extern "C" void bmsx_gx_sprite8(GxGpuRenderBlock*, u32, const u16*, const u8*);
 extern "C" void bmsx_gx_texture16(GxGpuRenderBlock*, u32, const u16*);
 #endif
 
@@ -143,7 +142,8 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 		const u32 y = edge.y;
 		const u32 target = static_cast<u32>(gxGpuSoftwareVramIndex(software, x, y));
 		const u32 length = (edge.right - x + 7u) >> 3u;
-		const u32 rightMask = gxGpuBlockRightMask(edge.right);
+		// An exclusive end at the block boundary leaves all eight lanes writable.
+		const u32 rightMask = (0xffu << (((edge.right - 1u) & 7u) + 1u)) & 0xffu;
 		auto* blocks = Direct ? queue.data.data() : queue.reserve(software, length);
 		u32 drawMask = (1u << (edge.left & 7u)) - 1u;
 		if constexpr (flat) {
@@ -280,15 +280,13 @@ void textureIndexedBlocks(GxGpuSoftwareState& software) {
 #if defined(__ARM_NEON)
 	if constexpr (Mode == GX_GPU_TEXTURE_MODE_PALETTE4) {
 		const auto palette = vld2q_u8(reinterpret_cast<const u8*>(clut));
-		const uint8x8x2_t low = {{vget_low_u8(palette.val[0]), vget_high_u8(palette.val[0])}};
-		const uint8x8x2_t high = {{vget_low_u8(palette.val[1]), vget_high_u8(palette.val[1])}};
 		for (u32 i = 0, count = queue.count; i < count; ++i) {
 			u16* uv = queue.data[i].samples;
 			const uint8x8_t index = {
 				indices[uv[0]], indices[uv[1]], indices[uv[2]], indices[uv[3]],
 				indices[uv[4]], indices[uv[5]], indices[uv[6]], indices[uv[7]],
 			};
-			const uint8x8x2_t words = {{vtbl2_u8(low, index), vtbl2_u8(high, index)}};
+			const uint8x8x2_t words = {{lookupBytes(palette.val[0], index), lookupBytes(palette.val[1], index)}};
 			vst2_u8(reinterpret_cast<u8*>(uv), words);
 		}
 		return;
@@ -324,12 +322,11 @@ void shadeBlocks(GxGpuSoftwareState& software) {
 #endif
 		const auto dither = ditherLanes(0, block.target >> 10u);
 		const auto gain = [&](u32 c) {
+			if constexpr (!Shaded) return splatGain(color >> (c * 8u));
 #if defined(__ARM_NEON)
-			return Shaded ? vld1_u8(block.colors[c]) : vdup_n_u8(color >> (c * 8u));
+			return vld1_u8(block.colors[c]);
 #else
-			return Shaded
-				? _mm_unpacklo_epi8(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(block.colors[c])), _mm_setzero_si128())
-				: _mm_set1_epi16((color >> (c * 8u)) & 255u);
+			return _mm_unpacklo_epi8(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(block.colors[c])), _mm_setzero_si128());
 #endif
 		};
 		const auto pixels = modulateTexture<Dither>(texture, gain(0), gain(1), gain(2), dither);
@@ -400,27 +397,8 @@ void blendBlocks(GxGpuSoftwareState& software) {
 	}
 }
 
-// 4-bit lookups run in setup using a vector table. 8-bit indices occupy
-// the unused red plane until this pass can issue the palette loads together.
-void textureSpriteBlocks8(GxGpuSoftwareState& software) {
-	auto& queue = software.blocks;
-	const u16* clut = software.textureCache.clut;
-#if defined(BMSX_PLATFORM_SNESMINI)
-	bmsx_gx_sprite8(queue.data.data(), queue.count, clut, queue.data[0].colors[0]);
-#else
-	for (u32 i = 0, count = queue.count; i < count; ++i) {
-		auto& block = queue.data[i];
-		for (u32 lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
-			block.samples[lane] = clut[block.colors[0][lane]];
-		}
-	}
-#endif
-}
-
-// Only polygons have interpolation and dither bits. All other state indexes
-// the same output stages for both primitives, without duplicating kernels.
-template<u32 State, bool Sprite>
-constexpr auto blockHandler() {
+template<u32 State>
+constexpr GxGpuTriangleHandler blockHandler() {
 	constexpr bool textured = State & GX_BLOCK_TEXTURE;
 	constexpr bool blend = State & GX_BLOCK_BLEND;
 	constexpr bool check = State & GX_BLOCK_CHECK_MASK;
@@ -434,10 +412,7 @@ constexpr auto blockHandler() {
 	constexpr bool raw = textured && !modulate;
 	if constexpr (textured && modulate) output.shade = shadeBlocks<shaded, dither, blend, !blend && check>;
 	if constexpr (blend || raw) output.blend = blendBlocks<textured, raw, blend, blendMode, check>;
-	if constexpr (Sprite) {
-		if constexpr (mode == GX_GPU_TEXTURE_MODE_PALETTE8) output.texture = textureSpriteBlocks8;
-		return output;
-	} else if constexpr (!textured && !shaded && !blend) {
+	if constexpr (!textured && !shaded && !blend) {
 		return GxGpuTriangleHandler{setupOpaqueTriangle<check>, output};
 	} else {
 		constexpr bool swizzle = textured && mode < GX_GPU_TEXTURE_MODE_DIRECT16;
@@ -452,16 +427,14 @@ constexpr auto blockHandler() {
 	}
 }
 
-template<bool Sprite, size_t... I>
+template<size_t... I>
 constexpr auto blockHandlers(std::index_sequence<I...>) {
-	return std::array<decltype(blockHandler<0, Sprite>()), sizeof...(I)>{blockHandler<I, Sprite>()...};
+	return std::array<GxGpuTriangleHandler, sizeof...(I)>{blockHandler<I>()...};
 }
 
 } // namespace
 
 const std::array<GxGpuTriangleHandler, GX_BLOCK_STATES> gxGpuTriangleHandlers =
-	blockHandlers<false>(std::make_index_sequence<GX_BLOCK_STATES>{});
-const std::array<GxGpuBlockStages, GX_INDEXED_SPRITE_STATES> gxGpuIndexedSpriteStages =
-	blockHandlers<true>(std::make_index_sequence<GX_INDEXED_SPRITE_STATES>{});
+	blockHandlers(std::make_index_sequence<GX_BLOCK_STATES>{});
 
 } // namespace bmsx
