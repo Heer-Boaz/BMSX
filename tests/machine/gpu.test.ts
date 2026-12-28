@@ -144,6 +144,19 @@ check('polygons', [
 	['a Gouraud triangle interpolates its corner colours; a colour word is not a command', s => s
 		.gp0(0xe1000400).area(40, 24, 44, 28).gp0(0x30c8280a, at(40, 24), 0xe12878fa, at(44, 24), 0xe250c832, at(40, 28)).peek([41, 25]).status(0x7ff),
 		[0x418a, 0x400]],
+	['Gouraud RGB and texel addresses use the same truncated plane at a half-pixel tie', s => s
+		// 255/114 truncates to 9162/4096. At x=65 the rising channels
+		// and U reach 127, while the descending blue channel reaches 128.
+		.area(0, 0, 127, 127).gp0(0xe1000400)
+		.gp0(0x30ff0000, at(8, 8), 0x00ffff, at(122, 8), 0xff0000, at(8, 50))
+		.poke(127, 256, 0x4210).poke(128, 256, 0x001f)
+		.gp0(0x34ff0000, at(8, 64), 0, 0x00ffff, at(122, 64), 0x011000ff, 0xff0000, at(8, 106), 0)
+		.peek(...row(8, 64, 65, 66), [65, 64]), [0x41ef, 0x41ef, 0x3e10, 0x41ef]],
+	['clipping a narrow triangle at row 512 preserves every pixel on its inclusive edge', s => s
+		.fill(0, 0, 0, 672, 480, 128, 32).area(672, 480, 799, 511)
+		.gp0(0xe10006a8, 0x3062a2c7, at(677, 483), 0x9fcf3d, at(785, 608), 0x6fefc6, at(731, 546))
+		.peek(...row(490, 682, 683, 684), [689, 497], [695, 504], [701, 511]),
+		[0, 0x32b9, 0, 0x32d9, 0x3719, 0x3719]],
 	['a textured triangle looks its texels up through the palette and blends where they ask for it', s => texturedTriangle(s, 0x26)
 		.peek(...row(24, 40, 41, 42, 43), ...row(25, 40, 41, 42), ...row(26, 40, 41), [40, 27]).status(0x87ff)
 		// A textured rectangle sent next uses the page the triangle selected, and the flips of E1.

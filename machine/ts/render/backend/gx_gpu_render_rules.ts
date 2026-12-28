@@ -54,6 +54,10 @@ export function gxGpuTriangleRasterShift(coord0: number, coord1: number, coord2:
 	return minimum < -(GX_GPU_VERTEX_COORD_PERIOD >> 1) ? GX_GPU_VERTEX_COORD_PERIOD : 0;
 }
 
+export function gxGpuTrianglePlaneAnchor(x0: number, x1: number, x2: number): number {
+	return x1 <= x0 ? (x2 <= x1 ? 2 : 1) : (x2 < x0 ? 2 : 0);
+}
+
 export function gxGpuTriangleAttributePlane(
 	out: Uint32Array,
 	outOffset: number,
@@ -66,7 +70,7 @@ export function gxGpuTriangleAttributePlane(
 	x2: number,
 	y2: number,
 ): void {
-	const anchor = x1 <= x0 ? (x2 <= x1 ? 2 : 1) : (x2 < x0 ? 2 : 0);
+	const anchor = gxGpuTrianglePlaneAnchor(x0, x1, x2);
 	const anchorX = anchor === 0 ? x0 : (anchor === 1 ? x1 : x2);
 	const anchorY = anchor === 0 ? y0 : (anchor === 1 ? y1 : y2);
 	const dx01 = x1 - x0, dx12 = x2 - x1;

@@ -6,29 +6,38 @@ precision highp int;
 
 uniform ivec2 u_control; // E6 mask bits, skipped line parity
 uniform highp sampler2D u_vram;
-#if GX_GPU_SHADER_BLEND || GX_GPU_LINE
+#if GX_GPU_SHADER_BLEND || GX_GPU_LINE || GX_GPU_PLANES
 uniform ivec2 u_origin;
 #endif
 #if GX_GPU_SPLIT
 uniform int u_blendClass;
 #endif
+flat in ivec3 v_color;
 #if GX_GPU_LINE
 flat in ivec4 v_line;
-flat in ivec3 v_color;
 flat in ivec3 v_slope;
-#else
-in vec3 v_color;
+#elif GX_GPU_PLANES
+flat in ivec2 v_anchor;
+#if GX_GPU_PLANES != 2
+flat in ivec3 v_colorDx;
+flat in ivec3 v_colorDy;
+#endif
 #endif
 out vec4 outputColor;
 
 #if GX_GPU_TEXTURED
 uniform ivec4 u_textureWindow;
-in vec2 v_uv;
 flat in ivec4 v_textureSource;
+#if GX_GPU_PLANES
+flat in ivec2 v_texel;
+flat in ivec4 v_uvStep;
+#else
+in vec2 v_uv;
+#endif
 
-vec4 sampleTexture() {
+vec4 sampleTexture(ivec2 texel) {
 	const ivec2 mask = ivec2(GX_GPU_VRAM_X_ADDRESS_PERIOD - 1, GX_GPU_VRAM_TEXTURE_ROWS - 1);
-	ivec2 uv = (ivec2(floor(v_uv)) & u_textureWindow.xy) | u_textureWindow.zw;
+	ivec2 uv = (texel & u_textureWindow.xy) | u_textureWindow.zw;
 #if GX_GPU_TEXTURE_MODE == 2
 	return texelFetch(u_vram, (v_textureSource.xy + uv) & mask, 0);
 #else
@@ -57,8 +66,22 @@ void main() {
 	if ((coord.y & 1) == u_control.y) discard;
 #endif
 	float mask = float(u_control.x & 1);
+#if GX_GPU_PLANES
+	// Same anchor, Q12 centre and 20-bit wrapped steps as the GX datapath.
+	ivec2 delta = coord + u_origin - v_anchor;
+#endif
+#if GX_GPU_PLANES == 1 || GX_GPU_PLANES == 3
+	ivec3 color = (v_color + ((delta.x * v_colorDx + delta.y * v_colorDy + 2048) >> 12)) & 255;
+#else
+	ivec3 color = v_color;
+#endif
 #if GX_GPU_TEXTURED
-	vec4 pixel = sampleTexture();
+#if GX_GPU_PLANES
+	ivec2 texel = (v_texel + ((delta.x * v_uvStep.xy + delta.y * v_uvStep.zw + 2048) >> 12)) & 255;
+#else
+	ivec2 texel = ivec2(floor(v_uv));
+#endif
+	vec4 pixel = sampleTexture(texel);
 	if (all(equal(pixel, vec4(0.0)))) discard;
 #if GX_GPU_SPLIT
 	if (pixel.a != float(u_blendClass)) discard;
@@ -70,7 +93,7 @@ void main() {
 	bool blendTexel = pixel.a != 0.0;
 	ivec3 src = gxColor5(pixel);
 #if !GX_GPU_RAW_TEXTURE
-	src = rgb8ToRgb5((src * ivec3(v_color)) >> 4, coord);
+	src = rgb8ToRgb5((src * color) >> 4, coord);
 #endif
 #endif
 #else
@@ -88,7 +111,7 @@ void main() {
 	int k = extent.x > extent.y ? p.x : p.y;
 	ivec3 src = rgb8ToRgb5(v_color + ((k * v_slope + 2048) >> 12), coord);
 #else
-	ivec3 src = rgb8ToRgb5(ivec3(v_color), coord);
+	ivec3 src = rgb8ToRgb5(color, coord);
 #endif
 #endif
 

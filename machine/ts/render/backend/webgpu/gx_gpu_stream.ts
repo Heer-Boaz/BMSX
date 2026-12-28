@@ -1,20 +1,22 @@
 import { GxGpuGeometry, GxGpuMaterial, gxGpuWriteQuadIndices, type GxGpuPrimitiveBatch } from '../gx_gpu_geometry';
 import {
-	gxGpuMaskBitSetWhileDrawing,
+	GX_GPU_VERTEX_COORD_PERIOD, gxGpuMaskBitSetWhileDrawing,
 	gxGpuTextureWindowAndX, gxGpuTextureWindowAndY, gxGpuTextureWindowOrX, gxGpuTextureWindowOrY,
 } from '../gx_gpu_render_rules';
 import { GxGpuTransfer } from '../gx_gpu_transfer';
 import type { GxGpuVramCopyRect } from '../gx_gpu_vram_rect';
 import type { WebGPUBackend } from './backend';
 
-// One instance per draw, addressed by firstInstance. This keeps target,
+export const GX_GPU_VIEWPORT = { halfExtent: GX_GPU_VERTEX_COORD_PERIOD };
+
+// One instance per draw, addressed by firstInstance. This keeps origin,
 // control and E2 data in the stream without a 256-byte UBO slot per draw.
 export const GX_GPU_DRAW_LAYOUT: GPUVertexBufferLayout = {
-	arrayStride: 16, stepMode: 'instance',
+	arrayStride: 12, stepMode: 'instance',
 	attributes: [
-		{ shaderLocation: 4, offset: 0, format: 'uint16x4' },
-		{ shaderLocation: 5, offset: 8, format: 'uint8x4' },
-		{ shaderLocation: 6, offset: 12, format: 'uint8x4' },
+		{ shaderLocation: 4, offset: 0, format: 'uint16x2' },
+		{ shaderLocation: 5, offset: 4, format: 'uint8x4' },
+		{ shaderLocation: 6, offset: 8, format: 'uint8x4' },
 	],
 };
 
@@ -23,7 +25,7 @@ export class GxGpuDrawStream {
 	readonly transfer = new GxGpuTransfer(2 * GxGpuTransfer.quadCapacity);
 	private readonly drawCapacity = this.geometry.batches.length * 2;
 	private readonly instances = new Uint8Array(this.drawCapacity * GX_GPU_DRAW_LAYOUT.arrayStride);
-	private readonly targetRects = new Uint16Array(this.instances.buffer);
+	private readonly origins = new Uint16Array(this.instances.buffer);
 	private readonly instanceBuffer: GPUBuffer;
 	private readonly vertexBuffer: GPUBuffer;
 	private readonly indexBuffer: GPUBuffer;
@@ -95,6 +97,11 @@ export class GxGpuDrawStream {
 			this.clearColor.b = ((clearWord >>> 16) & 0xf8) / 255;
 		}
 		this.pass = encoder.beginRenderPass(this.passDescriptor);
+		// Match the symmetric GL viewport. Only the scissor clips a GX
+		// triangle: clipping its edges to an attachment would synthesize
+		// subpixel vertices and break the top-left rule on narrow spans.
+		const h = GX_GPU_VIEWPORT.halfExtent;
+		this.pass.setViewport(-h, -h, h * 2, h * 2, 0, 1);
 		this.target = texture;
 		this.boundPipeline = null;
 		this.boundSource = null;
@@ -124,13 +131,11 @@ export class GxGpuDrawStream {
 		return pass;
 	}
 
-	private record(texture: GPUTexture, left: number, top: number, mask: number): number {
-		const index = this.drawCount++, rect = this.targetRects, i = index * 8;
-		rect[i] = left;
-		rect[i + 1] = top;
-		rect[i + 2] = texture.width;
-		rect[i + 3] = texture.height;
-		this.instances[index * 16 + 8] = +gxGpuMaskBitSetWhileDrawing(mask);
+	private record(left: number, top: number, mask: number): number {
+		const index = this.drawCount++, offset = index * GX_GPU_DRAW_LAYOUT.arrayStride;
+		this.origins[offset >>> 1] = left;
+		this.origins[(offset >>> 1) + 1] = top;
+		this.instances[offset + 4] = +gxGpuMaskBitSetWhileDrawing(mask);
 		return index;
 	}
 
@@ -141,15 +146,15 @@ export class GxGpuDrawStream {
 		pass.setScissorRect(physical.left - target.left, physical.top - target.top,
 			physical.right - physical.left, physical.bottom - physical.top);
 		this.scissored = true;
-		const state = batch.state, index = this.record(texture, target.left, target.top + band, state.maskBitMode);
-		const data = this.instances, offset = index * 16;
-		data[offset + 9] = state.skippedLineParity;
+		const state = batch.state, index = this.record(target.left, target.top + band, state.maskBitMode);
+		const data = this.instances, offset = index * GX_GPU_DRAW_LAYOUT.arrayStride;
+		data[offset + 5] = state.skippedLineParity;
 		if (state.material === GxGpuMaterial.Textured) {
 			const window = state.textureWindow;
-			data[offset + 12] = gxGpuTextureWindowAndX(window);
-			data[offset + 13] = gxGpuTextureWindowAndY(window);
-			data[offset + 14] = gxGpuTextureWindowOrX(window);
-			data[offset + 15] = gxGpuTextureWindowOrY(window);
+			data[offset + 8] = gxGpuTextureWindowAndX(window);
+			data[offset + 9] = gxGpuTextureWindowAndY(window);
+			data[offset + 10] = gxGpuTextureWindowOrX(window);
+			data[offset + 11] = gxGpuTextureWindowOrY(window);
 		}
 		pass.drawIndexed(batch.indexCount - skip, 1, batch.firstIndex + skip, 0, index);
 		if (second) {
@@ -173,7 +178,7 @@ export class GxGpuDrawStream {
 				pass.setScissorRect(0, 0, texture.width, texture.height);
 				this.scissored = false;
 			}
-			const index = this.record(texture, draw.left, draw.top, mask);
+			const index = this.record(draw.left, draw.top, mask);
 			pass.drawIndexed(draw.quadCount * 6, 1, draw.firstQuad * 6, transfer.baseQuad * 4, index);
 		}
 		transfer.baseQuad += transfer.quadCount;
