@@ -15,9 +15,10 @@ public:
 	static constexpr size_t kRegionCount = 2;
 
 	// Placed vertices range from -1024 to 2046, independent of VRAM size.
-	// Keep them inside the clip volume without changing the pixel grid.
-	static constexpr i32 kViewportMin = -GX_GPU_VERTEX_COORD_PERIOD / 2;
-	static constexpr i32 kViewportExtent = GX_GPU_VERTEX_COORD_PERIOD - kViewportMin;
+	// The power-of-two viewport keeps integer and half-pixel edges exact
+	// through clip space, including mirrored half-texel gradients.
+	static constexpr i32 kViewportMin = -GX_GPU_VERTEX_COORD_PERIOD;
+	static constexpr i32 kViewportExtent = GX_GPU_VERTEX_COORD_PERIOD * 2;
 
 	void initialize(OpenGLES2Backend& backend, GxGpuDrawTargetMode mode,
 		GLES2Texture& base, GLuint baseFramebuffer, GLES2Texture& baseSample, GLuint vertices);
@@ -47,7 +48,6 @@ public:
 		u32 height, u32 yAddressWord);
 
 	void synchronizeSource(const GxGpuVramCopyRect& bounds);
-	void synchronizeDestination(const GxGpuVramCopyRect& draw);
 	void synchronizeSourceLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
 	void resolveAll();
 	void replace(bool fromSnapshot);

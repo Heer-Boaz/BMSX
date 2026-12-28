@@ -18,8 +18,6 @@ constexpr size_t GX_GPU_TRIANGLE_COLOR_COMPONENTS = 3u;
 constexpr i32 GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS = 12;
 constexpr i64 GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE = 1 << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
 constexpr u32 GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK = 0xfffffu;
-constexpr u32 GX_GPU_TEXTURE_SOURCE_COMMAND_OVERLAP = 1u;
-constexpr u32 GX_GPU_TEXTURE_SOURCE_BATCH_OVERLAP = 2u;
 
 inline i32 gxGpuTriangleAttributeSignedStep(u32 word) {
 	return (word & 0x80000u) != 0u ? static_cast<i32>(word) - 0x100000 : static_cast<i32>(word);
@@ -41,12 +39,6 @@ inline void gxGpuTextureAxisBounds(std::array<i32, 4u>& out, size_t offset,
 		out[offset + 1u] = (high >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) + 1;
 	}
 }
-
-enum class GxGpuRasterKind : u8 {
-	Polygon,
-	Rectangle,
-	Line,
-};
 
 inline i32 gxGpuTriangleRasterShift(i32 coord0, i32 coord1, i32 coord2) {
 	const i32 minimum = coord0 < coord1 ? (coord0 < coord2 ? coord0 : coord2) : (coord1 < coord2 ? coord1 : coord2);
@@ -293,23 +285,6 @@ inline bool gxGpuDrawModeTextureRectangleYFlip(u32 drawModeWord) {
 	return (drawModeWord & GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_Y_FLIP) != 0u;
 }
 
-inline void gxGpuRectangleUvPlane(u32* out, i32 x, i32 y, u32 u, u32 v, u32 drawModeWord) {
-	// Rectangles have unit texel steps. Do not manufacture unsigned triangle
-	// vertices for their exclusive edges: a flipped edge may be negative.
-	const i32 stepX = gxGpuDrawModeTextureRectangleXFlip(drawModeWord)
-		? -GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE : GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE;
-	const i32 stepY = gxGpuDrawModeTextureRectangleYFlip(drawModeWord)
-		? -GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE : GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE;
-	out[0] = static_cast<u32>(u * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE
-		+ (GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE >> 1) - static_cast<i64>(x) * stepX) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
-	out[1] = static_cast<u32>(v * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE
-		+ (GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE >> 1) - static_cast<i64>(y) * stepY) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
-	out[2] = static_cast<u32>(stepX) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
-	out[3] = 0u;
-	out[4] = 0u;
-	out[5] = static_cast<u32>(stepY) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
-}
-
 inline bool gxGpuSegmentExceedsPrimitiveSize(i32 x0, i32 y0, i32 x1, i32 y1) {
 	const i32 left = x0 < x1 ? x0 : x1;
 	const i32 right = x0 > x1 ? x0 : x1;
@@ -359,12 +334,6 @@ constexpr u32 gxGpuTextureWordShift(u32 textureMode) {
 
 inline u32 gxGpuDrawModeTransparencyMode(u32 drawModeWord) {
 	return (drawModeWord >> 5u) & 0x03u;
-}
-
-inline u32 gxGpuTexturedBatchDrawModeWord(u32 drawModeWord, bool blendEnabled) {
-	constexpr u32 textureModeMask = 0x03u << 7u;
-	constexpr u32 transparencyModeMask = 0x03u << 5u;
-	return drawModeWord & (textureModeMask | (blendEnabled ? transparencyModeMask : 0u));
 }
 
 inline u32 gxGpuTextureWindowAndX(u32 textureWindowWord) {

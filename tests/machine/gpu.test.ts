@@ -125,6 +125,17 @@ check('polygons', [
 ]);
 
 check('lines and rectangles', [
+	['long, steep and zero-length lines cover both endpoints with the packet colour', s => s
+		.fill(0, 0, 0, 240, 210, 768, 102).gp0(0xe1000400).area(0, 0, 1023, 511)
+		.gp0(0x40568793, at(990, 211), at(250, 211), 0x40568793, at(270, 310), at(250, 230), 0x40568793, at(250, 221), at(250, 221))
+		.peek(...row(211, 249, 250, 620, 990, 991), [250, 230], ...row(270, 259, 260, 261), [270, 310], ...row(221, 249, 250, 251)),
+		[0, 0x2a12, 0x2a12, 0x2a12, 0, 0x2a12, 0, 0x2a12, 0, 0x2a12, 0, 0x2a12, 0]],
+	['Gouraud lines interpolate between pixel centres and blend each endpoint once', s => s
+		.fill(0, 0, 0, 192, 300, 16, 8).gp0(0xe1000420).area(0, 0, 1023, 511)
+		.gp0(0x50000000, at(200, 302), 0x00ffffff, at(201, 302), 0x50000000, at(200, 303), 0x00ffffff, at(204, 303))
+		.gp0(0x52000040, at(207, 304), 0x000000a8, at(207, 303))
+		.peek(...row(302, 200, 201), ...row(303, 200, 201, 202, 203, 204), [207, 304], [207, 303]),
+		[0, 0x7fff, 0, 0x2108, 0x4210, 0x5ef7, 0x7fff, 8, 21]],
 	['a line of one colour is dithered when dithering is on', s => s
 		// Colour (15, 11, 9): red goes up a level from dither value 1, green from 5, blue at 7.
 		.gp0(0xe1000600).area(0, 0, 63, 31)

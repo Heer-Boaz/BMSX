@@ -13,30 +13,11 @@ precision mediump int;
 #include "gx_gpu_words.glsl"
 #include "gx_gpu_destination.glsl"
 
-#ifndef GX_GPU_FIXED_COLOR_PLANE
-#define GX_GPU_FIXED_COLOR_PLANE 0
-#endif
-
-#if GX_GPU_FIXED_COLOR_PLANE
-varying vec4 v_colorPlane[5];
-#else
-varying vec4 v_color;
-#endif
-
-#if GX_GPU_FIXED_COLOR_PLANE
-ivec3 fixedColor8(ivec2 logicalCoord) {
-	return gxColorPlaneBytes(v_colorPlane[0], v_colorPlane[1], v_colorPlane[2],
-		v_colorPlane[3], v_colorPlane[4], logicalCoord);
-}
-#endif
+varying vec3 v_color;
 
 void main() {
 	ivec2 storageCoord = ivec2(gl_FragCoord.xy);
 	ivec2 logicalCoord = gxLogicalCoord(storageCoord);
-#if GX_GPU_FIXED_COLOR_PLANE
-	ivec3 src5 = rgb8ToRgb5(fixedColor8(logicalCoord), logicalCoord);
-#else
-	ivec3 src5 = rgb8ToRgb5(ivec3(v_color.rgb), logicalCoord);
-#endif
+	ivec3 src5 = rgb8ToRgb5(ivec3(v_color), logicalCoord);
 	gl_FragColor = gxWritePixel(src5, 0, true, storageCoord);
 }
