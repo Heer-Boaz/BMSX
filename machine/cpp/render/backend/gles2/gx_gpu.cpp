@@ -701,9 +701,9 @@ void executeGxGpuVramCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage
 
 } // namespace
 
-void OpenGLES2Backend::renderGxGpuScanout(const GxGpuPipelineState& state,
+void OpenGLES2Backend::renderGxGpuScanout(const GxGpuPipelineState&,
 	const GxGpuPcrtcScanout& scanout, TextureHandle target, bool) {
-	m_gx_gpu->scanout.draw(*this, m_gx_gpu->drawTargets, framebufferName(target), state, scanout);
+	m_gx_gpu->scanout.draw(*this, m_gx_gpu->drawTargets, framebufferName(target), scanout);
 }
 
 void OpenGLES2Backend::executeGxGpuPresentation(const GxGpuDeviceOutput& output) {

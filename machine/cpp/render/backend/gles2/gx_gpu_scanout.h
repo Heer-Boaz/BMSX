@@ -13,7 +13,7 @@ public:
 	void initialize(OpenGLES2Backend& backend, GLuint vertex, const char* defines);
 	void shutdown();
 	void draw(OpenGLES2Backend& backend, GxGpuDrawTargets& targets, GLuint framebuffer,
-		const GxGpuPipelineState& size, const GxGpuPcrtcScanout& scanout);
+		const GxGpuPcrtcScanout& scanout);
 
 private:
 	struct Program {
