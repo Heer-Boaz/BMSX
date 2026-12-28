@@ -15,11 +15,11 @@ struct CRTUniforms {
 	enableAperture: f32,
 };
 
-@group(0) @binding(0) var<uniform> u: CRTUniforms;
-@group(0) @binding(1) var u_texture: texture_2d<f32>;
-@group(0) @binding(2) var u_sampler: sampler;
-@group(0) @binding(3) var u_noise: texture_2d<f32>;
-@group(0) @binding(4) var u_noiseSampler: sampler;
+@group(0) @binding(0) var u_texture: texture_2d<f32>;
+@group(0) @binding(1) var u_sampler: sampler;
+@group(1) @binding(0) var<uniform> u: CRTUniforms;
+@group(1) @binding(1) var u_noise: texture_2d<f32>;
+@group(1) @binding(2) var u_noiseSampler: sampler;
 
 const LUMA = vec3<f32>(0.299, 0.587, 0.114);
 

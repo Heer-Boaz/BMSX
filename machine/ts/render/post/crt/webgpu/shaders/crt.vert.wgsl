@@ -5,7 +5,7 @@ struct CRTUniforms {
 	noiseOffset: vec2<f32>,
 };
 
-@group(0) @binding(0) var<uniform> u: CRTUniforms;
+@group(1) @binding(0) var<uniform> u: CRTUniforms;
 
 struct VSOut {
 	@builtin(position) position: vec4<f32>,

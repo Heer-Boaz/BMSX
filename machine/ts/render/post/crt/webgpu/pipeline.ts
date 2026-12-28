@@ -1,23 +1,15 @@
 import { crtNoiseTextureBytes, CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT } from '../noise';
 import { RGBA8_LINEAR_TEXTURE_PARAMS } from '../../../backend/texture_params';
-import type { ColorAttachmentSpec, GPUBackend, RenderGraphPassContext, RenderPassDesc, RenderPassStateRegistry, TextureHandle } from '../../../backend/backend';
+import type { ColorAttachmentSpec, GPUBackend, PresentPipelineState, RenderGraphPassContext, RenderPassDesc, RenderPassStateRegistry, TextureHandle } from '../../../backend/backend';
 import type { RenderPassLibrary } from '../../../backend/pass/library';
 import type { WebGPUBackend, WebGPUPassEncoder } from '../../../backend/webgpu/backend';
-import type { VideoPresenter } from '../../../video_presenter';
-import { createCrtPassState, createPresentPassState, shouldExecuteAutoCrtPass, shouldExecuteAutoPresentPass, shouldUpdatePresentationHistoryA, shouldUpdatePresentationHistoryB, writeCrtPassState, writePresentPassState } from '../state';
+import { createCrtPassState, createPresentPassState, shouldExecuteAutoCrtPass, shouldExecuteAutoPresentPass, shouldUpdatePresentationHistoryA, shouldUpdatePresentationHistoryB, writeCrtPassState, writePresentationHistoryPassState, writePresentPassState } from '../state';
 import fragmentShaderCRTCode from './shaders/crt.frag.wgsl';
 import fragmentShaderPresentCode from './shaders/present.frag.wgsl';
 import vertexShaderCRTCode from './shaders/crt.vert.wgsl';
 import vertexShaderFullscreenCode from '../../webgpu/shaders/fullscreen.vert.wgsl';
-import { DeviceQuantizeMode } from '../../device_quantize/mode';
 
 const CRT_UNIFORM_FLOATS = 20;
-
-type TextureBindCache = {
-	texture: GPUTexture | null;
-	view: GPUTextureView | null;
-	bindGroup: GPUBindGroup | null;
-};
 
 function writeCrtUniforms(out: Float32Array, state: RenderPassStateRegistry['crt']): void {
 	const opts = state.options;
@@ -57,135 +49,97 @@ function createPresentPipeline(device: GPUDevice, layout: GPUBindGroupLayout, ta
 	});
 }
 
-function createCrtPipeline(device: GPUDevice, layout: GPUBindGroupLayout, targetFormat: GPUTextureFormat): GPURenderPipeline {
-	const vertex = device.createShaderModule({ code: vertexShaderCRTCode, label: 'webgpu_crt_vs' });
-	const fragment = device.createShaderModule({ code: fragmentShaderCRTCode, label: 'webgpu_crt_fs' });
-	return device.createRenderPipeline({
-		label: 'webgpu_crt',
-		layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
-		vertex: { module: vertex, entryPoint: 'main' },
-		fragment: { module: fragment, entryPoint: 'main', targets: [{ format: targetFormat }] },
-		primitive: { topology: 'triangle-list' },
-	});
-}
-
-function createPresentBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
-	return device.createBindGroupLayout({
-		entries: [
-			{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-			{ binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
-		],
-	});
-}
-
-function createCrtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
-	return device.createBindGroupLayout({
-		entries: [
-			{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
-			{ binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-			{ binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
-			{ binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-			{ binding: 4, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
-		],
-	});
-}
-
-function presentBindGroupForTexture(device: GPUDevice, layout: GPUBindGroupLayout, sampler: GPUSampler, cache: TextureBindCache, texture: GPUTexture): GPUBindGroup {
-	if (cache.texture !== texture) {
-		cache.texture = texture;
-		cache.view = texture.createView();
-		cache.bindGroup = device.createBindGroup({
-			layout,
-			entries: [
-				{ binding: 0, resource: cache.view },
-				{ binding: 1, resource: sampler },
-			],
-		});
-	}
-	return cache.bindGroup as GPUBindGroup;
-}
-
-function crtBindGroupForTexture(device: GPUDevice, layout: GPUBindGroupLayout, uniformBuffer: GPUBuffer, sampler: GPUSampler, cache: TextureBindCache, texture: GPUTexture, noiseView: GPUTextureView, noiseSampler: GPUSampler): GPUBindGroup {
-	if (cache.texture !== texture) {
-		cache.texture = texture;
-		cache.view = texture.createView();
-		cache.bindGroup = device.createBindGroup({
-			layout,
-			entries: [
-				{ binding: 0, resource: { buffer: uniformBuffer } },
-				{ binding: 1, resource: cache.view },
-				{ binding: 2, resource: sampler },
-				{ binding: 3, resource: noiseView },
-				{ binding: 4, resource: noiseSampler },
-			],
-		});
-	}
-	return cache.bindGroup as GPUBindGroup;
-}
-
-function renderFullscreen(backend: GPUBackend, pipeline: GPURenderPipeline, bindGroup: GPUBindGroup, target: GPUTexture): void {
-	const wgpu = backend as WebGPUBackend;
-	const passDesc: RenderPassDesc = { label: 'WebGPUFullscreen', color: { tex: target } as ColorAttachmentSpec };
-	const pass = wgpu.beginRenderPass(passDesc) as WebGPUPassEncoder;
-	const encoder = pass.encoder;
-	encoder.setPipeline(pipeline);
-	encoder.setBindGroup(0, bindGroup);
-	encoder.draw(3);
-	wgpu.endRenderPass(pass);
-}
-
-function currentFrameSourceTexture(ctx: RenderGraphPassContext, presenter: VideoPresenter): TextureHandle {
-	return ctx.deviceColorEnabled && presenter.deviceQuantizeMode !== DeviceQuantizeMode.None ? ctx.getTex('device_color') : ctx.getTex('frame_color');
-}
-
 export function registerCRT(registry: RenderPassLibrary): void {
-	let presentLayout: GPUBindGroupLayout;
-	let crtLayout: GPUBindGroupLayout;
+	let sourceLayout: GPUBindGroupLayout;
+	let sourceSampler: GPUSampler;
 	let presentHistoryPipeline: GPURenderPipeline;
 	let presentCanvasPipeline: GPURenderPipeline;
 	let crtPipeline: GPURenderPipeline;
-	let sampler: GPUSampler;
-	let noiseSampler: GPUSampler;
+	let crtBindings: GPUBindGroup;
 	let uniformBuffer: GPUBuffer;
 	let noiseTexture: GPUTexture;
-	let noiseView: GPUTextureView;
 	const crtUniformScratch = new Float32Array(CRT_UNIFORM_FLOATS);
-	const historyACache: TextureBindCache = { texture: null, view: null, bindGroup: null };
-	const historyBCache: TextureBindCache = { texture: null, view: null, bindGroup: null };
-	const presentCache: TextureBindCache = { texture: null, view: null, bindGroup: null };
-	const crtCache: TextureBindCache = { texture: null, view: null, bindGroup: null };
+	const sourceBindings = new WeakMap<GPUTexture, GPUBindGroup>();
+	const attachment: ColorAttachmentSpec = { tex: null };
+	const passDesc: RenderPassDesc = { label: 'WebGPUFullscreen', color: attachment };
 
-	function crtNoiseView(wgpu: WebGPUBackend): GPUTextureView {
-		if (noiseTexture === undefined) {
-			noiseTexture = wgpu.createTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT, RGBA8_LINEAR_TEXTURE_PARAMS) as GPUTexture;
-			noiseView = noiseTexture.createView();
+	// Only the source alternates between history slots. Keep one binding
+	// per texture for every presentation pass, independent of CRT settings.
+	function renderFullscreen(wgpu: WebGPUBackend, pipeline: GPURenderPipeline, source: TextureHandle, target: TextureHandle, effects?: GPUBindGroup): void {
+		const texture = source as GPUTexture;
+		let bindings = sourceBindings.get(texture);
+		if (bindings === undefined) {
+			bindings = wgpu.device.createBindGroup({
+				layout: sourceLayout,
+				entries: [
+					{ binding: 0, resource: texture.createView() },
+					{ binding: 1, resource: sourceSampler },
+				],
+			});
+			sourceBindings.set(texture, bindings);
 		}
-		return noiseView;
+		attachment.tex = target;
+		const pass = wgpu.beginRenderPass(passDesc) as WebGPUPassEncoder;
+		pass.encoder.setPipeline(pipeline);
+		pass.encoder.setBindGroup(0, bindings);
+		if (effects !== undefined) pass.encoder.setBindGroup(1, effects);
+		pass.encoder.draw(3);
+		wgpu.endRenderPass(pass);
+	}
+
+	function prepareCRT(wgpu: WebGPUBackend): void {
+		const device = wgpu.device;
+		const layout = device.createBindGroupLayout({
+			entries: [
+				{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+				{ binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+				{ binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
+			],
+		});
+		crtPipeline = device.createRenderPipeline({
+			label: 'webgpu_crt',
+			layout: device.createPipelineLayout({ bindGroupLayouts: [sourceLayout, layout] }),
+			vertex: { module: device.createShaderModule({ code: vertexShaderCRTCode, label: 'webgpu_crt_vs' }), entryPoint: 'main' },
+			fragment: {
+				module: device.createShaderModule({ code: fragmentShaderCRTCode, label: 'webgpu_crt_fs' }),
+				entryPoint: 'main',
+				targets: [{ format: wgpu.canvasFormat }],
+			},
+			primitive: { topology: 'triangle-list' },
+		});
+		uniformBuffer = device.createBuffer({ size: crtUniformScratch.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+		noiseTexture = wgpu.createTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT, RGBA8_LINEAR_TEXTURE_PARAMS) as GPUTexture;
+		crtBindings = device.createBindGroup({
+			layout,
+			entries: [
+				{ binding: 0, resource: { buffer: uniformBuffer } },
+				{ binding: 1, resource: noiseTexture.createView() },
+				{ binding: 2, resource: device.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat' }) },
+			],
+		});
 	}
 
 	const bootstrap = (backend: GPUBackend) => {
 		const wgpu = backend as WebGPUBackend;
-		presentLayout = createPresentBindGroupLayout(wgpu.device);
-		crtLayout = createCrtBindGroupLayout(wgpu.device);
-		presentHistoryPipeline = createPresentPipeline(wgpu.device, presentLayout, 'bgra8unorm');
-		presentCanvasPipeline = createPresentPipeline(wgpu.device, presentLayout, wgpu.canvasFormat);
-		crtPipeline = createCrtPipeline(wgpu.device, crtLayout, wgpu.canvasFormat);
-		sampler = wgpu.device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-		noiseSampler = wgpu.device.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat' });
-		uniformBuffer = wgpu.device.createBuffer({ size: CRT_UNIFORM_FLOATS * Float32Array.BYTES_PER_ELEMENT, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-		// The noise the CRT pass binds is built with the passes when the presenter's options ask
-		// for that pass, not in the first frame that draws with it.
-		if (registry.presenter.crtActive) crtNoiseView(wgpu);
+		sourceLayout = wgpu.device.createBindGroupLayout({
+			entries: [
+				{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
+				{ binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
+			],
+		});
+		sourceSampler = wgpu.device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+		presentHistoryPipeline = createPresentPipeline(wgpu.device, sourceLayout, 'bgra8unorm');
+		presentCanvasPipeline = wgpu.canvasFormat === 'bgra8unorm' ? presentHistoryPipeline : createPresentPipeline(wgpu.device, sourceLayout, wgpu.canvasFormat);
+		if (registry.presenter.crtActive) prepareCRT(wgpu);
 	};
 
-	function writeHistoryState(ctx: RenderGraphPassContext, state: RenderPassStateRegistry['presentation_history_a'] | RenderPassStateRegistry['presentation_history_b'], targetSlot: 'frame_history_a' | 'frame_history_b'): void {
-		const presenter = ctx.presenter;
-		state.width = presenter.offscreenCanvasSize.x;
-		state.height = presenter.offscreenCanvasSize.y;
-		state.srcWidth = presenter.offscreenCanvasSize.x;
-		state.srcHeight = presenter.offscreenCanvasSize.y;
-		state.colorTex = currentFrameSourceTexture(ctx, presenter);
+	function writeHistoryState(ctx: RenderGraphPassContext, state: PresentPipelineState, targetSlot: 'frame_history_a' | 'frame_history_b'): void {
+		writePresentationHistoryPassState(ctx, state);
 		state.targetColorTex = ctx.getTex(targetSlot);
+	}
+
+	function renderHistory(backend: GPUBackend, _fbo: unknown, state: PresentPipelineState): void {
+		renderFullscreen(backend as WebGPUBackend, presentHistoryPipeline, state.colorTex, state.targetColorTex);
 	}
 
 	registry.register({
@@ -193,18 +147,16 @@ export function registerCRT(registry: RenderPassLibrary): void {
 		name: 'PresentationHistoryA (WebGPU)',
 		stateOnly: true,
 		initialState: createPresentPassState(),
-		graph: { reads: ['frame_color', 'device_color'], writes: ['frame_history_a'], writeState: (ctx, state) => writeHistoryState(ctx, state as RenderPassStateRegistry['presentation_history_a'], 'frame_history_a') },
+		graph: { reads: ['frame_color', 'device_color'], writes: ['frame_history_a'], writeState: (ctx, state) => writeHistoryState(ctx, state, 'frame_history_a') },
 		shouldExecute: shouldUpdatePresentationHistoryA,
 		bootstrap,
 		teardown: () => {
-			uniformBuffer.destroy();
-			if (noiseTexture !== undefined) noiseTexture.destroy();
+			if (crtPipeline !== undefined) {
+				uniformBuffer.destroy();
+				noiseTexture.destroy();
+			}
 		},
-		exec: (backend, _fbo, state: RenderPassStateRegistry['presentation_history_a']) => {
-			const wgpu = backend as WebGPUBackend;
-			const bindGroup = presentBindGroupForTexture(wgpu.device, presentLayout, sampler, historyACache, state.colorTex as GPUTexture);
-			renderFullscreen(backend, presentHistoryPipeline, bindGroup, state.targetColorTex as GPUTexture);
-		},
+		exec: renderHistory,
 	});
 
 	registry.register({
@@ -212,13 +164,9 @@ export function registerCRT(registry: RenderPassLibrary): void {
 		name: 'PresentationHistoryB (WebGPU)',
 		stateOnly: true,
 		initialState: createPresentPassState(),
-		graph: { reads: ['frame_color', 'device_color'], writes: ['frame_history_b'], writeState: (ctx, state) => writeHistoryState(ctx, state as RenderPassStateRegistry['presentation_history_b'], 'frame_history_b') },
+		graph: { reads: ['frame_color', 'device_color'], writes: ['frame_history_b'], writeState: (ctx, state) => writeHistoryState(ctx, state, 'frame_history_b') },
 		shouldExecute: shouldUpdatePresentationHistoryB,
-		exec: (backend, _fbo, state: RenderPassStateRegistry['presentation_history_b']) => {
-			const wgpu = backend as WebGPUBackend;
-			const bindGroup = presentBindGroupForTexture(wgpu.device, presentLayout, sampler, historyBCache, state.colorTex as GPUTexture);
-			renderFullscreen(backend, presentHistoryPipeline, bindGroup, state.targetColorTex as GPUTexture);
-		},
+		exec: renderHistory,
 	});
 
 	registry.register({
@@ -230,8 +178,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 		shouldExecute: shouldExecuteAutoPresentPass,
 		exec: (backend, _fbo, state: RenderPassStateRegistry['present']) => {
 			const wgpu = backend as WebGPUBackend;
-			const bindGroup = presentBindGroupForTexture(wgpu.device, presentLayout, sampler, presentCache, state.colorTex as GPUTexture);
-			renderFullscreen(backend, presentCanvasPipeline, bindGroup, wgpu.context.getCurrentTexture());
+			renderFullscreen(wgpu, presentCanvasPipeline, state.colorTex, wgpu.context.getCurrentTexture());
 		},
 	});
 
@@ -244,10 +191,10 @@ export function registerCRT(registry: RenderPassLibrary): void {
 		shouldExecute: shouldExecuteAutoCrtPass,
 		exec: (backend, _fbo, state: RenderPassStateRegistry['crt']) => {
 			const wgpu = backend as WebGPUBackend;
+			if (crtPipeline === undefined) prepareCRT(wgpu);
 			writeCrtUniforms(crtUniformScratch, state);
 			wgpu.device.queue.writeBuffer(uniformBuffer, 0, crtUniformScratch);
-			const bindGroup = crtBindGroupForTexture(wgpu.device, crtLayout, uniformBuffer, sampler, crtCache, state.colorTex as GPUTexture, crtNoiseView(wgpu), noiseSampler);
-			renderFullscreen(backend, crtPipeline, bindGroup, wgpu.context.getCurrentTexture());
+			renderFullscreen(wgpu, crtPipeline, state.colorTex, wgpu.context.getCurrentTexture(), crtBindings);
 		},
 	});
 }
