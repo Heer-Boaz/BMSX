@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
 			restoredCycles = runtime.machine.scheduler.currentNowCycles();
 		};
 		LibretroVideoOutput video;
-		video.stageDisplaySize(256, 212, 256, 212);
+		video.stageScanoutSize(256, 212, false);
 		auto backend = std::make_unique<SoftwareBackend>(PSX_MACHINE_SPEC.gxGpuVramBytes);
 		auto& software = *backend;
 		VideoPresenter presenter(video, std::move(backend), 256, 212);

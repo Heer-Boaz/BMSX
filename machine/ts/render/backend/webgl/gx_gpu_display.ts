@@ -13,9 +13,9 @@ const DISPLAY_SOURCE = 'precision highp int;\n' + words + display;
 
 // All readers of the retained image use the same source rectangle, including
 // the unprocessed game image in screenshots and host overlay quads.
-export function buildGxGpuDisplayProgram(backend: WebGLBackend, vertex: string, fragment: string, label: string): WebGLProgram {
+export function buildGxGpuDisplayProgram(backend: WebGLBackend, vertex: string, fragment: string, label: string, defines = ''): WebGLProgram {
 	const gl = backend.gl;
-	const program = backend.buildProgram(vertex, fragment.replace('#include "gx_gpu_display.glsl"', DISPLAY_SOURCE), label);
+	const program = backend.buildProgram(vertex, fragment.replace('#include "gx_gpu_display.glsl"', DISPLAY_SOURCE), label, defines);
 	gl.uniformBlockBinding(program, gl.getUniformBlockIndex(program, 'GxGpuDisplay'), DISPLAY_BINDING);
 	return program;
 }

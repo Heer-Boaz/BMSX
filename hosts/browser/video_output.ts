@@ -17,7 +17,7 @@ export class BrowserVideoOutput implements VideoOutput {
 	public readonly geometry = new DisplayGeometry();
 	private pointerCursor: PointerCursor = 'default';
 	public readonly visibleViewportBounds: RectBounds;
-	public readonly presentationScale = 2;
+	public presentationScale(crt: boolean): number { return crt ? 2 : 1; }
 	private readonly playerSurface: HTMLElement;
 	private readonly controllerViewport: HTMLElement | null;
 	private readonly visualViewport: VisualViewport | null;

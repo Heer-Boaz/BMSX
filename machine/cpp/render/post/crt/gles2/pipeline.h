@@ -38,16 +38,21 @@ struct CRTGLES2State {
 #if BMSX_PLATFORM_SNESMINI
 	// Compile the Mali address mode with the effects. Hybrid field
 	// textures are compact: only a resident VFB needs strided rows.
-	static constexpr u32 Crop = 128u;
-	static constexpr u32 Field = 256u;
 #if BMSX_GLES2_SOFTWARE_GX
-	std::array<CRTGLES2Program, 2 * Crop> programs{};
+	static constexpr u32 AddressModes = 2;
 #else
-	std::array<CRTGLES2Program, 2 * Field> programs{};
+	static constexpr u32 AddressModes = 4;
 #endif
 #else
-	std::array<CRTGLES2Program, 128> programs{};
+	static constexpr u32 AddressModes = 1;
 #endif
+	// A direct pass combines all seven switches. When split, only the
+	// three source effects depend on the GX texture address mode.
+	static constexpr u32 DirectCount = 128 * AddressModes;
+	static constexpr u32 SignalCount = 8 * AddressModes;
+	static constexpr u32 ScreenCount = 16;
+	std::array<CRTGLES2Program, DirectCount + SignalCount + ScreenCount> programs{};
+	std::unique_ptr<GLES2Texture> signalTexture;
 	std::unique_ptr<GLES2Texture> noiseTexture;
 #if BMSX_PLATFORM_SNESMINI
 	std::unique_ptr<GLES2Texture> responseTexture;

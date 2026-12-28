@@ -11,27 +11,11 @@ import { DEVICE_QUANTIZE_LUTS, type DeviceQuantizeLuts } from './post/device_qua
 // display borrows its texture from the backend instead.
 export type GxGpuPipelineState = { width: number; height: number; target: TextureHandle | null };
 
-export interface CRTPipelineOptions {
-	applyNoise: boolean;
-	noiseIntensity: number;
-	applyColorBleed: boolean;
-	colorBleed: [number, number, number];
-	applyScanlines: boolean;
-	applyBlur: boolean;
-	applyGlow: boolean;
-	applyFringing: boolean;
-	applyAperture: boolean;
-	blurIntensity: number;
-	glowColor: [number, number, number];
-}
-
 export interface CRTPipelineState {
-	width: number;
-	height: number;
-	srcWidth: number;
-	noisePhase: number;
 	colorTex: TextureHandle;
-	options: CRTPipelineOptions;
+	signalTex: TextureHandle | null;
+	applyNoise: boolean;
+	uniforms: Float32Array<ArrayBuffer>;
 }
 
 export type DeviceQuantizePipelineState = {
@@ -79,11 +63,13 @@ export class PresentationChain {
 		this.backend.releaseGxGpuDisplay?.();
 		if (this.gx.target !== null) this.backend.destroyTexture(this.gx.target);
 		if (this.quantize.targetColorTex !== null) this.backend.destroyTexture(this.quantize.targetColorTex);
+		if (this.crt.signalTex !== null) this.backend.destroyTexture(this.crt.signalTex);
 		this.gx.target = null;
 		this.retained = null;
 		this.quantize.colorTex = null;
 		this.quantize.targetColorTex = null;
 		this.crt.colorTex = null;
+		this.crt.signalTex = null;
 		this.host.frameTexture = null;
 	}
 

@@ -1,54 +1,52 @@
-import { CRT_NOISE_PHASE_MASK } from './noise';
-import type { CRTPipelineState } from '../../presentation_chain';
-import type { TextureHandle } from '../../backend/backend';
-import type { VideoPresenter } from '../../video_presenter';
 import { fmix32 } from 'bmsx-common/hash';
+import type { TextureHandle } from '../../backend/backend';
+import type { CRTPipelineState } from '../../presentation_chain';
+import type { VideoPresenter } from '../../video_presenter';
+import { CRT_NOISE_PHASE_MASK, CRT_NOISE_WIDTH } from './noise';
+
+// WebGL std140 and WGSL use the same five 16-byte rows. Both passes
+// read one upload; the signal and screen never rewrite each other's state.
+export const CRT_UNIFORM_BYTES = 80;
+
 export function createCrtPassState(): CRTPipelineState {
-	return {
-		width: 0,
-		height: 0,
-		srcWidth: 0,
-		noisePhase: 0,
-		colorTex: null,
-		options: {
-			applyNoise: false,
-			noiseIntensity: 0,
-			applyColorBleed: false,
-			colorBleed: [0, 0, 0],
-			applyScanlines: false,
-			applyBlur: false,
-			applyGlow: false,
-			applyFringing: false,
-			applyAperture: false,
-			blurIntensity: 0,
-			glowColor: [0, 0, 0],
-		},
-	};
+	return { colorTex: null, signalTex: null, applyNoise: false, uniforms: new Float32Array(CRT_UNIFORM_BYTES / 4) };
 }
 
 export function writeCrtPassState(presenter: VideoPresenter, state: CRTPipelineState, frameIndex: number, history: TextureHandle): void {
-	const applyCrt = presenter.crt_postprocessing_enabled;
-	state.width = presenter.canvasSize.x;
-	state.height = presenter.canvasSize.y;
-	state.srcWidth = presenter.offscreenCanvasSize.x;
-	state.colorTex = history;
-	const options = state.options;
-	options.applyNoise = applyCrt && presenter.enable_noise;
-	if (options.applyNoise) {
-		state.noisePhase = fmix32(frameIndex) & CRT_NOISE_PHASE_MASK;
+	const { x: width, y: height } = presenter.canvasSize;
+	const { x: srcWidth, y: srcHeight } = presenter.offscreenCanvasSize;
+	const neighbours = presenter.enable_blur || presenter.enable_fringing || presenter.enable_scanlines || presenter.enable_aperture;
+	// Only the enlarged footprint amortizes an intermediate RGBA8 surface.
+	if (width === srcWidth * 2 && height === srcHeight * 2 && neighbours) {
+		state.signalTex ??= presenter.backend.createColorTexture(srcWidth, srcHeight, false);
+	} else if (state.signalTex !== null) {
+		presenter.backend.destroyTexture(state.signalTex);
+		state.signalTex = null;
 	}
-	options.applyColorBleed = applyCrt && presenter.enable_colorbleed;
-	options.applyScanlines = applyCrt && presenter.enable_scanlines;
-	options.applyBlur = applyCrt && presenter.enable_blur;
-	options.applyGlow = applyCrt && presenter.enable_glow;
-	options.applyFringing = applyCrt && presenter.enable_fringing;
-	options.applyAperture = applyCrt && presenter.enable_aperture;
-	options.noiseIntensity = presenter.noiseIntensity;
-	options.colorBleed[0] = presenter.colorBleed[0];
-	options.colorBleed[1] = presenter.colorBleed[1];
-	options.colorBleed[2] = presenter.colorBleed[2];
-	options.blurIntensity = presenter.blurIntensity;
-	options.glowColor[0] = presenter.glowColor[0];
-	options.glowColor[1] = presenter.glowColor[1];
-	options.glowColor[2] = presenter.glowColor[2];
+	state.colorTex = history;
+	state.applyNoise = presenter.enable_noise;
+	const out = state.uniforms;
+	out[0] = width;
+	out[1] = height;
+	out[2] = 1 / srcWidth;
+	out[3] = +neighbours;
+	if (state.applyNoise) {
+		const phase = fmix32(frameIndex) & CRT_NOISE_PHASE_MASK;
+		out[4] = phase & (CRT_NOISE_WIDTH - 1);
+		out[5] = phase >>> 9;
+	}
+	out[6] = state.applyNoise ? presenter.noiseIntensity : 0;
+	out[7] = presenter.blurIntensity;
+	out[8] = presenter.colorBleed[0];
+	out[9] = presenter.colorBleed[1];
+	out[10] = presenter.colorBleed[2];
+	out[11] = +presenter.enable_colorbleed;
+	out[12] = presenter.glowColor[0];
+	out[13] = presenter.glowColor[1];
+	out[14] = presenter.glowColor[2];
+	out[15] = +presenter.enable_glow;
+	out[16] = +presenter.enable_scanlines;
+	out[17] = +presenter.enable_blur;
+	out[18] = +presenter.enable_fringing;
+	out[19] = +presenter.enable_aperture;
 }

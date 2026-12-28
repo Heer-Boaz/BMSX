@@ -1,6 +1,7 @@
 struct CRTUniforms {
 	resolution: vec2<f32>,
 	srcTexelX: f32,
+	neighbours: f32,
 	noiseOffset: vec2<f32>,
 };
 

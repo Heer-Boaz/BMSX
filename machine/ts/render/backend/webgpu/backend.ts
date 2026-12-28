@@ -155,7 +155,7 @@ export class WebGPUBackend implements GPUBackend {
 	}
 
 	renderCRT(state: CRTPipelineState): void {
-		this.display.prepare(state.colorTex as GPUTexture, state);
+		this.display.prepareCRT(this.gxGpuState.targets.stream.outsidePass(), state);
 	}
 
 	renderHost2D(state: Host2DPipelineState, frame: HostOverlayFrame): void {

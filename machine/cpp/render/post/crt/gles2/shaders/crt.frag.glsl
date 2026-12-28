@@ -22,16 +22,17 @@ varying vec2 v_texcoord;
 varying float v_dx;
 varying vec2 v_edge;
 varying vec2 v_noiseUv;
-#ifdef BMSX_CRT_MALI
 varying vec2 v_mask;
-#else
-varying float v_triad;
-#endif
 
 // The program owner supplies the seven effect switches at compile time.
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);
 
 void main() {
+#ifdef BMSX_CRT_SCREEN
+	vec4 signal = texture2D(u_texture, v_texcoord);
+	vec3 color = signal.rgb;
+	float edge = signal.a;
+#else
 	vec3 center = gxDisplayPixel(u_texture, v_texcoord);
 	vec3 color = center;
 	if (u_enableColorBleed) color += u_colorBleed;
@@ -39,7 +40,7 @@ void main() {
 	// PPSSPP-style channel taps double as the 1:2:1 horizontal beam
 	// footprint. Edges retain detail and carry the red/blue separation.
 	float edge = 0.0;
-	if (u_enableBlur || u_enableFringing || u_enableScanlines || u_enableAperture) {
+	if (BMSX_CRT_NEIGHBOURS) {
 		// A full-width source already has a clamp-to-edge sampler.
 		vec2 taps = v_texcoord.xx + vec2(-v_dx, v_dx);
 #if !defined(BMSX_CRT_MALI) || defined(BMSX_CRT_CROP)
@@ -57,13 +58,18 @@ void main() {
 		if (u_enableBlur) color = mix(color, blurred, u_blurIntensity * (1.0 - 0.75 * edge));
 		if (u_enableFringing) color = mix(color, vec3(right.r, center.g, left.b), 0.11 * edge);
 	}
+#endif
 
+#ifdef BMSX_CRT_SIGNAL
+	// The four display samples share these taps, but not the beam or grain.
+	gl_FragColor = vec4(color, edge);
+#else
 	// Drive the phosphors, beam and grain from one signal, not the output
 	// of each preceding effect. Beam and gap average to one unit of gain.
 	float lum = dot(color, LUMA);
 #ifdef BMSX_CRT_MALI
 	float lit = texture2D(u_response, vec2(lum * 8.0, 0.5)).a;
-	vec4 pattern = texture2D(u_mask, v_mask * vec2(1.0/3.0, 1.0)) * 2.0 - 1.0;
+	vec4 pattern = texture2D(u_mask, v_mask) * 2.0 - 1.0;
 #else
 	float lit = smoothstep(0.015, 0.060, lum);
 #endif
@@ -73,7 +79,7 @@ void main() {
 #ifdef BMSX_CRT_MALI
 		float beam = pattern.a;
 #else
-		float beam = 1.0 - 2.0 * step(0.5, fract(gl_FragCoord.y * 0.5));
+		float beam = 1.0 - 2.0 * step(0.5, fract(v_mask.y));
 #endif
 		gain += beam * (0.036 + 0.028 * lum) * beamWeight;
 	}
@@ -82,17 +88,18 @@ void main() {
 		gain += grain * u_noiseIntensity * (1.0 - 0.8 * lum) * lit;
 	}
 	if (u_enableAperture) {
+		// Complementary magenta/green columns average to unity per pair.
+		// Bright phosphors spread into the gap, weakening the grille.
+		float strength = (0.04 - 0.025 * lum) * beamWeight;
 #ifdef BMSX_CRT_MALI
-		color *= 1.0 + pattern.rgb * (0.08 * beamWeight);
+		color *= 1.0 + pattern.rgb * strength;
 #else
-		float triad = fract(v_triad);
-		float gb = step(1.0 / 3.0, triad);
-		float b = step(2.0 / 3.0, triad);
-		vec3 channel = vec3(1.0 - gb, gb - b, b);
-		float strength = 0.08 * beamWeight;
-		color *= 1.0 + strength * (channel * 2.0 - 1.0);
+		float phase = 1.0 - 2.0 * step(0.5, fract(v_mask.x));
+		float grille = phase * strength;
+		color *= 1.0 + vec3(grille, -grille, grille);
 #endif
 	}
 	if (u_enableGlow) color += u_glowColor * (lum * lit);
 	gl_FragColor = vec4(color * (lit * gain), 1.0);
+#endif
 }

@@ -40,7 +40,7 @@ export class VideoPresenter {
 	public enable_blur = true;
 	public enable_glow = true;
 	public enable_fringing = true;
-	public enable_aperture = false;
+	public enable_aperture = true;
 	public show_resource_usage_gizmo = false;
 	public noiseIntensity = 0.3;
 	public colorBleed: [number, number, number] = [0.02, 0.0, 0.0];
@@ -143,12 +143,6 @@ export class VideoPresenter {
 				|| this.enable_aperture);
 	}
 
-	/** Target pixels per scanout pixel: only the CRT draws inside a source pixel, and the
-	 * software backend has none. */
-	public get presentationScale(): number {
-		return this.crtActive && this.backend.renderCRT !== undefined ? this.output.presentationScale : 1;
-	}
-
 	public mapDisplayPointToViewport(screenX: number, screenY: number, target: vec2): boolean {
 		return mapDisplayPointToViewport(
 			this.output.measureDisplay(),
@@ -174,9 +168,13 @@ export class VideoPresenter {
 	public present(): void {
 		// Size requests may arrive between frames. Allocate only when the new
 		// target will actually be drawn, retaining the old image in the meantime.
-		const scale = this.presentationScale;
-		const width = this.fixedRenderTargetSize ? this.fixedTargetSize.x : this.offscreenCanvasSize.x * scale;
-		const height = this.fixedRenderTargetSize ? this.fixedTargetSize.y : this.offscreenCanvasSize.y * scale;
+		let width = this.fixedTargetSize.x, height = this.fixedTargetSize.y;
+		if (!this.fixedRenderTargetSize) {
+			const { x, y } = this.offscreenCanvasSize;
+			const scale = this.output.presentationScale(this.crtActive && this.backend.renderCRT !== undefined, x, y);
+			width = x * scale;
+			height = y * scale;
+		}
 		const resized = this.canvasSize.x !== width || this.canvasSize.y !== height;
 		if (resized) {
 			this.backend.resizePresentationTarget(width, height);

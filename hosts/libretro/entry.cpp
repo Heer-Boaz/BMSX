@@ -385,7 +385,7 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 			{kToggleOn, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOff
+		kToggleOn
 	},
 	{
 		kOptionDither,
@@ -1053,7 +1053,7 @@ void retro_init(void) {
 	g_video_presenter->applyGlow = g_crt_glow_enabled;
 	g_video_presenter->applyFringing = g_crt_fringing_enabled;
 	g_video_presenter->applyAperture = g_crt_aperture_enabled;
-	g_video_output.stageScanoutSize(viewportWidth, viewportHeight, g_video_presenter->presentationScale());
+	g_video_output.stageScanoutSize(viewportWidth, viewportHeight, g_video_presenter->crtActive());
 	g_video_presenter->setDeviceQuantizeMode(g_device_quantize_mode);
 	g_video_presenter->showResourceUsageGizmo = g_resource_usage_gizmo_enabled;
 	// The passes build what the presenter's options ask for, so those are set first. A hardware
@@ -1318,7 +1318,7 @@ void retro_run(void) {
 		// The first frame announces no size of its own when its target is allocated already,
 		// so the size staged at start must follow the options.
 		const auto& scanoutSize = g_video_presenter->offscreenCanvasSize;
-		g_video_output.stageScanoutSize(static_cast<bmsx::i32>(scanoutSize.x), static_cast<bmsx::i32>(scanoutSize.y), g_video_presenter->presentationScale());
+		g_video_output.stageScanoutSize(static_cast<bmsx::i32>(scanoutSize.x), static_cast<bmsx::i32>(scanoutSize.y), g_video_presenter->crtActive());
 		const bmsx::DeviceQuantizeMode new_device_quantize_mode = read_device_quantize_mode();
 		if (new_device_quantize_mode != g_device_quantize_mode) {
 			g_device_quantize_mode = new_device_quantize_mode;
@@ -1504,7 +1504,7 @@ static bool unserialize_state(std::span<const bmsx::u8> state) {
 			g_audio_output->resetPlayback();
 			const auto& scanout = runtime.machine.gxGpu.readDeviceOutput().pcrtcScanout;
 			if (scanout.outputActive) {
-				g_video_output.stageScanoutSize(static_cast<bmsx::i32>(scanout.outputWidth), static_cast<bmsx::i32>(scanout.outputHeight), g_video_presenter->presentationScale());
+				g_video_output.stageScanoutSize(static_cast<bmsx::i32>(scanout.outputWidth), static_cast<bmsx::i32>(scanout.outputHeight), g_video_presenter->crtActive());
 			}
 			sync_current_av_info(runtime.timing.ufpsScaled);
 			sync_runtime_timing(runtime);

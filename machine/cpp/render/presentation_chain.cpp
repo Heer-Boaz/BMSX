@@ -11,19 +11,19 @@ void writeCRTPresenterState(const VideoPresenter& presenter, CRTPipelineState& c
 	crtState.width = static_cast<i32>(presenter.canvasSize.x);
 	crtState.height = static_cast<i32>(presenter.canvasSize.y);
 	crtState.srcWidth = static_cast<i32>(presenter.offscreenCanvasSize.x);
+	crtState.srcHeight = static_cast<i32>(presenter.offscreenCanvasSize.y);
 
-	const bool applyCrt = presenter.crt_postprocessing_enabled;
-	crtState.options.applyNoise = applyCrt && presenter.applyNoise;
+	crtState.options.applyNoise = presenter.applyNoise;
 	crtState.options.noiseIntensity = presenter.noiseIntensity;
-	crtState.options.applyColorBleed = applyCrt && presenter.applyColorBleed;
+	crtState.options.applyColorBleed = presenter.applyColorBleed;
 	crtState.options.colorBleed = presenter.colorBleed;
-	crtState.options.applyScanlines = applyCrt && presenter.applyScanlines;
-	crtState.options.applyBlur = applyCrt && presenter.applyBlur;
+	crtState.options.applyScanlines = presenter.applyScanlines;
+	crtState.options.applyBlur = presenter.applyBlur;
 	crtState.options.blurIntensity = presenter.blurIntensity;
-	crtState.options.applyGlow = applyCrt && presenter.applyGlow;
+	crtState.options.applyGlow = presenter.applyGlow;
 	crtState.options.glowColor = presenter.glowColor;
-	crtState.options.applyFringing = applyCrt && presenter.applyFringing;
-	crtState.options.applyAperture = applyCrt && presenter.applyAperture;
+	crtState.options.applyFringing = presenter.applyFringing;
+	crtState.options.applyAperture = presenter.applyAperture;
 }
 
 PresentationChain::PresentationChain(VideoPresenter& presenter)
@@ -79,17 +79,15 @@ void PresentationChain::compose(u32 frameIndex) {
 	const i32 height = static_cast<i32>(presenter.offscreenCanvasSize.y);
 	// A hold before the first commit displays opaque black.
 	if (!m_retained) m_retained = m_gx.target = m_backend.createColorTexture(width, height, true);
-	m_backend.activateDefaultRenderTarget();
-	if (presenter.presentToBackbuffer) {
-		if (presenter.crtActive()) {
-			CRTPipelineState crt;
-			writeCRTPresenterState(presenter, crt);
-			crt.colorTex = m_retained;
-			if (crt.options.applyNoise) crt.noisePhase = fmix32(frameIndex) & CRTPipeline::NOISE_PHASE_MASK;
-			m_backend.renderCRT(crt);
-		} else {
-			m_backend.presentTexture(m_retained);
-		}
+	if (presenter.presentToBackbuffer && presenter.crtActive()) {
+		CRTPipelineState crt;
+		writeCRTPresenterState(presenter, crt);
+		crt.colorTex = m_retained;
+		if (crt.options.applyNoise) crt.noisePhase = fmix32(frameIndex) & CRTPipeline::NOISE_PHASE_MASK;
+		m_backend.renderCRT(crt);
+	} else {
+		m_backend.activateDefaultRenderTarget();
+		if (presenter.presentToBackbuffer) m_backend.presentTexture(m_retained);
 	}
 	if (overlay || menu) {
 		const auto draw = [&](const HostOverlayFrame& frame) {

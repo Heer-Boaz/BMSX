@@ -57,8 +57,6 @@ public:
 
 	// Whether the options ask for the CRT; a plain copy presents the picture otherwise.
 	bool crtActive() const;
-	// Target pixels per scanout pixel: only the CRT draws inside a source pixel.
-	i32 presentationScale() const { return crtActive() ? m_output.presentationScale : 1; }
 	void setScanoutSize(i32 width, i32 height);
 	void setFixedRenderTargetSize(i32 width, i32 height, i32 viewportWidth, i32 viewportHeight);
 	void useScanoutRenderTargetSize();
@@ -102,7 +100,7 @@ public:
 	bool applyBlur = true;
 	bool applyGlow = true;
 	bool applyFringing = true;
-	bool applyAperture = false;
+	bool applyAperture = true;
 	bool showResourceUsageGizmo = false;
 	f32 noiseIntensity = 0.3f;
 	std::array<f32, 3> colorBleed = {0.02f, 0.0f, 0.0f};

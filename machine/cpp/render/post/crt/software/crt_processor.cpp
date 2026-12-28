@@ -51,7 +51,7 @@ void renderBeam(SoftwareBackend& backend, const SoftwareTexture& frame, const CR
 	const f32 stepX = static_cast<f32>(frame.width) / width;
 	const f32 stepY = static_cast<f32>(frame.height) / height;
 	const auto& options = state.options;
-	const bool useTaps = options.applyBlur || options.applyFringing || options.applyScanlines || options.applyAperture;
+	const bool useTaps = options.needsNeighbours();
 	const auto noise = options.applyNoise ? noiseTextureBytes() : std::span<const u8>{};
 	const u32 noiseX = state.noisePhase & (NOISE_WIDTH - 1u);
 	const u32 noiseY = state.noisePhase / NOISE_WIDTH;
@@ -92,21 +92,28 @@ void renderBeam(SoftwareBackend& backend, const SoftwareTexture& frame, const CR
 					color.g += (center.g - color.g) * amount;
 					color.b += (left.b - color.b) * amount;
 				}
+				if constexpr (PixelSpan == 2) {
+					// Match the GPU's RGBA8 signal without materializing a surface.
+					color.r = kByteToLinearTable[signalByte(color.r)];
+					color.g = kByteToLinearTable[signalByte(color.g)];
+					color.b = kByteToLinearTable[signalByte(color.b)];
+					edge = kByteToLinearTable[signalByte(edge)];
+				}
 			}
 
 			const f32 lum = luminance(color);
 			const f32 lit = beamLight(lum);
 			const f32 beamWeight = (1.0f - edge) * lit;
 			const f32 scanline = options.applyScanlines ? (0.036f + 0.028f * lum) * beamWeight : 0.0f;
+			const f32 grille = options.applyAperture ? (0.04f - 0.025f * lum) * beamWeight : 0.0f;
 			const f32 grain = options.noiseIntensity * (1.0f - 0.8f * lum) * lit;
 			for (i32 dx = 0; dx < PixelSpan; ++dx) {
 				LinearRgb channel = color;
 				if (options.applyAperture) {
-					const i32 triad = (x + dx) % 3;
-					const f32 strength = 0.08f * beamWeight;
-					channel.r *= 1.0f + (triad == 0 ? strength : -strength);
-					channel.g *= 1.0f + (triad == 1 ? strength : -strength);
-					channel.b *= 1.0f + (triad == 2 ? strength : -strength);
+					const f32 strength = ((x + dx) & 1) ? -grille : grille;
+					channel.r *= 1.0f + strength;
+					channel.g *= 1.0f - strength;
+					channel.b *= 1.0f + strength;
 				}
 				if (options.applyGlow) {
 					const f32 glow = lum * lit;

@@ -116,11 +116,11 @@ export class WebGLBackend implements GPUBackend {
 	}
 
 	presentTexture(texture: WebGLTexture): void {
-		this.display.draw(texture);
+		this.display.present(texture);
 	}
 
 	renderCRT(state: CRTPipelineState): void {
-		this.display.draw(state.colorTex as WebGLTexture, state);
+		this.display.renderCRT(state, state.signalTex === null ? null : this.colorTargets.get(state.signalTex as WebGLTexture));
 	}
 
 	renderHost2D(state: Host2DPipelineState, frame: HostOverlayFrame): void {
@@ -168,7 +168,7 @@ export class WebGLBackend implements GPUBackend {
 		if (handle === this.gxGpuState.display.texture) {
 			// Materialize the retained view only for a requested game screenshot.
 			const target = (state.target ??= this.createColorTexture(width, height, false)) as WebGLTexture;
-			this.display.draw(handle, undefined, this.colorTargets.get(target));
+			this.display.present(handle, this.colorTargets.get(target));
 		} else {
 			gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.colorTargets.get(handle));
 		}

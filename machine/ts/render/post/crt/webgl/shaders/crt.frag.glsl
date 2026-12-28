@@ -2,23 +2,13 @@
 precision highp float;
 precision highp sampler2D;
 
+#ifndef BMSX_CRT_SCREEN
 #include "gx_gpu_display.glsl"
+#endif
+#include "crt_uniforms.glsl"
 
 uniform sampler2D u_texture;
 uniform sampler2D u_noise;
-uniform vec2 u_resolution;
-uniform bool u_enableNoise;
-uniform bool u_enableColorBleed;
-uniform bool u_enableScanlines;
-uniform bool u_enableBlur;
-uniform bool u_enableGlow;
-uniform bool u_enableFringing;
-uniform bool u_enableAperture;
-
-uniform float u_noiseIntensity;
-uniform vec3 u_colorBleed;
-uniform float u_blurIntensity;
-uniform vec3 u_glowColor;
 
 in vec2 v_texcoord;
 in vec2 v_left;
@@ -29,44 +19,53 @@ out vec4 outputColor;
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);
 
 void main() {
+#ifdef BMSX_CRT_SCREEN
+	vec4 signal = texture(u_texture, v_texcoord);
+	vec3 color = signal.rgb;
+	float edge = signal.a;
+#else
 	vec3 center = gxDisplayPixel(u_texture, v_texcoord);
 	vec3 color = center;
-	if (u_enableColorBleed) color += u_colorBleed;
+	if (u.enableColorBleed != 0.0) color += u.colorBleed;
 
 	// PPSSPP-style channel taps double as the 1:2:1 horizontal beam
 	// footprint. Edges retain detail and carry the red/blue separation.
 	float edge = 0.0;
-	if (u_enableBlur || u_enableFringing || u_enableScanlines || u_enableAperture) {
+	if (u.neighbours != 0.0) {
 		vec3 left = gxDisplayPixel(u_texture, v_left);
 		vec3 right = gxDisplayPixel(u_texture, v_right);
 		vec3 blurred = (left + right) * 0.25 + center * 0.5;
 		edge = smoothstep(0.01, 0.05, abs(dot(center - blurred, LUMA)));
-		if (u_enableBlur) color = mix(color, blurred, u_blurIntensity * (1.0 - 0.75 * edge));
-		if (u_enableFringing) color = mix(color, vec3(right.r, center.g, left.b), 0.11 * edge);
+		if (u.enableBlur != 0.0) color = mix(color, blurred, u.blurIntensity * (1.0 - 0.75 * edge));
+		if (u.enableFringing != 0.0) color = mix(color, vec3(right.r, center.g, left.b), 0.11 * edge);
 	}
+#endif
 
+#ifdef BMSX_CRT_SIGNAL
+	outputColor = vec4(color, edge);
+#else
 	// Drive the phosphors, beam and grain from one signal, not the output
 	// of each preceding effect. Beam and gap average to one unit of gain.
 	float lum = dot(color, LUMA);
 	float lit = smoothstep(0.015, 0.060, lum);
 	float beamWeight = (1.0 - edge) * lit;
 	float gain = 1.0;
-	if (u_enableScanlines) {
-		float beam = 1.0 - 2.0 * step(0.5, fract((u_resolution.y - gl_FragCoord.y) * 0.5));
+	if (u.enableScanlines != 0.0) {
+		float beam = 1.0 - 2.0 * step(0.5, fract((u.resolution.y - gl_FragCoord.y) * 0.5));
 		gain += beam * (0.036 + 0.028 * lum) * beamWeight;
 	}
-	if (u_enableNoise) {
+	if (u.noiseIntensity != 0.0) {
 		float grain = texture(u_noise, v_noiseUv).r - 0.5;
-		gain += grain * u_noiseIntensity * (1.0 - 0.8 * lum) * lit;
+		gain += grain * u.noiseIntensity * (1.0 - 0.8 * lum) * lit;
 	}
-	if (u_enableAperture) {
-		float triad = fract(gl_FragCoord.x / 3.0);
-		float gb = step(1.0 / 3.0, triad);
-		float b = step(2.0 / 3.0, triad);
-		vec3 channel = vec3(1.0 - gb, gb - b, b);
-		float strength = 0.08 * beamWeight;
-		color *= 1.0 + strength * (channel * 2.0 - 1.0);
+	if (u.enableAperture != 0.0) {
+		// Complementary magenta/green columns average to unity per pair.
+		// Bright phosphors spread into the gap, weakening the grille.
+		float phase = 1.0 - 2.0 * step(0.5, fract(gl_FragCoord.x * 0.5));
+		float grille = phase * (0.04 - 0.025 * lum) * beamWeight;
+		color *= 1.0 + vec3(grille, -grille, grille);
 	}
-	if (u_enableGlow) color += u_glowColor * (lum * lit);
+	if (u.enableGlow != 0.0) color += u.glowColor * (lum * lit);
 	outputColor = vec4(color * (lit * gain), 1.0);
+#endif
 }

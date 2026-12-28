@@ -22,15 +22,15 @@ public:
 	void setFrameRate(i64 ufpsScaled);
 	// Init/reset/restore can stage parameters outside retro_run. Only the
 	// presentation path publishes in-envelope geometry before acquiring its FBO.
-	void stageDisplaySize(i32 width, i32 height, i32 viewportWidth, i32 viewportHeight);
-	// Stages the presentation target the presenter draws for a scanout size at its scale.
-	void stageScanoutSize(i32 width, i32 height, i32 scale);
+	void stageScanoutSize(i32 width, i32 height, bool crt);
+	i32 presentationScale(bool crt, i32 width, i32 height) const override;
 	void setDisplaySize(i32 width, i32 height, i32 viewportWidth, i32 viewportHeight) override;
 	// Driver-reinitializing System notifications belong to entry's safe frame
 	// boundaries, never an active presenter/render-graph execution.
 	LibretroAvInfoNotification publishPendingAvInfo();
 
 private:
+	void stageDisplaySize(i32 width, i32 height, i32 viewportWidth, i32 viewportHeight);
 	LibretroAvInfoNotification pendingAvInfoNotification() const;
 	retro_environment_t m_environment = nullptr;
 	retro_system_av_info m_avInfo{};

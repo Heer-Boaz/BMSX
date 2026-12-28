@@ -3,15 +3,13 @@
 #include "audio_output.h"
 #include "machine/devices/gx/gpu_display.h"
 #include "machine/devices/gx/gpu_pcrtc.h"
-#include "platform_profile.h"
 #include "spec/bmsx/model.h"
 
 namespace bmsx {
 
 LibretroVideoOutput::LibretroVideoOutput()
 	: VideoOutput(gxGpuDisplayModeScreenWidth(GX_GPU_RESET_DISPLAY_MODE_WORD),
-		gxGpuVerticalVisibleLines(GX_GPU_RESET_VERTICAL_DISPLAY_RANGE_WORD, GX_GPU_RESET_DISPLAY_MODE_WORD),
-		PLATFORM_PRESENTATION_SCALE) {
+		gxGpuVerticalVisibleLines(GX_GPU_RESET_VERTICAL_DISPLAY_RANGE_WORD, GX_GPU_RESET_DISPLAY_MODE_WORD)) {
 	resetAvInfo();
 }
 
@@ -48,7 +46,17 @@ void LibretroVideoOutput::stageDisplaySize(i32 width, i32 height, i32 viewportWi
 	}
 }
 
-void LibretroVideoOutput::stageScanoutSize(i32 width, i32 height, i32 scale) {
+i32 LibretroVideoOutput::presentationScale(bool crt, [[maybe_unused]] i32 width, [[maybe_unused]] i32 height) const {
+#if BMSX_PLATFORM_SNESMINI
+	// Two contiguous scanout pages share the Mini's display heap. Keep
+	// doubled targets within the same 640x512 envelope as native scanout.
+	if (width > 320 || height > 256) return 1;
+#endif
+	return crt ? 2 : 1;
+}
+
+void LibretroVideoOutput::stageScanoutSize(i32 width, i32 height, bool crt) {
+	const i32 scale = presentationScale(crt, width, height);
 	stageDisplaySize(width * scale, height * scale, width, height);
 }
 

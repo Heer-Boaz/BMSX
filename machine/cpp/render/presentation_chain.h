@@ -23,15 +23,18 @@ struct CRTPipelineOptions {
 	bool applyBlur = true;
 	bool applyGlow = true;
 	bool applyFringing = true;
-	bool applyAperture = false;
+	bool applyAperture = true;
 	f32 blurIntensity = 0.6f;
 	std::array<f32, 3> glowColor = {0.12f, 0.10f, 0.09f};
+
+	bool needsNeighbours() const { return applyBlur || applyFringing || applyScanlines || applyAperture; }
 };
 
 struct CRTPipelineState {
 	i32 width = 0;
 	i32 height = 0;
 	i32 srcWidth = 0;
+	i32 srcHeight = 0;
 	u32 noisePhase = 0u;
 	TextureHandle colorTex = nullptr;
 	CRTPipelineOptions options;

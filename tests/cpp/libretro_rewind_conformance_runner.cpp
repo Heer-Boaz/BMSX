@@ -2,7 +2,6 @@
 #include "libretro_state.h"
 #include "common/endian.h"
 #include "machine/runtime/save_state/codec.h"
-#include "platform_profile.h"
 #include "spec/bmsx/model.h"
 #include "spec/gx/pcrtc.h"
 
@@ -40,6 +39,7 @@ unsigned shutdownReasons = 0;
 bool acceptShutdownReason = true;
 const char* gamepadHoldAction = nullptr;
 const char* crtPostprocessing = "off";
+const char* crtAperture = nullptr;
 retro_game_geometry geometry{};
 bool variablesUpdated = false;
 constexpr uint16_t quickMenu = (1u << RETRO_DEVICE_ID_JOYPAD_SELECT)
@@ -83,6 +83,7 @@ bool environment(unsigned command, void* data) {
 			auto& variable = *static_cast<retro_variable*>(data);
 			if (std::strcmp(variable.key, "bmsx_render_backend") == 0) { variable.value = "software"; return true; }
 			if (std::strcmp(variable.key, "bmsx_crt_postprocessing") == 0) { variable.value = crtPostprocessing; return true; }
+			if (std::strcmp(variable.key, "bmsx_crt_aperture") == 0 && crtAperture) { variable.value = crtAperture; return true; }
 			if (std::strcmp(variable.key, "bmsx_gamepad_hold_action") == 0 && gamepadHoldAction) {
 				variable.value = gamepadHoldAction; return true;
 			}
@@ -218,18 +219,57 @@ void installState(std::vector<bmsx::u8>& envelope, const bmsx::RuntimeSaveState&
 }
 
 /** The picture has the platform's scale only while the CRT draws it, and a loaded state keeps that. */
-void checkPresentationScale() {
+void checkCrtPresentation() {
 	auto envelope = captureBytes();
 	auto state = capture();
-	// The cart programs a 256x192 circuit and leaves it off; a loaded state announces the size of one that is on.
 	auto& pcrtc = state.machineState.machine.gxGpu.pcrtc;
+	press(quickMenu);
+	// Pause so the cart cannot repaint the background. On grey the grille
+	// alternates blue/green dominance even with the beam and grain enabled.
+	pcrtc.registerWords[bmsx::GX_GPU_PCRTC_BGCOLOR_LOW] = 0x00808080u;
+	pcrtc.presentWords[bmsx::GX_GPU_PCRTC_BGCOLOR_LOW] = 0x00808080u;
+	installState(envelope, state);
+	crtPostprocessing = "on";
+	variablesUpdated = true;
+	require(retro_unserialize(envelope.data(), envelope.size()), "load a neutral scanout");
+	for (int index = 0; index < 3; ++index) frame();
+	const auto blueMinusGreen = [](uint32_t pixel) {
+		return static_cast<int>(pixel & 255u) - static_cast<int>((pixel >> 8u) & 255u);
+	};
+	const size_t sample = static_cast<size_t>(height - 8u) * width + 8u;
+	require(blueMinusGreen(pixels[sample]) > 0 && blueMinusGreen(pixels[sample + 1]) < 0,
+		"the default CRT grille uses complementary columns");
+	crtAperture = "off";
+	variablesUpdated = true;
+	frame();
+	require(blueMinusGreen(pixels[sample]) <= 0 && blueMinusGreen(pixels[sample + 1]) <= 0,
+		"the grille switches off independently of the CRT");
+	press(quickMenu);
+	crtAperture = nullptr;
+	variablesUpdated = true;
+
+	// A loaded state announces the new scanout's scale, not that of the previous picture.
 	pcrtc.registerWords[bmsx::GX_GPU_PCRTC_PMODE_LOW] = bmsx::GX_GPU_PCRTC_PMODE_EN1;
 	pcrtc.presentWords[bmsx::GX_GPU_PCRTC_PMODE_LOW] = bmsx::GX_GPU_PCRTC_PMODE_EN1;
+	const auto display = pcrtc.presentWords[bmsx::GX_GPU_PCRTC_DISPLAY1_HIGH];
+	const auto tall = (display & 0xfffu) | (511u << 12u);
+	pcrtc.registerWords[bmsx::GX_GPU_PCRTC_DISPLAY1_HIGH] = tall;
+	pcrtc.presentWords[bmsx::GX_GPU_PCRTC_DISPLAY1_HIGH] = tall;
+	installState(envelope, state);
+	require(retro_unserialize(envelope.data(), envelope.size()), "load a 512-line scanout");
+	for (int index = 0; index < 3; ++index) frame();
+#if BMSX_PLATFORM_SNESMINI
+	require(width == 256 && height == 512, "the Mini presents tall scanouts at native size");
+#else
+	require(width == 512 && height == 1024, "desktop CRT doubles even a tall scanout");
+#endif
+	pcrtc.registerWords[bmsx::GX_GPU_PCRTC_DISPLAY1_HIGH] = display;
+	pcrtc.presentWords[bmsx::GX_GPU_PCRTC_DISPLAY1_HIGH] = display;
 	installState(envelope, state);
 	for (const char* crt : {"on", "off"}) {
 		crtPostprocessing = crt;
 		variablesUpdated = true;
-		const unsigned scale = std::strcmp(crt, "on") == 0 ? bmsx::PLATFORM_PRESENTATION_SCALE : 1;
+		const unsigned scale = std::strcmp(crt, "on") == 0 ? 2u : 1u;
 		// The second load finds the presentation target at its size already.
 		for (int load = 0; load < 2; ++load) {
 			require(retro_unserialize(envelope.data(), envelope.size()), "frontend state load failed");
@@ -347,7 +387,7 @@ int main(int argc, char** argv) {
 		require(retro_unserialize(saved.data(), saved.size()), "frontend state load failed");
 		require(capture().machineState.schedulerNowCycles == savedCycles, "frontend load restores machine time");
 		for (int index = 0; index < 5; ++index) frame();
-		checkPresentationScale();
+		checkCrtPresentation();
 		checkPausedExternalRestore();
 		press(quickMenu);
 		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);

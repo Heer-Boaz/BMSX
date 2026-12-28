@@ -86,8 +86,11 @@ void VideoPresenter::submitScanout(const GxGpuPcrtcScanout& scanout, bool commit
 void VideoPresenter::present() {
 	// Size requests may arrive between frames. Allocate only when the new
 	// target will actually be drawn, retaining the old image in the meantime.
-	const f32 scale = static_cast<f32>(presentationScale());
-	const Vec2 targetSize = fixedRenderTargetSize ? m_fixedTargetSize : Vec2{offscreenCanvasSize.x * scale, offscreenCanvasSize.y * scale};
+	Vec2 targetSize = m_fixedTargetSize;
+	if (!fixedRenderTargetSize) {
+		const auto scale = m_output.presentationScale(crtActive(), static_cast<i32>(offscreenCanvasSize.x), static_cast<i32>(offscreenCanvasSize.y));
+		targetSize = {offscreenCanvasSize.x * scale, offscreenCanvasSize.y * scale};
+	}
 	const i32 width = static_cast<i32>(targetSize.x), height = static_cast<i32>(targetSize.y);
 	const bool resized = canvasSize.x != targetSize.x || canvasSize.y != targetSize.y;
 	if (resized) {
