@@ -5,6 +5,7 @@
 #include "render/backend/software/gx_gpu_vram.h"
 
 #include <algorithm>
+#include <cstring>
 #include <utility>
 
 namespace bmsx {
@@ -43,6 +44,59 @@ using namespace gx_gpu_block_detail;
 
 void noStage(GxGpuSoftwareState&) {}
 
+// gpu_neon's flat direct setup starts at the first covered word. As in
+// DuckStation, fold the E6 test into the store instead of staging a row
+// of identical source blocks just to check the destination.
+template<bool Check>
+void setupOpaqueTriangle(GxGpuSoftwareState& software) {
+	const auto& spans = software.triangle;
+	const u16 word = spans.solid | software.blocks.mask;
+	constexpr u16 check = Check ? 0x8000u : 0u;
+#if defined(__ARM_NEON)
+	const auto pixels = vdupq_n_u16(word);
+#elif defined(__SSE2__)
+	const auto pixels = _mm_set1_epi16(word);
+#endif
+	u16* const vram = software.vram.data();
+	for (u32 row = 0, count = spans.count; row < count; ++row) {
+		const auto edge = spans.edges[row];
+		u16* target = vram + gxGpuSoftwareVramIndex(software, edge.left, edge.y);
+		const u32 width = edge.right - edge.left;
+#if defined(__ARM_NEON) || defined(__SSE2__)
+		u16* const end = target + (width & ~(GX_GPU_BLOCK_PIXELS - 1u));
+		for (; target != end; target += GX_GPU_BLOCK_PIXELS) {
+			writeBlock<false, false, 0>(target, pixels, PixelLanes{}, check, 0u, 0u);
+		}
+		const u32 tail = width & (GX_GPU_BLOCK_PIXELS - 1u);
+		if (!tail) continue;
+		if constexpr (Check) {
+			// Shift the last vector back at the physical right edge so
+			// even an unaligned 1..7 word tail stays on its own VRAM row.
+			constexpr u32 last = GX_GPU_VRAM_X_ADDRESS_PERIOD - GX_GPU_BLOCK_PIXELS;
+			const u32 x = edge.right - tail;
+			const u32 shift = x > last ? x - last : 0u;
+			const u32 keep = 0xffu ^ (((1u << tail) - 1u) << shift);
+			writeBlock<false, false, 0>(target - shift, pixels, blockMask(keep), check, 0u, keep);
+		} else {
+			// gpu_neon writes 4/2/1 pixels without reading the framebuffer.
+			const u32 pair = word | (static_cast<u32>(word) << 16u);
+			if (tail & 4u) {
+				std::memcpy(target, &pair, sizeof(pair));
+				std::memcpy(target + 2, &pair, sizeof(pair));
+				target += 4;
+			}
+			if (tail & 2u) {
+				std::memcpy(target, &pair, sizeof(pair));
+				target += 2;
+			}
+			if (tail & 1u) *target = word;
+		}
+#else
+		for (u32 i = 0; i < width; ++i) gxGpuSoftwareWriteRgb555(target[i], word, false, 0u, check, 0u);
+#endif
+	}
+}
+
 // Spans start on eight-word boundaries so neither edge can overrun physical
 // VRAM. A single block can contain both the left and right clipping mask.
 template<bool Textured, bool Shaded, bool Dither, bool Swizzled, bool Direct>
@@ -60,19 +114,13 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 		const u32 x = edge.left & ~7u;
 		const u32 y = edge.y;
 		const u32 target = static_cast<u32>(gxGpuSoftwareVramIndex(software, x, y));
-		// gpu_neon's unshaded, untextured setup: one packed color per
-		// primitive, and no interpolators or scratch traffic on direct spans.
-		if constexpr (flat && Direct) {
-			u16* begin = software.vram.data() + target + (edge.left - x);
-			std::fill_n(begin, edge.right - edge.left, static_cast<u16>(solid | queue.mask));
-			continue;
-		}
 		const u32 length = (edge.right - x + 7u) >> 3u;
+		const u32 rightMask = gxGpuBlockRightMask(edge.right);
 		auto* blocks = Direct ? queue.data.data() : queue.reserve(software, length);
 		u32 drawMask = (1u << (edge.left & 7u)) - 1u;
-		if constexpr (flat && !Direct) {
+		if constexpr (flat) {
 			for (u32 i = 0; i < length; ++i) {
-				if (i + 1 == length) drawMask |= edge.rightMask;
+				if (i + 1 == length) drawMask |= rightMask;
 				auto& block = blocks[i];
 				block.target = target + i * GX_GPU_BLOCK_PIXELS;
 				block.drawMask = drawMask;
@@ -89,7 +137,7 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 #endif
 		for (u32 i = 0; i < length; ++i) {
 			if constexpr (!Textured) {
-				if (i + 1 == length) drawMask |= edge.rightMask;
+				if (i + 1 == length) drawMask |= rightMask;
 			}
 			const u32 offset = target + i * GX_GPU_BLOCK_PIXELS;
 			auto& block = blocks[Direct ? 0u : i];
@@ -162,7 +210,7 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 #endif
 			drawMask = 0;
 		}
-		if constexpr (Textured) blocks[length - 1].drawMask |= edge.rightMask;
+		if constexpr (Textured) blocks[length - 1].drawMask |= rightMask;
 	}
 }
 
@@ -349,10 +397,12 @@ constexpr auto blockHandler() {
 	GxGpuBlockStages output{noStage, noStage, noStage};
 	constexpr bool raw = textured && !modulate;
 	if constexpr (textured && modulate) output.shade = shadeBlocks<shaded, dither, blend, !blend && check>;
-	if constexpr (blend || raw || (!textured && check)) output.blend = blendBlocks<textured, raw, blend, blendMode, check>;
+	if constexpr (blend || raw || (!textured && shaded && check)) output.blend = blendBlocks<textured, raw, blend, blendMode, check>;
 	if constexpr (Sprite) {
 		if constexpr (mode == GX_GPU_TEXTURE_MODE_PALETTE8) output.texture = textureSpriteBlocks8;
 		return output;
+	} else if constexpr (!textured && !shaded && !blend) {
+		return GxGpuTriangleHandler{setupOpaqueTriangle<check>, output};
 	} else {
 		constexpr bool swizzle = textured && mode < GX_GPU_TEXTURE_MODE_DIRECT16;
 		if constexpr (textured) output.texture = swizzle ? textureIndexedBlocks<mode> : textureDirectBlocks;

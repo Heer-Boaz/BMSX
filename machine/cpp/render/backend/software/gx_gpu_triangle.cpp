@@ -83,10 +83,7 @@ void setupSpans(GxGpuTriangleSpans& spans, const TrianglePlanes& planes,
 		const i32 x1 = std::min(lastX, static_cast<i32>(right.value >> 32));
 		if (x0 >= x1) continue;
 		const u32 row = spans.count++;
-		spans.edges[row] = {
-			static_cast<u16>(x0), static_cast<u16>(x1),
-			static_cast<u16>((0xffu << (((x1 - 1) & 7) + 1)) & 0xffu), static_cast<u16>(y),
-		};
+		spans.edges[row] = {static_cast<u16>(x0), static_cast<u16>(x1), static_cast<u16>(y)};
 		if constexpr (!Interpolate) continue;
 		const u32 x = static_cast<u32>(x0) & ~7u;
 #if defined(__ARM_NEON)

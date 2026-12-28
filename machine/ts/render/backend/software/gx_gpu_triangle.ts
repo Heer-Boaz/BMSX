@@ -57,7 +57,6 @@ export class GxGpuTriangleSpans {
 	public readonly rgb = new Uint32Array(GX_GPU_TRIANGLE_COLOR_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES);
 	public readonly left = new Uint16Array(GX_GPU_MAX_PRIMITIVE_HEIGHT);
 	public readonly right = new Uint16Array(GX_GPU_MAX_PRIMITIVE_HEIGHT);
-	public readonly rightMask = new Uint8Array(GX_GPU_MAX_PRIMITIVE_HEIGHT);
 	public readonly y = new Uint16Array(GX_GPU_MAX_PRIMITIVE_HEIGHT);
 	public readonly uvrg = new Uint32Array(GX_GPU_MAX_PRIMITIVE_HEIGHT * 4);
 	public readonly blue = new Uint32Array(GX_GPU_MAX_PRIMITIVE_HEIGHT);
@@ -91,7 +90,6 @@ function setupSpans(spans: GxGpuTriangleSpans, left: Edge, right: Edge, y: numbe
 		const row = spans.count++;
 		spans.left[row] = x0;
 		spans.right[row] = x1;
-		spans.rightMask[row] = 0xff << (((x1 - 1) & 7) + 1);
 		spans.y[row] = y;
 		if (!interpolate) continue;
 		const x = x0 & ~7;

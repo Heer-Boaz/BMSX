@@ -114,6 +114,20 @@ check('polygons', [
 			0x2a000017, at(6, 9), at(11, 9), at(6, 10), at(11, 10))
 		.peek(...row(8, 4, 5, 6, 15, 19, 20), ...row(9, 4, 5, 6, 8, 10, 11, 19, 20), [8, 10]),
 		[2, 0x8421, 0x8421, 0x8421, 0x8421, 2, 2, 0x423, 0x425, 0x8002, 0x425, 0x423, 0x423, 2, 0x423]],
+	['opaque flat triangles keep exact unaligned spans and test masks left by a queued blend at the end of VRAM', s => s
+		.fill(16, 0, 0, 992, 508, 32, 4).poke(0, 0, 0xbeef).poke(1001, 508, 0x8002)
+		.poke(1017, 510, 0x8001).poke(1022, 510, 0x8005).poke(1003, 511, 0x8004).poke(1021, 511, 0x8006)
+		.area(1001, 508, 1023, 511).gp0(0xe1000620, 0xe5000001,
+			// A clipped 23-pixel span; overwrite the old MSB and ignore dither.
+			0xe6000001, 0x20090b0f, at(996, 508), at(1023, 508), at(996, 509),
+			0xe6000002, 0x200000ff, at(1016, 510), at(1023, 510), at(1016, 511),
+			// The additive draw protects two previously unmasked words from green.
+			0xe6000003, 0x22000008, at(1006, 511), at(1008, 511), at(1006, 512),
+			0x2000ff00, at(996, 511), at(1023, 511), at(996, 512))
+		.peek(...row(508, 1000, 1001, 1016, 1017, 1020, 1021, 1022, 1023), [1023, 509],
+			...row(510, 1016, 1017, 1018, 1022, 1023), ...row(511, 1000, 1001, 1003, 1007, 1008, 1009, 1021, 1023), [0, 0]),
+		[2, 0x8421, 0x8421, 0x8421, 0x8421, 0x8421, 0x8421, 0x8421, 2,
+			2, 0x8001, 0x1f, 0x8005, 0x1f, 2, 0x83e0, 0x8004, 0x8003, 0x8003, 0x83e0, 0x8006, 0x83e0, 0xbeef]],
 	['neutral flat modulation leaves every dither phase unchanged; a gain one lower can still dither', s => s
 		.poke(0, 64, 0x0421).area(0, 0, 31, 15).gp0(0xe1000600,
 			0x2c808080, at(0, 0), 0x4000, at(8, 0), 0x01004000, at(0, 4), 0x4000, at(8, 4), 0x4000,

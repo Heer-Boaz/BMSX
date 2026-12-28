@@ -27,6 +27,11 @@ export const GX_GPU_BLOCK_BATCH = 64;
 const GX_GPU_BLOCK_ROW = GX_GPU_VRAM_X_ADDRESS_PERIOD / GX_GPU_BLOCK_PIXELS;
 const LANES = GX_GPU_BLOCK_ROW * GX_GPU_BLOCK_PIXELS;
 
+// Coverage depends on the block origin (framebuffer or texture aligned).
+export function gxGpuBlockRightMask(end: number): number {
+	return (0xff << (((end - 1) & 7) + 1)) & 0xff;
+}
+
 export const enum GxGpuBlockState {
 	Modulate = 1,
 	Blend = 2,
@@ -114,6 +119,21 @@ export class GxGpuBlockBuffer {
 	}
 }
 
+// A flat, opaque span starts at its first covered word. E6 applies at the
+// store, without staging a row of identical source blocks.
+function setupOpaqueTriangle(software: GxGpuSoftwareState, check: boolean): void {
+	const spans = software.triangle;
+	const vram = software.vram;
+	const word = spans.solid | software.blocks.mask;
+	for (let row = 0; row < spans.count; ++row) {
+		const target = gxGpuSoftwareVramIndex(software, spans.left[row], spans.y[row]);
+		const end = target + spans.right[row] - spans.left[row];
+		if (check) {
+			for (let i = target; i < end; ++i) gxGpuSoftwareWriteRgb555(vram, i, word, false, 0, 0x8000, 0);
+		} else vram.fill(word, target, end);
+	}
+}
+
 export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 	const queue = software.blocks;
 	const spans = software.triangle;
@@ -121,23 +141,22 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 	const state = queue.state;
 	const textured = (state & GxGpuBlockState.Texture) !== 0;
 	const shaded = (state & GxGpuBlockState.Shade) !== 0;
+	const flat = !textured && !shaded;
+	if (flat && !(state & GxGpuBlockState.Blend)) {
+		setupOpaqueTriangle(software, (state & GxGpuBlockState.CheckMask) !== 0);
+		return;
+	}
 	const dithered = (state & GxGpuBlockState.Dither) !== 0;
 	const swizzled = (state >>> GxGpuBlockState.TextureShift & 3) < GX_GPU_TEXTURE_MODE_DIRECT16;
 	const direct = !textured && (state & (GxGpuBlockState.Blend | GxGpuBlockState.CheckMask)) === 0;
 	const dx = spans.dx;
-	const flat = !textured && !shaded;
 	for (let row = 0; row < spans.count; ++row) {
 		const x = spans.left[row] & ~7;
 		const y = spans.y[row];
 		const target = gxGpuSoftwareVramIndex(software, x, y);
-		// A solid span needs no interpolators. Only masked and blended
-		// spans enter the block buffer, in the same order as Gouraud spans.
 		const phase = spans.left[row] - x;
-		if (flat && direct) {
-			software.vram.fill(spans.solid | queue.mask, target + phase, target + spans.right[row] - x);
-			continue;
-		}
 		const count = (spans.right[row] - x + 7) >>> 3;
+		const rightMask = gxGpuBlockRightMask(spans.right[row]);
 		const attr = row * 4;
 		const firstBlock = direct ? 0 : queue.reserve(software, count);
 		let drawMask = (1 << phase) - 1;
@@ -146,7 +165,7 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 			const end = first + count * GX_GPU_BLOCK_PIXELS;
 			queue.pixels.fill(spans.solid, first, end);
 			for (let i = 0; i < count; ++i) {
-				if (i + 1 === count) drawMask |= spans.rightMask[row];
+				if (i + 1 === count) drawMask |= rightMask;
 				queue.target[firstBlock + i] = target + i * GX_GPU_BLOCK_PIXELS;
 				queue.drawMask[firstBlock + i] = drawMask;
 				drawMask = 0;
@@ -154,7 +173,7 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 			continue;
 		}
 		for (let i = 0; i < count; ++i) {
-			if (i + 1 === count) drawMask |= spans.rightMask[row];
+			if (i + 1 === count) drawMask |= rightMask;
 			const offset = target + i * GX_GPU_BLOCK_PIXELS;
 			const block = firstBlock + i;
 			if (!direct) {

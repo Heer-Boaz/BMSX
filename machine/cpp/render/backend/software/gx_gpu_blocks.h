@@ -16,6 +16,12 @@ inline constexpr u32 GX_GPU_BLOCK_PIXELS = 8;
 inline constexpr u32 GX_GPU_BLOCK_BATCH = 64;
 inline constexpr u32 GX_GPU_BLOCK_ROW = GX_GPU_VRAM_X_ADDRESS_PERIOD / GX_GPU_BLOCK_PIXELS;
 
+// Coverage depends on the block origin (framebuffer or texture aligned).
+// The exclusive end of a full final block leaves all eight lanes writable.
+inline constexpr u32 gxGpuBlockRightMask(u32 end) {
+	return (0xffu << (((end - 1u) & 7u) + 1u)) & 0xffu;
+}
+
 struct alignas(64) GxGpuRenderBlock {
 	union {
 		u32 addresses[GX_GPU_BLOCK_PIXELS];

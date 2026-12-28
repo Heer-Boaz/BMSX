@@ -27,7 +27,7 @@ import {
 	gxGpuTextureV,
 	gxGpuVertexY,
 } from '../gx_gpu_render_rules';
-import { GX_GPU_BLOCK_PIXELS, gxGpuBlockState, type GxGpuBlockBuffer } from './gx_gpu_blocks';
+import { GX_GPU_BLOCK_PIXELS, gxGpuBlockRightMask, gxGpuBlockState, type GxGpuBlockBuffer } from './gx_gpu_blocks';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 import { gxGpuSoftwareTextureOffset } from './gx_gpu_texture_cache';
 import {
@@ -263,7 +263,7 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 		sprite.u &= ~7;
 		sprite.count = (end + 7) >>> 3;
 		sprite.firstMask = (1 << phase) - 1;
-		sprite.lastMask = (0xff << (((end - 1) & 7) + 1)) & 0xff;
+		sprite.lastMask = gxGpuBlockRightMask(end);
 		setupIndexedSprite(software, format === GX_GPU_TEXTURE_MODE_PALETTE4);
 		return;
 	}

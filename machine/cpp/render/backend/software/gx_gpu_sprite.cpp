@@ -38,7 +38,7 @@ struct SpriteRow {
 		x = static_cast<i32>(sprite.x) - static_cast<i32>(phase);
 		count = (end + 7u) >> 3u;
 		firstMask = (1u << phase) - 1u;
-		lastMask = (0xffu << (((end - 1u) & 7u) + 1u)) & 0xffu;
+		lastMask = gxGpuBlockRightMask(end);
 	}
 };
 

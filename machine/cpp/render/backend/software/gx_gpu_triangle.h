@@ -12,7 +12,6 @@ struct GxGpuSoftwareState;
 struct GxGpuTriangleSpan {
 	u16 left;
 	u16 right;
-	u16 rightMask;
 	u16 y;
 };
 
