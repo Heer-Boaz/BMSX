@@ -32,6 +32,12 @@ const float BLACK_CUTOFF = 0.015;
 const float BLACK_SOFT   = 0.060;
 
 varying vec2 v_texcoord;
+#ifdef BMSX_GLES2_SOFTWARE_GX
+uniform vec2 u_sourceRows;
+varying float v_logicalY;
+#else
+#define v_logicalY v_texcoord.y
+#endif
 varying vec2 v_nearAfter;
 #if BMSX_CRT_SCALE == 2
 varying vec2 v_nearBefore;
@@ -99,7 +105,7 @@ vec3 applyApertureMask(vec3 colorLinear, float sourceX){
 }
 
 vec3 applyFringing(vec3 color, vec2 uv, float centerGreen, float contrast, float mixAmount){
-	vec2 dUV = uv - vec2(FRINGING_OFFSET);
+	vec2 dUV = vec2(uv.x, v_logicalY) - vec2(FRINGING_OFFSET);
 	float d  = length(dUV) / length(vec2(0.5));
 	vec2 dir = (d > 0.0) ? (dUV / d) : vec2(1.0, 0.0);
 
@@ -111,8 +117,12 @@ vec3 applyFringing(vec3 color, vec2 uv, float centerGreen, float contrast, float
 	// floor(0.5 + shift) further on. Naming that texel keeps the tap on a
 	// texel centre, which fp16 coordinates (Mali-400) still hit.
 	vec2 shift = dir * shiftPx;
-	float r = texture2D(u_texture, uv + floor(0.5 + shift) * u_srcTexel, NEAREST_BIAS).r;
-	float b = texture2D(u_texture, uv + floor(0.5 - shift) * u_srcTexel, NEAREST_BIAS).b;
+	vec2 texel = u_srcTexel;
+#ifdef BMSX_GLES2_SOFTWARE_GX
+	texel.y *= u_sourceRows.x;
+#endif
+	float r = texture2D(u_texture, uv + floor(0.5 + shift) * texel, NEAREST_BIAS).r;
+	float b = texture2D(u_texture, uv + floor(0.5 - shift) * texel, NEAREST_BIAS).b;
 	vec3 fringed = vec3(r, centerGreen, b);
 
 	return mix(color, fringed, mixAmount);
@@ -128,7 +138,7 @@ vec3 applyNoise(vec3 color){
 }
 
 void main(){
-	vec2 sourcePixel = v_texcoord * u_srcResolution;
+	vec2 sourcePixel = vec2(v_texcoord.x, v_logicalY) * u_srcResolution;
 	BlurContrast bc;
 	if (u_enableBlur || u_enableFringing || u_enableAperture || u_enableScanlines) {
 		bc = applyBlurAndContrast(v_texcoord, sourcePixel);

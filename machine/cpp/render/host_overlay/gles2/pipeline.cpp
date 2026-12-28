@@ -279,11 +279,16 @@ void renderHost2DEntryGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pi
 		}
 		case Host2DKind::Frame: {
 			const auto& area = ref.frame->area;
+#if BMSX_GLES2_SOFTWARE_GX
+			const auto rows = OpenGLES2Backend::asTexture(state.texture)->sourceRows;
+#else
+			constexpr Vec2 rows{1.0f, 0.0f};
+#endif
 			const auto& transform = pipeline.transform;
 			appendQuadGLES2(pipeline,
 				area.left * transform.scale + transform.offsetX, area.top * transform.scale + transform.offsetY,
 				(area.right - area.left) * transform.scale, (area.bottom - area.top) * transform.scale,
-				0, 1, 1, 0, 0xffffffffu);
+				0, rows.x + rows.y, 1, rows.y, 0xffffffffu);
 			return;
 		}
 		case Host2DKind::Rect: appendRectGLES2(pipeline, *ref.rect); return;

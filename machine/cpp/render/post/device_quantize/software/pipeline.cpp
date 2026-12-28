@@ -48,7 +48,7 @@ void registerPass(RenderPassLibrary& registry) {
 	RenderPassDef desc;
 	desc.id = "device_quantize";
 	desc.name = "DeviceQuantize";
-	setDeviceQuantizeGraph(desc);
+	setDeviceQuantizeGraph(desc, RenderGraphSlot::DeviceColor);
 	desc.shouldExecute = shouldExecuteDeviceQuantizePass;
 	desc.exec = executeStateRenderPass<
 		SoftwareBackend,

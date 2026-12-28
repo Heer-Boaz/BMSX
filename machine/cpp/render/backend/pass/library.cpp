@@ -186,10 +186,10 @@ void setAutoCRTGraph(RenderPassDef& desc) {
 	graph.writeState = writeAutoCRTPipelineState;
 }
 
-void setDeviceQuantizeGraph(RenderPassDef& desc) {
+void setDeviceQuantizeGraph(RenderPassDef& desc, RenderGraphSlot target) {
 	desc.graph = RenderPassDef::RenderPassGraphDef{};
 	desc.graph->reads = { RenderPassDef::RenderGraphSlot::FrameColor };
-	desc.graph->writes = { RenderPassDef::RenderGraphSlot::DeviceColor };
+	desc.graph->writes = { target };
 	desc.graph->writeState = writeDeviceQuantizePipelineState;
 }
 
@@ -306,12 +306,14 @@ std::unique_ptr<RenderGraphRuntime> RenderPassLibrary::buildRenderGraph() {
 		if (desc.graph && desc.graph->skip) continue;
 		passList.push_back(&desc);
 	}
-	const bool deviceColorEnabled = std::any_of(passList.begin(), passList.end(),
-		[](const RenderPassDef* pass) {
-			if (!pass->graph) return false;
+	const auto hasRenderTarget = [&](RenderGraphSlot slot) {
+		return std::any_of(passList.begin(), passList.end(), [slot](const RenderPassDef* pass) {
+			if (!pass->graph || pass->stateOnly) return false;
 			const auto& writes = pass->graph->writes;
-			return std::find(writes.begin(), writes.end(), RenderGraphSlot::DeviceColor) != writes.end();
+			return std::find(writes.begin(), writes.end(), slot) != writes.end();
 		});
+	};
+	const bool deviceColorEnabled = hasRenderTarget(RenderGraphSlot::DeviceColor);
 
 	{
 		RenderGraphPass pass;
@@ -322,17 +324,16 @@ std::unique_ptr<RenderGraphRuntime> RenderPassLibrary::buildRenderGraph() {
 		rg->addPass(pass);
 	}
 
-	{
+	// A scanout uploaded to a texture has neither raster attachments to clear
+	// nor a render pass to resolve.
+	if (hasRenderTarget(RenderGraphSlot::FrameColor)) {
 		RenderGraphPass pass;
 		pass.name = "FrameClear";
 		pass.alwaysExecute = true;
 		pass.kind = RenderGraphPass::Kind::FrameClear;
 		pass.presenter = presenter;
 		rg->addPass(pass);
-	}
 
-	{
-		RenderGraphPass pass;
 		pass.name = "FrameResolve";
 		pass.alwaysExecute = true;
 		pass.kind = RenderGraphPass::Kind::FrameResolve;

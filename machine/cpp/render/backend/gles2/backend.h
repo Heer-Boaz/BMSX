@@ -27,6 +27,13 @@ struct GLES2Texture {
 	i32 height = 0;
 	bool srgb = false;
 	bool logicalSrgb = false;
+#if BMSX_GLES2_SOFTWARE_GX
+	GLenum pixelType = GL_UNSIGNED_BYTE;
+	i32 field = 0;
+
+	// Normalized logical V to stored row: V * x + y.
+	Vec2 sourceRows{1.0f, 0.0f};
+#endif
 };
 
 struct GxGpuCommandStorage;

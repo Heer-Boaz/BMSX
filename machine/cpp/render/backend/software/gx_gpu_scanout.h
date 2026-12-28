@@ -16,4 +16,14 @@ void scanoutGxGpuSoftwareVram(
 	const GxGpuPcrtcScanout& scanout
 );
 
+#if BMSX_GLES2_SOFTWARE_GX
+void scanoutGxGpuDisplayTexture(
+	const GxGpuSoftwareState& software,
+	u32* pixels,
+	i32 rows,
+	const GxGpuPipelineState& state,
+	const GxGpuPcrtcScanout& scanout
+);
+#endif
+
 } // namespace bmsx

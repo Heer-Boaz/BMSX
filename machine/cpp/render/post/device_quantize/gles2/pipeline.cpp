@@ -26,6 +26,9 @@ void init(OpenGLES2Backend& backend, State& pipeline) {
 	pipeline.attrib_uv = glGetAttribLocation(pipeline.program, "a_texcoord");
 
 	pipeline.uniform_resolution = glGetUniformLocation(pipeline.program, "u_resolution");
+#if BMSX_GLES2_SOFTWARE_GX
+	pipeline.uniform_source_rows = glGetUniformLocation(pipeline.program, "u_sourceRows");
+#endif
 	pipeline.uniform_row_direction = glGetUniformLocation(pipeline.program, "u_rowDirection");
 	pipeline.uniform_texture = glGetUniformLocation(pipeline.program, "u_texture");
 	pipeline.uniform_quantize_lut = glGetUniformLocation(pipeline.program, "u_quantize_lut");
@@ -73,9 +76,6 @@ void renderDeviceQuantizeGLES2(OpenGLES2Backend& backend, State& pipeline, const
 
 void registerPass(RenderPassLibrary& registry, State& pipeline) {
 	RenderPassDef desc;
-	desc.id = "device_quantize";
-	desc.name = "DeviceQuantize";
-	setDeviceQuantizeGraph(desc);
 	desc.context = &pipeline;
 	desc.exec = executePipelineRenderPass<
 		OpenGLES2Backend,
@@ -83,7 +83,27 @@ void registerPass(RenderPassLibrary& registry, State& pipeline) {
 		DeviceQuantizePipelineState,
 		&RenderPassStateStorage::deviceQuantize,
 		renderDeviceQuantizeGLES2>;
+#if BMSX_GLES2_SOFTWARE_GX
+	// Quantization is the only hybrid pass that writes history by drawing.
+	desc.id = "device_quantize_a";
+	desc.name = "DeviceQuantizeA";
+	setDeviceQuantizeGraph(desc, RenderGraphSlot::FrameHistoryA);
+	desc.shouldExecute = [](VideoPresenter* presenter, void* context) {
+		return shouldUpdatePresentationHistoryA(presenter, context) && shouldExecuteDeviceQuantizePass(presenter, context);
+	};
+	registry.registerPass(desc);
+	desc.id = "device_quantize_b";
+	desc.name = "DeviceQuantizeB";
+	setDeviceQuantizeGraph(desc, RenderGraphSlot::FrameHistoryB);
+	desc.shouldExecute = [](VideoPresenter* presenter, void* context) {
+		return shouldUpdatePresentationHistoryB(presenter, context) && shouldExecuteDeviceQuantizePass(presenter, context);
+	};
+#else
+	desc.id = "device_quantize";
+	desc.name = "DeviceQuantize";
+	setDeviceQuantizeGraph(desc, RenderGraphSlot::DeviceColor);
 	desc.shouldExecute = shouldExecuteDeviceQuantizePass;
+#endif
 	registry.registerPass(desc);
 }
 
@@ -108,6 +128,10 @@ void renderDeviceQuantizeGLES2(OpenGLES2Backend& backend, State& pipeline, const
 
 	backend.setActiveTextureUnit(GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 	backend.bindTexture2D(state.colorTex);
+#if BMSX_GLES2_SOFTWARE_GX
+	const auto rows = OpenGLES2Backend::asTexture(state.colorTex)->sourceRows;
+	glUniform2f(pipeline.uniform_source_rows, rows.x, rows.y);
+#endif
 	backend.setActiveTextureUnit(GLES2_TEXTURE_UNIT_DEVICE_QUANTIZE_LUT);
 	backend.bindTexture2D(pipeline.activeLutTexture);
 

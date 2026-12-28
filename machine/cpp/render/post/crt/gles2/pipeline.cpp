@@ -74,6 +74,9 @@ void initPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline) {
 	pipeline.attrib_uv = glGetAttribLocation(pipeline.program, "a_texcoord");
 
 	pipeline.uniform_resolution = glGetUniformLocation(pipeline.program, "u_resolution");
+#if BMSX_GLES2_SOFTWARE_GX
+	pipeline.uniform_source_rows = glGetUniformLocation(pipeline.program, "u_sourceRows");
+#endif
 	pipeline.uniform_row_direction = glGetUniformLocation(pipeline.program, "u_rowDirection");
 	pipeline.uniform_texture = glGetUniformLocation(pipeline.program, "u_texture");
 
@@ -102,6 +105,9 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 	pipeline.attrib_uv = glGetAttribLocation(pipeline.program, "a_texcoord");
 
 	pipeline.uniform_resolution = glGetUniformLocation(pipeline.program, "u_resolution");
+#if BMSX_GLES2_SOFTWARE_GX
+	pipeline.uniform_source_rows = glGetUniformLocation(pipeline.program, "u_sourceRows");
+#endif
 	pipeline.uniform_src_resolution = glGetUniformLocation(pipeline.program, "u_srcResolution");
 	pipeline.uniform_src_texel = glGetUniformLocation(pipeline.program, "u_srcTexel");
 	pipeline.uniform_noise_offset = glGetUniformLocation(pipeline.program, "u_noiseOffset");
@@ -196,6 +202,10 @@ void renderPresentTextureGLES2State(OpenGLES2Backend& backend, PresentGLES2State
 
 	backend.setActiveTextureUnit(GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 	backend.bindTexture2D(state.colorTex);
+#if BMSX_GLES2_SOFTWARE_GX
+	const auto rows = OpenGLES2Backend::asTexture(state.colorTex)->sourceRows;
+	glUniform2f(pipeline.uniform_source_rows, rows.x, rows.y);
+#endif
 
 	glDrawArrays(GL_TRIANGLES, 0, 6);
 }
@@ -265,6 +275,10 @@ void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, con
 
 	backend.setActiveTextureUnit(GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 	backend.bindTexture2D(state.colorTex);
+#if BMSX_GLES2_SOFTWARE_GX
+	const auto rows = OpenGLES2Backend::asTexture(state.colorTex)->sourceRows;
+	glUniform2f(program.uniform_source_rows, rows.x, rows.y);
+#endif
 	// The blur tap magnifies with LINEAR filtering; every other reader of the
 	// presented frame samples it NEAREST.
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);

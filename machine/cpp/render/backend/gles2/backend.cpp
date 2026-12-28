@@ -119,17 +119,27 @@ std::vector<u8> OpenGLES2Backend::readColorTexture(TextureHandle handle, i32 wid
 	GLuint fbo;
 	glGenFramebuffers(1, &fbo);
 	drawState.bindFramebuffer(fbo);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, static_cast<GLES2Texture*>(handle)->id, 0);
+	const auto& texture = *asTexture(handle);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture.id, 0);
 	glPixelStorei(GL_PACK_ALIGNMENT, 4);
-	glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+	glReadPixels(0, 0, width, texture.height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 	drawState.bindFramebuffer(static_cast<GLuint>(previous));
 	glDeleteFramebuffers(1, &fbo);
 	const size_t stride = static_cast<size_t>(width) * 4u;
-	for (i32 y = 0; y < height / 2; ++y) {
+	for (i32 y = 0; y < texture.height / 2; ++y) {
 		auto top = pixels.begin() + y * stride;
-		auto bottom = pixels.begin() + (height - y - 1) * stride;
+		auto bottom = pixels.begin() + (texture.height - y - 1) * stride;
 		std::swap_ranges(top, top + stride, bottom);
 	}
+#if BMSX_GLES2_SOFTWARE_GX
+	// Only a requested capture needs a full-height CPU image of a field.
+	if (texture.height != height) {
+		for (i32 y = height - 1; y > 0; --y) {
+			const i32 row = (y - texture.field) / 2;
+			std::memcpy(pixels.data() + y * stride, pixels.data() + row * stride, stride);
+		}
+	}
+#endif
 	return pixels;
 }
 
@@ -191,12 +201,15 @@ static const u8* prepareGLES2TextureStorageData(const u8* data, i32 width, i32 h
 */
 
 void OpenGLES2Backend::registerBuiltinPasses(RenderPassLibrary& registry) {
+#if !BMSX_GLES2_SOFTWARE_GX
 	registerFrameResolvePass(registry);
-
+#endif
 	registerGxGpuPass(registry);
 	DeviceQuantizePipeline::GLES2::registerPass(registry, m_pipelines->deviceQuantize);
 
+#if !BMSX_GLES2_SOFTWARE_GX
 	CRTPipeline::registerPresentationHistoryGLES2Passes(registry, m_pipelines->present);
+#endif
 	CRTPipeline::registerPresentGLES2Pass(registry, m_pipelines->present);
 	CRTPipeline::registerCRTGLES2Pass(registry, m_pipelines->crt);
 	CRTPipeline::prepareCRTGLES2(*this, m_pipelines->crt, *registry.presenter());

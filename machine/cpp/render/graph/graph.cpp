@@ -454,6 +454,8 @@ void RenderGraphRuntime::invalidate() {
 
 RenderGraphRuntime::WriteTargets RenderGraphRuntime::writeTargetsForPass(i32 passIndex) const {
 	WriteTargets targets;
+	// Texture uploads declare graph dependencies but do not draw to an FBO.
+	if (m_passes[passIndex].isStateOnly) return targets;
 	const auto& writes = m_passWrites[passIndex];
 	for (RenderGraphTexHandle handle : writes) {
 		const auto& res = m_texResources[handle];
@@ -537,6 +539,7 @@ void RenderGraphRuntime::realizeAll() {
 	for (i32 i = 1; i < static_cast<i32>(m_texResources.size()); ++i) {
 		auto& res = m_texResources[i];
 		const TexDesc& desc = res.desc;
+		if (res.writerPasses.empty() && res.readPasses.empty()) continue;
 		if (desc.depth) {
 			res.tex = m_backend->createDepthTexture(desc.width, desc.height);
 			if (kRenderGraphVerboseLog) {
@@ -552,7 +555,10 @@ void RenderGraphRuntime::realizeAll() {
 			initialClearColor = &*desc.initialClearColor;
 		}
 		res.tex = m_backend->createColorTexture(desc.width, desc.height, initialClearColor);
-		res.fboColorOnly = m_backend->createRenderTarget(res.tex, nullptr);
+		if (std::any_of(res.writerPasses.begin(), res.writerPasses.end(),
+				[this](i32 passIndex) { return !m_passes[passIndex].isStateOnly; })) {
+			res.fboColorOnly = m_backend->createRenderTarget(res.tex, nullptr);
+		}
 		if (kRenderGraphVerboseLog) {
 			std::fprintf(stderr,
 						"[BMSX][RG] create color handle=%d size=%dx%d target=%p\n",

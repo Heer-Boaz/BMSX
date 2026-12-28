@@ -24,6 +24,9 @@ struct State {
 	GLint attrib_pos = -1;
 	GLint attrib_uv = -1;
 	GLint uniform_resolution = -1;
+#if BMSX_GLES2_SOFTWARE_GX
+	GLint uniform_source_rows = -1;
+#endif
 	GLint uniform_row_direction = -1;
 	GLint uniform_texture = -1;
 	GLint uniform_quantize_lut = -1;

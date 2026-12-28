@@ -229,7 +229,7 @@ bool shouldUpdatePresentationHistoryB(VideoPresenter* presenter, void* context);
 void setGxGpuGraph(RenderPassDef& desc);
 void setAutoPresentGraph(RenderPassDef& desc);
 void setAutoCRTGraph(RenderPassDef& desc);
-void setDeviceQuantizeGraph(RenderPassDef& desc);
+void setDeviceQuantizeGraph(RenderPassDef& desc, RenderGraphSlot target);
 bool shouldExecuteAutoPresentPass(VideoPresenter* presenter, void*);
 bool shouldExecuteAutoCRTPass(VideoPresenter* presenter, void*);
 bool shouldExecuteDeviceQuantizePass(VideoPresenter* presenter, void*);
