@@ -121,6 +121,18 @@ static uint64_t parse_positive_u64_arg(const char* text, const char* option_name
 	return (uint64_t)value;
 }
 
+/* Tell the core which ports gained or lost their gamepad. */
+static void report_controller_ports(const BmsxLibretroApi* core, unsigned* reported_ports) {
+	const unsigned connected_ports = input_devices_connected_ports();
+	if (connected_ports == *reported_ports) return;
+	for (unsigned port = 0; port < BMSX_LIBRETRO_JOYPAD_PORTS; ++port) {
+		const unsigned mask = 1u << port;
+		if ((connected_ports ^ *reported_ports) & mask)
+			core->retro_set_controller_port_device(port, connected_ports & mask ? RETRO_DEVICE_JOYPAD : RETRO_DEVICE_NONE);
+	}
+	*reported_ports = connected_ports;
+}
+
 int main(int argc, char** argv) {
 	install_crash_handlers();
 	const char* core_path = "./libretro_bmsx.so";
@@ -410,8 +422,9 @@ int main(int argc, char** argv) {
 	fprintf(stderr, "[libretro-host] need_fullpath=%s\n",
 			session.system_info.need_fullpath ? "true" : "false");
 
-	for (unsigned port = 0; port < BMSX_LIBRETRO_JOYPAD_PORTS; ++port)
-		core->retro_set_controller_port_device(port, RETRO_DEVICE_JOYPAD);
+	/* A core starts with a gamepad on every port. */
+	unsigned reported_ports = (1u << BMSX_LIBRETRO_JOYPAD_PORTS) - 1u;
+	report_controller_ports(core, &reported_ports);
 	core_session_load_content(&session, no_game, game_path);
 
 	struct retro_system_av_info av = {0};
@@ -484,6 +497,7 @@ int main(int argc, char** argv) {
 			session.frame_time.callback(frame_time_usec);
 		}
 		input_timeline_dispatch_before_run();
+		report_controller_ports(core, &reported_ports);
 		if (use_control) host_control_poll();
 		video_presenter_begin_frame(drop_video);
 		BmsxExecutionProfile execution_before;

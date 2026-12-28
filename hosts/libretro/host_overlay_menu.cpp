@@ -14,40 +14,14 @@
 #include <span>
 
 namespace bmsx {
-enum class HostMenuOptionId : i32 {
-	DisplayPage,
-	CrtPage,
-	Back,
-	KeyboardPlayer,
-	ShowUsageGizmo,
-	CrtPost,
-	CrtNoise,
-	CrtColorBleed,
-	CrtScanlines,
-	CrtBlur,
-	CrtGlow,
-	CrtFringing,
-	CrtAperture,
-	DeviceQuantize,
-	HostShowFps,
-	OnScreenKeyboard,
-	Rewind,
-	RebootCart,
-	ExitGame,
-};
-
-struct HostMenuOptionDef {
-	HostMenuOptionId id;
-	const char* label;
-	const char* const* values;
-	i32 valueCount;
-};
 
 namespace {
 
 constexpr const char* kToggleValues[] = {"OFF", "ON"};
 constexpr const char* kDeviceQuantizeValues[] = {"OFF", "RGB565", "MSX10 3:4:3"};
-constexpr const char* kPlayerValues[] = {"PLAYER 1", "PLAYER 2", "PLAYER 3", "PLAYER 4"};
+constexpr std::array<const char*, INPUT_CONTROLLER_PAD_COUNT> kPlayerLabels{"PLAYER 1", "PLAYER 2", "PLAYER 3", "PLAYER 4"};
+constexpr std::array<const char*, PLAYER_DEVICE_COUNT> kPlayerDeviceLabels{
+	"   KEYBOARD  <>", "   GAMEPAD 1  <>", "   GAMEPAD 2  <>", "   GAMEPAD 3  <>", "   GAMEPAD 4  <>"};
 constexpr const char* kFpsPrefix = "HOST: ";
 constexpr i32 kUsageLabelWidth = 28;
 constexpr i32 kUsageBarWidth = 54;
@@ -90,7 +64,7 @@ constexpr u32 kUsageDangerColor = 0xffff5134u;
 
 constexpr HostMenuOptionDef kRootOptions[] = {
 	{HostMenuOptionId::DisplayPage, "DISPLAY OPTIONS  >", nullptr, 0},
-	{HostMenuOptionId::KeyboardPlayer, "KEYBOARD", kPlayerValues, 4},
+	{HostMenuOptionId::ControlsPage, "CONTROLS  >", nullptr, 0},
 	{HostMenuOptionId::OnScreenKeyboard, "ON-SCREEN KEYBOARD", nullptr, 0},
 	{HostMenuOptionId::Rewind, "REWIND", nullptr, 0},
 	{HostMenuOptionId::RebootCart, "REBOOT CART", nullptr, 0},
@@ -120,11 +94,12 @@ struct HostMenuPageDef {
 	std::span<const HostMenuOptionDef> options;
 };
 
-// Indexed by HostOverlayMenu::MenuPage.
-constexpr std::array<HostMenuPageDef, 3> kMenuPages{{
+// Indexed by HostOverlayMenu::MenuPage. The rows of the controls page follow the devices.
+constexpr std::array<HostMenuPageDef, 4> kMenuPages{{
 	{"CORE OPTIONS", kRootOptions},
 	{"DISPLAY OPTIONS", kDisplayOptions},
 	{"CRT OPTIONS", kCrtOptions},
+	{"CONTROLS", {}},
 }};
 
 i32 boolIndex(bool value) {
@@ -135,9 +110,8 @@ bool boolFromIndex(i32 index) {
 	return index != 0;
 }
 
-i32 optionIndex(bool showFps, VideoPresenter& presenter, const LibretroInput& input, HostMenuOptionId option) {
+i32 optionIndex(bool showFps, VideoPresenter& presenter, HostMenuOptionId option) {
 	switch (option) {
-		case HostMenuOptionId::KeyboardPlayer: return input.keyboardPlayer();
 		case HostMenuOptionId::ShowUsageGizmo: return boolIndex(presenter.showResourceUsageGizmo);
 		case HostMenuOptionId::CrtPost: return boolIndex(presenter.crt_postprocessing_enabled);
 		case HostMenuOptionId::CrtNoise: return boolIndex(presenter.applyNoise);
@@ -151,6 +125,9 @@ i32 optionIndex(bool showFps, VideoPresenter& presenter, const LibretroInput& in
 		case HostMenuOptionId::HostShowFps: return boolIndex(showFps);
 		case HostMenuOptionId::DisplayPage:
 		case HostMenuOptionId::CrtPage:
+		case HostMenuOptionId::ControlsPage:
+		case HostMenuOptionId::Player:
+		case HostMenuOptionId::PlayerDevice:
 		case HostMenuOptionId::Back:
 		case HostMenuOptionId::Rewind:
 		case HostMenuOptionId::OnScreenKeyboard: return 0;
@@ -160,9 +137,8 @@ i32 optionIndex(bool showFps, VideoPresenter& presenter, const LibretroInput& in
 	return 0;
 }
 
-void setOptionIndex(bool& showFps, VideoPresenter& presenter, LibretroInput& input, HostMenuOptionId option, i32 value) {
+void setOptionIndex(bool& showFps, VideoPresenter& presenter, HostMenuOptionId option, i32 value) {
 	switch (option) {
-		case HostMenuOptionId::KeyboardPlayer: input.setKeyboardPlayer(static_cast<u8>(value)); break;
 		case HostMenuOptionId::ShowUsageGizmo: presenter.showResourceUsageGizmo = boolFromIndex(value); break;
 		case HostMenuOptionId::CrtPost: presenter.crt_postprocessing_enabled = boolFromIndex(value); break;
 		case HostMenuOptionId::CrtNoise: presenter.applyNoise = boolFromIndex(value); break;
@@ -176,6 +152,9 @@ void setOptionIndex(bool& showFps, VideoPresenter& presenter, LibretroInput& inp
 		case HostMenuOptionId::HostShowFps: showFps = boolFromIndex(value); break;
 		case HostMenuOptionId::DisplayPage:
 		case HostMenuOptionId::CrtPage:
+		case HostMenuOptionId::ControlsPage:
+		case HostMenuOptionId::Player:
+		case HostMenuOptionId::PlayerDevice:
 		case HostMenuOptionId::Back:
 		case HostMenuOptionId::Rewind:
 		case HostMenuOptionId::OnScreenKeyboard: break;
@@ -245,7 +224,7 @@ void formatUsagePercentCode(char* target, size_t targetSize, i32 code) {
 
 HostOverlayMenu::HostOverlayMenu(LibretroInput& input, HostKeyboardInteraction& keyboard) : m_input(input), uiInput(input), m_keyboard(keyboard) {
 	static_assert(kMenuPages.size() == MenuPageCount);
-	static_assert(std::max({std::size(kRootOptions), std::size(kDisplayOptions), std::size(kCrtOptions)}) == OptionCapacity);
+	static_assert(std::max({std::size(kRootOptions), std::size(kDisplayOptions), std::size(kCrtOptions)}) <= OptionCapacity);
 	configureRect(m_panelRect, kPanelColor);
 	configureRect(m_highlightRect, kHighlightColor);
 	configureRect(m_usagePanelRect, kUsagePanelColor);
@@ -343,6 +322,10 @@ HostMenuInput HostOverlayMenu::tickInput(Runtime& runtime, VideoPresenter& prese
 HostMenuInput HostOverlayMenu::handleInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind) {
 	if (m_page == Page::Closed) return HostMenuInput::Inactive;
 	if (m_page == Page::Rewind) return tickTimelineInput(runtime, rewind);
+	if (m_menuPage == MenuPage::Controls && m_playerDeviceRevision != m_input.playerDeviceRevision()) {
+		const HostMenuOptionDef& option = m_controlsOptions[static_cast<size_t>(m_selected[static_cast<size_t>(m_menuPage)])];
+		rebuildControls(option.id, option.device);
+	}
 	const bool pointerActivated = tickPointerInput();
 	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::B)) {
 		if (m_menuPage != MenuPage::Root) {
@@ -353,10 +336,8 @@ HostMenuInput HostOverlayMenu::handleInput(Runtime& runtime, VideoPresenter& pre
 		return HostMenuInput::Inactive;
 	}
 	if (pointerActivated) return activateSelected(presenter, rewind);
-	const i32 optionCount = static_cast<i32>(kMenuPages[static_cast<size_t>(m_menuPage)].options.size());
-	i32& selected = m_selected[static_cast<size_t>(m_menuPage)];
-	if (uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::Up)) selected = selected == 0 ? optionCount - 1 : selected - 1;
-	if (uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::Down)) selected = (selected + 1) % optionCount;
+	if (uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::Up)) moveSelection(-1);
+	if (uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::Down)) moveSelection(1);
 	// A change is one press: a held direction must not run through the values.
 	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::Left)) changeSelected(presenter, rewind, -1);
 	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::Right)) changeSelected(presenter, rewind, 1);
@@ -438,7 +419,8 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 	clearRenderCommands(presenter);
 	const Host2DKind rectKind = Host2DKind::Rect;
 	const Host2DKind itemsKind = Host2DKind::Glyphs;
-	const HostMenuPageDef& page = kMenuPages[static_cast<size_t>(m_menuPage)];
+	const char* const title = kMenuPages[static_cast<size_t>(m_menuPage)].title;
+	const auto options = pageOptions();
 	const i32 selected = m_selected[static_cast<size_t>(m_menuPage)];
 	const bool textWasDirty = m_dirtyText;
 	if (textWasDirty) {
@@ -449,7 +431,7 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 	if (textWasDirty || fontChanged) {
 		m_layoutFont = font;
 		m_optionTextWidth = 0;
-		for (size_t index = 0; index < page.options.size(); ++index) {
+		for (size_t index = 0; index < options.size(); ++index) {
 			m_optionTextWidth = std::max(m_optionTextWidth, font->measure(m_lineText[index]));
 		}
 	}
@@ -459,15 +441,15 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 	const i32 titleGap = 4;
 	const i32 topBezel = 2;
 	const auto& bounds = presenter.visibleViewportBounds;
-	const i32 visibleRows = std::min(static_cast<i32>(page.options.size()),
+	const i32 visibleRows = std::min(static_cast<i32>(options.size()),
 		static_cast<i32>((bounds.bottom - bounds.top - titleHeight - titleGap - padding * 2 - topBezel) / lineHeight));
-	i32 firstRow = std::min(m_optionFirstRow, static_cast<i32>(page.options.size()) - visibleRows);
+	i32 firstRow = std::min(m_optionFirstRow, static_cast<i32>(options.size()) - visibleRows);
 	if (selected < firstRow) firstRow = selected;
 	else if (selected >= firstRow + visibleRows) firstRow = selected - visibleRows + 1;
 	if (textWasDirty || fontChanged || firstRow != m_optionFirstRow || visibleRows != m_optionVisibleRows) {
-		m_titleGlyphs.items[0] = visibleRows == static_cast<i32>(page.options.size()) ? std::string(page.title)
-			: std::string(page.title) + " [" + std::to_string(firstRow + 1) + "-" + std::to_string(firstRow + visibleRows)
-				+ "/" + std::to_string(page.options.size()) + "]";
+		m_titleGlyphs.items[0] = visibleRows == static_cast<i32>(options.size()) ? std::string(title)
+			: std::string(title) + " [" + std::to_string(firstRow + 1) + "-" + std::to_string(firstRow + visibleRows)
+				+ "/" + std::to_string(options.size()) + "]";
 		m_titleGlyphs.item_end = static_cast<i32>(m_titleGlyphs.items[0].size());
 		m_titleTextWidth = font->measure(m_titleGlyphs.items[0]);
 	}
@@ -670,8 +652,45 @@ void HostOverlayMenu::transitionTo(Page next, HostRewind& rewind, Outcome outcom
 }
 
 void HostOverlayMenu::openPage(MenuPage page, HostRewind& rewind) {
-	m_selected[static_cast<size_t>(page)] = 0;
+	if (page == MenuPage::Controls) rebuildControls(HostMenuOptionId::PlayerDevice, PLAYER_DEVICE_KEYBOARD);
+	else m_selected[static_cast<size_t>(page)] = 0;
 	showPage(page, rewind);
+}
+
+std::span<const HostMenuOptionDef> HostOverlayMenu::pageOptions() const {
+	if (m_menuPage == MenuPage::Controls) return {m_controlsOptions.data(), m_controlsOptionCount};
+	return kMenuPages[static_cast<size_t>(m_menuPage)].options;
+}
+
+// The selection stays on the same row when devices come, go or move. The keyboard, which is
+// always there, takes over from a gamepad that left.
+void HostOverlayMenu::rebuildControls(HostMenuOptionId selectedId, u8 selectedDevice) {
+	m_playerDeviceRevision = m_input.playerDeviceRevision();
+	i32& selected = m_selected[static_cast<size_t>(MenuPage::Controls)];
+	if (selectedId == HostMenuOptionId::PlayerDevice && !m_input.playerDeviceConnected(selectedDevice)) selectedDevice = PLAYER_DEVICE_KEYBOARD;
+	m_controlsOptionCount = 0;
+	const auto add = [&](const HostMenuOptionDef& option) {
+		if (option.id == selectedId && option.device == selectedDevice) selected = static_cast<i32>(m_controlsOptionCount);
+		m_controlsOptions[m_controlsOptionCount++] = option;
+	};
+	for (u8 player = 0; player < INPUT_CONTROLLER_PAD_COUNT; ++player) {
+		add({HostMenuOptionId::Player, kPlayerLabels[player], nullptr, 0});
+		for (u8 device = 0; device < PLAYER_DEVICE_COUNT; ++device) {
+			if (m_input.playerDeviceConnected(device) && m_input.playerOfDevice(device) == player)
+				add({HostMenuOptionId::PlayerDevice, kPlayerDeviceLabels[device], nullptr, 0, device});
+		}
+	}
+	add({HostMenuOptionId::Back, "BACK", nullptr, 0});
+	m_dirtyText = true;
+}
+
+// A player's row is a heading.
+void HostOverlayMenu::moveSelection(i32 direction) {
+	const auto options = pageOptions();
+	const i32 count = static_cast<i32>(options.size());
+	i32& selected = m_selected[static_cast<size_t>(m_menuPage)];
+	do selected = (selected + count + direction) % count;
+	while (options[static_cast<size_t>(selected)].id == HostMenuOptionId::Player);
 }
 
 // Changing page re-enters the menu, so a held button acts there only after its release.
@@ -681,7 +700,7 @@ void HostOverlayMenu::showPage(MenuPage page, HostRewind& rewind) {
 }
 
 void HostOverlayMenu::changeSelected(VideoPresenter& presenter, HostRewind& rewind, i32 direction) {
-	const HostMenuOptionDef& option = kMenuPages[static_cast<size_t>(m_menuPage)].options[static_cast<size_t>(m_selected[static_cast<size_t>(m_menuPage)])];
+	const HostMenuOptionDef& option = pageOptions()[static_cast<size_t>(m_selected[static_cast<size_t>(m_menuPage)])];
 	switch (option.id) {
 		case HostMenuOptionId::DisplayPage:
 			if (direction > 0) openPage(MenuPage::Display, rewind);
@@ -689,17 +708,26 @@ void HostOverlayMenu::changeSelected(VideoPresenter& presenter, HostRewind& rewi
 		case HostMenuOptionId::CrtPage:
 			if (direction > 0) openPage(MenuPage::Crt, rewind);
 			return;
+		case HostMenuOptionId::ControlsPage:
+			if (direction > 0) openPage(MenuPage::Controls, rewind);
+			return;
+		case HostMenuOptionId::PlayerDevice: {
+			const u8 device = option.device;
+			m_input.movePlayerDevice(device, static_cast<u8>((m_input.playerOfDevice(device) + INPUT_CONTROLLER_PAD_COUNT + direction) % INPUT_CONTROLLER_PAD_COUNT));
+			rebuildControls(HostMenuOptionId::PlayerDevice, device);
+			return;
+		}
 		default:
 			break;
 	}
 	if (option.valueCount == 0) return;
-	const i32 current = optionIndex(m_showFps, presenter, m_input, option.id);
-	setOptionIndex(m_showFps, presenter, m_input, option.id, (current + option.valueCount + direction) % option.valueCount);
+	const i32 current = optionIndex(m_showFps, presenter, option.id);
+	setOptionIndex(m_showFps, presenter, option.id, (current + option.valueCount + direction) % option.valueCount);
 	m_dirtyText = true;
 }
 
 HostMenuInput HostOverlayMenu::activateSelected(VideoPresenter& presenter, HostRewind& rewind) {
-	switch (kMenuPages[static_cast<size_t>(m_menuPage)].options[static_cast<size_t>(m_selected[static_cast<size_t>(m_menuPage)])].id) {
+	switch (pageOptions()[static_cast<size_t>(m_selected[static_cast<size_t>(m_menuPage)])].id) {
 		case HostMenuOptionId::Back:
 			showPage(parentPage(m_menuPage), rewind);
 			return HostMenuInput::Active;
@@ -738,18 +766,19 @@ i32 HostOverlayMenu::selectPointerTargetAt(i32 x, i32 y) {
 	const i32 index = m_optionFirstRow + static_cast<i32>(
 		(static_cast<f32>(y) - m_optionHitRect.top)
 		/ static_cast<f32>(m_optionLineHeight));
+	if (pageOptions()[static_cast<size_t>(index)].id == HostMenuOptionId::Player) return -1;
 	m_selected[static_cast<size_t>(m_menuPage)] = index;
 	return index;
 }
 
 void HostOverlayMenu::rebuildText(VideoPresenter& presenter) {
-	const auto options = kMenuPages[static_cast<size_t>(m_menuPage)].options;
+	const auto options = pageOptions();
 	for (i32 index = 0; index < static_cast<i32>(options.size()); index += 1) {
 		const HostMenuOptionDef& option = options[static_cast<size_t>(index)];
 		if (option.valueCount == 0) {
 			m_lineText[static_cast<size_t>(index)] = option.label;
 		} else {
-			m_lineText[static_cast<size_t>(index)] = std::string(option.label) + "  " + option.values[optionIndex(m_showFps, presenter, m_input, option.id)];
+			m_lineText[static_cast<size_t>(index)] = std::string(option.label) + "  " + option.values[optionIndex(m_showFps, presenter, option.id)];
 		}
 		GlyphRenderSubmission& items = m_optionGlyphs[static_cast<size_t>(index)];
 		items.items[0] = m_lineText[static_cast<size_t>(index)];

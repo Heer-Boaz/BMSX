@@ -161,14 +161,40 @@ bool keyUsagePressed(
 	return (words[word] & (1u << (static_cast<u32>(usage) & 31u))) != 0u;
 }
 
+void mergeTrigger(InputControllerPadSnapshot& pad, const InputControllerPadSnapshot& gamepad, InputControllerGamepadAxis axis) {
+	const size_t index = static_cast<size_t>(axis);
+	pad.axesQ16[index] = std::max(pad.axesQ16[index], gamepad.axesQ16[index]);
+}
+
+void mergeStick(InputControllerPadSnapshot& pad, const InputControllerPadSnapshot& gamepad, InputControllerGamepadAxis xAxis) {
+	const size_t index = static_cast<size_t>(xAxis);
+	const auto deflection = [index](const InputControllerPadSnapshot& source) {
+		const i64 x = toSignedWord(source.axesQ16[index]);
+		const i64 y = toSignedWord(source.axesQ16[index + 1u]);
+		return x * x + y * y;
+	};
+	if (deflection(gamepad) > deflection(pad)) {
+		pad.axesQ16[index] = gamepad.axesQ16[index];
+		pad.axesQ16[index + 1u] = gamepad.axesQ16[index + 1u];
+	}
+}
+
+// All gamepads of a player work one pad together: a button is down while any of them
+// holds it, and the stick or trigger that is pushed furthest counts.
+void mergeGamepad(InputControllerPadSnapshot& pad, const InputControllerPadSnapshot& gamepad) {
+	pad.buttons |= gamepad.buttons;
+	mergeStick(pad, gamepad, InputControllerGamepadAxis::LeftX);
+	mergeStick(pad, gamepad, InputControllerGamepadAxis::RightX);
+	mergeTrigger(pad, gamepad, InputControllerGamepadAxis::LeftTrigger);
+	mergeTrigger(pad, gamepad, InputControllerGamepadAxis::RightTrigger);
+}
+
 } // namespace
 
 LibretroInput::LibretroInput(
 		bmsx_supervisor_request_line_t supervisorRequestLine)
 	: m_supervisor_request_line(supervisorRequestLine),
-		m_gamepad_host_shortcut_targets(HOST_GAMEPAD_SHORTCUT_TARGETS) {
-	m_controller_devices.fill(RETRO_DEVICE_JOYPAD);
-}
+		m_gamepad_host_shortcut_targets(HOST_GAMEPAD_SHORTCUT_TARGETS) {}
 
 void LibretroInput::poll(
 		i32 viewportWidth,
@@ -230,7 +256,7 @@ void LibretroInput::poll(
 		std::array<u32, INPUT_CONTROLLER_PAD_AXIS_COUNT>& physicalAxes =
 			m_physical_gamepad_axes_q16[player];
 		u32 buttons = 0u;
-		if (m_controller_devices[player] == RETRO_DEVICE_JOYPAD) {
+		if ((m_connected_gamepad_mask & (1u << player)) != 0u) {
 			for (u8 button = 0u; button < kLibretroButtonCount; button += 1u) {
 				if (m_input_state_callback(
 					player,
@@ -530,11 +556,17 @@ void LibretroInput::sampleInputControllerSnapshot(
 	snapshot.pointerXQ16 = m_pointer_x_q16;
 	snapshot.pointerYQ16 = m_pointer_y_q16;
 	snapshot.pointerWheelQ16 = m_pointer_wheel_q16;
-	snapshot.rumbleSupportMask = m_rumble_support_mask;
-	snapshot.pads = m_gamepads;
+	snapshot.rumbleSupportMask = 0u;
+	snapshot.pads.fill({});
+	for (u8 port = 0u; port < INPUT_CONTROLLER_PAD_COUNT; port += 1u) {
+		const u8 player = m_device_players[PLAYER_DEVICE_FIRST_GAMEPAD + port];
+		mergeGamepad(snapshot.pads[player], m_gamepads[port]);
+		if ((m_rumble_support_mask & (1u << port)) != 0u) snapshot.rumbleSupportMask |= 1u << player;
+	}
 	// The supervisor's terminal always types on the keyboard.
-	if (context != InputControllerSampleContext::Supervisor && m_keyboard_player != 0u) {
-		writeKeyboardPadPlay(snapshot, snapshot.pads[m_keyboard_player]);
+	const u8 keyboardPlayer = m_device_players[PLAYER_DEVICE_KEYBOARD];
+	if (context != InputControllerSampleContext::Supervisor && keyboardPlayer != 0u) {
+		writeKeyboardPadPlay(snapshot, snapshot.pads[keyboardPlayer]);
 	}
 }
 
@@ -569,36 +601,43 @@ void LibretroInput::installRumbleInterface(
 	if (!m_rumble_interface.set_rumble_state) {
 		return;
 	}
-	for (unsigned port = 0u; port < m_controller_devices.size(); port += 1u) {
-		if (m_controller_devices[port] == RETRO_DEVICE_JOYPAD) {
-			m_rumble_support_mask |= 1u << port;
-		}
-	}
+	m_rumble_support_mask = m_connected_gamepad_mask;
 }
 
 void LibretroInput::setControllerDevice(unsigned port, unsigned device) {
-	if (port >= m_controller_devices.size()) {
+	if (port >= INPUT_CONTROLLER_PAD_COUNT) {
 		return;
 	}
-	if (m_controller_devices[port] != device) {
+	const u32 portMask = 1u << port;
+	const bool connected = device != RETRO_DEVICE_NONE;
+	if (((m_connected_gamepad_mask & portMask) != 0u) != connected) {
+		m_connected_gamepad_mask ^= portMask;
 		bmsx_host_shortcuts_retarget(
 			&m_gamepad_shortcuts[port],
 			m_physical_gamepad_buttons[port],
 			kHostShortcutModifier,
 			m_gamepad_host_shortcut_targets);
+		m_player_device_revision += 1u;
 	}
-	const u32 portMask = 1u << port;
-	if ((m_active_rumble_mask & portMask) != 0u) {
-		setRumbleStrength(port, 0u);
-		m_active_rumble_mask &= ~portMask;
-	}
-	m_controller_devices[port] = device;
-	if (m_rumble_interface.set_rumble_state
-		&& device == RETRO_DEVICE_JOYPAD) {
+	stopRumble(port);
+	if (m_rumble_interface.set_rumble_state && connected) {
 		m_rumble_support_mask |= portMask;
 	} else {
 		m_rumble_support_mask &= ~portMask;
 	}
+}
+
+void LibretroInput::movePlayerDevice(u8 device, u8 player) {
+	if (device != PLAYER_DEVICE_KEYBOARD) stopRumble(device - PLAYER_DEVICE_FIRST_GAMEPAD);
+	m_device_players[device] = player;
+	m_player_device_revision += 1u;
+}
+
+void LibretroInput::stopRumble(unsigned port) {
+	const u32 portMask = 1u << port;
+	if ((m_active_rumble_mask & portMask) == 0u) return;
+	setRumbleStrength(port, 0u);
+	m_active_rumble_mask &= ~portMask;
 }
 
 bool LibretroInput::setRumbleStrength(unsigned port, u16 strength) {
@@ -624,26 +663,25 @@ void LibretroInput::applyInputControllerVibrationEffect(
 		i32 padIndex,
 		f64 durationMs,
 		f64 intensity) {
-	const unsigned port = static_cast<unsigned>(padIndex);
-	const u32 portMask = 1u << port;
-	if ((m_rumble_support_mask & portMask) == 0u) {
-		return;
-	}
 	const f64 boundedIntensity = std::clamp(intensity, 0.0, 1.0);
 	const u16 strength = durationMs > 0.0
 		? static_cast<u16>(boundedIntensity * 65535.0)
 		: 0u;
-	if (!setRumbleStrength(port, strength)) {
-		m_rumble_support_mask &= ~portMask;
-		m_active_rumble_mask &= ~portMask;
-		return;
+	for (unsigned port = 0u; port < INPUT_CONTROLLER_PAD_COUNT; port += 1u) {
+		const u32 portMask = 1u << port;
+		if (m_device_players[PLAYER_DEVICE_FIRST_GAMEPAD + port] != padIndex || (m_rumble_support_mask & portMask) == 0u) {
+			continue;
+		}
+		if (!setRumbleStrength(port, strength)) {
+			m_rumble_support_mask &= ~portMask;
+			m_active_rumble_mask &= ~portMask;
+		} else if (strength == 0u) {
+			m_active_rumble_mask &= ~portMask;
+		} else {
+			m_rumble_deadlines_ms[port] = m_current_time_ms + durationMs;
+			m_active_rumble_mask |= portMask;
+		}
 	}
-	if (strength == 0u) {
-		m_active_rumble_mask &= ~portMask;
-		return;
-	}
-	m_rumble_deadlines_ms[port] = m_current_time_ms + durationMs;
-	m_active_rumble_mask |= portMask;
 }
 
 void LibretroInput::postKeyboardEvent(unsigned keycode, bool down) {

@@ -9,6 +9,7 @@
 #include "render/shared/submissions.h"
 #include <array>
 #include <cstddef>
+#include <span>
 #include <string>
 
 namespace bmsx {
@@ -33,6 +34,38 @@ enum class HostMenuExecution : u8 {
 	Rewind,
 };
 
+enum class HostMenuOptionId : i32 {
+	DisplayPage,
+	CrtPage,
+	ControlsPage,
+	Back,
+	Player,
+	PlayerDevice,
+	ShowUsageGizmo,
+	CrtPost,
+	CrtNoise,
+	CrtColorBleed,
+	CrtScanlines,
+	CrtBlur,
+	CrtGlow,
+	CrtFringing,
+	CrtAperture,
+	DeviceQuantize,
+	HostShowFps,
+	OnScreenKeyboard,
+	Rewind,
+	RebootCart,
+	ExitGame,
+};
+
+struct HostMenuOptionDef {
+	HostMenuOptionId id;
+	const char* label;
+	const char* const* values;
+	i32 valueCount;
+	u8 device = 0u;
+};
+
 // Captured by the machine owner; live overlays never inspect the running Runtime.
 struct HostResourceUsage {
 	std::array<f64, 3> used;
@@ -51,6 +84,7 @@ class HostOverlayMenu {
 		Root,
 		Display,
 		Crt,
+		Controls,
 	};
 public:
 	enum class Outcome { Cancel, Accept, Discard, Retain };
@@ -67,8 +101,9 @@ public:
 	HostMenuExecution executionMode() const;
 
 private:
-	static constexpr size_t MenuPageCount = 3;
-	static constexpr size_t OptionCapacity = 9;
+	static constexpr size_t MenuPageCount = 4;
+	// The controls page with every device: the players, the keyboard, their gamepads and BACK.
+	static constexpr size_t OptionCapacity = INPUT_CONTROLLER_PAD_COUNT * 2 + 2;
 	static constexpr i32 UsageBarCount = 3;
 	static constexpr size_t CommandCapacity = 128;
 
@@ -78,6 +113,9 @@ private:
 	void transitionTo(Page next, HostRewind& rewind, Outcome outcome = Outcome::Cancel);
 	HostMenuInput tickTimelineInput(Runtime& runtime, HostRewind& rewind);
 	HostMenuInput handleInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind);
+	std::span<const HostMenuOptionDef> pageOptions() const;
+	void rebuildControls(HostMenuOptionId selectedId, u8 selectedDevice);
+	void moveSelection(i32 direction);
 	void changeSelected(VideoPresenter& presenter, HostRewind& rewind, i32 direction);
 	static MenuPage parentPage(MenuPage page) { return page == MenuPage::Crt ? MenuPage::Display : MenuPage::Root; }
 	void openPage(MenuPage page, HostRewind& rewind);
@@ -97,6 +135,9 @@ private:
 	bool m_showFps = false;
 	MenuPage m_menuPage = MenuPage::Root;
 	std::array<i32, MenuPageCount> m_selected{};
+	std::array<HostMenuOptionDef, OptionCapacity> m_controlsOptions{};
+	size_t m_controlsOptionCount = 0;
+	u32 m_playerDeviceRevision = 0;
 	bool m_dirtyText = true;
 	std::array<std::string, OptionCapacity> m_lineText;
 	RectRenderSubmission m_panelRect;

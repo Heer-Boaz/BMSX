@@ -30,26 +30,22 @@ enum {
 };
 
 static const uint64_t kExitComboHoldMilliseconds = 2000;
+static const uint16_t kPadDirections = (1u << RETRO_DEVICE_ID_JOYPAD_UP) | (1u << RETRO_DEVICE_ID_JOYPAD_DOWN)
+	| (1u << RETRO_DEVICE_ID_JOYPAD_LEFT) | (1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
+
+// An axis that the device does not have keeps an empty range.
+typedef struct EvdevAxis {
+	int32_t value;
+	int32_t minimum;
+	int32_t maximum;
+} EvdevAxis;
 
 typedef struct InputDevice {
 	const char* path;
 	int fd;
-	int32_t hat_x;
-	int32_t hat_y;
-	int32_t hat_x_min;
-	int32_t hat_x_max;
-	int32_t hat_y_min;
-	int32_t hat_y_max;
-	int32_t abs_x;
-	int32_t abs_y;
-	int32_t abs_x_min;
-	int32_t abs_x_max;
-	int32_t abs_y_min;
-	int32_t abs_y_max;
-	bool hat_x_valid;
-	bool hat_y_valid;
-	bool has_hat;
-	bool has_abs_xy;
+	EvdevAxis hat[2];
+	EvdevAxis sticks[2][2];
+	bool has_dpad;
 	bool clovercon_buttons;
 	bool needs_pad_port;
 	unsigned pad_port;
@@ -81,7 +77,9 @@ typedef struct InputDevices {
 	size_t device_count;
 	int evdev_watch_fd;
 	bool evdev_watch_active;
+	unsigned connected_ports;
 	uint16_t pad_states[BMSX_LIBRETRO_JOYPAD_PORTS];
+	int16_t sticks[BMSX_LIBRETRO_JOYPAD_PORTS][2][2];
 	int32_t mouse_absolute_x;
 	int32_t mouse_absolute_y;
 	int32_t mouse_delta_x;
@@ -235,20 +233,11 @@ static uint16_t map_evdev_key_to_pad(uint16_t code, bool clovercon_buttons) {
 	}
 }
 
-static bool read_absolute_axis(
-		InputDevice* device,
-		unsigned code,
-		int32_t* value,
-		int32_t* minimum,
-		int32_t* maximum) {
-	struct input_absinfo axis;
-	if (ioctl(device->fd, EVIOCGABS(code), &axis) != 0) {
-		return false;
-	}
-	*value = axis.value;
-	*minimum = axis.minimum;
-	*maximum = axis.maximum;
-	return true;
+// The kernel also answers for an axis that the device does not have, with zeros.
+static EvdevAxis read_evdev_axis(int fd, unsigned code) {
+	struct input_absinfo axis = {0};
+	ioctl(fd, EVIOCGABS(code), &axis);
+	return (EvdevAxis){axis.value, axis.minimum, axis.maximum};
 }
 
 static void open_evdev_device(const char* path) {
@@ -264,17 +253,7 @@ static void open_evdev_device(const char* path) {
 		fprintf(stderr, "[libretro-host] Failed to open %s: %s\n", path, strerror(errno));
 		return;
 	}
-	InputDevice device = {
-		.fd = fd,
-		.hat_x_min = INT32_MAX,
-		.hat_x_max = INT32_MIN,
-		.hat_y_min = INT32_MAX,
-		.hat_y_max = INT32_MIN,
-		.abs_x_min = INT32_MIN,
-		.abs_x_max = INT32_MAX,
-		.abs_y_min = INT32_MIN,
-		.abs_y_max = INT32_MAX,
-	};
+	InputDevice device = {.fd = fd};
 	// Clovercon reports Nintendo A/B labels as BTN_A/B instead of the Linux
 	// south/east positions. Its X/Y codes already match north/west positions.
 	char name[64];
@@ -284,16 +263,13 @@ static void open_evdev_device(const char* path) {
 	// An ABS_X/Y tablet, a keyboard or a composite HID mouse must not
 	// consume a player's port. Numbered Clovercons prefer their socket.
 	uint8_t key_bits[(KEY_MAX + 8) / 8] = {0};
-	bool gamepad = device.clovercon_buttons;
-	if (!gamepad && ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(key_bits)), key_bits) >= 0) {
+	uint16_t pad_buttons = 0;
+	if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(key_bits)), key_bits) >= 0) {
 		for (unsigned code = BTN_MISC; code <= KEY_MAX; ++code) {
-			if ((key_bits[code / 8] & (1u << (code % 8))) && map_evdev_key_to_pad(code, false)) {
-				gamepad = true;
-				break;
-			}
+			if (key_bits[code / 8] & (1u << (code % 8))) pad_buttons |= map_evdev_key_to_pad(code, false);
 		}
 	}
-	device.needs_pad_port = gamepad;
+	device.needs_pad_port = pad_buttons != 0;
 	device.pad_port = BMSX_LIBRETRO_JOYPAD_PORTS;
 	if (device.clovercon_buttons) {
 		const char* number = name + sizeof("Nintendo Clovercon - controller") - 1;
@@ -314,32 +290,13 @@ static void open_evdev_device(const char* path) {
 			"%s",
 			path);
 	device.path = input->paths[slot];
-	device.hat_x_valid = read_absolute_axis(
-			&device,
-			ABS_HAT0X,
-			&device.hat_x,
-			&device.hat_x_min,
-			&device.hat_x_max);
-	device.hat_y_valid = read_absolute_axis(
-			&device,
-			ABS_HAT0Y,
-			&device.hat_y,
-			&device.hat_y_min,
-			&device.hat_y_max);
-	device.has_hat = device.hat_x_valid || device.hat_y_valid;
-	const bool has_absolute_x = read_absolute_axis(
-			&device,
-			ABS_X,
-			&device.abs_x,
-			&device.abs_x_min,
-			&device.abs_x_max);
-	const bool has_absolute_y = read_absolute_axis(
-			&device,
-			ABS_Y,
-			&device.abs_y,
-			&device.abs_y_min,
-			&device.abs_y_max);
-	device.has_abs_xy = has_absolute_x && has_absolute_y;
+	device.hat[0] = read_evdev_axis(fd, ABS_HAT0X);
+	device.hat[1] = read_evdev_axis(fd, ABS_HAT0Y);
+	device.sticks[RETRO_DEVICE_INDEX_ANALOG_LEFT][RETRO_DEVICE_ID_ANALOG_X] = read_evdev_axis(fd, ABS_X);
+	device.sticks[RETRO_DEVICE_INDEX_ANALOG_LEFT][RETRO_DEVICE_ID_ANALOG_Y] = read_evdev_axis(fd, ABS_Y);
+	device.sticks[RETRO_DEVICE_INDEX_ANALOG_RIGHT][RETRO_DEVICE_ID_ANALOG_X] = read_evdev_axis(fd, ABS_RX);
+	device.sticks[RETRO_DEVICE_INDEX_ANALOG_RIGHT][RETRO_DEVICE_ID_ANALOG_Y] = read_evdev_axis(fd, ABS_RY);
+	device.has_dpad = (pad_buttons & kPadDirections) != 0 || device.hat[0].maximum > device.hat[0].minimum;
 	input->devices[slot] = device;
 	if (slot == input->device_count) ++input->device_count;
 	fprintf(stderr, "[libretro-host] input %s opened%s\n", path, device.clovercon_buttons ? " (Clovercon)" : "");
@@ -349,12 +306,7 @@ static void open_evdev_device(const char* path) {
 // assignments, seat new numbered Clovercons first, then fill the free ports.
 static void assign_evdev_ports(void) {
 	InputDevices* input = &g_input_devices;
-	unsigned occupied = 0;
-	for (size_t i = 0; i < input->device_count; ++i) {
-		const InputDevice* d = &input->devices[i];
-		if (d->fd >= 0 && !d->needs_pad_port && d->pad_port < BMSX_LIBRETRO_JOYPAD_PORTS)
-			occupied |= 1u << d->pad_port;
-	}
+	unsigned occupied = input->connected_ports;
 	for (size_t i = 0; i < input->device_count; ++i) {
 		InputDevice* d = &input->devices[i];
 		if (d->needs_pad_port && d->pad_port < BMSX_LIBRETRO_JOYPAD_PORTS && !(occupied & (1u << d->pad_port))) {
@@ -372,6 +324,7 @@ static void assign_evdev_ports(void) {
 			if (port < BMSX_LIBRETRO_JOYPAD_PORTS) occupied |= 1u << port;
 		}
 	}
+	input->connected_ports = occupied;
 }
 
 static void open_evdev_devices(void) {
@@ -421,6 +374,7 @@ static void close_evdev_device(InputDevice* device, size_t index) {
 			KEYBOARD_INPUT_SOURCE_EVDEV_FIRST + (unsigned)index);
 	close(device->fd);
 	device->fd = -1;
+	if (device->pad_port < BMSX_LIBRETRO_JOYPAD_PORTS) g_input_devices.connected_ports &= ~(1u << device->pad_port);
 	device->pad_state = 0;
 	device->published_pad_state = 0;
 }
@@ -454,74 +408,25 @@ static void finalize_pad_state(const uint16_t pads[BMSX_LIBRETRO_JOYPAD_PORTS]) 
 	}
 }
 
-static void apply_evdev_hat(InputDevice* device, uint16_t* pad_state) {
-	if (device->hat_x_valid &&
-			device->hat_x_min <= device->hat_x_max &&
-			device->hat_x_min != device->hat_x_max) {
-		const int64_t midpoint = (int64_t)device->hat_x_min + device->hat_x_max;
-		const int64_t position = (int64_t)device->hat_x * 2;
-		if (position < midpoint) {
-			*pad_state |= (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_LEFT);
-		}
-		if (position > midpoint) {
-			*pad_state |= (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
-		}
-	} else {
-		if (device->hat_x < 0) {
-			*pad_state |= (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_LEFT);
-		}
-		if (device->hat_x > 0) {
-			*pad_state |= (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
-		}
-	}
-	if (device->hat_y_valid &&
-			device->hat_y_min <= device->hat_y_max &&
-			device->hat_y_min != device->hat_y_max) {
-		const int64_t midpoint = (int64_t)device->hat_y_min + device->hat_y_max;
-		const int64_t position = (int64_t)device->hat_y * 2;
-		if (position < midpoint) {
-			*pad_state |= (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_UP);
-		}
-		if (position > midpoint) {
-			*pad_state |= (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
-		}
-	} else {
-		if (device->hat_y < 0) {
-			*pad_state |= (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_UP);
-		}
-		if (device->hat_y > 0) {
-			*pad_state |= (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
-		}
-	}
+static uint16_t evdev_axis_buttons(const EvdevAxis* axis, unsigned negative, unsigned positive) {
+	const int64_t range = (int64_t)axis->maximum - axis->minimum;
+	const int64_t midpoint = axis->minimum + range / 2;
+	if (axis->value < midpoint - range / 8) return (uint16_t)(1u << negative);
+	if (axis->value > midpoint + range / 8) return (uint16_t)(1u << positive);
+	return 0;
 }
 
-static void apply_evdev_absolute_axes(InputDevice* device, uint16_t* pad_state) {
-	const int32_t x_range = device->abs_x_max - device->abs_x_min;
-	const int32_t y_range = device->abs_y_max - device->abs_y_min;
-	if (x_range <= 0 || y_range <= 0) {
-		return;
-	}
-	const int32_t x_midpoint = device->abs_x_min + x_range / 2;
-	const int32_t y_midpoint = device->abs_y_min + y_range / 2;
-	const int32_t x_deadzone = x_range / 8;
-	const int32_t y_deadzone = y_range / 8;
-	if (device->abs_x < x_midpoint - x_deadzone) {
-		*pad_state |= (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_LEFT);
-	}
-	if (device->abs_x > x_midpoint + x_deadzone) {
-		*pad_state |= (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
-	}
-	if (device->abs_y < y_midpoint - y_deadzone) {
-		*pad_state |= (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_UP);
-	}
-	if (device->abs_y > y_midpoint + y_deadzone) {
-		*pad_state |= (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
-	}
+static int16_t evdev_stick_position(const EvdevAxis* axis) {
+	const int64_t range = (int64_t)axis->maximum - axis->minimum;
+	if (range <= 0) return 0;
+	const int64_t offset = (int64_t)axis->value * 2 - axis->minimum - axis->maximum;
+	return (int16_t)(offset * (offset < 0 ? -(int64_t)INT16_MIN : INT16_MAX) / range);
 }
 
 static void poll_evdev_devices(void) {
 	InputDevices* input = &g_input_devices;
 	uint16_t pad_states[BMSX_LIBRETRO_JOYPAD_PORTS] = {0};
+	memset(input->sticks, 0, sizeof(input->sticks));
 	reset_mouse_frame_state();
 	for (size_t index = 0; index < input->device_count; ++index) {
 		InputDevice* device = &input->devices[index];
@@ -582,20 +487,22 @@ static void poll_evdev_devices(void) {
 			} else if (event.type == EV_ABS) {
 				switch (event.code) {
 					case ABS_HAT0X:
-						device->hat_x = event.value;
-						device->has_hat = true;
+						device->hat[0].value = event.value;
 						break;
 					case ABS_HAT0Y:
-						device->hat_y = event.value;
-						device->has_hat = true;
+						device->hat[1].value = event.value;
 						break;
 					case ABS_X:
-						device->abs_x = event.value;
-						device->has_abs_xy = true;
+						device->sticks[RETRO_DEVICE_INDEX_ANALOG_LEFT][RETRO_DEVICE_ID_ANALOG_X].value = event.value;
 						break;
 					case ABS_Y:
-						device->abs_y = event.value;
-						device->has_abs_xy = true;
+						device->sticks[RETRO_DEVICE_INDEX_ANALOG_LEFT][RETRO_DEVICE_ID_ANALOG_Y].value = event.value;
+						break;
+					case ABS_RX:
+						device->sticks[RETRO_DEVICE_INDEX_ANALOG_RIGHT][RETRO_DEVICE_ID_ANALOG_X].value = event.value;
+						break;
+					case ABS_RY:
+						device->sticks[RETRO_DEVICE_INDEX_ANALOG_RIGHT][RETRO_DEVICE_ID_ANALOG_Y].value = event.value;
 						break;
 					default:
 						break;
@@ -620,14 +527,18 @@ static void poll_evdev_devices(void) {
 			continue;
 		}
 		if (device->pad_port == BMSX_LIBRETRO_JOYPAD_PORTS) continue;
-		uint16_t* pad_state = &pad_states[device->pad_port];
-		*pad_state = device->pad_state;
-		if (device->has_hat) {
-			apply_evdev_hat(device, pad_state);
-		} else if (device->has_abs_xy) {
-			apply_evdev_absolute_axes(device, pad_state);
+		// On a gamepad without a D-pad, ABS_X/Y is the D-pad.
+		const EvdevAxis* directions = device->has_dpad ? device->hat : device->sticks[RETRO_DEVICE_INDEX_ANALOG_LEFT];
+		device->published_pad_state = device->pad_state
+			| evdev_axis_buttons(&directions[0], RETRO_DEVICE_ID_JOYPAD_LEFT, RETRO_DEVICE_ID_JOYPAD_RIGHT)
+			| evdev_axis_buttons(&directions[1], RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN);
+		pad_states[device->pad_port] = device->published_pad_state;
+		if (device->has_dpad) {
+			for (unsigned stick = 0; stick < 2; ++stick) {
+				for (unsigned axis = 0; axis < 2; ++axis)
+					input->sticks[device->pad_port][stick][axis] = evdev_stick_position(&device->sticks[stick][axis]);
+			}
 		}
-		device->published_pad_state = *pad_state;
 	}
 	update_pointer_from_surface();
 	finalize_pad_state(pad_states);
@@ -663,6 +574,7 @@ static void open_sdl_controller(int device_index) {
 	if (!handle) return;
 	input->controllers[free_port].handle = handle;
 	input->controllers[free_port].id = id;
+	input->connected_ports |= 1u << free_port;
 	fprintf(stderr, "[libretro-host] SDL gamepad %u: %s\n", free_port + 1, SDL_GameControllerName(handle));
 }
 
@@ -670,6 +582,7 @@ static void close_sdl_controller(unsigned port) {
 	if (g_cancel_gamepad_input) g_cancel_gamepad_input(port);
 	SDL_GameControllerClose(g_input_devices.controllers[port].handle);
 	g_input_devices.controllers[port].handle = NULL;
+	g_input_devices.connected_ports &= ~(1u << port);
 }
 
 static void set_mouse_absolute_position(int x, int y, bool update_delta) {
@@ -819,11 +732,18 @@ static void poll_sdl_devices(void) {
 		}
 	}
 	uint16_t pads[BMSX_LIBRETRO_JOYPAD_PORTS] = {0};
+	memset(input->sticks, 0, sizeof(input->sticks));
 	if (input->focused) {
 		update_sdl_mouse_position();
 		for (unsigned port = 0; port < BMSX_LIBRETRO_JOYPAD_PORTS; ++port) {
-			if (input->controllers[port].handle)
-				pads[port] = sdl_controller_pad_state(input->controllers[port].handle);
+			SDL_GameController* controller = input->controllers[port].handle;
+			if (!controller) continue;
+			pads[port] = sdl_controller_pad_state(controller);
+			int16_t (*sticks)[2] = input->sticks[port];
+			sticks[RETRO_DEVICE_INDEX_ANALOG_LEFT][RETRO_DEVICE_ID_ANALOG_X] = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX);
+			sticks[RETRO_DEVICE_INDEX_ANALOG_LEFT][RETRO_DEVICE_ID_ANALOG_Y] = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY);
+			sticks[RETRO_DEVICE_INDEX_ANALOG_RIGHT][RETRO_DEVICE_ID_ANALOG_X] = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_RIGHTX);
+			sticks[RETRO_DEVICE_INDEX_ANALOG_RIGHT][RETRO_DEVICE_ID_ANALOG_Y] = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_RIGHTY);
 		}
 	}
 	finalize_pad_state(pads);
@@ -935,6 +855,10 @@ void input_devices_remote_release(void) {
 	g_input_devices.remote = (RemotePointer){0};
 }
 
+unsigned input_devices_connected_ports(void) {
+	return g_input_devices.connected_ports;
+}
+
 int16_t input_devices_state(
 		unsigned port,
 		unsigned device,
@@ -943,6 +867,9 @@ int16_t input_devices_state(
 	InputDevices* input = &g_input_devices;
 	if (device == RETRO_DEVICE_JOYPAD) {
 		return port < BMSX_LIBRETRO_JOYPAD_PORTS && (input->pad_states[port] & (uint16_t)(1u << id)) ? 1 : 0;
+	}
+	if (device == RETRO_DEVICE_ANALOG) {
+		return port < BMSX_LIBRETRO_JOYPAD_PORTS && index <= RETRO_DEVICE_INDEX_ANALOG_RIGHT ? input->sticks[port][index][id] : 0;
 	}
 	if (port != 0) {
 		return 0;

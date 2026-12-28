@@ -22,6 +22,7 @@ constexpr uint16_t menuCancel = 1u << RETRO_DEVICE_ID_JOYPAD_A;
 constexpr uint16_t menuKeyboard = 1u << RETRO_DEVICE_ID_JOYPAD_Y;
 
 BmsxInputLifecycleInterface inputLifecycle{};
+unsigned controllerPorts = 0;
 BmsxRewindRecordingInterface rewindRecording{};
 retro_keyboard_callback keyboardCallback{};
 std::string systemDirectory;
@@ -95,6 +96,10 @@ bool environment(unsigned command, void* data) {
 			inputLifecycle = *static_cast<BmsxInputLifecycleInterface*>(data); return true;
 		case BMSX_ENVIRONMENT_SET_REWIND_RECORDING_INTERFACE:
 			rewindRecording = *static_cast<BmsxRewindRecordingInterface*>(data); return true;
+		case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
+			controllerPorts = 0;
+			for (const auto* port = static_cast<const retro_controller_info*>(data); port->types; ++port) ++controllerPorts;
+			return true;
 		case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
 			keyboardCallback = *static_cast<retro_keyboard_callback*>(data); return true;
 		case BMSX_ENVIRONMENT_GET_AUDIO_TRANSPORT_INTERFACE:
@@ -329,6 +334,7 @@ int main(int argc, char** argv) {
 		retro_set_input_poll(poll);
 		retro_set_input_state(input);
 		require(!inputLifecycle.cancel_keyboard && !inputLifecycle.cancel_gamepad, "input cancellation is not published before input exists");
+		require(controllerPorts == 4, "the core declares its ports, or RetroArch does not report their devices");
 		retro_init();
 		require(inputLifecycle.cancel_keyboard && inputLifecycle.cancel_gamepad, "live core publishes input cancellation callbacks");
 		retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);

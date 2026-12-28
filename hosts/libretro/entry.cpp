@@ -790,6 +790,15 @@ void retro_set_environment(retro_environment_t cb) {
 	}();
 	cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, (void*)descriptors.data());
 
+	// RetroArch reports the devices only of the ports that the core declares.
+	static constexpr retro_controller_description gamepadType{"Gamepad", RETRO_DEVICE_JOYPAD};
+	static constexpr auto controllerPorts = [] {
+		std::array<retro_controller_info, BMSX_LIBRETRO_JOYPAD_PORTS + 1> out{};
+		for (unsigned port = 0; port < BMSX_LIBRETRO_JOYPAD_PORTS; ++port) out[port] = {&gamepadType, 1};
+		return out;
+	}();
+	cb(RETRO_ENVIRONMENT_SET_CONTROLLER_INFO, (void*)controllerPorts.data());
+
 	set_core_options();
 }
 

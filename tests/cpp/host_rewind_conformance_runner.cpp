@@ -11,6 +11,7 @@
 #include "spec/bmsx/model.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdarg>
 #include <cmath>
 #include <cstdio>
@@ -29,6 +30,9 @@ constexpr u16 menuCancel = 1u << RETRO_DEVICE_ID_JOYPAD_A;
 constexpr u16 menuKeyboard = 1u << RETRO_DEVICE_ID_JOYPAD_Y;
 
 u16 buttons = 0;
+u16 secondPadButtons = 0;
+std::array<int16_t, 2> padLeftX{};
+std::array<u16, 4> rumbleStrengths{};
 u32 errors = 0;
 void require(bool condition, const char* message) {
 	if (!condition) throw std::runtime_error(message);
@@ -52,9 +56,12 @@ int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id) 
 		if (id == RETRO_DEVICE_ID_POINTER_Y) return pointerY;
 		if (id == RETRO_DEVICE_ID_POINTER_PRESSED) return pointerPressed;
 	}
-	return port == 0 && device == RETRO_DEVICE_JOYPAD && (buttons & (1u << id)) != 0 ? 1 : 0;
+	if (port < padLeftX.size() && device == RETRO_DEVICE_ANALOG && index == RETRO_DEVICE_INDEX_ANALOG_LEFT && id == RETRO_DEVICE_ID_ANALOG_X) return padLeftX[port];
+	if (device != RETRO_DEVICE_JOYPAD || port > 1) return 0;
+	return ((port == 0 ? buttons : secondPadButtons) & (1u << id)) != 0 ? 1 : 0;
 }
 bool RETRO_CALLCONV supervisorRequest() { return false; }
+bool RETRO_CALLCONV setRumble(unsigned port, retro_rumble_effect, u16 strength) { rumbleStrengths[port] = strength; return true; }
 
 // During reconstruction, GP0 can overwrite the displayed VRAM while the host
 // holds the completed picture. A skipped backbuffer still commits that picture.
@@ -152,7 +159,7 @@ int main(int argc, char** argv) {
 		LibretroInput input(supervisorRequest);
 		input.setInputPollCallback(poll);
 		input.setInputStateCallback(inputState);
-		input.setControllerDevice(0, RETRO_DEVICE_JOYPAD);
+		for (unsigned port = 2; port < 4; ++port) input.setControllerDevice(port, RETRO_DEVICE_NONE);
 		auto content = loadLibretroContent(argv[1], argv[2], input, {logMessage});
 		require(content != nullptr, "real cartridge admission failed");
 		auto& runtime = content->runtime;
@@ -327,29 +334,91 @@ int main(int argc, char** argv) {
 		require(menu.executionMode() == HostMenuExecution::Paused, "cancel returns to the root page");
 		snapshot("options");
 
-		// The keyboard can play for player 2, who has no pad, while the host keeps its keys.
+		// The controls page lists every device below its player; left and right move a device to another player.
+		const auto devicePlayers = [&]() {
+			std::vector<int> players;
+			for (u8 device = 0; device < PLAYER_DEVICE_COUNT; ++device)
+				if (input.playerDeviceConnected(device)) players.push_back(input.playerOfDevice(device) + 1);
+			return players;
+		};
+		const auto playersAre = [&](std::initializer_list<int> players) { return devicePlayers() == std::vector<int>(players); };
+		const auto openControls = [&]() { press(menuDown); press(menuAccept); };
+		require(playersAre({1, 1, 2}), "a frontend port plays for its own player, and a port without a gamepad is not a device");
+		openControls(); snapshot("controls");
+		press(menuAccept);
+		require(playersAre({2, 1, 2}), "the accept button moves a device too");
+		press(menuLeft);
 		press(menuDown);
 		buttons = menuRight;
 		for (int count = 0; count < 40; ++count) frame();
 		buttons = 0; frame();
+		require(playersAre({1, 2, 2}), "a pad that holds the direction moves itself once");
+		press(menuLeft);
+		require(playersAre({1, 1, 2}), "the moved pad still works the menu, and the selection followed it");
+		press(menuDown); press(menuLeft);
+		require(playersAre({1, 1, 1}), "one player can have the keyboard and two pads");
+		snapshot("controls-shared");
+		input.setControllerDevice(1, RETRO_DEVICE_NONE); frame();
+		press(menuRight);
+		require(playersAre({2, 1}), "the keyboard takes over the selection of a pad that is unplugged");
+		press(menuLeft);
+		input.setControllerDevice(1, RETRO_DEVICE_JOYPAD); frame();
+		require(playersAre({1, 1, 1}), "a pad that returns to its port plays for the same player");
+		tapKeys({RETROK_F10});
+
+		const auto padsAre = [&](std::array<u32, 4> expected) {
+			input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext::Normal);
+			return std::ranges::equal(guestInput.pads, expected, {}, &InputControllerPadSnapshot::buttons);
+		};
+		constexpr u32 padA = 1u << static_cast<u32>(InputControllerGamepadButtonBit::A);
+		input.setControllerDevice(1, RETRO_DEVICE_ANALOG);
+		buttons = secondPadButtons = menuAccept; frame();
+		require(padsAre({padA, 0, 0, 0}), "both pads play for player 1, whatever type the frontend calls them");
+		buttons = 0; frame();
+		require(padsAre({padA, 0, 0, 0}), "a button stays down while the other pad holds it");
+		secondPadButtons = 0; frame();
+		require(padsAre({0, 0, 0, 0}), "the button is up when both pads let go");
+		padLeftX = {-16384, 4096}; frame();
+		input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext::Normal);
+		require(toSignedWord(guestInput.pads[0].axesQ16[static_cast<size_t>(InputControllerGamepadAxis::LeftX)]) == -FIX16_ONE / 2,
+			"the stick that is pushed furthest counts");
+		padLeftX = {}; frame();
+		input.installRumbleInterface({setRumble});
+		input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext::Normal);
+		require(guestInput.rumbleSupportMask == 1u, "only player 1 has pads that rumble");
+		input.applyInputControllerVibrationEffect(0, 10000, 1);
+		require(rumbleStrengths == std::array<u16, 4>{65535, 65535, 0, 0}, "every pad of the player rumbles");
+		input.installRumbleInterface({});
+		require(rumbleStrengths == std::array<u16, 4>{}, "every pad stops");
+		buttons = menuAccept; secondPadButtons = menuCancel; frame();
+		input.setControllerDevice(1, RETRO_DEVICE_NONE); frame();
+		require(padsAre({padA, 0, 0, 0}), "a pad that is unplugged takes only its own buttons with it");
+		buttons = secondPadButtons = 0; frame();
+
+		// The keyboard can play for player 3, who has no pad, while the host keeps its keys.
+		tapKeys({RETROK_F10});
+		openControls();
+		press(menuRight); press(menuRight);
+		require(playersAre({3, 1}), "the keyboard moves like a pad");
 		tapKeys({RETROK_F10});
 		require(menu.executionMode() == HostMenuExecution::Live, "F10 closes the menu");
 		for (auto key : {RETROK_x, RETROK_LCTRL}) input.postKeyboardEvent(key, true);
 		frame();
 		input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext::Normal);
 		require(std::ranges::all_of(guestInput.keyWords, [](u32 word) { return word == 0; }), "keys that play a pad are not keyboard input");
-		require(guestInput.pads[1].buttons == ((1u << static_cast<u32>(InputControllerGamepadButtonBit::A))
-			| (1u << static_cast<u32>(InputControllerGamepadButtonBit::LeftTrigger)))
-			&& guestInput.pads[1].axesQ16[static_cast<size_t>(InputControllerGamepadAxis::LeftTrigger)] == static_cast<u32>(FIX16_ONE)
-			&& guestInput.pads[0].buttons == 0, "a held direction chose player 2 once, and the keys play that pad");
+		require(guestInput.pads[2].buttons == (padA | (1u << static_cast<u32>(InputControllerGamepadButtonBit::LeftTrigger)))
+			&& guestInput.pads[2].axesQ16[static_cast<size_t>(InputControllerGamepadAxis::LeftTrigger)] == static_cast<u32>(FIX16_ONE)
+			&& guestInput.pads[0].buttons == 0, "the keys play the pad of player 3");
 		input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext::Supervisor);
-		require(std::ranges::any_of(guestInput.keyWords, [](u32 word) { return word != 0; }) && guestInput.pads[1].buttons == 0,
+		require(std::ranges::any_of(guestInput.keyWords, [](u32 word) { return word != 0; }) && guestInput.pads[2].buttons == 0,
 			"the supervisor always types on the keyboard");
 		for (auto key : {RETROK_x, RETROK_LCTRL}) input.postKeyboardEvent(key, false);
 		frame();
 		tapKeys({RETROK_F10});
 		require(menu.executionMode() == HostMenuExecution::Paused, "the keyboard of another player still opens the menu");
-		press(menuDown); press(menuLeft);
+		openControls();
+		press(menuLeft); press(menuLeft);
+		require(playersAre({1, 1}), "the keyboard returns to player 1");
 		tapKeys({RETROK_F10});
 		require(menu.executionMode() == HostMenuExecution::Live, "F10 closes the menu again");
 		rewind.service(false);

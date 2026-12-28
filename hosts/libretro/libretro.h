@@ -490,6 +490,16 @@ struct retro_subsystem_info {
 	unsigned id;
 };
 
+struct retro_controller_description {
+	const char *desc;
+	unsigned id;
+};
+
+struct retro_controller_info {
+	const struct retro_controller_description *types;
+	unsigned num_types;
+};
+
 struct retro_input_descriptor {
 	unsigned port;
 	unsigned device;

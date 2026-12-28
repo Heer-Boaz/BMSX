@@ -13,6 +13,11 @@ namespace bmsx {
 
 inline constexpr f64 HOST_MENU_HOLD_MS = 500.0;
 
+// What a player can play with: the keyboard, then the gamepad on each frontend port.
+inline constexpr u8 PLAYER_DEVICE_KEYBOARD = 0u;
+inline constexpr u8 PLAYER_DEVICE_FIRST_GAMEPAD = 1u;
+inline constexpr u8 PLAYER_DEVICE_COUNT = PLAYER_DEVICE_FIRST_GAMEPAD + INPUT_CONTROLLER_PAD_COUNT;
+
 inline constexpr u32 HOST_GAMEPAD_SHORTCUT_TARGETS =
 	(1u << static_cast<u32>(InputControllerGamepadButtonBit::X))
 	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::Start))
@@ -55,8 +60,13 @@ public:
 	u64 physicalOrdinaryPressGeneration() const { return m_ordinary_press_generation; }
 	u8 routedPhysicalModifierMask() const { return static_cast<u8>(m_routed_physical_keyboard_usage_words[hid_key_usage::ModifierFirstUsage >> 5] & 0xffu); }
 	bool physicalKeyboardUsagePressed(u8 usage) const;
-	u8 keyboardPlayer() const { return m_keyboard_player; }
-	void setKeyboardPlayer(u8 player) { m_keyboard_player = player; }
+	bool playerDeviceConnected(u8 device) const {
+		return device == PLAYER_DEVICE_KEYBOARD || (m_connected_gamepad_mask & (1u << (device - PLAYER_DEVICE_FIRST_GAMEPAD))) != 0u;
+	}
+	u8 playerOfDevice(u8 device) const { return m_device_players[device]; }
+	void movePlayerDevice(u8 device, u8 player);
+	// Changes when a device comes, goes or moves to another player.
+	u32 playerDeviceRevision() const { return m_player_device_revision; }
 	void consumePhysicalKeyboardUsage(u8 usage);
 	bool gamepadButtonPressed(
 		u8 deviceSlot,
@@ -108,13 +118,15 @@ public:
 private:
 	void writeKeyboardPadPlay(InputControllerSnapshot& snapshot, InputControllerPadSnapshot& pad) const;
 	bool setRumbleStrength(unsigned port, u16 strength);
+	void stopRumble(unsigned port);
 
 	bmsx_supervisor_request_line_t m_supervisor_request_line;
 	retro_input_poll_t m_input_poll_callback = nullptr;
 	retro_input_state_t m_input_state_callback = nullptr;
 	retro_rumble_interface m_rumble_interface{};
 	LibretroRumbleSubmission m_rumble_submission;
-	std::array<unsigned, INPUT_CONTROLLER_PAD_COUNT> m_controller_devices{};
+	// Libretro assumes a gamepad on every port until the frontend says otherwise.
+	u32 m_connected_gamepad_mask = (1u << INPUT_CONTROLLER_PAD_COUNT) - 1u;
 	std::array<f64, INPUT_CONTROLLER_PAD_COUNT> m_rumble_deadlines_ms{};
 	size_t m_ordinary_held_count = 0;
 	u64 m_ordinary_press_generation = 0;
@@ -151,9 +163,10 @@ private:
 	BmsxHostShortcutState m_keyboard_shortcuts{};
 	u32 m_gamepad_host_shortcut_targets = 0u;
 	bool m_menu_key_down = false;
-	// The player that the physical keyboard plays in the guest. Player 1 owns the console's keyboard;
-	// for another player the keys drive that player's pad. Host controls keep reading the keyboard itself.
-	u8 m_keyboard_player = 0u;
+	// The player that each device plays for in the guest. Player 1 owns the console's keyboard; for another
+	// player the keys drive that player's pad. Host controls keep reading the devices themselves.
+	std::array<u8, PLAYER_DEVICE_COUNT> m_device_players{0u, 0u, 1u, 2u, 3u};
+	u32 m_player_device_revision = 0u;
 	u32 m_just_pressed_host_shortcuts = 0u;
 	HostMenuShortcutAction m_host_menu_shortcut_action = HostMenuShortcutAction::None;
 	HostMenuShortcutAction m_gamepad_hold_action = HostMenuShortcutAction::Rewind;
