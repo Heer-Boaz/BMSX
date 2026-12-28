@@ -38,6 +38,8 @@ local symbols<const> = {
 	flags = generated_symbol('flags'),
 	sample = generated_symbol('sample'),
 	evaluation = generated_symbol('evaluation'),
+	capture_starts = generated_symbol('capture_starts'),
+	starts = generated_symbol('starts'),
 	bind_play_tags = generated_symbol('bind_play_tags'),
 	bind_position_tags = generated_symbol('bind_position_tags'),
 	bind_play_sequences = generated_symbol('bind_play_sequences'),
@@ -86,6 +88,13 @@ end
 
 local build_dependency_captures<const> = function(values)
 	local statements<const> = {}
+	if values.has_starts then
+		statements[#statements + 1] = local_statement(
+			symbols.capture_starts,
+			identifier('capture_starts'),
+			true
+		)
+	end
 	if values.has_tags then
 		statements[#statements + 1] = local_statement(
 			symbols.bind_play_tags,
@@ -130,6 +139,13 @@ end
 local build_program_captures<const> = function(values)
 	local statements<const> = {}
 	event_evaluator_syntax.capture_program(statements, values, symbols)
+	if values.has_starts then
+		statements[#statements + 1] = local_statement(
+			symbols.starts,
+			member_expression(member_expression(symbols.program, 'tracks'), 'starts'),
+			true
+		)
+	end
 	if values.has_values then
 		statements[#statements + 1] = local_statement(
 			symbols.play_value_runner,
@@ -370,6 +386,22 @@ end
 
 local build_evaluator_body<const> = function(values, evaluator_name, update_method)
 	local statements<const> = {}
+	if values.has_starts then
+		statements[#statements + 1] = if_statement({
+			if_clause(
+				binary_expression(
+					syntax.binary_not_equal,
+					binary_expression(
+						syntax.binary_bitwise_and,
+						symbols.flags,
+						numeric_literal(values.initial_flag)
+					),
+					numeric_literal(0)
+				),
+				block({ call_statement(call_expression(symbols.capture_starts, { symbols.entry, symbols.starts })) })
+			),
+		})
+	end
 	if values.has_evaluation_context then
 		emit_evaluation_context(statements, values, update_method)
 	end

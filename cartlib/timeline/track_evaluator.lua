@@ -2,6 +2,7 @@ local packed_steps<const> = require('cartlib/timeline/packed_steps')
 -- Runtime track evaluation is split into persistent, sampled, and one-shot
 -- phases. Compiled programs contain every lookup table used below; no authored
 -- track kind or binding name is inspected on the update path.
+local channel_binding<const> = require('cartlib/timeline/channel_binding')
 local easing<const> = require('cartlib/easing')
 local track_evaluator_syntax<const> = require('cartlib/timeline/track_evaluator_syntax')
 local timeline_playback<const> = require('cartlib/timeline/playback')
@@ -576,7 +577,24 @@ function track_evaluator.compile_values(program, sample_tracks)
 	end
 end
 
+-- The first evaluation of a playback keeps what the tracks `from = 'current'`
+-- find, before anything is written. A later seek uses the same values.
+function track_evaluator.capture_starts(entry, sources)
+	local starts<const> = entry.channel_starts
+	for index = 1, #sources do
+		local source<const> = sources[index]
+		local receiver
+		if source.output_index ~= nil then
+			receiver = entry.output_receivers[source.output_index]
+		else
+			receiver = channel_binding.target(entry, source.binding_index)
+		end
+		starts[index] = receiver[source.member]
+	end
+end
+
 function track_evaluator.reserve(entry, tracks, reserve_vector)
+	entry.channel_starts = reserve_vector(entry.channel_starts, #tracks.starts)
 	entry.cached_spatial_segments = reserve_vector(entry.cached_spatial_segments, tracks.spatial_cache_count)
 	entry.cached_scalar_segments = reserve_vector(entry.cached_scalar_segments, tracks.scalar_channels.cached_segment_count)
 	local count<const> = tracks.tags.tag_count

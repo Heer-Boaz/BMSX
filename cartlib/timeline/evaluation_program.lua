@@ -23,7 +23,9 @@ local shape_apply_function<const> = 1 << (scrub_event_shape_shift + event_lane_s
 local shape_frame_appliers<const> = shape_apply_function << 1
 local shape_subsequences<const> = shape_frame_appliers << 1
 local shape_evaluation_context<const> = shape_subsequences << 1
+local shape_starts<const> = shape_evaluation_context << 1
 local evaluation_environment<const> = {
+	capture_starts = timeline_track_evaluator.capture_starts,
 	bind_play_tags = timeline_track_evaluator.bind_play_tags,
 	bind_position_tags = timeline_track_evaluator.bind_position_tags,
 	bind_play_sequences = timeline_sequence_evaluator.bind_play,
@@ -49,6 +51,7 @@ function evaluation_program.compile(program)
 		or #scalar_program.cubic_time_tracks > 0
 	local has_sample_tracks<const> = prepared_tracks.sample_track_count > 0
 	local value_has_evaluation_context<const> = prepared_tracks.has_evaluation_callbacks
+	local has_starts<const> = #prepared_tracks.starts > 0
 	local has_tags<const> = #prepared_tracks.tag_defs > 0
 	local play_event_shape<const> = prepared_tracks.play_event_shape
 	local seek_event_shape<const> = prepared_tracks.seek_event_shape
@@ -85,6 +88,9 @@ function evaluation_program.compile(program)
 	end
 	if has_evaluation_context then
 		shape = shape | shape_evaluation_context
+	end
+	if has_starts then
+		shape = shape | shape_starts
 	end
 	local has_evaluation_work<const> = shape ~= 0
 	local syntax_values<const> = {
@@ -134,6 +140,7 @@ function evaluation_program.compile(program)
 	if has_scrub_events then
 		scrub_evaluator = 'scrub'
 	end
+	syntax_values.has_starts = has_starts
 	syntax_values.has_values = has_values
 	syntax_values.has_position_values = has_position_values
 	syntax_values.has_tags = has_tags

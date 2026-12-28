@@ -45,6 +45,8 @@ local symbol_high<const> = generated_symbol('high')
 local symbol_middle<const> = generated_symbol('middle')
 local symbol_u<const> = generated_symbol('u')
 local symbol_position<const> = generated_symbol('position')
+local symbol_starts<const> = generated_symbol('starts')
+local symbol_start<const> = generated_symbol('start')
 local symbol_scalar_callbacks<const> = generated_symbol('scalar_callbacks')
 local symbol_source_channels<const> = generated_symbol('source_channels')
 local symbol_group_channels<const> = generated_symbol('group_channels')
@@ -130,7 +132,15 @@ local emit_locals<const> = function(statements, analysis, has_cubic_tracks)
 			false
 		)
 	end
-	if analysis.max_key_count > 1 then
+	if analysis.has_starts then
+		statements[#statements + 1] = local_statement(
+			symbol_starts,
+			member_expression(symbol_entry, 'channel_starts'),
+			false
+		)
+		statements[#statements + 1] = local_statement(symbol_start, nil, false)
+	end
+	if analysis.max_key_count > 1 or analysis.has_starts then
 		statements[#statements + 1] = local_statement(symbol_first_key, nil, false)
 		statements[#statements + 1] = local_statement(symbol_last_key, nil, false)
 	end
@@ -145,7 +155,7 @@ local emit_locals<const> = function(statements, analysis, has_cubic_tracks)
 	end
 end
 
-local emit_segment_search<const> = function(statements, track, position_key, key_count)
+local emit_segment_search<const> = function(statements, track, key_count)
 	statements[#statements + 1] = assignment_statement(
 		symbol_key,
 		index_expression(
@@ -177,7 +187,7 @@ local emit_segment_search<const> = function(statements, track, position_key, key
 							syntax.binary_less_equal,
 							member_expression(
 								index_expression(symbol_keys, symbol_middle),
-								position_key
+								'position'
 							),
 							symbol_position
 						),
@@ -224,7 +234,7 @@ local emit_segment_search<const> = function(statements, track, position_key, key
 				binary_expression(
 					syntax.binary_less,
 					symbol_position,
-					member_expression(symbol_key, position_key)
+					member_expression(symbol_key, 'position')
 				),
 				binary_expression(
 					syntax.binary_greater_equal,
@@ -237,11 +247,11 @@ local emit_segment_search<const> = function(statements, track, position_key, key
 	})
 end
 
-local emit_interpolation<const> = function(statements, position_key, cubic, key_symbol)
+local emit_interpolation<const> = function(statements, cubic, eased, key_symbol)
 	local position_delta<const> = binary_expression(
 		syntax.binary_subtract,
 		symbol_position,
-		member_expression(key_symbol, position_key)
+		member_expression(key_symbol, 'position')
 	)
 	if cubic then
 		statements[#statements + 1] = assignment_statement(
@@ -282,6 +292,14 @@ local emit_interpolation<const> = function(statements, position_key, cubic, key_
 		)
 		return
 	end
+	local part = binary_expression(
+		syntax.binary_multiply,
+		position_delta,
+		member_expression(key_symbol, 'span_inv')
+	)
+	if eased then
+		part = call_expression(member_expression(key_symbol, 'ease'), { part })
+	end
 	statements[#statements + 1] = assignment_statement(
 		symbol_value,
 		binary_expression(
@@ -290,19 +308,57 @@ local emit_interpolation<const> = function(statements, position_key, cubic, key_
 			binary_expression(
 				syntax.binary_multiply,
 				member_expression(key_symbol, 'value_delta'),
-				binary_expression(
-					syntax.binary_multiply,
-					position_delta,
-					member_expression(key_symbol, 'span_inv')
-				)
+				part
 			)
 		)
 	)
 end
 
-local emit_track_sample<const> = function(statements, track, position_key, cubic, resolved_track_symbols)
+-- The way from the value a playback found to the first key. That value is the
+-- one of the frame before the first, so frame zero already moves; time starts
+-- at zero. A step stays at that value until its first key.
+local build_lead_in<const> = function(track)
+	local start<const> = index_expression(symbol_starts, numeric_literal(track.start_index))
+	if track.interpolation == 'step' then
+		return { assignment_statement(symbol_value, start) }
+	end
+	local part = symbol_position
+	if not track.time_domain then
+		part = binary_expression(syntax.binary_add, symbol_position, numeric_literal(1))
+	end
+	part = binary_expression(
+		syntax.binary_multiply,
+		part,
+		member_expression(symbol_first_key, 'lead_inv')
+	)
+	if track.eased then
+		part = call_expression(member_expression(symbol_first_key, 'lead_ease'), { part })
+	end
+	return {
+		assignment_statement(symbol_start, start),
+		assignment_statement(
+			symbol_value,
+			binary_expression(
+				syntax.binary_add,
+				symbol_start,
+				binary_expression(
+					syntax.binary_multiply,
+					binary_expression(
+						syntax.binary_subtract,
+						member_expression(symbol_first_key, 'value'),
+						symbol_start
+					),
+					part
+				)
+			)
+		),
+	}
+end
+
+local emit_track_sample<const> = function(statements, track, cubic, resolved_track_symbols)
 	local key_count<const> = #track.keys
-	if key_count == 1 then
+	local has_start<const> = track.start_index ~= nil
+	if key_count == 1 and not has_start then
 		local value_source
 		if resolved_track_symbols == nil then
 			value_source = member_expression(
@@ -328,39 +384,35 @@ local emit_track_sample<const> = function(statements, track, position_key, cubic
 		symbol_first_key,
 		first_key_source
 	)
-	local final_segment<const> = {}
-	local interpolation_key_symbol = symbol_first_key
-	if key_count > 2 then
-		emit_segment_search(final_segment, track, position_key, key_count)
-		interpolation_key_symbol = symbol_key
-	end
-	if track.interpolation == 'step' then
-		final_segment[#final_segment + 1] = assignment_statement(symbol_value,
-			member_expression(interpolation_key_symbol, 'value'))
-	else
-		emit_interpolation(final_segment, position_key, cubic, interpolation_key_symbol)
-	end
-	local last_key_source
-	if resolved_track_symbols == nil then
-		last_key_source = index_expression(symbol_keys, numeric_literal(key_count))
-	else
-		last_key_source = resolved_track_symbols.last_key
-	end
-	statements[#statements + 1] = if_statement({
-		if_clause(
-			binary_expression(
-				syntax.binary_less_equal,
-				symbol_position,
-				member_expression(symbol_first_key, position_key)
-			),
-			block({
-				assignment_statement(
-					symbol_value,
-					member_expression(symbol_first_key, 'value')
-				),
-			})
+	local hold_first_key<const> = {
+		assignment_statement(
+			symbol_value,
+			member_expression(symbol_first_key, 'value')
 		),
-		else_clause(block({
+	}
+	local after_first_key
+	if key_count == 1 then
+		after_first_key = hold_first_key
+	else
+		local final_segment<const> = {}
+		local interpolation_key_symbol = symbol_first_key
+		if key_count > 2 then
+			emit_segment_search(final_segment, track, key_count)
+			interpolation_key_symbol = symbol_key
+		end
+		if track.interpolation == 'step' then
+			final_segment[#final_segment + 1] = assignment_statement(symbol_value,
+				member_expression(interpolation_key_symbol, 'value'))
+		else
+			emit_interpolation(final_segment, cubic, track.eased, interpolation_key_symbol)
+		end
+		local last_key_source
+		if resolved_track_symbols == nil then
+			last_key_source = index_expression(symbol_keys, numeric_literal(key_count))
+		else
+			last_key_source = resolved_track_symbols.last_key
+		end
+		after_first_key = {
 			assignment_statement(
 				symbol_last_key,
 				last_key_source
@@ -370,7 +422,7 @@ local emit_track_sample<const> = function(statements, track, position_key, cubic
 					binary_expression(
 						syntax.binary_greater_equal,
 						symbol_position,
-						member_expression(symbol_last_key, position_key)
+						member_expression(symbol_last_key, 'position')
 					),
 					block({
 						assignment_statement(
@@ -381,7 +433,18 @@ local emit_track_sample<const> = function(statements, track, position_key, cubic
 				),
 				else_clause(block(final_segment)),
 			}),
-		})),
+		}
+	end
+	statements[#statements + 1] = if_statement({
+		if_clause(
+			binary_expression(
+				has_start and syntax.binary_less or syntax.binary_less_equal,
+				symbol_position,
+				member_expression(symbol_first_key, 'position')
+			),
+			block(has_start and build_lead_in(track) or hold_first_key)
+		),
+		else_clause(block(after_first_key)),
 	})
 end
 
@@ -390,7 +453,6 @@ local emit_track<const> = function(
 	source_keys,
 	resolved_track_symbols,
 	track,
-	position_key,
 	cubic,
 	callback_symbols
 )
@@ -400,7 +462,7 @@ local emit_track<const> = function(
 			source_keys
 		)
 	end
-	emit_track_sample(statements, track, position_key, cubic, resolved_track_symbols)
+	emit_track_sample(statements, track, cubic, resolved_track_symbols)
 	local binding
 	if track.binding_index == 1 then
 		binding = symbol_primary_binding
@@ -434,7 +496,6 @@ local emit_tracks<const> = function(
 	statements,
 	family,
 	tracks,
-	position_key,
 	cubic,
 	callback_symbols
 )
@@ -460,7 +521,6 @@ local emit_tracks<const> = function(
 			source_keys,
 			resolved_track_symbols,
 			track,
-			position_key,
 			cubic,
 			callback_symbols
 		)
@@ -478,15 +538,15 @@ local emit_frame_lane<const> = function(
 		return
 	end
 	local body<const> = {}
-	if analysis.frame_max_key_count > 1 then
+	if analysis.frame_reads_position then
 		body[#body + 1] = local_statement(
 			symbol_position,
 			symbol_frame,
 			true
 		)
 	end
-	emit_tracks(body, linear_frame_family, channels.linear_tracks, 'frame', false, callback_symbols)
-	emit_tracks(body, cubic_frame_family, channels.cubic_tracks, 'frame', true, callback_symbols)
+	emit_tracks(body, linear_frame_family, channels.linear_tracks, false, callback_symbols)
+	emit_tracks(body, cubic_frame_family, channels.cubic_tracks, true, callback_symbols)
 	local sample_condition
 	if analysis.callback_functions ~= nil then
 		sample_condition = symbol_sample
@@ -510,7 +570,7 @@ local emit_time_lane<const> = function(statements, channels, analysis, callback_
 	if #channels.linear_time_tracks == 0 and #channels.cubic_time_tracks == 0 then
 		return
 	end
-	if analysis.time_max_key_count > 1 then
+	if analysis.time_reads_position then
 		statements[#statements + 1] = local_statement(
 			symbol_position,
 			symbol_time_ms,
@@ -521,7 +581,6 @@ local emit_time_lane<const> = function(statements, channels, analysis, callback_
 		statements,
 		linear_time_family,
 		channels.linear_time_tracks,
-		'time_ms',
 		false,
 		callback_symbols
 	)
@@ -529,7 +588,6 @@ local emit_time_lane<const> = function(statements, channels, analysis, callback_
 		statements,
 		cubic_time_family,
 		channels.cubic_time_tracks,
-		'time_ms',
 		true,
 		callback_symbols
 	)
@@ -546,7 +604,7 @@ local emit_single_track_captures<const> = function(statements, family, track)
 		true
 	)
 	local key_count<const> = #track.keys
-	if key_count == 1 then
+	if key_count == 1 and track.start_index == nil then
 		statements[#statements + 1] = local_statement(
 			single_symbols.value,
 			member_expression(
@@ -555,17 +613,19 @@ local emit_single_track_captures<const> = function(statements, family, track)
 			),
 			true
 		)
-	elseif key_count == 2 then
+	elseif key_count <= 2 then
 		statements[#statements + 1] = local_statement(
 			single_symbols.first_key,
 			index_expression(single_symbols.keys, numeric_literal(1)),
 			true
 		)
-		statements[#statements + 1] = local_statement(
-			single_symbols.last_key,
-			index_expression(single_symbols.keys, numeric_literal(2)),
-			true
-		)
+		if key_count == 2 then
+			statements[#statements + 1] = local_statement(
+				single_symbols.last_key,
+				index_expression(single_symbols.keys, numeric_literal(2)),
+				true
+			)
+		end
 	end
 end
 
@@ -661,10 +721,9 @@ function scalar_channel_syntax.build_spatial(group, analysis)
 		else
 			local samples<const> = {}
 			samples[#samples + 1] = assignment_statement(symbol_keys, index_expression(symbol_group_channels, numeric_literal(index)))
-			local position_key<const> = channel.time_domain and 'time_ms' or 'frame'
 			samples[#samples + 1] = assignment_statement(symbol_position,
 				channel.time_domain and symbol_time_ms or symbol_frame)
-			emit_track_sample(samples, channel, position_key, channel.interpolation == 'cubic', nil)
+			emit_track_sample(samples, channel, channel.interpolation == 'cubic', nil)
 			if group.mixed_domain and not channel.time_domain then
 				body[#body + 1] = local_statement(output,
 					member_expression(symbol_group_state, group.members[index]), false)

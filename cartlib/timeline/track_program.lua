@@ -68,6 +68,7 @@ local empty_prepared<const> = {
 	step_defs = empty_defs,
 	scalar_program = scalar_channel.empty_program,
 	output_paths = {}, writer_outputs = {}, spatial_groups = {}, spatial_cache_count = 0,
+	starts = empty_defs,
 }
 track_program.empty = {
 	value_track_count = 0,
@@ -78,6 +79,7 @@ track_program.empty = {
 	steps = empty_steps,
 	scalar_channels = scalar_channel.empty,
 	spatial_runners = {}, spatial_initial_segments = {}, spatial_cache_count = 0,
+	starts = empty_defs,
 }
 local event_forward_directions<const> = { forward = true, both = true }
 local event_backward_directions<const> = { backward = true, both = true }
@@ -160,6 +162,17 @@ local compile_sample_track<const> = function(track, binding_index_by_id)
 	}
 end
 
+-- Where a playback finds the current value: the place which the track writes.
+local compile_start<const> = function(track, binding_index, output_index)
+	if output_index ~= nil then
+		return { output_index = output_index, member = track.path[#track.path] }
+	end
+	if track.property == nil then
+		error('timeline track from the current value needs a path or a property')
+	end
+	return { binding_index = binding_index, member = track.property }
+end
+
 function track_program.prepare(track_defs, binding_index_by_id, packed_frame_steps)
 	if #track_defs == 0 then
 		return empty_prepared
@@ -168,6 +181,7 @@ function track_program.prepare(track_defs, binding_index_by_id, packed_frame_ste
 	local output_paths<const> = {}
 	local writer_outputs<const> = {}
 	local spatial_groups<const> = {}
+	local starts<const> = {}
 	local spatial_cache_count = 0
 	local has_spatial_frame_channels = false
 	local has_spatial_time_channels = false
@@ -188,6 +202,7 @@ function track_program.prepare(track_defs, binding_index_by_id, packed_frame_ste
 		step_defs = step_defs,
 		packed_frame_steps = packed_frame_steps,
 		output_paths = output_paths, writer_outputs = writer_outputs, spatial_groups = spatial_groups,
+		starts = starts,
 	}
 	for index = 1, #track_defs do
 		local track<const> = track_defs[index]
@@ -209,7 +224,8 @@ function track_program.prepare(track_defs, binding_index_by_id, packed_frame_ste
 			writer_outputs[slot] = { binding_index = binding_index, operation = track.operation }
 			local group_frame = false
 			local group_time = false
-			local group<const>, cache_count<const> = scalar_channel.prepare_spatial(track, operation, binding_index, slot, spatial_cache_count)
+			local group<const>, cache_count<const> = scalar_channel.prepare_spatial(
+				track, operation, binding_index, slot, spatial_cache_count, starts)
 			spatial_cache_count = cache_count
 			for field_index = 1, #group.fields do
 				local channel<const> = group.channels[field_index]
@@ -301,7 +317,13 @@ function track_program.prepare(track_defs, binding_index_by_id, packed_frame_ste
 				if track.apply ~= nil then
 					has_evaluation_callbacks = true
 				end
+				local start_index
+				if track.from == 'current' then
+					start_index = #starts + 1
+					starts[start_index] = compile_start(track, binding_index, output_index)
+				end
 				scalar_defs[#scalar_defs + 1] = {
+					start_index = start_index,
 					binding_index = binding_index,
 					apply = track.apply,
 					path = track.path,
@@ -705,6 +727,7 @@ function track_program.compile(prepared, length, duration_ms)
 	local tracks<const> = {
 		spatial_runners = spatial_runners, spatial_initial_segments = spatial_initial_segments,
 		spatial_cache_count = prepared.spatial_cache_count,
+		starts = prepared.starts,
 		value_track_count = prepared.value_track_count,
 		play_value_runner = nil,
 		position_value_runner = nil,

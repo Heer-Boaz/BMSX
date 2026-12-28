@@ -655,6 +655,97 @@ return {
 			assert_close(camera.value, 84.375)
 			timelines:stop('nested_cubic')
 		end,
+		from_the_current_value = function()
+			local ease_out_quad<const> = require('cartlib/easing').ease_out_quad
+			local world<const> = require('cartlib/world/world')
+			local prefab<const> = require('cartlib/world/prefab')
+			local owner<const> = setmetatable({ id = 'timeline_current_value_test' }, world_object)
+			world_object._initialize(owner)
+			local timelines<const> = timeline_component.new(owner, { clock_mode = 'manual' })
+			timelines:on_attach()
+			local close<const> = function(actual, expected)
+				assert(math.abs(actual - expected) < 0.001, 'expected ' .. expected .. ', got ' .. actual)
+			end
+
+			-- The value it found is the one of the frame before the first.
+			local target<const> = { push = 4, side = 10 }
+			timelines:register('frames', {
+				target = target,
+				frames = timeline_module.range(8),
+				frame_duration = 20,
+				tracks = {
+					{ kind = 'value', interpolation = 'linear', from = 'current', path = { 'push' }, keys = {
+						{ frame = 3, value = 20, ease = ease_out_quad },
+						{ frame = 5, value = 0 },
+						{ frame = 7, value = 8, ease = ease_out_quad },
+					} },
+					{ kind = 'value', interpolation = 'linear', from = 'current', path = { 'side' }, keys = { { frame = 4, value = 0 } } },
+				},
+			})
+			local expect<const> = function(...)
+				local pushes<const> = { ... }
+				timelines:play('frames')
+				for frame = 1, #pushes do
+					close(target.push, pushes[frame])
+					timelines:tick_gameplay(20)
+				end
+			end
+			expect(11, 16, 19, 20, 10, 0, 6, 8)
+			close(target.side, 0)
+			-- Another playback starts at what is there by then.
+			target.side = -5
+			expect(13.25, 17, 19.25, 20, 10)
+			close(target.side, 0)
+			-- Started halfway another one; going back uses the value of this playback.
+			target.push = 12
+			expect(15.5, 18)
+			timelines:seek('frames', 6)
+			close(target.push, 6)
+			timelines:seek('frames', 0)
+			close(target.push, 15.5)
+			timelines:stop('frames')
+
+			local clip<const> = {
+				continuous = true, phase = 'presentation', duration_ms = 100,
+				tracks = { { kind = 'value', interpolation = 'cubic', from = 'current', path = { 'push' }, keys = {
+					{ time_ms = 50, value = 10, leave_tangent = 0 },
+					{ time_ms = 100, value = 20, arrive_tangent = 0 },
+				} } },
+			}
+			timelines:register('clips', {
+				target = target, continuous = true, phase = 'presentation', duration_ms = 300,
+				subsequences = { { id = 'later', start_time_ms = 100, duration_ms = 100, sequence = clip } },
+			})
+			timelines:play('clips')
+			target.push = 2
+			timelines:tick_gameplay(100)
+			close(target.push, 2)
+			timelines:tick_gameplay(25)
+			close(target.push, 6)
+			timelines:tick_gameplay(50)
+			close(target.push, 15)
+			timelines:stop('clips')
+
+			require('cartlib/gx/display').reset_320x240()
+			world.configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1,
+				frame_interval_vblanks = 1, ticks = {}, spaces = { 'stage' } })
+			prefab.define({ def_id = 'cartlib_test.platform', class = require('cartlib/world/object_2d') })
+			local platform<const> = world.spawn('cartlib_test.platform', { x = 40, y = 8 })
+			timelines:register('place', {
+				target = platform, phase = 'physical', continuous = true, duration_ms = 100,
+				tracks = { { kind = 'spatial', operation = 'position2', channels = {
+					x = { interpolation = 'linear', from = 'current', keys = { { time_ms = 100, value = 60, ease = ease_out_quad } } },
+					y = { interpolation = 'step', from = 'current', keys = { { time_ms = 50, value = 30 } } },
+				} } },
+			}, nil, { phase = 'physical' })
+			timelines:play('place')
+			timelines:tick_gameplay(25)
+			close(platform.ox, 48.75)
+			close(platform.oy, 8)
+			timelines:tick_gameplay(75)
+			close(platform.ox, 60)
+			close(platform.oy, 30)
+		end,
 		subsequence = function()
 
 			local owner<const> = setmetatable({ id = 'timeline_subsequence_test', value = 0 }, world_object)

@@ -9,6 +9,10 @@
 -- shared key carries an exclusive segment end. Evaluation searches again only
 -- when traversal leaves that range. Generic step values remain track-program
 -- data because they may carry non-numeric cart values.
+-- A track `from = 'current'` goes to its first key from the value which its
+-- playback found. That value belongs to the entry (`channel_starts`), so the
+-- compiled keys stay shared.
+local linear_ease<const> = require('cartlib/easing').linear
 local scalar_channel_syntax<const> = require('cartlib/timeline/scalar_channel_syntax')
 local timeline_playback<const> = require('cartlib/timeline/playback')
 
@@ -63,12 +67,15 @@ local analyze_tracks<const> = function(analysis, tracks, time_domain)
 			analysis.has_secondary_binding = true
 		end
 		local key_count<const> = #track.keys
-		if time_domain then
-			if key_count > analysis.time_max_key_count then
-				analysis.time_max_key_count = key_count
+		if track.start_index ~= nil then
+			analysis.has_starts = true
+		end
+		if key_count > 1 or track.start_index ~= nil then
+			if time_domain then
+				analysis.time_reads_position = true
+			else
+				analysis.frame_reads_position = true
 			end
-		elseif key_count > analysis.frame_max_key_count then
-			analysis.frame_max_key_count = key_count
 		end
 		if key_count > analysis.max_key_count then
 			analysis.max_key_count = key_count
@@ -81,7 +88,42 @@ local analyze_tracks<const> = function(analysis, tracks, time_domain)
 	end
 end
 
-local compile_runner_factory<const> = function(channels)
+-- Compiling takes milliseconds, and a cart has many curves of a few shapes. Only
+-- what the generated code contains belongs to a shape: values and positions stay
+-- in the keys. Callbacks are captured, so a runner with callbacks is its own.
+local factory_by_shape<const> = {}
+
+local shape_of_channel<const> = function(channel)
+	return string.format(' %s %s %d %s %s', channel.interpolation, channel.time_domain, #channel.keys,
+		channel.eased, channel.start_index)
+end
+
+local shape_of_tracks<const> = function(tracks)
+	local shape = ''
+	for index = 1, #tracks do
+		local track<const> = tracks[index]
+		shape = shape .. shape_of_channel(track) .. string.format(' %d %s %s %s,', track.binding_index,
+			track.writer_index, track.output_index, track.output_index and track.path[#track.path])
+	end
+	return shape
+end
+
+local shape_of_group<const> = function(operation, group, cache_offset)
+	local shape = string.format('%s %d %d %d', operation, group.binding_index, group.writer_index, cache_offset)
+	for index = 1, #group.fields do
+		local channel<const> = group.channels[index]
+		if channel == nil then
+			shape = shape .. ' -'
+		elseif channel.keys == nil then
+			shape = shape .. string.format(' =%.17g', channel.constant)
+		else
+			shape = shape .. shape_of_channel(channel)
+		end
+	end
+	return shape
+end
+
+local compile_runner_factory<const> = function(channels, definitions)
 	local linear_tracks<const> = channels.linear_tracks
 	local linear_time_tracks<const> = channels.linear_time_tracks
 	local cubic_tracks<const> = channels.cubic_tracks
@@ -90,8 +132,9 @@ local compile_runner_factory<const> = function(channels)
 		segment_member = 'cached_scalar_segments',
 		has_primary_binding = false,
 		has_secondary_binding = false,
-		frame_max_key_count = 0,
-		time_max_key_count = 0,
+		frame_reads_position = false,
+		time_reads_position = false,
+		has_starts = false,
 		max_key_count = 0,
 		has_key_arrays = false,
 		cached_segment_count = 0,
@@ -101,29 +144,24 @@ local compile_runner_factory<const> = function(channels)
 	analyze_tracks(analysis, linear_time_tracks, true)
 	analyze_tracks(analysis, cubic_time_tracks, true)
 
-	local environment = nil
-	if analysis.callback_functions ~= nil then
-		environment = { scalar_callbacks = analysis.callback_functions }
+	local callbacks<const> = analysis.callback_functions
+	if callbacks ~= nil then
+		return compile_syntax(
+			scalar_channel_syntax.build(channels, analysis, sample_flag),
+			'[timeline.scalar_channel]',
+			{ scalar_callbacks = callbacks }
+		)(), analysis.cached_segment_count, true
 	end
-	return compile_syntax(
-		scalar_channel_syntax.build(channels, analysis, sample_flag),
-		'[timeline.scalar_channel]',
-		environment
-	)(), analysis.cached_segment_count, analysis.callback_functions ~= nil
-end
-
-local compare_frame_key<const> = function(left, right)
-	if left.frame == right.frame then
-		return left.order < right.order
+	local shape<const> = shape_of_tracks(definitions)
+	local factory = factory_by_shape[shape]
+	if factory == nil then
+		factory = compile_syntax(
+			scalar_channel_syntax.build(channels, analysis, sample_flag),
+			'[timeline.scalar_channel]'
+		)()
+		factory_by_shape[shape] = factory
 	end
-	return left.frame < right.frame
-end
-
-local compare_time_key<const> = function(left, right)
-	if left.time_ms == right.time_ms then
-		return left.order < right.order
-	end
-	return left.time_ms < right.time_ms
+	return factory, analysis.cached_segment_count, false
 end
 
 local frame_at<const> = function(position, length)
@@ -131,6 +169,15 @@ local frame_at<const> = function(position, length)
 		return position.frame
 	end
 	return (position.u * (length - 1)) // 1
+end
+
+-- `ease` tells how a key is reached. Cubic keys have tangents for that, except
+-- for the way to the first key from the current value.
+local has_ease<const> = function(keys)
+	for index = 1, #keys do
+		if keys[index].ease ~= nil then return true end
+	end
+	return false
 end
 
 function scalar_channel.prepare(definitions)
@@ -145,6 +192,8 @@ function scalar_channel.prepare(definitions)
 		local definition<const> = definitions[track_index]
 		local interpolation<const> = definition.interpolation
 		local time_domain<const> = definition.keys[1].time_ms ~= nil
+		definition.time_domain = time_domain
+		definition.eased = has_ease(definition.keys)
 		if interpolation == 'linear' then
 			if time_domain then
 				linear_time_tracks[#linear_time_tracks + 1] = definition
@@ -165,70 +214,68 @@ function scalar_channel.prepare(definitions)
 		cubic_time_tracks = cubic_time_tracks,
 	}
 	program.runner_factory, program.cached_segment_count, program.has_callbacks
-		= compile_runner_factory(program)
+		= compile_runner_factory(program, definitions)
 	return program
 end
 
+-- Keys may be written in any order; those at one position keep theirs.
+local order_keys<const> = function(authored, length, time_domain)
+	local sources<const>, positions<const> = {}, {}
+	for key_index = 1, #authored do
+		local source<const> = authored[key_index]
+		local position<const> = time_domain and source.time_ms or frame_at(source, length)
+		local index = key_index
+		while index > 1 and positions[index - 1] > position do
+			sources[index], positions[index] = sources[index - 1], positions[index - 1]
+			index = index - 1
+		end
+		sources[index], positions[index] = source, position
+	end
+	return sources, positions
+end
+
 local compile_track<const> = function(definition, length, time_domain, cubic, initial_cached_segments)
+	local sources<const>, positions<const> = order_keys(definition.keys, length, time_domain)
+	local count<const> = #sources
 	local keys<const> = {}
-	for key_index = 1, #definition.keys do
-		local source<const> = definition.keys[key_index]
-		local key<const> = {
-			value = source.value,
-			order = key_index,
-		}
-		if time_domain then
-			key.time_ms = source.time_ms
+	for index = 1, count do
+		local source<const>, position<const> = sources[index], positions[index]
+		if index == count then
+			keys[index] = { position = position, value = source.value }
 		else
-			key.frame = frame_at(source, length)
-		end
-		if cubic then
-			key.arrive_tangent = source.arrive_tangent
-			key.leave_tangent = source.leave_tangent
-		end
-		keys[key_index] = key
-	end
-	if time_domain then
-		table.sort(keys, compare_time_key)
-	else
-		table.sort(keys, compare_frame_key)
-	end
-	for key_index = 1, #keys do
-		keys[key_index].order = nil
-	end
-	local cached_segment_index<const> = definition.cached_segment_index
-	for key_index = 1, #keys - 1 do
-		local key<const> = keys[key_index]
-		local next_key<const> = keys[key_index + 1]
-		local span
-		if time_domain then
-			span = next_key.time_ms - key.time_ms
-		else
-			span = next_key.frame - key.frame
-		end
-		if cached_segment_index ~= nil then
-			key.segment_end = time_domain and next_key.time_ms or next_key.frame
-		end
-		key.span_inv = 1 / span
-		if cubic then
-			local leave<const> = key.leave_tangent * span
-			local arrive<const> = next_key.arrive_tangent * span
-			key.cubic3 = 2 * key.value - 2 * next_key.value + leave + arrive
-			key.cubic2 = -3 * key.value + 3 * next_key.value - 2 * leave - arrive
-			key.cubic1 = leave
-		else
-			key.value_delta = next_key.value - key.value
+			local next_source<const>, next_position<const> = sources[index + 1], positions[index + 1]
+			local span<const> = next_position - position
+			if cubic then
+				local leave<const> = source.leave_tangent * span
+				local arrive<const> = next_source.arrive_tangent * span
+				keys[index] = {
+					position = position,
+					value = source.value,
+					segment_end = next_position,
+					span_inv = 1 / span,
+					cubic3 = 2 * source.value - 2 * next_source.value + leave + arrive,
+					cubic2 = -3 * source.value + 3 * next_source.value - 2 * leave - arrive,
+					cubic1 = leave,
+				}
+			else
+				keys[index] = {
+					position = position,
+					value = source.value,
+					segment_end = next_position,
+					span_inv = 1 / span,
+					value_delta = next_source.value - source.value,
+					ease = next_source.ease or linear_ease,
+				}
+			end
 		end
 	end
-	if cubic then
-		for key_index = 1, #keys do
-			local key<const> = keys[key_index]
-			key.arrive_tangent = nil
-			key.leave_tangent = nil
-		end
+	if definition.start_index ~= nil then
+		local first<const> = keys[1]
+		first.lead_inv = 1 / (time_domain and first.position or first.position + 1)
+		first.lead_ease = sources[1].ease or linear_ease
 	end
-	if cached_segment_index ~= nil then
-		initial_cached_segments[cached_segment_index] = keys[1]
+	if definition.cached_segment_index ~= nil then
+		initial_cached_segments[definition.cached_segment_index] = keys[1]
 	end
 	return keys
 end
@@ -284,13 +331,13 @@ end
 
 -- Group channels share the numeric key compiler and interpolation lowering.
 -- Their cache addresses are independent of ordinary scalar-track families.
-function scalar_channel.prepare_spatial(source, operation, binding_index, writer_index, cache_offset)
+function scalar_channel.prepare_spatial(source, operation, binding_index, writer_index, cache_offset, starts)
 	local channels<const> = {}
 	local has_frame = false
 	local has_time = false
 	local analysis<const> = {
 		has_key_arrays = true, has_primary_binding = false, has_secondary_binding = false,
-		max_key_count = 0, cached_segment_count = cache_offset,
+		has_starts = false, max_key_count = 0, cached_segment_count = cache_offset,
 		segment_member = 'cached_spatial_segments', has_cubic_tracks = false,
 	}
 	for index = 1, #operation.fields do
@@ -299,7 +346,12 @@ function scalar_channel.prepare_spatial(source, operation, binding_index, writer
 			local channel
 			if type(authored) == 'table' then
 				channel = { keys = authored.keys, interpolation = authored.interpolation,
-					time_domain = authored.keys[1].time_ms ~= nil }
+					time_domain = authored.keys[1].time_ms ~= nil, eased = has_ease(authored.keys) }
+				if authored.from == 'current' then
+					channel.start_index = #starts + 1
+					starts[channel.start_index] = { binding_index = binding_index, member = operation.members[index] }
+					analysis.has_starts = true
+				end
 				if channel.time_domain then has_time = true else has_frame = true end
 				local key_count<const> = #channel.keys
 				if key_count > analysis.max_key_count then analysis.max_key_count = key_count end
@@ -316,7 +368,13 @@ function scalar_channel.prepare_spatial(source, operation, binding_index, writer
 	end
 	local group<const> = { fields = operation.fields, members = operation.members, channels = channels,
 		binding_index = binding_index, writer_index = writer_index, mixed_domain = has_frame and has_time }
-	group.runner_factory = compile_syntax(scalar_channel_syntax.build_spatial(group, analysis), '[timeline.spatial_channel]')()
+	local shape<const> = shape_of_group(source.operation, group, cache_offset)
+	local factory = factory_by_shape[shape]
+	if factory == nil then
+		factory = compile_syntax(scalar_channel_syntax.build_spatial(group, analysis), '[timeline.spatial_channel]')()
+		factory_by_shape[shape] = factory
+	end
+	group.runner_factory = factory
 	return group, analysis.cached_segment_count
 end
 

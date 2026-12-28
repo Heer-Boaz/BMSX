@@ -2016,6 +2016,39 @@ as long as the others: `on_finished` runs one frame later, without another
 `apply`. A state's `update` still runs during that time. A `pingpong` playback
 holds its end frame for one more frame at each turn, also without another `apply`.
 
+### Moving a value
+
+A `value` track moves a field through its keys. `ease` on a key tells how the value
+gets there; without it the way is straight. An ease is a function of `cartlib/easing`,
+or one of your own that turns 0 to 1 into 0 to 1.
+
+With `from = 'current'` the track begins at the value that it finds when the playback
+starts. So a movement can take over from another one that is not finished, without a
+jump and without a field to remember where it began:
+
+```lua
+local ease_out_quad<const> = require('cartlib/easing').ease_out_quad
+
+-- Lean back in 3 frames, then lunge in 2, from wherever the picture is now.
+lunge = {
+	frames = timeline.range(5),
+	tracks = {
+		{ kind = 'value', path = { 'push' }, interpolation = 'linear', from = 'current', keys = {
+			{ frame = 2, value = -3, ease = ease_out_quad },
+			{ frame = 4, value = 12, ease = ease_out_quad },
+		} },
+	},
+},
+```
+
+The value that it finds counts as the one of the frame before the first, so frame 0
+already moves. With `time_ms` keys it is the value at time 0. A playback keeps it: also
+a loop and a seek back to the start use it, and only the next `play` looks again.
+
+A channel of a `spatial` track takes the same `from` and `ease`, for example to send a
+platform from where it is to `x = 60`. A track with its own `apply` cannot start at the
+current value, because it does not say where that value is.
+
 ## Command lists
 
 A command list holds GP0 packets until they go to the GPU in one ordered DMA
