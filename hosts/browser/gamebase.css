@@ -72,48 +72,74 @@ html {
 	touch-action: none;
 }
 
-/* Boot logo, progress and errors (hosts/browser/boot.ts) */
+/* Boot progress and errors (hosts/browser/boot.ts) */
 
 #boot {
 	position: relative;
 	z-index: 1000;
 	height: 100%;
-	display: grid;
-	grid-template-rows: 60% auto 1fr;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
 	padding-inline: 5%;
 	color: white;
 	text-align: center;
+	overflow-wrap: anywhere;
+	text-wrap: balance;
 	font: clamp(16px, min(2vw, 4vh), 40px)/1.4 monospace;
 }
 
+/* The black behind the logo is the progress bar: the screen blend shows it through the black of the image. */
 #boot-logo {
-	overflow: hidden;
-	display: flex;
-	align-items: end;
-	justify-content: center;
+	position: relative;
+	box-sizing: border-box;
+	width: min(100%, 28em);
+	padding-inline: 1em;
+	margin-bottom: 1em;
 }
 
 #boot-logo img {
-	max-width: 100%;
-	max-height: 78%;
+	position: relative;
+	display: block;
+	width: 100%;
 	mix-blend-mode: screen;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-	#boot-logo img { animation: enter 1s linear; }
-	#loading > div { animation: pulse 1s ease-in-out infinite alternate; }
-	@keyframes pulse {
-		to { opacity: 0.7; }
-	}
-	@keyframes enter {
-		from { transform: translateY(110%); }
-	}
+/* The track and the moving stripes are on the element itself; each engine has its own name for the filled part. */
+#boot-progress {
+	appearance: none;
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	background: #1414b0;
 }
 
-#loading {
-	margin-top: 1vh;
-	overflow-wrap: anywhere;
-	text-wrap: balance;
+#boot-progress::-webkit-progress-bar {
+	background: transparent;
+}
+
+#boot-progress::-webkit-progress-value {
+	background: black;
+}
+
+#boot-progress::-moz-progress-bar {
+	background: black;
+}
+
+#boot-progress:indeterminate {
+	background: repeating-linear-gradient(90deg, black 0 2em, #1414b0 2em 4em);
+	animation: boot-progress 1s linear infinite;
+}
+
+#boot-progress:indeterminate::-moz-progress-bar {
+	background: transparent;
+}
+
+@keyframes boot-progress {
+	to { background-position-x: 4em; }
 }
 
 #extra-message {

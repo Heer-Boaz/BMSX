@@ -20,12 +20,12 @@
 
 	<body data-default-rom="@@BMSX_DEFAULT_ROM@@" data-system-rom="@@BMSX_SYSTEM_ROM@@">
 		<div id="player-surface">
-			<div id="boot">
-				<div id="boot-logo"><img src="@@BMSX_LOGO@@" alt="BMSX"></div>
-				<div id="loading" role="status">
-					<div id="media-status">Loading...</div>
-					<div id="video-status" hidden>Starting video...</div>
+			<div id="boot" role="status">
+				<div id="boot-logo">
+					<progress id="boot-progress" aria-labelledby="loading"></progress>
+					<img src="@@BMSX_LOGO@@" alt="BMSX">
 				</div>
+				<div id="loading">Loading ROM...</div>
 				<div id="extra-message">Add to Home Screen to play full screen.</div>
 			</div>
 			<div id="controller-viewport">

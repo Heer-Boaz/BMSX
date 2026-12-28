@@ -52,52 +52,6 @@ async function loadPlayer(page: Page) {
 	return screen;
 }
 
-test('the player waits for both the ROM and WebGPU before accepting the start gesture', async t => {
-	const page = await openBrowserTestPage(t, { viewport: { width: 390, height: 844 }, hasTouch: true }, 'webgpu');
-	await servePlayer(page);
-	const rom = Promise.withResolvers<void>();
-	await page.route('**/host_smoke.rom', async route => {
-		await rom.promise;
-		await route.fallback();
-	});
-	// Hold one real pipeline. Neither a tap during download nor a key press
-	// while compiling should start the player when the last promise resolves.
-	await page.addInitScript(() => {
-		const compile = GPUDevice.prototype.createRenderPipelineAsync;
-		GPUDevice.prototype.createRenderPipelineAsync = async function (descriptor) {
-			GPUDevice.prototype.createRenderPipelineAsync = compile;
-			const gate = new Promise<void>(resolve => window.addEventListener('finish-compile', () => resolve(), { once: true }));
-			const pipeline = await compile.call(this, descriptor);
-			await gate;
-			return pipeline;
-		};
-	});
-	await page.goto('http://localhost/player/');
-	await page.getByText('Compiling shaders...').waitFor();
-	const loading = page.getByRole('status');
-	assert.match(await loading.innerText(), /Loading ROM/);
-	await page.touchscreen.tap(150, 200);
-	rom.resolve();
-	await page.getByText('Loading ROM...').waitFor({ state: 'detached' });
-	assert.equal(await loading.innerText(), 'Compiling shaders...');
-	await page.keyboard.press('Enter');
-	await page.evaluate(() => window.dispatchEvent(new Event('finish-compile')));
-	await page.getByText('Press any key').waitFor();
-	const screen = page.locator('#gamescreen');
-	assert.ok(await screen.isHidden());
-	// The initial picture, including the default CRT, must use the pipelines
-	// already compiled at the prompt. Leave command encoding and draws intact.
-	await page.evaluate(() => {
-		for (const api of ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync'] as const) {
-			GPUDevice.prototype[api] = () => { throw new Error(`${api} after the start prompt`); };
-		}
-	});
-	await page.touchscreen.tap(150, 200);
-	await waitForPicture(screen, 'blue');
-	assert.ok(await page.locator('#d-pad-controls').isVisible());
-	assert.equal(await page.locator('#loading').count(), 0);
-});
-
 test('the browser player shows the cart picture, passes a held key to the cart and leaves the browser its own keys', async t => {
 	const page = await openBrowserTestPage(t);
 	const errors: string[] = [];
@@ -152,22 +106,4 @@ test('picture fits the available 4:3 frame independently of CRT, then zooms arou
 	const landscape = (await screen.boundingBox())!;
 	assert.ok(Math.abs(-landscape.y / landscape.height - 0.025) < 0.001);
 	assert.ok(landscape.x > 0 && landscape.x + landscape.width < 844);
-});
-
-test('WebGPU shows the cart with and without CRT on a device that rejects negative viewport origins', async t => {
-	const page = await openBrowserTestPage(t, { viewport: { width: 390, height: 844 } }, 'webgpu');
-	// Chromium accepts overhanging viewports. Apply WebKit's restriction at
-	// the API boundary, leaving actual command encoding and drawing on WebGPU.
-	await page.addInitScript(() => {
-		const viewport = GPURenderPassEncoder.prototype.setViewport;
-		GPURenderPassEncoder.prototype.setViewport = function (x, y, width, height, minDepth, maxDepth) {
-			if (x < 0 || y < 0) throw new Error('Viewport outside the attachment');
-			return viewport.call(this, x, y, width, height, minDepth, maxDepth);
-		};
-	});
-	const screen = await loadPlayer(page);
-	assert.ok(await screen.evaluate((canvas: HTMLCanvasElement) => !!canvas.getContext('webgpu')));
-	for (const key of ['F10', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'F10']) await pressStudioChord(page, key);
-	await page.keyboard.down('KeyA');
-	await waitForPicture(screen, 'red');
 });

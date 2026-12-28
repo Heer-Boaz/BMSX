@@ -20,7 +20,7 @@ import { BrowserProgramCheckEngine } from './program_check';
 import {
 	completeBrowserBoot,
 	prepareBrowserStartup,
-	browserCartridgePath, fetchBuffer,
+	browserCartridgePath, fetchBuffer, fetchCartridge,
 	showBrowserBootError,
 } from 'bmsx-hosts/browser/boot';
 import { BrowserClipboard } from 'bmsx-hosts/browser/clipboard';
@@ -49,7 +49,7 @@ async function loadStudioMedia(system: string, cartridge: string) {
 		return new Uint8Array(await response.arrayBuffer());
 	};
 	const [systemRom, cartridgeRom, biosIndex, cartIndex, resources] = await Promise.all([
-		fetchBuffer(system), fetchBuffer(cartridge), buildFile(system, 'index.bin'), buildFile(cartridge, 'index.bin'), buildFile(cartridge, CART_RESOURCES_FILE),
+		fetchBuffer(system), fetchCartridge(cartridge), buildFile(system, 'index.bin'), buildFile(cartridge, 'index.bin'), buildFile(cartridge, CART_RESOURCES_FILE),
 	]);
 	return { media: { systemRom, cartridgeRom }, files: { system: biosIndex!, cartridge: cartIndex!, resources } };
 }

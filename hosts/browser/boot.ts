@@ -47,28 +47,28 @@ export type BrowserBootMedia = {
 
 export async function loadBrowserMedia(systemRomPath: string, defaultRom: string): Promise<BrowserBootMedia> {
 	const romUrl = browserCartridgePath(defaultRom);
-	const [systemRom, cartridgeRom] = await Promise.all([fetchBuffer(systemRomPath), fetchBuffer(romUrl)]);
+	const [systemRom, cartridgeRom] = await Promise.all([fetchBuffer(systemRomPath), fetchCartridge(romUrl)]);
 	return { systemRom, cartridgeRom };
 }
 
-/** Loading and shader compilation overlap; each owns its line until it finishes. */
+/** Loading and shader compilation overlap. The bar follows the download, then runs without an end until the video is ready. */
 export async function prepareBrowserStartup<T>(debug: boolean, pendingMedia: Promise<T>): Promise<[T, BrowserStartup]> {
 	const gamescreen = document.getElementById('gamescreen');
 	if (!(gamescreen instanceof HTMLCanvasElement)) {
 		throw new Error('#gamescreen must be a <canvas> to construct the browser host.');
 	}
-	const mediaStatus = document.getElementById('media-status');
-	const videoStatus = document.getElementById('video-status');
-	mediaStatus.textContent = 'Loading ROM...';
-	videoStatus.hidden = false;
-	const [media, videoBackend] = await Promise.all([
-		pendingMedia.finally(() => mediaStatus.remove()),
-		createBrowserBackend(gamescreen, PSX_MACHINE_SPEC.gxGpuVramBytes, () => {
-			videoStatus.textContent = 'Compiling shaders...';
-		}).finally(() => videoStatus.remove()),
-	]);
-	createAudioContext(audioState);
+	const progress = document.getElementById('boot-progress') as HTMLProgressElement;
 	const loading = document.getElementById('loading');
+	const [media, videoBackend] = await Promise.all([
+		pendingMedia.then(loaded => {
+			progress.removeAttribute('value');
+			loading.textContent = 'Compiling shaders...';
+			return loaded;
+		}),
+		createBrowserBackend(gamescreen, PSX_MACHINE_SPEC.gxGpuVramBytes),
+	]);
+	progress.value = progress.max;
+	createAudioContext(audioState);
 	if (debug) {
 		armAudioUnlock();
 	} else {
@@ -152,9 +152,9 @@ export function showBrowserBootError(error: unknown): void {
 	window.bmsxInputTrace?.bootError(error);
 	console.error(error);
 	document.body.classList.add('boot-error');
-	document.getElementById('boot').className = '';
 	document.getElementById('gamescreen').style.display = 'none';
-	document.getElementById('loading').textContent = error instanceof Error ? error.message : String(error);
+	// Replaces the bar and its line, so work that is still pending cannot write over the message.
+	document.getElementById('boot').textContent = error instanceof Error ? error.message : String(error);
 }
 
 export function browserCartridgePath(defaultRom: string): string {
@@ -226,10 +226,30 @@ function armAudioUnlock(): void {
 	document.addEventListener('click', unlockAudio, true);
 }
 
-export async function fetchBuffer(url: string): Promise<Uint8Array> {
+async function fetchRom(url: string): Promise<Response> {
 	const response = await fetch(url, { cache: 'no-cache' });
 	if (!response.ok) {
 		throw new Error(`Failed to fetch ROM from "${url}".`);
 	}
-	return new Uint8Array(await response.arrayBuffer());
+	return response;
+}
+
+export async function fetchBuffer(url: string): Promise<Uint8Array> {
+	return new Uint8Array(await (await fetchRom(url)).arrayBuffer());
+}
+
+/** The cartridge is nearly the whole download, so its bytes alone move the boot bar. */
+export async function fetchCartridge(url: string): Promise<Uint8Array> {
+	const progress = document.getElementById('boot-progress') as HTMLProgressElement;
+	const response = await fetchRom(url);
+	progress.max = Number(response.headers.get('Content-Length'));
+	let received = 0;
+	const counted = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+		transform(chunk, controller) {
+			received += chunk.length;
+			progress.value = received;
+			controller.enqueue(chunk);
+		},
+	}));
+	return new Uint8Array(await new Response(counted).arrayBuffer());
 }

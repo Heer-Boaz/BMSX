@@ -5,11 +5,7 @@ import { CanvasSoftwareBackend } from './software_backend';
 
 const WEBGL2_CONTEXT_ATTRIBUTES = { alpha: true, depth: true, antialias: false, premultipliedAlpha: true };
 
-export async function createBrowserBackend(
-	canvas: HTMLCanvasElement,
-	gxGpuVramBytes: number,
-	onCompilingShaders: () => void,
-): Promise<GPUBackend> {
+export async function createBrowserBackend(canvas: HTMLCanvasElement, gxGpuVramBytes: number): Promise<GPUBackend> {
 	const adapter = await navigator.gpu?.requestAdapter();
 	if (!adapter) {
 		const gl = canvas.getContext('webgl2', WEBGL2_CONTEXT_ATTRIBUTES) as WebGL2RenderingContext | null;
@@ -26,6 +22,5 @@ export async function createBrowserBackend(
 		format,
 		alphaMode: 'opaque',
 	});
-	onCompilingShaders();
 	return WebGPUBackend.create(device, context, format, gxGpuVramBytes);
 }
