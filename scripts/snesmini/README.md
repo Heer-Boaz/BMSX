@@ -141,24 +141,13 @@ unsaved progress.
 
 ## Clover suspend points
 
-The Mini launcher passes Clover's
-suspend-point paths to the host. After RESET, press Down in the Clover menu and
-save the temporary point to a slot with Y. Select a saved point and press Start
-to resume the game. The host stores a compressed libretro state, a screenshot,
-the accumulated playtime and the rewind recording that led to the point; Clover
-manages the slots.
+Clover owns the slots and supplies their paths. The host writes a compressed
+libretro state, a screenshot, playtime and the available rewind recording.
+The Mini launcher sets `bmsx_gamepad_hold_action` to `exit`, which uses
+the same suspend path as RESET.
 
-The GX read port now stores a live VRAM cursor. This changes the state layout
-to `BMS3`. Remove older BMSX suspend points in Clover before upgrading: they
-cannot resume or play as demos. The runtime installer does not delete saves.
-
-Holding Select and Start together on one controller for 500 ms exits the game
-through the same suspend-point path as RESET. A shorter press keeps the BMSX
-host-menu shortcut. This replaces the long-press rewind shortcut for Clover
-launches, where rewind opens from the host menu; standalone libretro hosts keep
-their existing shortcuts.
-The two original Clovercon controllers are exposed on separate player ports,
-so buttons held on different players do not form a shortcut together.
+The `BMS3` state includes the GX read port's live VRAM cursor. Older suspend
+points cannot resume or play as demos. The installer does not delete saves.
 
 The recording contains the earliest state the core still holds and all input
 since then. The default Mini core keeps up to 32 checkpoints, one per second
@@ -166,17 +155,9 @@ of guest time. That normally gives 31–32 seconds of history. Unchanged 1 KiB
 pages are shared. If the memory banks fill their 80 MiB budget, the oldest
 checkpoints expire first. You can still resume on any recorded frame.
 
-Clover's X Rewind on a point plays the recording from the start with the
-rewind controls open. Press Start to take over at the frame shown, or the
-east action button to skip to the end and continue there. A point
-made while recording was off or while rewind was open has no recording, and X
-Rewind resumes it where it was made. State compatibility across different core,
-BIOS or cartridge builds is not guaranteed.
-
-Clover's demo, which starts when its menu has rested for about a minute, plays
-the recording of a saved point without the rewind controls. It ends when the
-recording has played or a button is pressed. A point without a recording has no
-demo: the host exits at once and Clover returns to its menu.
+Clover also uses the recording for idle demos. A point created while
+recording is disabled or rewind is open contains no recording. The game
+can resume from that point, but there is no demo to play.
 
 ## Core build defaults
 
