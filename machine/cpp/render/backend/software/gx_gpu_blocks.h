@@ -9,21 +9,24 @@ namespace bmsx {
 struct GxGpuSoftwareState;
 
 // PCSX-ReARMed's gpu_neon stages operate on one cache line at a time. Setup
-// produces UV addresses; texturing replaces them with RGB555 words; shading
-// reuses that space for the lane mask. Destination addresses are VRAM words.
+// produces tile indices or direct VRAM offsets; texturing replaces them
+// with RGB555 words; shading reuses that space for the lane mask.
+// Destination addresses are VRAM words.
 inline constexpr u32 GX_GPU_BLOCK_PIXELS = 8;
 inline constexpr u32 GX_GPU_BLOCK_BATCH = 64;
 inline constexpr u32 GX_GPU_BLOCK_ROW = GX_GPU_VRAM_X_ADDRESS_PERIOD / GX_GPU_BLOCK_PIXELS;
 
 struct alignas(64) GxGpuRenderBlock {
-	u16 samples[GX_GPU_BLOCK_PIXELS];
+	union {
+		u32 addresses[GX_GPU_BLOCK_PIXELS];
+		u16 samples[GX_GPU_BLOCK_PIXELS];
+	};
 	union {
 		u8 colors[3][GX_GPU_BLOCK_PIXELS];
 		u16 pixels[GX_GPU_BLOCK_PIXELS];
 	};
 	u32 drawMask;
 	u32 target;
-	u16 dither[GX_GPU_BLOCK_PIXELS];
 };
 static_assert(sizeof(GxGpuRenderBlock) == 64);
 

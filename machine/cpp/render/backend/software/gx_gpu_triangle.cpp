@@ -6,6 +6,9 @@
 
 #include <algorithm>
 #include <bit>
+#if defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
 
 namespace bmsx {
 namespace {
@@ -56,7 +59,24 @@ void setupSpans(GxGpuTriangleSpans& spans, const TrianglePlanes& planes,
 	}
 	left.step *= stride;
 	right.step *= stride;
+	// Step U,V,R,G as one vector down the two edges. Add the aligned
+	// horizontal displacement only for spans which survive clipping.
+#if defined(__ARM_NEON)
+	const uint32x4_t dx = vld1q_u32(spans.dx.data());
+	const auto vertical = vcombine_u32(vld1_u32(&uv[4]), vld1_u32(&rgb[6]));
+	const auto origin = vcombine_u32(vld1_u32(&uv[0]), vld1_u32(&rgb[0]));
+	auto next = vmlaq_n_u32(origin, vertical, y);
+	const auto dy = vmulq_n_u32(vertical, stride);
+#endif
+	u32 nextBlue = rgb[2] + y * rgb[8];
+	const u32 blueStep = stride * rgb[8];
 	for (; y < bottom; y += stride, left.value += left.step, right.value += right.step) {
+#if defined(__ARM_NEON)
+		const auto uvrg = next;
+		next = vaddq_u32(next, dy);
+#endif
+		const u32 blue = nextBlue;
+		nextBlue += blueStep;
 		const i32 x0 = std::max(firstX, static_cast<i32>(left.value >> 32));
 		const i32 x1 = std::min(lastX, static_cast<i32>(right.value >> 32));
 		if (x0 >= x1) continue;
@@ -66,11 +86,15 @@ void setupSpans(GxGpuTriangleSpans& spans, const TrianglePlanes& planes,
 			static_cast<u16>(x0), static_cast<u16>((x1 - x + 7u) >> 3u),
 			static_cast<u16>((0xffu << (((x1 - 1) & 7) + 1)) & 0xffu), static_cast<u16>(y),
 		};
+#if defined(__ARM_NEON)
+		vst1q_u32(spans.uvrg[row].data(), vmlaq_n_u32(uvrg, dx, x));
+#else
 		spans.uvrg[row] = {
 			uv[0] + y * uv[4] + x * uv[2], uv[1] + y * uv[5] + x * uv[3],
 			rgb[0] + y * rgb[6] + x * rgb[3], rgb[1] + y * rgb[7] + x * rgb[4],
 		};
-		spans.blue[row] = rgb[2] + y * rgb[8] + x * rgb[5];
+#endif
+		spans.blue[row] = blue + x * rgb[5];
 	}
 }
 

@@ -10,7 +10,7 @@
 namespace bmsx {
 
 #if defined(BMSX_PLATFORM_SNESMINI)
-static_assert(offsetof(GxGpuRenderBlock, samples) == 0);
+static_assert(offsetof(GxGpuRenderBlock, samples) == 0 && offsetof(GxGpuRenderBlock, addresses) == 0);
 extern "C" void bmsx_gx_texture4(GxGpuRenderBlock*, u32, const u8*, const u16*);
 extern "C" void bmsx_gx_texture8(GxGpuRenderBlock*, u32, const u8*, const u16*);
 extern "C" void bmsx_gx_texture16(GxGpuRenderBlock*, u32, const u16*);
@@ -49,27 +49,31 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 	auto& queue = software.blocks;
 	const auto& spans = software.triangle;
 	const auto& cache = software.textureCache;
-	const auto dx = spans.dx;
+	const auto& dx = spans.dx;
+	const u32 maskX = cache.andX, maskY = cache.andY;
+	const u32 origin = cache.directX, pitch = cache.directStride;
 	for (u32 row = 0; row < spans.count; ++row) {
-		const auto edge = spans.edges[row];
+		const auto& edge = spans.edges[row];
+		const u32 length = edge.blocks;
 		const u32 x = edge.left & ~7u;
 		const u32 y = edge.y;
 		const u32 target = static_cast<u32>(gxGpuSoftwareVramIndex(software, x, y));
 		if constexpr (!Direct) {
-			if (queue.count + edge.blocks > GX_GPU_BLOCK_BATCH) queue.flush(software);
+			if (queue.count + length > GX_GPU_BLOCK_BATCH) queue.flush(software);
 		}
 		const u32 firstBlock = queue.count;
-		if constexpr (!Direct) queue.count += edge.blocks;
-		const auto attr = spans.uvrg[row];
+		if constexpr (!Direct) queue.count += length;
+		const auto& attr = spans.uvrg[row];
 #if defined(__ARM_NEON) || defined(__SSE2__)
-		AttributeLanes u(attr.u, dx.u), v(attr.v, dx.v);
-		AttributeLanes r(attr.r, dx.r), g(attr.g, dx.g), b(spans.blue[row], spans.blueDx);
+		AttributeLanes u(attr[0], dx[0]), v(attr[1], dx[1]);
+		AttributeLanes r(attr[2], dx[2]), g(attr[3], dx[3]), b(spans.blue[row], spans.blueDx);
 		const auto dither = ditherLanes(x, y);
-		const u32 maskX = cache.andX, maskY = cache.andY;
 #endif
 		u32 drawMask = (1u << (edge.left & 7u)) - 1u;
-		for (u32 i = 0; i < edge.blocks; ++i) {
-			if (i + 1 == edge.blocks) drawMask |= edge.rightMask;
+		for (u32 i = 0; i < length; ++i) {
+			if constexpr (!Textured) {
+				if (i + 1 == length) drawMask |= edge.rightMask;
+			}
 			const u32 offset = target + i * GX_GPU_BLOCK_PIXELS;
 			auto& block = queue.data[Direct ? 0u : firstBlock + i];
 			if constexpr (!Direct) {
@@ -78,22 +82,21 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 			}
 #if defined(__ARM_NEON) || defined(__SSE2__)
 			if constexpr (Textured) {
-				storeBlockUV<Swizzled>(block.samples, u.next(maskX), v.next(maskY));
+				if constexpr (Swizzled) {
+					storeBlockTile(block.samples, u.next(maskX), v.next(maskY));
+				} else {
+					storeBlockAddresses(block.addresses, u.next(maskX), v.next(maskY), origin, pitch);
+				}
 				if constexpr (Shaded) {
+#if defined(__ARM_NEON)
+					vst1_u8(block.colors[0], vmovn_u16(r.next()));
+					vst1_u8(block.colors[1], vmovn_u16(g.next()));
+					vst1_u8(block.colors[2], vmovn_u16(b.next()));
+#else
 					const PixelLanes color[3] = {r.next(255), g.next(255), b.next(255)};
 					for (u32 c = 0; c < 3; ++c) {
-#if defined(__ARM_NEON)
-						vst1_u8(block.colors[c], vmovn_u16(color[c]));
-#else
 						_mm_storel_epi64(reinterpret_cast<__m128i*>(block.colors[c]), _mm_packus_epi16(color[c], color[c]));
-#endif
 					}
-				}
-				if constexpr (Dither) {
-#if defined(__ARM_NEON)
-					vst1q_u16(block.dither, dither);
-#else
-					_mm_store_si128(reinterpret_cast<__m128i*>(block.dither), dither);
 #endif
 				}
 			} else {
@@ -122,18 +125,18 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 					return ((base + pos * step) >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 255u;
 				};
 				if constexpr (Textured) {
-					const u32 u = byte(attr.u, dx.u) & cache.andX;
-					const u32 v = byte(attr.v, dx.v) & cache.andY;
-					block.samples[lane] = Swizzled ? gxGpuSoftwareTextureOffset(u, v) : u | (v << 8u);
+					const u32 u = byte(attr[0], dx[0]) & maskX;
+					const u32 v = byte(attr[1], dx[1]) & maskY;
+					if constexpr (Swizzled) block.samples[lane] = gxGpuSoftwareTextureOffset(u, v);
+					else block.addresses[lane] = ((origin + u) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u)) + v * pitch;
 					if constexpr (Shaded) {
-						block.colors[0][lane] = byte(attr.r, dx.r);
-						block.colors[1][lane] = byte(attr.g, dx.g);
+						block.colors[0][lane] = byte(attr[2], dx[2]);
+						block.colors[1][lane] = byte(attr[3], dx[3]);
 						block.colors[2][lane] = byte(spans.blue[row], spans.blueDx);
 					}
-					if constexpr (Dither) block.dither[lane] = dither;
 				} else {
-					const u32 r = std::min(byte(attr.r, dx.r) + dither, 255u);
-					const u32 g = std::min(byte(attr.g, dx.g) + dither, 255u);
+					const u32 r = std::min(byte(attr[2], dx[2]) + dither, 255u);
+					const u32 g = std::min(byte(attr[3], dx[3]) + dither, 255u);
 					const u32 b = std::min(byte(spans.blue[row], spans.blueDx) + dither, 255u);
 					const u16 pixel = (r >> 3u) | ((g >> 3u) << 5u) | ((b >> 3u) << 10u);
 					const bool keep = (drawMask & (1u << lane)) != 0;
@@ -148,44 +151,31 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 #endif
 			drawMask = 0;
 		}
+		if constexpr (Textured) queue.data[firstBlock + length - 1].drawMask |= edge.rightMask;
 	}
 }
 
 // Eight arbitrary addresses need scalar loads on ARMv7. Keep the loads in
 // their own pass rather than extracting the lanes immediately after setup.
-template<class Sample>
-void gatherBlocks(GxGpuBlockBuffer& queue, Sample sample) {
-	for (u32 i = 0; i < queue.count; ++i) {
-		u16* uv = queue.data[i].samples;
-		const u16 a = sample(uv[0]), b = sample(uv[1]), c = sample(uv[2]), d = sample(uv[3]);
-		const u16 e = sample(uv[4]), f = sample(uv[5]), g = sample(uv[6]), h = sample(uv[7]);
-		uv[0] = a; uv[1] = b; uv[2] = c; uv[3] = d;
-		uv[4] = e; uv[5] = f; uv[6] = g; uv[7] = h;
-	}
+template<class Address, class Sample>
+void gatherBlock(u16* pixels, const Address* offsets, Sample sample) {
+	const u16 a = sample(offsets[0]), b = sample(offsets[1]), c = sample(offsets[2]), d = sample(offsets[3]);
+	const u16 e = sample(offsets[4]), f = sample(offsets[5]), g = sample(offsets[6]), h = sample(offsets[7]);
+	pixels[0] = a; pixels[1] = b; pixels[2] = c; pixels[3] = d;
+	pixels[4] = e; pixels[5] = f; pixels[6] = g; pixels[7] = h;
 }
 
 void textureDirectBlocks(GxGpuSoftwareState& software) {
-	const auto& cache = software.textureCache;
 	auto& queue = software.blocks;
-	const auto* pixels = cache.direct;
-	const u32 x = cache.directX;
-	if (cache.directStride == 256u) {
-		// The overlap latch has exactly one row of 256 texels per V.
-		gatherBlocks(queue, [base = pixels + x](u32 uv) { return base[uv]; });
-	} else if (x + cache.andX < GX_GPU_VRAM_X_ADDRESS_PERIOD) {
+	const auto* pixels = software.textureCache.direct;
 #if defined(BMSX_PLATFORM_SNESMINI)
-		bmsx_gx_texture16(queue.data.data(), queue.count, pixels + x);
+	bmsx_gx_texture16(queue.data.data(), queue.count, pixels);
 #else
-		gatherBlocks(queue, [base = pixels + x](u32 uv) {
-			return base[uv + (uv & 0xff00u) * 3u];
-		});
-#endif
-	} else {
-		// Pages starting in the final 192 words can straddle the row edge.
-		gatherBlocks(queue, [pixels, x](u32 uv) {
-			return pixels[((uv & 0xff00u) << 2u) + ((x + (uv & 255u)) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u))];
-		});
+	for (u32 i = 0; i < queue.count; ++i) {
+		auto& block = queue.data[i];
+		gatherBlock(block.samples, block.addresses, [pixels](u32 offset) { return pixels[offset]; });
 	}
+#endif
 }
 
 template<u32 Mode>
@@ -217,7 +207,10 @@ void textureIndexedBlocks(GxGpuSoftwareState& software) {
 		return;
 	}
 #endif
-	gatherBlocks(queue, [indices, clut](u32 uv) { return clut[indices[uv]]; });
+	for (u32 i = 0; i < queue.count; ++i) {
+		auto* samples = queue.data[i].samples;
+		gatherBlock(samples, samples, [indices, clut](u32 tile) { return clut[indices[tile]]; });
+	}
 #endif
 }
 
@@ -237,12 +230,11 @@ void shadeBlocks(GxGpuSoftwareState& software) {
 #endif
 		auto pixels = texture;
 		if constexpr (Modulate) {
+			const auto dither = ditherLanes(0, block.target >> 10u);
 			const auto channel = [&](u32 c) {
 #if defined(__ARM_NEON)
-				const auto dither = Dither ? vld1q_u16(block.dither) : vdupq_n_u16(0);
 				const auto gain = Shaded ? vmovl_u8(vld1_u8(block.colors[c])) : vdupq_n_u16((color >> (c * 8u)) & 255u);
 #else
-				const auto dither = Dither ? _mm_load_si128(reinterpret_cast<const __m128i*>(block.dither)) : _mm_setzero_si128();
 				const auto gain = Shaded
 					? _mm_unpacklo_epi8(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(block.colors[c])), _mm_setzero_si128())
 					: _mm_set1_epi16((color >> (c * 8u)) & 255u);
@@ -274,7 +266,7 @@ void shadeBlocks(GxGpuSoftwareState& software) {
 			const bool keep = texture == 0 || (block.drawMask & (1u << lane));
 			u16 pixel = texture;
 			if constexpr (Modulate) {
-				const u32 dither = Dither ? block.dither[lane] : 0u;
+				const u32 dither = Dither ? gxGpuSoftwareDitherOffset(lane, block.target >> 10u) : 0u;
 				pixel &= 0x8000u;
 				for (u32 c = 0; c < 3; ++c) {
 					const u32 gain = Shaded ? block.colors[c][lane] : (color >> (c * 8u)) & 255u;

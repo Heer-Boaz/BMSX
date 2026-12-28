@@ -103,9 +103,9 @@ check('polygons', [
 	['a quadrilateral of one colour covers its pixels without the right and bottom edge', s => s
 		.fill(16, 32, 48, 32, 16, 16, 16).gp0(0xe1000420).area(0, 0, 63, 31).gp0(0xe5000000, 0xe6000000, 0x28a0647c, ...QUAD)
 		.peek([40, 24], [45, 25], [46, 24], [40, 26], [39, 25])
-		.fill(16, 32, 48, 32, 16, 16, 16).gp0(0x2aa0647c, ...QUAD).peek([40, 24])
+		.fill(16, 32, 48, 32, 16, 16, 16).gp0(0x2aa0647c, ...QUAD).peek([40, 24], [46, 24])
 		.gp0(0xe6000001, 0x28a0647c, ...QUAD).peek([45, 25]),
-		[0x518f, 0x518f, 0x1882, 0x1882, 0x1882, 0x6a11, 0xd18f]],
+		[0x518f, 0x518f, 0x1882, 0x1882, 0x1882, 0x6a11, 0x1882, 0xd18f]],
 	['a Gouraud triangle interpolates its corner colours; a colour word is not a command', s => s
 		.gp0(0xe1000400).area(40, 24, 44, 28).gp0(0x30c8280a, at(40, 24), 0xe12878fa, at(44, 24), 0xe250c832, at(40, 28)).peek([41, 25]).status(0x7ff),
 		[0x418a, 0x400]],

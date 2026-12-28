@@ -13,17 +13,20 @@ struct AttributeLanes {
 	uint32x4_t current;
 	uint32x4_t advance;
 	AttributeLanes(u32 start, u32 step) {
-		constexpr u32 offsets[4] = {0, 1, 2, 3};
+		alignas(16) static constexpr u32 offsets[4] = {0, 1, 2, 3};
 		current = vmlaq_n_u32(vdupq_n_u32(start), vld1q_u32(offsets), step);
 		advance = vdupq_n_u32(step << 2u);
 	}
-	PixelLanes next(u32 mask) {
+	PixelLanes next() {
 		const auto low = current;
 		const auto high = vaddq_u32(low, advance);
 		current = vaddq_u32(high, advance);
-		return vandq_u16(vcombine_u16(
+		return vcombine_u16(
 			vshrn_n_u32(low, GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS),
-			vshrn_n_u32(high, GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS)), vdupq_n_u16(mask));
+			vshrn_n_u32(high, GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS));
+	}
+	PixelLanes next(u32 mask) {
+		return vandq_u16(next(), vdupq_n_u16(mask));
 	}
 #else
 	__m128i low, high, advance;
@@ -43,29 +46,33 @@ struct AttributeLanes {
 #endif
 };
 
-template<bool Swizzled>
-inline void storeBlockUV(u16* target, PixelLanes u, PixelLanes v) {
+inline void storeBlockTile(u16* target, PixelLanes u, PixelLanes v) {
 #if defined(__ARM_NEON)
 	const auto x = vmovn_u16(u);
 	const auto y = vmovn_u16(v);
-	uint8x8x2_t bytes;
-	if constexpr (Swizzled) {
-		bytes.val[0] = vsli_n_u8(x, y, 4);
-		bytes.val[1] = vsri_n_u8(y, x, 4);
-	} else {
-		bytes.val[0] = x;
-		bytes.val[1] = y;
-	}
+	const uint8x8x2_t bytes = {{vsli_n_u8(x, y, 4), vsri_n_u8(y, x, 4)}};
 	vst2_u8(reinterpret_cast<u8*>(target), bytes);
 #else
-	auto address = _mm_or_si128(u, _mm_slli_epi16(v, 8));
-	if constexpr (Swizzled) {
-		const auto outer = _mm_and_si128(address, _mm_set1_epi16(static_cast<i16>(0xf00f)));
-		const auto tileX = _mm_slli_epi16(_mm_and_si128(u, _mm_set1_epi16(0xf0)), 4);
-		const auto row = _mm_slli_epi16(_mm_and_si128(v, _mm_set1_epi16(0xf)), 4);
-		address = _mm_or_si128(outer, _mm_or_si128(tileX, row));
-	}
-	_mm_store_si128(reinterpret_cast<__m128i*>(target), address);
+	const auto address = _mm_or_si128(u, _mm_slli_epi16(v, 8));
+	const auto outer = _mm_and_si128(address, _mm_set1_epi16(static_cast<i16>(0xf00f)));
+	const auto tileX = _mm_slli_epi16(_mm_and_si128(u, _mm_set1_epi16(0xf0)), 4);
+	const auto row = _mm_slli_epi16(_mm_and_si128(v, _mm_set1_epi16(0xf)), 4);
+	_mm_store_si128(reinterpret_cast<__m128i*>(target), _mm_or_si128(outer, _mm_or_si128(tileX, row)));
+#endif
+}
+
+// DuckStation's direct gather forms full word offsets in SIMD, including
+// the horizontal page wrap. The compact overlap latch uses a 256-word pitch.
+inline void storeBlockAddresses(u32* target, PixelLanes u, PixelLanes v, u32 origin, u32 pitch) {
+#if defined(__ARM_NEON)
+	const auto x = vandq_u16(vaddq_u16(u, vdupq_n_u16(origin)), vdupq_n_u16(GX_GPU_VRAM_X_ADDRESS_PERIOD - 1));
+	vst1q_u32(target, vmlal_n_u16(vmovl_u16(vget_low_u16(x)), vget_low_u16(v), pitch));
+	vst1q_u32(target + 4, vmlal_n_u16(vmovl_u16(vget_high_u16(x)), vget_high_u16(v), pitch));
+#else
+	const auto x = _mm_and_si128(_mm_add_epi16(u, _mm_set1_epi16(origin)), _mm_set1_epi16(GX_GPU_VRAM_X_ADDRESS_PERIOD - 1));
+	const auto scale = _mm_set1_epi32((pitch << 16u) | 1u);
+	_mm_store_si128(reinterpret_cast<__m128i*>(target), _mm_madd_epi16(_mm_unpacklo_epi16(x, v), scale));
+	_mm_store_si128(reinterpret_cast<__m128i*>(target + 4), _mm_madd_epi16(_mm_unpackhi_epi16(x, v), scale));
 #endif
 }
 

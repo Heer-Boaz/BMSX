@@ -58,14 +58,15 @@ export function gxGpuBlockState(opcode: number, drawMode: number, maskBitMode: n
 // Parallel typed arrays keep the block queue free of per-pixel and per-block
 // objects. The samples change from addresses to RGB555 words to lane masks.
 export class GxGpuBlockBuffer {
-	public readonly samples = new Uint16Array(LANES);
+	public readonly addresses = new Uint32Array(LANES);
+	// The direct gather narrows in order, never touching an unread address.
+	public readonly samples = new Uint16Array(this.addresses.buffer, 0, LANES);
 	public readonly red = new Uint8Array(LANES);
 	public readonly green = new Uint8Array(LANES);
 	public readonly blue = new Uint8Array(LANES);
 	public readonly pixels = new Uint16Array(LANES);
 	public readonly drawMask = new Uint8Array(GX_GPU_BLOCK_ROW);
 	public readonly target = new Uint32Array(GX_GPU_BLOCK_ROW);
-	public readonly dither = new Uint8Array(LANES);
 	public count = 0;
 	public state = 0;
 	public color = 0;
@@ -125,18 +126,18 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 			for (let lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
 				const pos = i * GX_GPU_BLOCK_PIXELS + lane;
 				const dst = block * GX_GPU_BLOCK_PIXELS + lane;
-				const dither = dithered ? gxGpuSoftwareDitherOffset(x + pos, y) : 0;
 				if (textured) {
 					const u = ((spans.uvrg[attr] + pos * dx[0]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & cache.andX;
 					const v = ((spans.uvrg[attr + 1] + pos * dx[1]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & cache.andY;
-					queue.samples[dst] = swizzled ? gxGpuSoftwareTextureOffset(u, v) : u | (v << 8);
+					if (swizzled) queue.samples[dst] = gxGpuSoftwareTextureOffset(u, v);
+					else queue.addresses[dst] = ((cache.directX + u) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1)) + v * cache.directStride;
 					if (shaded) {
 						queue.red[dst] = (spans.uvrg[attr + 2] + pos * dx[2]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
 						queue.green[dst] = (spans.uvrg[attr + 3] + pos * dx[3]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
 						queue.blue[dst] = (spans.blue[row] + pos * spans.blueDx) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
 					}
-					if (dithered) queue.dither[dst] = dither;
 				} else {
+					const dither = dithered ? gxGpuSoftwareDitherOffset(x + pos, y) : 0;
 					const r = Math.min(255, ((spans.uvrg[attr + 2] + pos * dx[2]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS & 255) + dither);
 					const g = Math.min(255, ((spans.uvrg[attr + 3] + pos * dx[3]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS & 255) + dither);
 					const b = Math.min(255, ((spans.blue[row] + pos * spans.blueDx) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS & 255) + dither);
@@ -164,21 +165,8 @@ function textureTriangleBlocks(software: GxGpuSoftwareState): void {
 		for (let i = 0; i < count; ++i) {
 			samples[i] = cache.clut[cache.clutBase + cache.indices[cache.indicesBase + samples[i]]];
 		}
-	} else if (cache.directStride === 256) {
-		const base = cache.directBase + cache.directX;
-		for (let i = 0; i < count; ++i) samples[i] = cache.direct[base + samples[i]];
-	} else if (cache.directX + cache.andX < GX_GPU_VRAM_X_ADDRESS_PERIOD) {
-		const base = cache.directBase + cache.directX;
-		for (let i = 0; i < count; ++i) {
-			const uv = samples[i];
-			samples[i] = cache.direct[base + uv + (uv & 0xff00) * 3];
-		}
 	} else {
-		for (let i = 0; i < count; ++i) {
-			const uv = samples[i];
-			const x = (cache.directX + (uv & 255)) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1);
-			samples[i] = cache.direct[cache.directBase + ((uv & 0xff00) << 2) + x];
-		}
+		for (let i = 0; i < count; ++i) samples[i] = cache.direct[cache.directBase + queue.addresses[i]];
 	}
 }
 
@@ -197,7 +185,7 @@ function shadeBlocks(software: GxGpuSoftwareState, direct: boolean): void {
 			const keep = texture === 0 || (mask & (1 << lane)) !== 0;
 			let pixel = texture;
 			if (modulate) {
-				const dither = dithered ? queue.dither[index] : 0;
+				const dither = dithered ? gxGpuSoftwareDitherOffset(lane, target >>> 10) : 0;
 				const r = gxGpuSoftwareTextureModulationChannel5(texture & 31, shaded ? queue.red[index] : color & 255, dither);
 				const g = gxGpuSoftwareTextureModulationChannel5(texture >>> 5 & 31, shaded ? queue.green[index] : color >>> 8 & 255, dither);
 				const b = gxGpuSoftwareTextureModulationChannel5(texture >>> 10 & 31, shaded ? queue.blue[index] : color >>> 16, dither);

@@ -19,9 +19,9 @@ struct GxGpuTriangleSpan {
 struct GxGpuTriangleSpans {
 	// The separate B plane leaves U,V,R,G as one four-lane vector. All five
 	// interpolators use the GX 20-bit Q12 accumulator, not a host float.
-	struct Attributes { u32 u, v, r, g; };
+	using Attributes = std::array<u32, 4>;
 	std::array<GxGpuTriangleSpan, GX_GPU_MAX_PRIMITIVE_HEIGHT> edges;
-	std::array<Attributes, GX_GPU_MAX_PRIMITIVE_HEIGHT> uvrg;
+	alignas(16) std::array<Attributes, GX_GPU_MAX_PRIMITIVE_HEIGHT> uvrg;
 	std::array<u32, GX_GPU_MAX_PRIMITIVE_HEIGHT> blue;
 	Attributes dx;
 	u32 blueDx;

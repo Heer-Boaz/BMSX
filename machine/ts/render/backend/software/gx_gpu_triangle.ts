@@ -78,7 +78,11 @@ function setupSpans(spans: GxGpuTriangleSpans, left: Edge, right: Edge, y: numbe
 	}
 	left.step *= stride;
 	right.step *= stride;
+	let nextBlue = rgb[2] + y * rgb[8];
+	const blueStep = stride * rgb[8];
 	for (; y < bottom; y += stride, left.value += left.step, right.value += right.step) {
+		const blue = nextBlue;
+		nextBlue += blueStep;
 		// Negative X is clipped at the viewport; only nonnegative quotients survive.
 		const x0 = Math.max(firstX, (left.value / EDGE_UNIT) | 0);
 		const x1 = Math.min(lastX, (right.value / EDGE_UNIT) | 0);
@@ -93,7 +97,7 @@ function setupSpans(spans: GxGpuTriangleSpans, left: Edge, right: Edge, y: numbe
 		spans.uvrg[row * 4 + 1] = uv[1] + y * uv[5] + x * uv[3];
 		spans.uvrg[row * 4 + 2] = rgb[0] + y * rgb[6] + x * rgb[3];
 		spans.uvrg[row * 4 + 3] = rgb[1] + y * rgb[7] + x * rgb[4];
-		spans.blue[row] = rgb[2] + y * rgb[8] + x * rgb[5];
+		spans.blue[row] = blue + x * rgb[5];
 	}
 }
 
