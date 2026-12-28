@@ -16,7 +16,7 @@ constexpr size_t GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES = 3u;
 constexpr size_t GX_GPU_TRIANGLE_UV_COMPONENTS = 2u;
 constexpr size_t GX_GPU_TRIANGLE_COLOR_COMPONENTS = 3u;
 constexpr i32 GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS = 12;
-constexpr i64 GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE = 1 << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
+constexpr i32 GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE = 1 << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
 constexpr u32 GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK = 0xfffffu;
 
 inline i32 gxGpuTriangleAttributeSignedStep(u32 word) {
@@ -49,7 +49,7 @@ inline void gxGpuTriangleAttributePlane(
 	u32* out,
 	size_t outOffset,
 	size_t componentCount,
-	i64 determinant,
+	i32 determinant,
 	i32 x0,
 	i32 y0,
 	i32 x1,
@@ -57,20 +57,25 @@ inline void gxGpuTriangleAttributePlane(
 	i32 x2,
 	i32 y2) {
 	const i32 anchor = x1 <= x0 ? (x2 <= x1 ? 2 : 1) : (x2 < x0 ? 2 : 0);
-	const i32 anchorX = anchor == 0 ? x0 : (anchor == 1 ? x1 : x2);
-	const i32 anchorY = anchor == 0 ? y0 : (anchor == 1 ? y1 : y2);
+	const u32 anchorX = static_cast<u32>(anchor == 0 ? x0 : (anchor == 1 ? x1 : x2));
+	const u32 anchorY = static_cast<u32>(anchor == 0 ? y0 : (anchor == 1 ? y1 : y2));
+	const i32 dx01 = x1 - x0, dx12 = x2 - x1;
+	const i32 dy01 = y1 - y0, dy12 = y2 - y1;
+	// DuckStation's ATTRIB_STEP: even 2 * 255 * 1023 * 4096 fits signed
+	// 32 bits for every admitted primitive. Divide before masking to Q12.
 	for (size_t component = 0; component < componentCount; component += 1u) {
-		const i64 value0 = out[outOffset + component];
-		const i64 value1 = out[outOffset + componentCount + component];
-		const i64 value2 = out[outOffset + componentCount * 2u + component];
-		const i64 stepXQuotient = ((value1 - value0) * static_cast<i64>(y2 - y1) - (value2 - value1) * static_cast<i64>(y1 - y0)) * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE / determinant;
-		const i64 stepYQuotient = (static_cast<i64>(x1 - x0) * (value2 - value1) - static_cast<i64>(x2 - x1) * (value1 - value0)) * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE / determinant;
-		const u32 stepXRaw = static_cast<u32>(stepXQuotient) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
-		const u32 stepYRaw = static_cast<u32>(stepYQuotient) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
-		const i32 stepX = gxGpuTriangleAttributeSignedStep(stepXRaw);
-		const i32 stepY = gxGpuTriangleAttributeSignedStep(stepYRaw);
-		const i64 anchorValue = anchor == 0 ? value0 : (anchor == 1 ? value1 : value2);
-		out[outOffset + component] = static_cast<u32>(anchorValue * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE + (GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE >> 1u) - static_cast<i64>(anchorX) * stepX - static_cast<i64>(anchorY) * stepY) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
+		const i32 value0 = static_cast<i32>(out[outOffset + component]);
+		const i32 value1 = static_cast<i32>(out[outOffset + componentCount + component]);
+		const i32 value2 = static_cast<i32>(out[outOffset + componentCount * 2u + component]);
+		const i32 d01 = value1 - value0, d12 = value2 - value1;
+		const i32 stepXScaled = (d01 * dy12 - d12 * dy01) * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE;
+		const i32 stepYScaled = (dx01 * d12 - dx12 * d01) * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE;
+		const u32 stepXRaw = static_cast<u32>(stepXScaled / determinant) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
+		const u32 stepYRaw = static_cast<u32>(stepYScaled / determinant) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
+		// The origin is a 20-bit sum; the raw steps need no sign extension.
+		const i32 anchorValue = anchor == 0 ? value0 : (anchor == 1 ? value1 : value2);
+		const u32 center = anchorValue * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE + (GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE >> 1u);
+		out[outOffset + component] = (center - anchorX * stepXRaw - anchorY * stepYRaw) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
 		out[outOffset + componentCount + component] = stepXRaw;
 		out[outOffset + componentCount * 2u + component] = stepYRaw;
 	}

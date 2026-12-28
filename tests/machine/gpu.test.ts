@@ -166,6 +166,16 @@ check('polygons', [
 		.poke(42, 26, 0xa505).gp0(0x37c08040, ...SHADED).peek([42, 26])
 		.poke(42, 26, 0xa505).poke(229, 100, 0x7194).gp0(0x36c08040, ...SHADED).peek([42, 26]),
 		[0xfe98, 0xfe7b, 0x06a3, 0xf193, 0xfe99, 0x7193]],
+	['maximum-size triangles truncate positive and negative Q12 slopes before sampling a clipped span', s => s
+		.poke(127, 8, 0x1234).poke(128, 8, 0x2345).poke(2, 127, 0x3456).poke(2, 128, 0x4567)
+		.poke(128, 247, 0x5678).poke(127, 247, 0x6789)
+		// From (-1,-1) to (1022,510): U advances 1020/4096 and V 2043/4096.
+		.area(510, 15, 511, 15).gp0(0x25000000, at(2047, 2047), 0, at(1022, 2047), 0x010000ff, at(2047, 510), 0xff00)
+		.area(7, 254, 7, 255).gp0(0x25000000, at(2047, 2047), 0, at(2047, 510), 0x0100ff00, at(1022, 2047), 0xff)
+		.peek([510, 15], [511, 15], [7, 254], [7, 255])
+		.area(511, 15, 512, 15).gp0(0x25000000, at(2047, 2047), 0xffff, at(1022, 2047), 0x0100ff00, at(2047, 510), 0xff)
+		.peek([511, 15], [512, 15]),
+		[0x1234, 0x2345, 0x3456, 0x4567, 0x5678, 0x6789]],
 	['a triangle wider than 1024 pixels is not drawn', s => s
 		.fill(0, 0, 0, 0, 0, 16, 16).gp0(0xe1000400).area(0, 0, 1023, 511).gp0(0x20ffffff, 0x000007ff & -1024, at(1023, 0), at(0, 10)).peek([0, 3])
 		.gp0(0x20ffffff, at(0, 0), at(8, 0), at(0, 10)).peek([0, 3]),

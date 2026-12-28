@@ -69,20 +69,23 @@ export function gxGpuTriangleAttributePlane(
 	const anchor = x1 <= x0 ? (x2 <= x1 ? 2 : 1) : (x2 < x0 ? 2 : 0);
 	const anchorX = anchor === 0 ? x0 : (anchor === 1 ? x1 : x2);
 	const anchorY = anchor === 0 ? y0 : (anchor === 1 ? y1 : y2);
+	const dx01 = x1 - x0, dx12 = x2 - x1;
+	const dy01 = y1 - y0, dy12 = y2 - y1;
+	// Even 2 * 255 * 1023 * 4096 fits signed 32 bits. For such numerators
+	// double rounding is smaller than 1 / |det|, so & truncates as in C++.
 	for (let component = 0; component < componentCount; component += 1) {
 		const value0 = out[outOffset + component];
 		const value1 = out[outOffset + componentCount + component];
 		const value2 = out[outOffset + componentCount * 2 + component];
-		const stepXScaled = (((value1 - value0) * (y2 - y1)) - ((value2 - value1) * (y1 - y0))) * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE;
-		const stepYScaled = (((x1 - x0) * (value2 - value1)) - ((x2 - x1) * (value1 - value0))) * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE;
-		const stepXQuotient = (stepXScaled - (stepXScaled % determinant)) / determinant;
-		const stepYQuotient = (stepYScaled - (stepYScaled % determinant)) / determinant;
-		const stepXRaw = stepXQuotient & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
-		const stepYRaw = stepYQuotient & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
-		const stepX = gxGpuTriangleAttributeSignedStep(stepXRaw);
-		const stepY = gxGpuTriangleAttributeSignedStep(stepYRaw);
+		const d01 = value1 - value0, d12 = value2 - value1;
+		const stepXScaled = (d01 * dy12 - d12 * dy01) * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE;
+		const stepYScaled = (dx01 * d12 - dx12 * d01) * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE;
+		const stepXRaw = (stepXScaled / determinant) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
+		const stepYRaw = (stepYScaled / determinant) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
+		// The origin is a 20-bit sum; the raw steps need no sign extension.
 		const anchorValue = anchor === 0 ? value0 : (anchor === 1 ? value1 : value2);
-		out[outOffset + component] = ((anchorValue * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE) + (GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE >> 1) - (anchorX * stepX) - (anchorY * stepY)) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
+		const center = anchorValue * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE + (GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE >> 1);
+		out[outOffset + component] = (center - anchorX * stepXRaw - anchorY * stepYRaw) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
 		out[outOffset + componentCount + component] = stepXRaw;
 		out[outOffset + componentCount * 2 + component] = stepYRaw;
 	}
