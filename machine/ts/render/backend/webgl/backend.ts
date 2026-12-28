@@ -372,10 +372,10 @@ export class WebGLBackend implements GPUBackend {
 		captureGxGpuVramCheckpoint(this.gxGpuState, gxGpu, gxGpu.readVramCaptureOutput(), slot);
 	}
 	restoreGxGpuVramCheckpoint(slot: number): void {
-		this.gxGpuState.readback.restoreCheckpoint(slot);
+		this.gxGpuState.targets.restoreCheckpoint(slot);
 	}
 	releaseGxGpuVramCheckpoints(): void {
-		this.gxGpuState.readback.releaseCheckpoints();
+		this.gxGpuState.targets.releaseCheckpoints();
 	}
 	bindArrayBuffer(buf: WebGLBuffer): void {
 		if (this.currentArrayBuffer === buf) return;

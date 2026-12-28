@@ -2,16 +2,21 @@ import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import { GX_GPU_DISPLAY_TARGET as DISPLAY, GX_GPU_DRAW_TARGET_COUNT as BASE, GxGpuDrawTargets } from '../gx_gpu_draw_targets';
 import { GxGpuMaterial, GxGpuRenderMode, type GxGpuBatchState } from '../gx_gpu_geometry';
 import { gxGpuMaskBitCheckBeforeDraw } from '../gx_gpu_render_rules';
+import type { GxGpuVramCopyRect } from '../gx_gpu_vram_rect';
 import { RGBA8_LINEAR_TEXTURE_PARAMS } from '../texture_params';
 import type { WebGLBackend } from './backend';
 import { glSetTexture2DParams } from './gl_resources';
 import vramRead from './shaders/gx_gpu_vram_read.glsl';
 import words from './shaders/gx_gpu_words.glsl';
 
+// History textures share one attachment; they never own live VRAM.
+const HISTORY = DISPLAY + 1;
+
 export class WebGLGxGpuDrawTargets {
 	readonly regions: GxGpuDrawTargets;
 	readonly colors: WebGLTexture[] = [];
 	private readonly framebuffers: WebGLFramebuffer[] = [];
+	private readonly checkpoints: WebGLTexture[] = [];
 	private readTarget = -1;
 	private drawTarget = -1;
 	private scissor = false;
@@ -32,12 +37,12 @@ export class WebGLGxGpuDrawTargets {
 	}
 
 	destroy(): void {
+		this.releaseCheckpoints();
 		for (const framebuffer of this.framebuffers) this.backend.gl.deleteFramebuffer(framebuffer);
 		for (const texture of this.colors) this.backend.destroyTexture(texture);
 	}
 
 	get base(): WebGLTexture { return this.colors[BASE]; }
-	get baseFramebuffer(): WebGLFramebuffer { return this.framebuffers[BASE]; }
 	get displayFramebuffer(): WebGLFramebuffer { return this.framebuffers[DISPLAY]; }
 
 	private swapDisplay(target: number): void {
@@ -95,14 +100,68 @@ export class WebGLGxGpuDrawTargets {
 		gl.clear(gl.COLOR_BUFFER_BIT);
 	}
 
+	private bindRead(source: number): void {
+		if (this.readTarget === source) return;
+		const gl = this.backend.gl;
+		gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.framebuffers[source]);
+		this.readTarget = source;
+	}
+
 	private copy(source: number, target: number, sx: number, sy: number, x: number, y: number, width: number, height: number): void {
 		const gl = this.backend.gl;
 		this.bindDraw(target, false);
-		if (this.readTarget !== source) {
-			gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.framebuffers[source]);
-			this.readTarget = source;
-		}
+		this.bindRead(source);
 		gl.blitFramebuffer(sx, sy, sx + width, sy + height, x, y, x + width, y + height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+	}
+
+	private readonly copyCheckpointBase = (b: GxGpuVramCopyRect): void => {
+		this.copy(BASE, HISTORY, b.left, b.top, b.left, b.top, b.right - b.left, b.bottom - b.top);
+	};
+
+	private readonly copyCheckpointRegion = (left: number, top: number, right: number, bottom: number): void => {
+		this.regions.visitBase(left, top, right, bottom, this.copyCheckpointBase);
+		const entries = this.regions.entries;
+		for (let i = 0; i < entries.length; ++i) {
+			const entry = entries[i];
+			if (!entry.valid) continue;
+			const b = entry.bounds;
+			const x = Math.max(left, b.left), y = Math.max(top, b.top);
+			const width = Math.min(right, b.right) - x, height = Math.min(bottom, b.bottom) - y;
+			if (width > 0 && height > 0) this.copy(i, HISTORY, x - b.left, y - b.top, x, y, width, height);
+		}
+	};
+
+	captureCheckpoint(slot: number): void {
+		const damage = this.regions.takeCheckpointDamage(slot);
+		if (damage.empty()) return;
+		const backend = this.backend, gl = backend.gl;
+		let texture = this.checkpoints[slot];
+		if (!texture) {
+			texture = this.checkpoints[slot] = gl.createTexture();
+			backend.setActiveTexture(0);
+			backend.bindTexture2D(texture);
+			gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB5_A1, GX_GPU_VRAM_X_ADDRESS_PERIOD, backend.gxGpuVramTextureRows);
+			this.framebuffers[HISTORY] ??= gl.createFramebuffer();
+		}
+		this.begin();
+		this.bindDraw(HISTORY, false);
+		gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+		damage.consume(null, this.copyCheckpointRegion);
+	}
+
+	restoreCheckpoint(slot: number): void {
+		const gl = this.backend.gl;
+		this.regions.replace(slot);
+		this.begin();
+		this.bindRead(HISTORY);
+		gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.checkpoints[slot], 0);
+		this.copy(HISTORY, BASE, 0, 0, 0, 0, GX_GPU_VRAM_X_ADDRESS_PERIOD, this.backend.gxGpuVramTextureRows);
+	}
+
+	releaseCheckpoints(): void {
+		if (this.framebuffers[HISTORY]) this.backend.gl.deleteFramebuffer(this.framebuffers.pop());
+		for (const texture of this.checkpoints) this.backend.destroyTexture(texture);
+		this.checkpoints.length = this.regions.checkpointDamage.length = 0;
 	}
 
 	bindOpaque(maskBitMode: number): void {

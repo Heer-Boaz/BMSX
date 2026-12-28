@@ -77,7 +77,7 @@ export class GxGpuTransfer {
 		out[i + 12] = x + width; out[i + 13] = y + height; out[i + 14] = u + width; out[i + 15] = v + height;
 	}
 
-	emitUpload(rect: GxGpuVramCopyRect, sourceOffset: number): void {
+	readonly emitUpload = (rect: GxGpuVramCopyRect, sourceOffset: number): void => {
 		const start = sourceOffset + ((rect.top - this.y) & this.yMask) * this.width + ((rect.left - this.x) & X_MASK);
 		const height = rect.bottom - rect.top;
 		// A full-pitch payload has the same source span on every row.
@@ -94,7 +94,7 @@ export class GxGpuTransfer {
 				targetX += columns;
 			}
 		}
-	}
+	};
 
 	// Project once for all rows, before any destination seam or owner splits
 	// the row. Materialization of these sources precedes all target writes.

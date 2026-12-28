@@ -106,5 +106,5 @@ export function captureGxGpuVramCheckpoint(gx: WebGLGxGpuState, gxGpu: GxGpu, ou
 	const count = output.commandBuffer.commandCount;
 	executeGxGpuVramCommands(gx, output, count);
 	if (count) gxGpu.retireExecutedCommands();
-	gx.readback.captureCheckpoint(slot);
+	gx.targets.captureCheckpoint(slot);
 }

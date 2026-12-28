@@ -1,6 +1,6 @@
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import { GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1, type GxGpuPcrtcScanout } from '../../machine/devices/gx/gpu_pcrtc';
-import { GxGpuDirtyRegions } from './gx_gpu_dirty_regions';
+import { GxGpuDirtyRegions, GxGpuVramCells } from './gx_gpu_dirty_regions';
 import type { GxGpuGeometry, GxGpuPrimitiveBatch } from './gx_gpu_geometry';
 import type { GxGpuTransfer } from './gx_gpu_transfer';
 import {
@@ -17,6 +17,7 @@ export const GX_GPU_DISPLAY_TARGET = GX_GPU_DRAW_TARGET_COUNT + 1;
 
 type Copy = (source: number, target: number, sourceX: number, sourceY: number,
 	targetX: number, targetY: number, width: number, height: number) => void;
+type EmitRegion = (bounds: GxGpuVramCopyRect, offset: number) => void;
 
 function allocationRegion(region: GxGpuVramCopyRect, bounds: GxGpuVramCopyRect): GxGpuVramCopyRect {
 	region.left = bounds.left & ~63;
@@ -56,6 +57,11 @@ export class GxGpuDrawTargets {
 	private spareWidth = 0;
 	private spareHeight = 0;
 	private clock = 0;
+	// Only a capture distributes the accumulated draws and transfers to
+	// individual history slots and to the CPU-visible snapshot.
+	private readonly pendingDamage = Array.from({ length: GX_GPU_DRAW_TARGET_COUNT + 1 }, () => new GxGpuVramCopyRect());
+	private readonly cells = new GxGpuVramCells();
+	readonly checkpointDamage: GxGpuDirtyRegions[] = [];
 	private readonly snapshotDirty = new GxGpuVramCopyRect();
 	private readonly region = new GxGpuVramCopyRect();
 	private readonly physical = new GxGpuVramCopyRect();
@@ -242,7 +248,7 @@ export class GxGpuDrawTargets {
 	}
 
 	markDrawn(bounds: GxGpuVramCopyRect): void {
-		includeGxGpuVramCopyRect(this.snapshotDirty, bounds);
+		includeGxGpuVramCopyRect(this.pendingDamage[this.current], bounds);
 		this.entries[this.current].dirty.markRectangle(bounds.left, bounds.top, bounds.right, bounds.bottom, this.physicalRows - 1);
 	}
 
@@ -292,27 +298,48 @@ export class GxGpuDrawTargets {
 		demand.clear();
 	}
 
-	resolveAll(): void {
-		for (let i = 0; i < this.entries.length; ++i) {
-			const entry = this.entries[i];
-			if (entry.valid) entry.dirty.consume(null, entry.materialize);
+	private publishDamage(): void {
+		for (let i = 0; i < this.pendingDamage.length; ++i) {
+			const bounds = this.pendingDamage[i];
+			if (!bounds.right) continue;
+			includeGxGpuVramCopyRect(this.snapshotDirty, bounds);
+			this.cells.rectangle(bounds.left, bounds.top, bounds.right, bounds.bottom, this.physicalRows - 1);
+			for (let j = 0; j < this.checkpointDamage.length; ++j) this.checkpointDamage[j].mark(this.cells);
+			bounds.right = 0;
 		}
 	}
 
-	replace(fromSnapshot: boolean): void {
+	takeCheckpointDamage(slot: number): GxGpuDirtyRegions {
+		this.publishDamage();
+		while (this.checkpointDamage.length <= slot) {
+			const damage = new GxGpuDirtyRegions();
+			damage.markRectangle(0, 0, GX_GPU_VRAM_X_ADDRESS_PERIOD, this.physicalRows, this.physicalRows - 1);
+			this.checkpointDamage.push(damage);
+		}
+		return this.checkpointDamage[slot];
+	}
+
+	replace(restoredSlot = -1): void {
 		for (let i = 0; i < this.entries.length; ++i) {
 			const entry = this.entries[i];
 			entry.valid = false;
 			entry.dirty.clear();
 		}
+		for (let i = 0; i < this.pendingDamage.length; ++i) this.pendingDamage[i].right = 0;
+		this.cells.rectangle(0, 0, GX_GPU_VRAM_X_ADDRESS_PERIOD, this.physicalRows, this.physicalRows - 1);
+		for (let i = 0; i < this.checkpointDamage.length; ++i) {
+			if (i === restoredSlot) this.checkpointDamage[i].clear();
+			else this.checkpointDamage[i].mark(this.cells);
+		}
 		const dirty = this.snapshotDirty;
 		dirty.left = dirty.top = 0;
-		dirty.right = fromSnapshot ? 0 : GX_GPU_VRAM_X_ADDRESS_PERIOD;
-		dirty.bottom = fromSnapshot ? 0 : this.physicalRows;
+		dirty.right = restoredSlot < 0 ? 0 : GX_GPU_VRAM_X_ADDRESS_PERIOD;
+		dirty.bottom = restoredSlot < 0 ? 0 : this.physicalRows;
 		++this.revision;
 	}
 
 	takeSnapshotDamage(out: GxGpuVramCopyRect): GxGpuVramCopyRect {
+		this.publishDamage();
 		const dirty = this.snapshotDirty;
 		out.left = dirty.left;
 		out.top = dirty.top;
@@ -348,8 +375,8 @@ export class GxGpuDrawTargets {
 		// destination and sample the base throughout the transfer.
 		for (let i = 0; i < this.pieceCount; ++i) {
 			const b = this.pieces[i];
-			includeGxGpuVramCopyRect(this.snapshotDirty, b);
-			if (sourceOffset !== null) this.appendBase(transfer, sourceOffset, b.left, b.top, b.right, b.bottom, 0);
+			includeGxGpuVramCopyRect(this.pendingDamage[GX_GPU_DRAW_TARGET_COUNT], b);
+			if (sourceOffset !== null) this.visitBase(b.left, b.top, b.right, b.bottom, transfer.emitUpload, sourceOffset);
 		}
 		if (sourceOffset !== null) transfer.endDraw(GX_GPU_DRAW_TARGET_COUNT, 0, 0, 0);
 		for (let i = 0; i < this.entries.length; ++i) {
@@ -372,8 +399,9 @@ export class GxGpuDrawTargets {
 		}
 	}
 
-	private appendBase(transfer: GxGpuTransfer, offset: number, left: number, top: number, right: number, bottom: number,
-		index: number): void {
+	// Uploads and history copies see the exact complement of the resident
+	// owners, even where an edge divides a dirty cell between two surfaces.
+	visitBase(left: number, top: number, right: number, bottom: number, emit: EmitRegion, offset = 0, index = 0): void {
 		while (index < this.entries.length) {
 			const entry = this.entries[index++];
 			if (!entry.valid) continue;
@@ -381,10 +409,10 @@ export class GxGpuDrawTargets {
 			const cutLeft = Math.max(b.left, left), cutTop = Math.max(b.top, top);
 			const cutRight = Math.min(b.right, right), cutBottom = Math.min(b.bottom, bottom);
 			if (cutLeft >= cutRight || cutTop >= cutBottom) continue;
-			if (top < cutTop) this.appendBase(transfer, offset, left, top, right, cutTop, index);
-			if (bottom > cutBottom) this.appendBase(transfer, offset, left, cutBottom, right, bottom, index);
-			if (left < cutLeft) this.appendBase(transfer, offset, left, cutTop, cutLeft, cutBottom, index);
-			if (right > cutRight) this.appendBase(transfer, offset, cutRight, cutTop, right, cutBottom, index);
+			if (top < cutTop) this.visitBase(left, top, right, cutTop, emit, offset, index);
+			if (bottom > cutBottom) this.visitBase(left, cutBottom, right, bottom, emit, offset, index);
+			if (left < cutLeft) this.visitBase(left, cutTop, cutLeft, cutBottom, emit, offset, index);
+			if (right > cutRight) this.visitBase(cutRight, cutTop, right, cutBottom, emit, offset, index);
 			return;
 		}
 		const area = this.damage;
@@ -392,6 +420,6 @@ export class GxGpuDrawTargets {
 		area.top = top;
 		area.right = right;
 		area.bottom = bottom;
-		transfer.emitUpload(area, offset);
+		emit(area, offset);
 	}
 }

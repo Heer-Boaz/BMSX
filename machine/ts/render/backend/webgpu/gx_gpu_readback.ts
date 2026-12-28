@@ -54,11 +54,12 @@ export class GxGpuReadback {
 	replace(vram: Uint16Array): void {
 		if (this.vramPairs?.buffer !== vram.buffer) this.vramPairs = new Uint32Array(vram.buffer);
 		this.targets.backend.device.queue.writeBuffer(this.host.words, 0, vram);
-		this.targets.regions.replace(true);
+		this.targets.regions.replace();
 		this.transfer.writeVram(this.host.read);
 	}
 
-	private pack(destination: GPUBindGroup, x: number, y: number, width: number, height: number, yMask: number): void {
+	private pack(destination: GPUBindGroup, x: number, y: number, width: number, height: number, yMask: number,
+		pitch = width >> 1, offset = 0): void {
 		const targets = this.targets, params = this.params;
 		params[0] = x;
 		params[1] = y;
@@ -66,6 +67,8 @@ export class GxGpuReadback {
 		params[3] = height;
 		params[4] = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1;
 		params[5] = yMask;
+		params[6] = pitch;
+		params[7] = offset;
 		targets.backend.device.queue.writeBuffer(this.uniform, 0, params);
 		const pass = targets.stream.outsidePass().beginComputePass();
 		pass.setPipeline(this.pipeline);
@@ -122,24 +125,39 @@ export class GxGpuReadback {
 		return this.read(dirty.left, dirty.top, dirty.right - dirty.left, dirty.bottom - dirty.top, this.targets.backend.gxGpuVramTextureRowMask);
 	}
 
-	// Preserve the actual 16-bit words on the GPU. Neither direction
-	// needs a host map or materialization of the resident drawing targets.
+	private readonly includeCheckpoint = (left: number, top: number, right: number, bottom: number): void => {
+		const b = this.damage;
+		b.left = Math.min(b.left, left);
+		b.top = Math.min(b.top, top);
+		b.right = Math.max(b.right, right);
+		b.bottom = Math.max(b.bottom, bottom);
+	};
+
+	// RGBA8 owners cannot be blitted to packed VRAM. Keep one compute
+	// dispatch, writing only the changed extent at the slot's native pitch.
 	captureCheckpoint(slot: number): void {
-		const backend = this.targets.backend;
+		const damage = this.targets.regions.takeCheckpointDamage(slot);
+		if (damage.empty()) return;
+		const backend = this.targets.backend, b = this.damage;
+		b.left = GX_GPU_VRAM_X_ADDRESS_PERIOD;
+		b.top = backend.gxGpuVramTextureRows;
+		b.right = b.bottom = 0;
+		damage.consume(null, this.includeCheckpoint);
 		const checkpoint = this.checkpoints[slot] ??= this.createStorage(0);
-		this.pack(checkpoint.write, 0, 0, GX_GPU_VRAM_X_ADDRESS_PERIOD, backend.gxGpuVramTextureRows, backend.gxGpuVramTextureRowMask);
+		this.pack(checkpoint.write, b.left, b.top, b.right - b.left, b.bottom - b.top, backend.gxGpuVramTextureRowMask,
+			GX_GPU_VRAM_X_ADDRESS_PERIOD >> 1, (b.top * GX_GPU_VRAM_X_ADDRESS_PERIOD + b.left) >> 1);
 		this.targets.stream.submit();
 	}
 
 	restoreCheckpoint(slot: number): void {
-		this.targets.regions.replace(false);
+		this.targets.regions.replace(slot);
 		this.transfer.writeVram(this.checkpoints[slot].read);
 		this.targets.stream.submit();
 	}
 
 	releaseCheckpoints(): void {
 		for (const checkpoint of this.checkpoints) checkpoint.words.destroy();
-		this.checkpoints.length = 0;
+		this.checkpoints.length = this.targets.regions.checkpointDamage.length = 0;
 	}
 
 	dispose(): void {

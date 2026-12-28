@@ -95,7 +95,7 @@ export class WebGLGxGpuTransfer {
 	}
 
 	replace(snapshot: Uint16Array): void {
-		this.targets.regions.replace(true);
+		this.targets.regions.replace();
 		this.uploadPage(snapshot, 0, snapshot.length);
 		this.transfer.begin(0, 0, this.extent.right, 1, this.extent.bottom);
 		this.transfer.emitUpload(this.extent, 0);
