@@ -56,7 +56,7 @@ function shiftEdge(queue: GxGpuBlockBuffer, palette8: boolean, column: number, r
 	}
 }
 
-function setupSolidSprite(software: GxGpuSoftwareState, pixel: number): void {
+function setupSolidSprite(software: GxGpuSoftwareState, pixel: number, phase: number, width: number): void {
 	const sprite = software.sprite;
 	const queue = software.blocks;
 	let y = sprite.y;
@@ -64,17 +64,12 @@ function setupSolidSprite(software: GxGpuSoftwareState, pixel: number): void {
 		const blocks = queue.reserve(software, sprite.count);
 		const target = gxGpuSoftwareVramIndex(software, sprite.x, y);
 		const first = blocks * GX_GPU_BLOCK_PIXELS;
-		queue.pixels.fill(pixel, first, first + sprite.count * GX_GPU_BLOCK_PIXELS);
-		let mask = sprite.firstMask;
-		for (let i = 0; i < sprite.count; ++i) {
-			const block = blocks + i;
-			if (i + 1 === sprite.count) mask |= sprite.lastMask;
-			queue.target[block] = target + i * GX_GPU_BLOCK_PIXELS;
-			for (let lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
-				queue.samples[block * GX_GPU_BLOCK_PIXELS + lane] = mask & (1 << lane) ? 0xffff : 0;
-			}
-			mask = 0;
-		}
+		const end = first + sprite.count * GX_GPU_BLOCK_PIXELS;
+		queue.pixels.fill(pixel, first, end);
+		if (phase) queue.samples.fill(0xffff, first, first + phase);
+		queue.samples.fill(0, first + phase, first + phase + width);
+		if (sprite.lastMask) queue.samples.fill(0xffff, first + phase + width, end);
+		for (let i = 0; i < sprite.count; ++i) queue.target[blocks + i] = target + i * GX_GPU_BLOCK_PIXELS;
 	}
 }
 
@@ -84,13 +79,39 @@ function setupDirectSprite(software: GxGpuSoftwareState): void {
 	const queue = software.blocks;
 	const step = sprite.flipX ? -1 : 1;
 	const start = sprite.flipX ? 7 : 0;
+	if (sprite.count === 1) {
+		const u = (sprite.u ^ (sprite.flipX & ~7)) & cache.andX;
+		const base = cache.directBase + ((cache.directX + u) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1)) + start;
+		const mask = sprite.firstMask | sprite.lastMask;
+		const right = GX_GPU_VRAM_X_ADDRESS_PERIOD - GX_GPU_BLOCK_PIXELS - sprite.x;
+		const shift = sprite.x < 0 ? -sprite.x : Math.min(right, 0);
+		let v = sprite.v;
+		let y = sprite.y;
+		let rows = sprite.rows;
+		while (rows) {
+			const run = Math.min(rows, GX_GPU_BLOCK_BATCH);
+			const blocks = queue.reserve(software, run);
+			for (let i = 0; i < run; ++i, y += 1 << sprite.lineShift, v += sprite.dv) {
+				const block = blocks + i;
+				const source = base + (v & cache.andY) * cache.directStride;
+				queue.target[block] = (y * GX_GPU_VRAM_X_ADDRESS_PERIOD & software.vramWordMask) + sprite.x;
+				queue.drawMask[block] = mask;
+				for (let lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
+					queue.samples[block * GX_GPU_BLOCK_PIXELS + lane] = cache.direct[source + lane * step];
+				}
+			}
+			if (shift) shiftEdge(queue, false, blocks, run, 1, shift);
+			rows -= run;
+		}
+		return;
+	}
 	for (let first = 0; first < sprite.count; first += GX_GPU_BLOCK_BATCH) {
 		const count = Math.min(GX_GPU_BLOCK_BATCH, sprite.count - first);
 		const x = sprite.x + first * GX_GPU_BLOCK_PIXELS;
 		const right = GX_GPU_VRAM_X_ADDRESS_PERIOD - x - count * GX_GPU_BLOCK_PIXELS;
 		const firstMask = first === 0 ? sprite.firstMask : 0;
 		const lastMask = first + count === sprite.count ? sprite.lastMask : 0;
-		const u0 = sprite.u + first * GX_GPU_BLOCK_PIXELS;
+		const u0 = (sprite.u + first * GX_GPU_BLOCK_PIXELS) ^ (sprite.flipX & ~7);
 		let v = sprite.v;
 		let y = sprite.y;
 		for (let row = 0; row < sprite.rows; ++row, y += 1 << sprite.lineShift, v += sprite.dv) {
@@ -100,7 +121,7 @@ function setupDirectSprite(software: GxGpuSoftwareState): void {
 			let mask = firstMask;
 			for (let i = 0; i < count; ++i) {
 				const dx = i * GX_GPU_BLOCK_PIXELS;
-				const u = ((u0 + dx) ^ sprite.flipX) & cache.andX & ~7;
+				const u = (u0 + dx * step) & cache.andX;
 				const source = pixels + ((cache.directX + u) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1)) + start;
 				const block = blocks + i;
 				if (i + 1 === count) mask |= lastMask;
@@ -202,19 +223,20 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 	sprite.rows = ((bottom - top - 1) >>> lineShift) + 1;
 	sprite.lineShift = lineShift;
 	const cache = software.textureCache;
-	let u = left;
+	let phase: number;
 	if (state & GxGpuBlockState.Texture) {
 		const texture = commands.words[start + 2];
 		const du = gxGpuDrawModeTextureRectangleXFlip(mode) ? -1 : 1;
 		const dv = gxGpuDrawModeTextureRectangleYFlip(mode) ? -1 : 1;
-		u = gxGpuTextureU(texture) + (left - x) * du;
+		const u = gxGpuTextureU(texture) + (left - x) * du;
 		const v = gxGpuTextureV(texture) + (top - y) * dv;
 		cache.select(software, mode, texture, commands.commandTextureWindowWord[index], ext);
 		cache.latch(software, left, top, right, bottom, ext,
 			u * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE, v * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE,
 			du * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE, 0, 0, dv * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE);
 		sprite.flipX = du < 0 ? 255 : 0;
-		u ^= sprite.flipX;
+		phase = (u ^ sprite.flipX) & 7;
+		sprite.u = (u ^ sprite.flipX) & ~7;
 		sprite.v = v;
 		sprite.dv = dv * (1 << lineShift);
 	} else {
@@ -228,16 +250,15 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 			}
 			return;
 		}
+		phase = Math.max(0, left + ((right - left + 7) & ~7) - GX_GPU_VRAM_X_ADDRESS_PERIOD);
 	}
-	const phase = u & 7;
 	const end = phase + right - left;
 	sprite.x = left - phase;
-	sprite.u = u - phase;
 	sprite.count = (end + 7) >>> 3;
 	sprite.firstMask = (1 << phase) - 1;
 	sprite.lastMask = (0xff << (((end - 1) & 7) + 1)) & 0xff;
 	const textureMode = state >>> GxGpuBlockState.TextureShift & 3;
-	if (!(state & GxGpuBlockState.Texture)) setupSolidSprite(software, gxGpuSoftwareRgb888WordToRgb555(color));
+	if (!(state & GxGpuBlockState.Texture)) setupSolidSprite(software, gxGpuSoftwareRgb888WordToRgb555(color), phase, right - left);
 	else if (textureMode < GX_GPU_TEXTURE_MODE_DIRECT16) setupIndexedSprite(software, textureMode === GX_GPU_TEXTURE_MODE_PALETTE4);
 	else setupDirectSprite(software);
 }

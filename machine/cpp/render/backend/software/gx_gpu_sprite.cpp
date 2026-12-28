@@ -24,13 +24,11 @@ namespace {
 
 struct SpriteRow {
 	i32 x;
-	u32 u, count, firstMask, lastMask;
+	u32 count, firstMask, lastMask;
 
-	explicit SpriteRow(const GxGpuSprite& sprite) {
-		const u32 phase = sprite.u & 7u;
+	SpriteRow(const GxGpuSprite& sprite, u32 phase) {
 		const u32 end = phase + sprite.width;
 		x = static_cast<i32>(sprite.x) - static_cast<i32>(phase);
-		u = sprite.u - phase;
 		count = (end + 7u) >> 3u;
 		firstMask = (1u << phase) - 1u;
 		lastMask = (0xffu << (((end - 1u) & 7u) + 1u)) & 0xffu;
@@ -68,81 +66,128 @@ void fillSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite) {
 }
 
 void setupSolidSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite) {
-	const SpriteRow span(sprite);
+	// With no texture phase a solid run starts at X, unless the last
+	// vector would cross the row. An eight-pixel run then needs only one block.
+	const u32 right = sprite.x + ((sprite.width + 7u) & ~7u);
+	const SpriteRow span(sprite, right > GX_GPU_VRAM_X_ADDRESS_PERIOD ? right - GX_GPU_VRAM_X_ADDRESS_PERIOD : 0u);
+	const u16 color = sprite.color;
+	const u32 firstMask = span.count == 1 ? span.firstMask | span.lastMask : span.firstMask;
+#if defined(__ARM_NEON) || defined(__SSE2__)
+	const auto first = blockMask(firstMask);
+	const auto last = blockMask(span.lastMask);
+#if defined(__ARM_NEON)
+	const auto pixels = vdupq_n_u16(color);
+	const auto zero = vdupq_n_u16(0);
+#else
+	const auto pixels = _mm_set1_epi16(color);
+	const auto zero = _mm_setzero_si128();
+#endif
+	const auto emit = [&](GxGpuRenderBlock& block, u32 target, PixelLanes keep) {
+		block.target = target;
+#if defined(__ARM_NEON)
+		vst1q_u16(block.pixels, pixels);
+		vst1q_u16(block.samples, keep);
+#else
+		_mm_store_si128(reinterpret_cast<__m128i*>(block.pixels), pixels);
+		_mm_store_si128(reinterpret_cast<__m128i*>(block.samples), keep);
+#endif
+	};
+#else
+	const u32 first = firstMask, last = span.lastMask, zero = 0;
+	const auto emit = [&](GxGpuRenderBlock& block, u32 target, u32 keep) {
+		block.target = target;
+		for (u32 lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
+			block.pixels[lane] = color;
+			block.samples[lane] = (keep & (1u << lane)) ? 0xffffu : 0u;
+		}
+	};
+#endif
 	u32 y = sprite.y;
 	for (u32 row = 0; row < sprite.rows; ++row, y += 1u << sprite.lineShift) {
 		auto* blocks = software.blocks.reserve(software, span.count);
 		const u32 target = gxGpuSoftwareVramIndex(software, span.x, y);
-		u32 mask = span.firstMask;
-		for (u32 i = 0; i < span.count; ++i) {
-			auto& block = blocks[i];
-			if (i + 1u == span.count) mask |= span.lastMask;
-			block.target = target + i * GX_GPU_BLOCK_PIXELS;
-#if defined(__ARM_NEON)
-			vst1q_u16(block.pixels, vdupq_n_u16(sprite.color));
-			vst1q_u16(block.samples, blockMask(mask));
-#elif defined(__SSE2__)
-			_mm_store_si128(reinterpret_cast<__m128i*>(block.pixels), _mm_set1_epi16(sprite.color));
-			_mm_store_si128(reinterpret_cast<__m128i*>(block.samples), blockMask(mask));
-#else
-			for (u32 lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
-				block.pixels[lane] = sprite.color;
-				block.samples[lane] = (mask & (1u << lane)) ? 0xffffu : 0u;
-			}
-#endif
-			mask = 0;
-		}
+		emit(blocks[0], target, first);
+		if (span.count == 1) continue;
+		const u32 end = span.count - 1u;
+		for (u32 i = 1; i < end; ++i) emit(blocks[i], target + i * GX_GPU_BLOCK_PIXELS, zero);
+		emit(blocks[end], target + end * GX_GPU_BLOCK_PIXELS, last);
 	}
 }
 
 // 16-bit sprites take whole, aligned eight-word reads. E2 can only fix
 // bits 3..7 of U, even when the window has holes or U runs backwards.
 void setupDirectSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite) {
-	const SpriteRow span(sprite);
+	const SpriteRow span(sprite, sprite.u & 7u);
 	const auto& cache = software.textureCache;
+	const u32 maskX = cache.andX;
+	const u32 maskY = cache.andY;
+	const u32 pageX = cache.directX;
+	const u32 stride = cache.directStride;
+	const u16* page = cache.direct;
 	auto setup = [&]<bool Flip>() {
+		const auto emit = [&](GxGpuRenderBlock& block, const u16* pixels, u32 u, u32 target, u32 mask) {
+			const auto* texels = pixels + ((pageX + (u & maskX)) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u));
+			block.target = target;
+			block.drawMask = mask;
+#if defined(__ARM_NEON)
+			auto sample = vld1q_u16(texels);
+			if constexpr (Flip) {
+				sample = vrev64q_u16(sample);
+				sample = vextq_u16(sample, sample, 4);
+			}
+			vst1q_u16(block.samples, sample);
+#elif defined(__SSE2__)
+			auto sample = _mm_loadu_si128(reinterpret_cast<const __m128i*>(texels));
+			if constexpr (Flip) {
+				sample = _mm_shufflelo_epi16(_mm_shufflehi_epi16(sample, 0x1b), 0x1b);
+				sample = _mm_shuffle_epi32(sample, 0x4e);
+			}
+			_mm_store_si128(reinterpret_cast<__m128i*>(block.samples), sample);
+#else
+			if constexpr (Flip) std::reverse_copy(texels, texels + GX_GPU_BLOCK_PIXELS, block.samples);
+			else std::copy_n(texels, GX_GPU_BLOCK_PIXELS, block.samples);
+#endif
+		};
+		if (span.count == 1) {
+			const u32 u = (sprite.u & ~7u) ^ (Flip ? 0xf8u : 0u);
+			const u32 mask = span.firstMask | span.lastMask;
+			const i32 right = static_cast<i32>(GX_GPU_VRAM_X_ADDRESS_PERIOD - GX_GPU_BLOCK_PIXELS) - span.x;
+			const i32 shift = span.x < 0 ? -span.x : std::min(right, 0);
+			u32 v = sprite.v;
+			u32 y = sprite.y;
+			u32 rows = sprite.rows;
+			while (rows) {
+				const u32 run = std::min(rows, GX_GPU_BLOCK_BATCH);
+				auto* blocks = software.blocks.reserve(software, run);
+				for (u32 i = 0; i < run; ++i, y += 1u << sprite.lineShift, v += sprite.dv) {
+					const u32 target = (y * GX_GPU_VRAM_X_ADDRESS_PERIOD & software.vramWordMask) + span.x;
+					emit(blocks[i], page + (v & maskY) * stride, u, target, mask);
+				}
+				if (shift) shiftEdge<false>(blocks, run, 1, shift);
+				rows -= run;
+			}
+			return;
+		}
 		// A full VRAM row with two partial ends can need 129 blocks.
 		for (u32 first = 0; first < span.count; first += GX_GPU_BLOCK_BATCH) {
 			const u32 count = std::min(GX_GPU_BLOCK_BATCH, span.count - first);
 			const i32 x = span.x + static_cast<i32>(first * GX_GPU_BLOCK_PIXELS);
 			const i32 right = static_cast<i32>(GX_GPU_VRAM_X_ADDRESS_PERIOD) - x - static_cast<i32>(count * GX_GPU_BLOCK_PIXELS);
-			const u32 firstMask = first == 0 ? span.firstMask : 0u;
 			const u32 lastMask = first + count == span.count ? span.lastMask : 0u;
-			const u32 u0 = span.u + first * GX_GPU_BLOCK_PIXELS;
+			const u32 firstMask = (first == 0 ? span.firstMask : 0u) | (count == 1 ? lastMask : 0u);
+			const u32 u0 = ((sprite.u & ~7u) + first * GX_GPU_BLOCK_PIXELS) ^ (Flip ? 0xf8u : 0u);
+			const u32 end = count - 1u;
+			constexpr u32 du = Flip ? -GX_GPU_BLOCK_PIXELS : GX_GPU_BLOCK_PIXELS;
 			u32 v = sprite.v;
 			u32 y = sprite.y;
 			for (u32 row = 0; row < sprite.rows; ++row, y += 1u << sprite.lineShift, v += sprite.dv) {
 				auto* blocks = software.blocks.reserve(software, count);
-				const auto* pixels = cache.direct + (v & cache.andY) * cache.directStride;
+				const auto* pixels = page + (v & maskY) * stride;
 				const u32 target = (y * GX_GPU_VRAM_X_ADDRESS_PERIOD & software.vramWordMask) + x;
-				u32 mask = firstMask;
-				for (u32 i = 0; i < count; ++i) {
-					const u32 step = i * GX_GPU_BLOCK_PIXELS;
-					const u32 u = ((u0 + step) ^ sprite.flipX) & cache.andX & ~7u;
-					const auto* texels = pixels + ((cache.directX + u) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u));
-					auto& block = blocks[i];
-					if (i + 1u == count) mask |= lastMask;
-					block.target = target + step;
-					block.drawMask = mask;
-#if defined(__ARM_NEON)
-					auto sample = vld1q_u16(texels);
-					if constexpr (Flip) {
-						sample = vrev64q_u16(sample);
-						sample = vextq_u16(sample, sample, 4);
-					}
-					vst1q_u16(block.samples, sample);
-#elif defined(__SSE2__)
-					auto sample = _mm_loadu_si128(reinterpret_cast<const __m128i*>(texels));
-					if constexpr (Flip) {
-						sample = _mm_shufflelo_epi16(_mm_shufflehi_epi16(sample, 0x1b), 0x1b);
-						sample = _mm_shuffle_epi32(sample, 0x4e);
-					}
-					_mm_store_si128(reinterpret_cast<__m128i*>(block.samples), sample);
-#else
-					if constexpr (Flip) std::reverse_copy(texels, texels + GX_GPU_BLOCK_PIXELS, block.samples);
-					else std::copy_n(texels, GX_GPU_BLOCK_PIXELS, block.samples);
-#endif
-					mask = 0;
+				emit(blocks[0], pixels, u0, target, firstMask);
+				if (end) {
+					for (u32 i = 1; i < end; ++i) emit(blocks[i], pixels, u0 + i * du, target + i * GX_GPU_BLOCK_PIXELS, 0u);
+					emit(blocks[end], pixels, u0 + end * du, target + end * GX_GPU_BLOCK_PIXELS, lastMask);
 				}
 				if (x < 0) shiftEdge<false>(blocks, 1, 1, -x);
 				if (right < 0) shiftEdge<false>(blocks + count - 1u, 1, 1, right);
@@ -157,7 +202,7 @@ void setupDirectSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite) 
 // 16 pairs of blocks together; only an exposed half needs a single block.
 template<bool FourBit>
 void setupIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite) {
-	const SpriteRow span(sprite);
+	const SpriteRow span(sprite, sprite.u & 7u);
 	const auto& cache = software.textureCache;
 #if defined(__ARM_NEON)
 	uint8x8x2_t low, high;
@@ -186,7 +231,7 @@ void setupIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite)
 #endif
 		};
 		auto column = [&]<u32 Width>(u32 first) {
-			const u32 u = span.u + first * GX_GPU_BLOCK_PIXELS;
+			const u32 u = (sprite.u & ~7u) + first * GX_GPU_BLOCK_PIXELS;
 			const i32 x = span.x + static_cast<i32>(first * GX_GPU_BLOCK_PIXELS);
 			const i32 right = static_cast<i32>(GX_GPU_VRAM_X_ADDRESS_PERIOD) - x - static_cast<i32>(Width * GX_GPU_BLOCK_PIXELS);
 			const u32 firstMask = first == 0 ? span.firstMask : 0u;
@@ -222,7 +267,7 @@ void setupIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite)
 			}
 		};
 		u32 i = 0;
-		if (span.u & 8u) column.template operator()<1>(i++);
+		if (sprite.u & 8u) column.template operator()<1>(i++);
 		for (; i + 1u < span.count; i += 2u) column.template operator()<2>(i);
 		if (i < span.count) column.template operator()<1>(i);
 	};
@@ -285,7 +330,6 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 		sprite.dv = dv * (1 << lineShift);
 	} else {
 		cache.invalidate(left, top, right, bottom, ext);
-		sprite.u = left;
 		sprite.color = gxGpuSoftwareRgb888WordToRgb555(color);
 	}
 	handler.setup(software, sprite);
