@@ -3,6 +3,9 @@
  */
 
 #include "backend.h"
+#if BMSX_GLES2_MALI_SCANOUT
+#include "render/backend/gles2/snesmini/mali_upload.h"
+#endif
 #include "render/post/crt/gles2/pipeline.h"
 #include "render/post/device_quantize/gles2/pipeline.h"
 #include "render/host_overlay/pass_registration.h"
@@ -110,6 +113,10 @@ namespace bmsx {
 
 #if BMSX_GL_FROM_FRONTEND
 GLFunctions gl;
+#endif
+
+#if BMSX_GLES2_MALI_SCANOUT
+GLES2Texture::~GLES2Texture() = default;
 #endif
 
 std::vector<u8> OpenGLES2Backend::readColorTexture(TextureHandle handle, i32 width, i32 height) {
@@ -575,6 +582,14 @@ void OpenGLES2Backend::endFrame() {
 	if (kGLES2VerboseLog) {
 	std::fprintf(stderr, "[BMSX][GLES2] endFrame\n");
 	}
+#if BMSX_GLES2_MALI_SCANOUT
+	// One field feeds the frame: either the quantizer input, or history
+	// sampled by present/CRT and the host overlay. Fence its last reader.
+	if (m_sampled_upload) {
+		m_sampled_upload->submitted();
+		m_sampled_upload = nullptr;
+	}
+#endif
 	// Reset the core state we touched so frontend present paths don't inherit it.
 	drawState.useProgram(0);
 	drawState.bindBuffer(GL_ARRAY_BUFFER, 0);
@@ -625,7 +640,6 @@ void OpenGLES2Backend::onContextReset() {
 	m_context_ready = true;
 	m_context_generation += 1u;
 	m_backbuffer_fbo = 0;
-	m_readback_fbo = 0;
 	*m_pipelines = OpenGLES2Pipelines{};
 	m_touched_texture_units = 0u;
 	invalidateTextureBindingCache();
@@ -646,10 +660,13 @@ void OpenGLES2Backend::onContextReset() {
 	} else {
 		m_framebuffer_read = GLES2FramebufferRead::Sample;
 	}
-	glGenFramebuffers(1, &m_readback_fbo);
+	// GLES2 has no vertex ID: supply its three possible UVs once.
+	constexpr GLubyte corners[] = {0, 0, 2, 0, 0, 2};
+	glGenBuffers(1, &m_fullscreen_triangle);
+	drawState.bindBuffer(GL_ARRAY_BUFFER, m_fullscreen_triangle);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(corners), corners, GL_STATIC_DRAW);
 	DeviceQuantizePipeline::GLES2::init(*this, m_pipelines->deviceQuantize);
 	CRTPipeline::initPresentGLES2(*this, m_pipelines->present);
-	CRTPipeline::initCRTGLES2(*this, m_pipelines->crt);
 	if (kGLES2VerboseLog) {
 		std::fprintf(stderr, "[BMSX][GLES2] EXT_sRGB=%d OES_element_index_uint=%d framebuffer_read=%u\n",
 			m_supports_srgb_textures ? 1 : 0,
@@ -662,9 +679,7 @@ void OpenGLES2Backend::onContextDestroy() {
 	CRTPipeline::shutdownCRTGLES2(*this, m_pipelines->crt);
 	CRTPipeline::shutdownPresentGLES2(*this, m_pipelines->present);
 	DeviceQuantizePipeline::GLES2::shutdown(*this, m_pipelines->deviceQuantize);
-	if (m_readback_fbo != 0) {
-		glDeleteFramebuffers(1, &m_readback_fbo);
-	}
+	glDeleteBuffers(1, &m_fullscreen_triangle);
 	onContextLost();
 }
 
@@ -674,7 +689,7 @@ void OpenGLES2Backend::onContextLost() {
 	m_context_generation += 1u;
 	DeviceQuantizePipeline::GLES2::releaseLostTextureHandles(*this, m_pipelines->deviceQuantize);
 	m_backbuffer_fbo = 0;
-	m_readback_fbo = 0;
+	m_fullscreen_triangle = 0;
 	m_pipelines->deviceQuantize = DeviceQuantizePipeline::GLES2::State{};
 	m_pipelines->present = CRTPipeline::PresentGLES2State{};
 	m_pipelines->crt = CRTPipeline::CRTGLES2State{};
@@ -688,6 +703,23 @@ void OpenGLES2Backend::onContextLost() {
 
 GLuint OpenGLES2Backend::framebufferName(void* target) const {
 	return target ? static_cast<GLES2RenderTarget*>(target)->id : 0;
+}
+
+void OpenGLES2Backend::drawFullscreenTexture(TextureHandle source, [[maybe_unused]] GLint sourceTransform) {
+	drawState.disable(GLES2Capability::DepthTest);
+	drawState.disable(GLES2Capability::CullFace);
+	drawState.disable(GLES2Capability::Blend);
+	drawState.bindBuffer(GL_ARRAY_BUFFER, m_fullscreen_triangle);
+	drawState.enableVertexAttribArray(0);
+	drawState.vertexAttribPointer(0, 2, GL_UNSIGNED_BYTE, GL_FALSE, 0, nullptr);
+	setActiveTextureUnit(GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
+	bindTexture2D(source);
+#if BMSX_GLES2_SOFTWARE_GX
+	const auto& texture = *asTexture(source);
+	const auto& uv = texture.sourceTransform;
+	glUniform3f(sourceTransform, uv.x, uv.y, uv.z);
+#endif
+	glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
 void OpenGLES2Backend::setActiveTextureUnit(i32 unit) {
@@ -709,6 +741,9 @@ void OpenGLES2Backend::bindTexture2D(TextureHandle tex) {
 	}
 	const i32 unit = m_active_texture_unit;
 	if (m_bound_texture_2d_by_unit[unit] == gltex->id) return;
+#if BMSX_GLES2_MALI_SCANOUT
+	if (gltex->upload) m_sampled_upload = gltex->upload.get();
+#endif
 	glBindTexture(GL_TEXTURE_2D, gltex->id);
 	m_bound_texture_2d_by_unit[unit] = gltex->id;
 	m_touched_texture_units |= 1u << static_cast<u32>(unit);

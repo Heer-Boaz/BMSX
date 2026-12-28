@@ -5,7 +5,7 @@
 #ifndef BMSX_CRT_GLES2_PIPELINE_H
 #define BMSX_CRT_GLES2_PIPELINE_H
 
-#include "render/backend/gles2/fullscreen_quad.h"
+#include "common/types.h"
 
 #include "render/backend/gles2/gl.h"
 #include <array>
@@ -22,44 +22,30 @@ namespace CRTPipeline {
 
 struct CRTGLES2Program {
 	GLuint program = 0;
-	GLint attrib_pos = -1;
-	GLint attrib_uv = -1;
 	GLint uniform_resolution = -1;
-#if BMSX_GLES2_SOFTWARE_GX
-	GLint uniform_source_rows = -1;
-#endif
+	GLint uniform_source_transform = -1;
 	GLint uniform_src_texel_x = -1;
 	GLint uniform_noise_offset = -1;
 	GLint uniform_noise_intensity = -1;
 	GLint uniform_color_bleed = -1;
 	GLint uniform_blur_intensity = -1;
 	GLint uniform_glow_color = -1;
-	GLint uniform_texture = -1;
 	i32 source_width = 0;
 };
 
 struct CRTGLES2State {
 	std::array<CRTGLES2Program, 128> programs{};
 	std::unique_ptr<GLES2Texture> noiseTexture;
-	FullscreenQuad quad;
 };
 
 struct PresentGLES2State {
 	GLuint program = 0;
-	GLint attrib_pos = -1;
-	GLint attrib_uv = -1;
-	GLint uniform_resolution = -1;
-#if BMSX_GLES2_SOFTWARE_GX
-	GLint uniform_source_rows = -1;
-#endif
+	GLint uniform_source_transform = -1;
 	GLint uniform_row_direction = -1;
-	GLint uniform_texture = -1;
-	FullscreenQuad quad;
 };
 
 void initPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline);
 void shutdownPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline);
-void initCRTGLES2(OpenGLES2Backend& backend, CRTGLES2State& pipeline);
 void prepareCRTGLES2(OpenGLES2Backend& backend, CRTGLES2State& pipeline, VideoPresenter& presenter);
 void shutdownCRTGLES2(OpenGLES2Backend& backend, CRTGLES2State& pipeline);
 void registerPresentationHistoryGLES2Passes(RenderPassLibrary& registry, PresentGLES2State& pipeline);

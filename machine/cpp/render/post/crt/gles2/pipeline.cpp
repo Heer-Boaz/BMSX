@@ -9,7 +9,6 @@
 #include "render/backend/gles2/backend.h"
 #include "render/backend/pass/library.h"
 #include "render/video_presenter.h"
-#include "render/backend/gles2/fullscreen_quad.h"
 #include "render/backend/gles2/texture_units.h"
 #include "render/post/crt/gles2/shaders/crt_post_shaders.h"
 
@@ -19,71 +18,17 @@
 
 namespace bmsx {
 namespace CRTPipeline {
-namespace {
-
-void logFramebufferDitherState() {
-	GLint red_bits = 0;
-	GLint green_bits = 0;
-	GLint blue_bits = 0;
-	GLint alpha_bits = 0;
-	glGetIntegerv(GL_RED_BITS, &red_bits);
-	glGetIntegerv(GL_GREEN_BITS, &green_bits);
-	glGetIntegerv(GL_BLUE_BITS, &blue_bits);
-	glGetIntegerv(GL_ALPHA_BITS, &alpha_bits);
-	const int dither_enabled = glIsEnabled(GL_DITHER) ? 1 : 0;
-
-	std::fprintf(stderr,
-					"[BMSX][GLES2] FB bits RGBA=%d/%d/%d/%d GL_DITHER=%d\n",
-					static_cast<int>(red_bits),
-					static_cast<int>(green_bits),
-					static_cast<int>(blue_bits),
-					static_cast<int>(alpha_bits), dither_enabled);
-}
-
-void initializeFullscreenPostProcessProgram(OpenGLES2Backend& backend, GLuint program, GLint uniformTexture, FullscreenQuad& quad) {
-	createFullscreenQuad(backend.drawState, quad);
-	backend.drawState.useProgram(program);
-	glUniform1i(uniformTexture, GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
-}
-
-void beginFullscreenPostProcessDraw(OpenGLES2Backend& backend,
-										FullscreenQuad& quad,
-										GLuint program,
-										GLint attribPosition,
-										GLint attribUv,
-										GLuint targetFbo,
-										i32 width,
-										i32 height) {
-	backend.drawState.useProgram(program);
-	updateFullscreenQuad(backend.drawState, quad, width, height);
-	backend.setRenderTarget(targetFbo, width, height);
-	backend.drawState.disable(GLES2Capability::DepthTest);
-	backend.drawState.disable(GLES2Capability::CullFace);
-	backend.drawState.disable(GLES2Capability::Blend);
-	bindFullscreenQuad(backend.drawState, quad, attribPosition, attribUv);
-}
-
-} // namespace
 
 void initPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline) {
-	pipeline.program = backend.buildProgram(kPostGLES2FullscreenVertexShader, kPresentFragmentShader, "present");
+	pipeline.program = backend.buildProgram(kPostGLES2FullscreenVertexShader, kPresentFragmentShader, "present", nullptr, GLES2_FULLSCREEN_ATTRIBUTES);
 
-	pipeline.attrib_pos = glGetAttribLocation(pipeline.program, "a_position");
-	pipeline.attrib_uv = glGetAttribLocation(pipeline.program, "a_texcoord");
-
-	pipeline.uniform_resolution = glGetUniformLocation(pipeline.program, "u_resolution");
 #if BMSX_GLES2_SOFTWARE_GX
-	pipeline.uniform_source_rows = glGetUniformLocation(pipeline.program, "u_sourceRows");
+	pipeline.uniform_source_transform = glGetUniformLocation(pipeline.program, "u_sourceTransform");
 #endif
 	pipeline.uniform_row_direction = glGetUniformLocation(pipeline.program, "u_rowDirection");
-	pipeline.uniform_texture = glGetUniformLocation(pipeline.program, "u_texture");
 
-	initializeFullscreenPostProcessProgram(backend, pipeline.program, pipeline.uniform_texture, pipeline.quad);
-}
-
-void initCRTGLES2(OpenGLES2Backend& backend, CRTGLES2State& pipeline) {
-	logFramebufferDitherState();
-	createFullscreenQuad(backend.drawState, pipeline.quad);
+	backend.drawState.useProgram(pipeline.program);
+	glUniform1i(glGetUniformLocation(pipeline.program, "u_texture"), GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 }
 
 static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pipeline, u32 effects) {
@@ -97,14 +42,11 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 		(effects & 4u) ? "true" : "false", (effects & 8u) ? "true" : "false",
 		(effects & 16u) ? "true" : "false", (effects & 32u) ? "true" : "false",
 		(effects & 64u) ? "true" : "false", NOISE_WIDTH, NOISE_HEIGHT);
-	pipeline.program = backend.buildProgram(kCRTVertexShader, kCRTFragmentShader, "crt", defines);
-
-	pipeline.attrib_pos = glGetAttribLocation(pipeline.program, "a_position");
-	pipeline.attrib_uv = glGetAttribLocation(pipeline.program, "a_texcoord");
+	pipeline.program = backend.buildProgram(kCRTVertexShader, kCRTFragmentShader, "crt", defines, GLES2_FULLSCREEN_ATTRIBUTES);
 
 	pipeline.uniform_resolution = glGetUniformLocation(pipeline.program, "u_resolution");
 #if BMSX_GLES2_SOFTWARE_GX
-	pipeline.uniform_source_rows = glGetUniformLocation(pipeline.program, "u_sourceRows");
+	pipeline.uniform_source_transform = glGetUniformLocation(pipeline.program, "u_sourceTransform");
 #endif
 	pipeline.uniform_src_texel_x = glGetUniformLocation(pipeline.program, "u_srcTexelX");
 	pipeline.uniform_noise_offset = glGetUniformLocation(pipeline.program, "u_noiseOffset");
@@ -112,10 +54,9 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 	pipeline.uniform_color_bleed = glGetUniformLocation(pipeline.program, "u_colorBleed");
 	pipeline.uniform_blur_intensity = glGetUniformLocation(pipeline.program, "u_blurIntensity");
 	pipeline.uniform_glow_color = glGetUniformLocation(pipeline.program, "u_glowColor");
-	pipeline.uniform_texture = glGetUniformLocation(pipeline.program, "u_texture");
 
 	backend.drawState.useProgram(pipeline.program);
-	glUniform1i(pipeline.uniform_texture, GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
+	glUniform1i(glGetUniformLocation(pipeline.program, "u_texture"), GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 	glUniform1i(glGetUniformLocation(pipeline.program, "u_noise"), GLES2_TEXTURE_UNIT_CRT_NOISE);
 }
 
@@ -160,7 +101,6 @@ void shutdownCRTGLES2(OpenGLES2Backend& backend, CRTGLES2State& pipeline) {
 			backend.drawState.forgetProgram(program.program);
 			glDeleteProgram(program.program);
 		}
-	destroyFullscreenQuad(backend.drawState, pipeline.quad);
 	pipeline = CRTGLES2State{};
 }
 
@@ -169,33 +109,15 @@ void shutdownPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline
 		backend.drawState.forgetProgram(pipeline.program);
 		glDeleteProgram(pipeline.program);
 	}
-	destroyFullscreenQuad(backend.drawState, pipeline.quad);
 	pipeline = PresentGLES2State{};
 }
 
-
-
 void renderPresentTextureGLES2State(OpenGLES2Backend& backend, PresentGLES2State& pipeline, GLuint targetFbo, const PresentPipelineState& state) {
-	beginFullscreenPostProcessDraw(
-		backend,
-		pipeline.quad,
-		pipeline.program,
-		pipeline.attrib_pos,
-		pipeline.attrib_uv,
-		targetFbo,
-		state.width,
-		state.height);
-	glUniform2f(pipeline.uniform_resolution, static_cast<float>(state.width), static_cast<float>(state.height));
+	backend.drawState.useProgram(pipeline.program);
+	backend.setRenderTarget(targetFbo, state.width, state.height);
 	glUniform1f(pipeline.uniform_row_direction, targetFbo == backend.backbuffer() ? 1.0f : -1.0f);
 
-	backend.setActiveTextureUnit(GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
-	backend.bindTexture2D(state.colorTex);
-#if BMSX_GLES2_SOFTWARE_GX
-	const auto rows = OpenGLES2Backend::asTexture(state.colorTex)->sourceRows;
-	glUniform2f(pipeline.uniform_source_rows, rows.x, rows.y);
-#endif
-
-	glDrawArrays(GL_TRIANGLES, 0, 6);
+	backend.drawFullscreenTexture(state.colorTex, pipeline.uniform_source_transform);
 }
 
 void executePresentationHistoryGLES2Pass(
@@ -218,15 +140,8 @@ void renderPresentGLES2State(OpenGLES2Backend& backend, PresentGLES2State& pipel
 
 void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, const CRTPipelineState& state) {
 	auto& program = crtProgram(backend, pipeline, state);
-	beginFullscreenPostProcessDraw(
-		backend,
-		pipeline.quad,
-		program.program,
-		program.attrib_pos,
-		program.attrib_uv,
-		backend.backbuffer(),
-		state.width,
-		state.height);
+	backend.drawState.useProgram(program.program);
+	backend.setRenderTarget(backend.backbuffer(), state.width, state.height);
 	glUniform2f(program.uniform_resolution, static_cast<float>(state.width), static_cast<float>(state.height));
 	if (program.source_width != state.srcWidth) {
 		program.source_width = state.srcWidth;
@@ -251,15 +166,8 @@ void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, con
 		glUniform3f(program.uniform_glow_color, color[0], color[1], color[2]);
 	}
 
-	backend.setActiveTextureUnit(GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
-	backend.bindTexture2D(state.colorTex);
-#if BMSX_GLES2_SOFTWARE_GX
-	const auto rows = OpenGLES2Backend::asTexture(state.colorTex)->sourceRows;
-	glUniform2f(program.uniform_source_rows, rows.x, rows.y);
-#endif
-	glDrawArrays(GL_TRIANGLES, 0, 6);
+	backend.drawFullscreenTexture(state.colorTex, program.uniform_source_transform);
 }
-
 
 void registerPresentationHistoryGLES2Pass(
 	RenderPassLibrary& registry,

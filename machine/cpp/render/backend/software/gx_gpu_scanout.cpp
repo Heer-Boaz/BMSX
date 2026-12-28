@@ -25,10 +25,15 @@ inline u32 rawWordAtAddress(
 }
 
 // A software framebuffer stores ARGB, including PCRTC alpha. A display
-// texture stores opaque RGBA8 bytes, bottom row first, with one row per
-// line of the current field. Neither needs a post-scanout conversion.
+// texture stores opaque colors, bottom row first, with one row per
+// line of the field. Write the native texel order at composition time.
 template<bool DisplayTexture>
 struct ScanoutTarget {
+#if BMSX_GLES2_MALI_SCANOUT
+	static constexpr bool rgbaOrder = false; // Native ARGB8888 pixmaps
+#else
+	static constexpr bool rgbaOrder = DisplayTexture;
+#endif
 	u32* pixels;
 	i32 stride;
 	u32 rowShift;
@@ -38,7 +43,8 @@ struct ScanoutTarget {
 	}
 
 	static u32 pixel(u32 rgba) {
-		if constexpr (DisplayTexture) return rgba | 0xff000000u;
+		if constexpr (DisplayTexture) rgba |= 0xff000000u;
+		if constexpr (rgbaOrder) return rgba;
 		return (rgba & 0xff00ff00u) | ((rgba & 0xffu) << 16u) | ((rgba >> 16u) & 0xffu);
 	}
 
@@ -63,8 +69,8 @@ struct ScanoutTarget {
 					const u32 mask = 0u - (word >> 15u);
 					*output = alpha | (((pixel(source) & mask) | (destination & ~mask)) & 0x00ffffffu);
 				} else {
-					constexpr u32 r = DisplayTexture ? 0u : 16u;
-					constexpr u32 b = DisplayTexture ? 16u : 0u;
+					constexpr u32 r = rgbaOrder ? 0u : 16u;
+					constexpr u32 b = rgbaOrder ? 16u : 0u;
 					const u32 inverse = 255u - blendAlpha;
 					const u32 red = ((source & 0xffu) * blendAlpha + ((destination >> r) & 0xffu) * inverse + 127u) / 255u;
 					const u32 green = (((source >> 8u) & 0xffu) * blendAlpha + ((destination >> 8u) & 0xffu) * inverse + 127u) / 255u;
@@ -92,6 +98,7 @@ void fillBackgroundRows(
 #if defined(__ARM_NEON) || defined(__SSE2__)
 template<bool DisplayTexture>
 void writeLinearRgbaRow(const GxGpuSoftwareState& software, u32* output, u32 address, u32 count) {
+	constexpr bool rgbaOrder = ScanoutTarget<DisplayTexture>::rgbaOrder;
 #if defined(__ARM_NEON)
 	const uint16x8_t channelMask = vdupq_n_u16(31u);
 	const uint16x8_t alphaMask = vdupq_n_u16(DisplayTexture ? 0xff00u : 0x8000u);
@@ -112,8 +119,8 @@ void writeLinearRgbaRow(const GxGpuSoftwareState& software, u32* output, u32 add
 			const uint16x8_t green = vorrq_u16(vshlq_n_u16(green5, 3), vshrq_n_u16(green5, 2));
 			const uint16x8_t blue = vorrq_u16(vshlq_n_u16(blue5, 3), vshrq_n_u16(blue5, 2));
 			// Framebuffer alpha follows bit 15, display pixels are opaque.
-			const uint16x8_t lowHalf = vorrq_u16(DisplayTexture ? red : blue, vshlq_n_u16(green, 8));
-			const uint16x8_t highHalf = vorrq_u16(DisplayTexture ? blue : red, DisplayTexture ? alphaMask : vandq_u16(words, alphaMask));
+			const uint16x8_t lowHalf = vorrq_u16(rgbaOrder ? red : blue, vshlq_n_u16(green, 8));
+			const uint16x8_t highHalf = vorrq_u16(rgbaOrder ? blue : red, DisplayTexture ? alphaMask : vandq_u16(words, alphaMask));
 			const uint32x4_t low = vorrq_u32(vmovl_u16(vget_low_u16(lowHalf)),
 				vshlq_n_u32(vmovl_u16(vget_low_u16(highHalf)), 16));
 			const uint32x4_t high = vorrq_u32(vmovl_u16(vget_high_u16(lowHalf)),
@@ -127,8 +134,8 @@ void writeLinearRgbaRow(const GxGpuSoftwareState& software, u32* output, u32 add
 			const __m128i g = _mm_and_si128(_mm_srli_epi16(words, 5), mask);
 			const __m128i b = _mm_and_si128(_mm_srli_epi16(words, 10), mask);
 			// Assemble two halfwords per output pixel, then interleave them.
-			const __m128i low5 = _mm_or_si128(DisplayTexture ? r : b, _mm_slli_epi16(g, 8));
-			const __m128i high5 = DisplayTexture ? b : r;
+			const __m128i low5 = _mm_or_si128(rgbaOrder ? r : b, _mm_slli_epi16(g, 8));
+			const __m128i high5 = rgbaOrder ? b : r;
 			const __m128i lowHalf = _mm_or_si128(_mm_slli_epi16(low5, 3),
 				_mm_and_si128(_mm_srli_epi16(low5, 2), _mm_set1_epi16(0x0707)));
 			const __m128i highHalf = _mm_or_si128(_mm_or_si128(_mm_slli_epi16(high5, 3), _mm_srli_epi16(high5, 2)),
@@ -282,12 +289,13 @@ void scanoutGxGpuSoftwareVram(
 void scanoutGxGpuDisplayTexture(
 	const GxGpuSoftwareState& software,
 	u32* pixels,
+	i32 stride,
 	i32 rows,
 	const GxGpuPipelineState& state,
 	const GxGpuPcrtcScanout& scanout
 ) {
 	const ScanoutTarget<true> target{
-		pixels + (rows - 1) * state.width, -state.width, static_cast<u32>(scanout.interlaced)};
+		pixels + (rows - 1) * stride, -stride, static_cast<u32>(scanout.interlaced)};
 	const i32 field = scanout.interlaced ? static_cast<i32>(scanout.field) : 0;
 	writeOutputRows(software, target, state, scanout, field, scanout.interlaced ? 2 : 1);
 }

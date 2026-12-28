@@ -31,4 +31,23 @@ inline void gxGpuPackRgb5A1(u16* destination, const void* source, size_t pixels)
 	}
 }
 
+#if BMSX_GLES2_MALI_SCANOUT
+// Mali fbdev imports 565 but not RGB5_A1. Expand green by repeating its
+// high bit. The PCRTC display has no mask channel.
+inline void gxGpuPackRgb565(u16* destination, const u16* source, size_t pixels) {
+	size_t i = 0;
+	for (; i + 8 <= pixels; i += 8) {
+		const uint16x8_t w = vld1q_u16(source + i);
+		const uint16x8_t g = vsliq_n_u16(vshrq_n_u16(w, 9), vshrq_n_u16(w, 5), 1);
+		const uint16x8_t gb = vsliq_n_u16(vshrq_n_u16(w, 10), g, 5);
+		vst1q_u16(destination + i, vsliq_n_u16(gb, w, 11));
+	}
+	for (; i < pixels; ++i) {
+		const u16 w = source[i];
+		destination[i] = static_cast<u16>((w << 11) | ((w & 0x03e0u) << 1)
+			| ((w >> 4) & 32u) | ((w >> 10) & 31u));
+	}
+}
+#endif
+
 } // namespace bmsx

@@ -474,7 +474,6 @@ if(BMSX_ENABLE_GLES2)
 	target_sources(bmsx_host_support PRIVATE
 		render/backend/gles2/backend.cpp
 		render/backend/gles2/draw_state.cpp
-		render/backend/gles2/fullscreen_quad.cpp
 		render/backend/gles2/gx_gpu_geometry.cpp
 		render/backend/gles2/gx_gpu_raster_program.cpp
 		render/backend/gles2/gx_gpu_draw_targets.cpp
@@ -484,6 +483,15 @@ if(BMSX_ENABLE_GLES2)
 	if(BMSX_GLES2_SOFTWARE_GX)
 		target_sources(bmsx_host_support PRIVATE render/backend/gles2/software_gx_gpu.cpp)
 		target_compile_definitions(bmsx_host_support PUBLIC BMSX_GLES2_SOFTWARE_GX=1)
+		if(BMSX_SNESMINI_TARGET)
+			target_sources(bmsx_host_support PRIVATE
+				render/backend/gles2/snesmini/mali_pixmap.c
+				render/backend/gles2/snesmini/mali_upload.cpp
+			)
+			target_compile_definitions(bmsx_host_support PUBLIC BMSX_GLES2_MALI_SCANOUT=1 PRIVATE MESA_EGL_NO_X11_HEADERS)
+			find_library(EGL_LIBRARY EGL REQUIRED)
+			target_link_libraries(bmsx_host_support PUBLIC ${EGL_LIBRARY})
+		endif()
 	else()
 		target_sources(bmsx_host_support PRIVATE
 			render/backend/gles2/gx_gpu.cpp
@@ -660,7 +668,11 @@ if(BMSX_BUILD_LIBRETRO_HOST)
 	)
 
 	if(BMSX_SNESMINI_TARGET)
-		target_sources(bmsx_libretro_host PRIVATE ${BMSX_LIBRETRO_HOST_DIR}/snesmini/scanout.c)
+		target_sources(bmsx_libretro_host PRIVATE
+			${BMSX_LIBRETRO_HOST_DIR}/snesmini/scanout.c
+			render/backend/gles2/snesmini/mali_pixmap.c
+		)
+		target_include_directories(bmsx_libretro_host PRIVATE render/backend/gles2/snesmini)
 		target_compile_definitions(bmsx_libretro_host PRIVATE BMSX_LIBRETRO_HOST_SNESMINI=1)
 	endif()
 

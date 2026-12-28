@@ -20,6 +20,7 @@ void scanoutGxGpuSoftwareVram(
 void scanoutGxGpuDisplayTexture(
 	const GxGpuSoftwareState& software,
 	u32* pixels,
+	i32 stride,
 	i32 rows,
 	const GxGpuPipelineState& state,
 	const GxGpuPcrtcScanout& scanout

@@ -19,6 +19,10 @@ namespace bmsx {
 
 void applyGLES2TextureParams(const TextureParams& params);
 
+#if BMSX_GLES2_MALI_SCANOUT
+struct MaliUpload;
+#endif
+
 struct GLES2Texture {
 	GLuint id = 0;
 	u32 generation = 0;
@@ -30,8 +34,12 @@ struct GLES2Texture {
 	GLenum pixelType = GL_UNSIGNED_BYTE;
 	i32 field = 0;
 
-	// Normalized logical V to stored row: V * x + y.
-	Vec2 sourceRows{1.0f, 0.0f};
+	// Logical UV to the stored crop: uv * xy + (0, z).
+	Vec3 sourceTransform{1.0f, 1.0f, 0.0f};
+#if BMSX_GLES2_MALI_SCANOUT
+	std::unique_ptr<MaliUpload> upload;
+	~GLES2Texture();
+#endif
 #endif
 };
 
@@ -49,6 +57,8 @@ struct GLES2AttributeBinding {
 	GLuint location;
 	const char* name;
 };
+
+inline constexpr std::array<GLES2AttributeBinding, 1> GLES2_FULLSCREEN_ATTRIBUTES{{{0u, "a_position"}}};
 
 enum class GLES2FramebufferRead : u8 { Sample, TextureBarrier, ArmFetch, ExtFetch };
 
@@ -113,6 +123,7 @@ public:
 	void onContextDestroy();
 	void onContextLost();
 
+	void drawFullscreenTexture(TextureHandle source, GLint sourceTransform);
 	void setActiveTextureUnit(i32 unit);
 	void bindTexture2D(TextureHandle tex);
 	void invalidateTextureBindingCache();
@@ -186,7 +197,10 @@ private:
 	std::array<GLuint, kTrackedTextureUnits> m_bound_texture_2d_by_unit{};
 	u32 m_touched_texture_units = 0u;
 	std::unique_ptr<OpenGLES2Pipelines> m_pipelines;
-	GLuint m_readback_fbo = 0;
+	GLuint m_fullscreen_triangle = 0;
+#if BMSX_GLES2_MALI_SCANOUT
+	MaliUpload* m_sampled_upload = nullptr;
+#endif
 	u32 m_context_generation = 0;
 	bool m_context_ready = false;
 	const char* m_shader_language = "";

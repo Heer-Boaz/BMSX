@@ -1,4 +1,5 @@
 #include "scanout.h"
+#include "mali_pixmap.h"
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -71,34 +72,6 @@ static void display_layer_console(unsigned* info, int display, int framebuffer) 
 	info[LAYER_INFO_CROP + 3] = variable.yres;
 }
 
-// Both of sunxi ION's physically contiguous heaps can back a Mali dma-buf
-// and a disp2 layer. CMA alone has room for only two 640x512 ARGB buffers.
-enum {
-	ION_HEAP_SYSTEM_CONTIG_MASK = 1u << 1,
-	ION_HEAP_CMA_MASK = 1u << 4,
-	SUNXI_ION_PHYS_ADDR = 7,
-};
-struct ion_allocation { size_t len, align; unsigned heap_mask, flags; unsigned handle; };
-struct ion_handle_data { unsigned handle; };
-struct ion_fd_data { unsigned handle; int fd; };
-struct ion_custom_data { unsigned cmd; unsigned long arg; };
-struct sunxi_phys_data { unsigned handle, phys_addr, size; };
-#define ION_IOC_ALLOC _IOWR('I', 0, struct ion_allocation)
-#define ION_IOC_FREE _IOWR('I', 1, struct ion_handle_data)
-#define ION_IOC_SHARE _IOWR('I', 4, struct ion_fd_data)
-#define ION_IOC_CUSTOM _IOWR('I', 6, struct ion_custom_data)
-
-// Mali's fbdev pixmap. With the dma-buf flag, data holds the buffer's fd
-// itself; Mali keys its image on the struct's address, so each buffer keeps one.
-enum { FBDEV_PIXMAP_DMA_BUF = 1u << 4 };
-struct fbdev_pixmap {
-	unsigned height, width, bytes_per_pixel;
-	unsigned char buffer_size, red_size, green_size, blue_size, alpha_size, luminance_size;
-	unsigned flags;
-	unsigned short* data;
-	unsigned format;
-};
-
 typedef enum BufferState {
 	BUFFER_FREE,
 	BUFFER_RENDERING,
@@ -109,16 +82,14 @@ typedef enum BufferState {
 
 typedef struct ScanoutBuffer {
 	BufferState state;
-	unsigned handle;
 	int fd;
 	unsigned address;
-	struct fbdev_pixmap pixmap;
+	MaliPixmap pixmap;
 	EGLImageKHR image;
 	EGLSyncKHR fence;
 } ScanoutBuffer;
 
 typedef struct Scanout {
-	int ion;
 	int display;
 	int framebuffer;
 	EGLDisplay egl;
@@ -142,7 +113,7 @@ typedef struct Scanout {
 	void (*flush)(void);
 } Scanout;
 
-static Scanout g_scanout = {.ion = -1, .display = -1, .framebuffer = -1};
+static Scanout g_scanout = {.display = -1, .framebuffer = -1};
 static bool g_restore_registered;
 
 static uint64_t monotonic_ns(void) {
@@ -229,7 +200,6 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 	ASSIGN_PROC(scanout->client_wait_sync, "eglClientWaitSyncKHR");
 	ASSIGN_PROC(scanout->destroy_sync, "eglDestroySyncKHR");
 	ASSIGN_PROC(scanout->flush, "glFlush");
-	open_device(&scanout->ion, "/dev/ion");
 	open_device(&scanout->display, "/dev/disp");
 	open_device(&scanout->framebuffer, "/dev/fb0");
 	// Read the console layout before anything can fail: the restore after a
@@ -242,29 +212,10 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 	}
 	for (unsigned index = 0; index < SNESMINI_SCANOUT_BUFFERS; ++index) {
 		ScanoutBuffer* buffer = &scanout->buffers[index];
-		struct ion_allocation allocation = {
-			.len = (size_t)width * height * 4u,
-			.align = 4096u,
-			.heap_mask = ION_HEAP_SYSTEM_CONTIG_MASK | ION_HEAP_CMA_MASK,
-		};
-		if (ioctl(scanout->ion, ION_IOC_ALLOC, &allocation) != 0) {
-			host_fatal("ION allocation of %ux%u failed: %s", width, height, strerror(errno));
-		}
-		struct ion_fd_data share = {allocation.handle, -1};
-		struct sunxi_phys_data physical = {allocation.handle, 0u, 0u};
-		struct ion_custom_data custom = {SUNXI_ION_PHYS_ADDR, (unsigned long)&physical};
-		if (ioctl(scanout->ion, ION_IOC_SHARE, &share) != 0 || ioctl(scanout->ion, ION_IOC_CUSTOM, &custom) != 0) {
-			host_fatal("ION export failed: %s", strerror(errno));
-		}
-		*buffer = (ScanoutBuffer){
-			.state = BUFFER_FREE,
-			.handle = allocation.handle,
-			.fd = share.fd,
-			.address = physical.phys_addr,
-			.pixmap = {height, width, 4u, 32u, 8u, 8u, 8u, 8u, 0u, FBDEV_PIXMAP_DMA_BUF,
-				(unsigned short*)(intptr_t)share.fd, 0u},
-			.fence = EGL_NO_SYNC_KHR,
-		};
+		buffer->state = BUFFER_FREE;
+		buffer->fence = EGL_NO_SYNC_KHR;
+		buffer->fd = mali_create_pixmap(&buffer->pixmap, width, height, MALI_ARGB8888, &buffer->address);
+		if (buffer->fd < 0) host_fatal("ION scanout %ux%u failed: %s", width, height, strerror(errno));
 		buffer->image = scanout->create_image(scanout->egl, EGL_NO_CONTEXT, EGL_NATIVE_PIXMAP_KHR,
 			(EGLClientBuffer)&buffer->pixmap, NULL);
 		if (buffer->image == EGL_NO_IMAGE_KHR) host_fatal("Mali refused the scanout buffer as an EGLImage");
@@ -274,7 +225,7 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 	memcpy(scanout->layer, scanout->console, sizeof(scanout->layer));
 	unsigned* layer = scanout->layer;
 	layer[LAYER_INFO_MODE] = LAYER_WORK_MODE_SCALER;
-	layer[LAYER_INFO_FRAMEBUFFER_SIZE + 0] = width;
+	layer[LAYER_INFO_FRAMEBUFFER_SIZE + 0] = scanout->buffers[0].pixmap.width;
 	layer[LAYER_INFO_FRAMEBUFFER_SIZE + 1] = height;
 	layer[LAYER_INFO_CROP + 0] = 0u;
 	layer[LAYER_INFO_CROP + 1] = 0u;
@@ -308,13 +259,10 @@ void snesmini_scanout_close(SnesminiScanoutStatistics* statistics) {
 		if (buffer->fence != EGL_NO_SYNC_KHR) scanout->destroy_sync(scanout->egl, buffer->fence);
 		scanout->destroy_image(scanout->egl, buffer->image);
 		close(buffer->fd);
-		struct ion_handle_data handle = {buffer->handle};
-		ioctl(scanout->ion, ION_IOC_FREE, &handle);
 	}
 	close(scanout->framebuffer);
 	close(scanout->display);
-	close(scanout->ion);
-	scanout->framebuffer = scanout->display = scanout->ion = -1;
+	scanout->framebuffer = scanout->display = -1;
 }
 
 unsigned snesmini_scanout_acquire(void) {

@@ -232,7 +232,6 @@ void beginHostOverlayGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pip
 	pipeline.frameTexture = state.frameTexture;
 	pipeline.transform = IDENTITY_HOST_OVERLAY_TRANSFORM;
 	backend.setRenderTarget(backend.backbuffer(), state.width, state.height);
-	backend.drawState.viewport(0, 0, state.width, state.height);
 	pipeline.pixelScale = 0.5F * (static_cast<f32>(state.width) / state.overlayWidth + static_cast<f32>(state.height) / state.overlayHeight);
 	pipeline.clip.reset(state.overlayWidth, state.overlayHeight, state.width, state.height);
 	backend.drawState.enable(GLES2Capability::ScissorTest);
@@ -280,15 +279,15 @@ void renderHost2DEntryGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pi
 		case Host2DKind::Frame: {
 			const auto& area = ref.frame->area;
 #if BMSX_GLES2_SOFTWARE_GX
-			const auto rows = OpenGLES2Backend::asTexture(state.texture)->sourceRows;
+			const auto uv = OpenGLES2Backend::asTexture(state.texture)->sourceTransform;
 #else
-			constexpr Vec2 rows{1.0f, 0.0f};
+			constexpr Vec3 uv{1.0f, 1.0f, 0.0f};
 #endif
 			const auto& transform = pipeline.transform;
 			appendQuadGLES2(pipeline,
 				area.left * transform.scale + transform.offsetX, area.top * transform.scale + transform.offsetY,
 				(area.right - area.left) * transform.scale, (area.bottom - area.top) * transform.scale,
-				0, rows.x + rows.y, 1, rows.y, 0xffffffffu);
+				0, uv.y + uv.z, uv.x, uv.z, 0xffffffffu);
 			return;
 		}
 		case Host2DKind::Rect: appendRectGLES2(pipeline, *ref.rect); return;
