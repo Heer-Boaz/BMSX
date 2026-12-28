@@ -67,7 +67,12 @@ function drawLinearSprite(software: GxGpuSoftwareState, textured: boolean, modul
 		}
 		return;
 	}
+	// Both pitches (VRAM and the overlap latch) are powers of two.
+	// Keep V, its step and its window bits in word offsets throughout.
 	const stride = textured ? cache.directStride : GX_GPU_VRAM_X_ADDRESS_PERIOD;
+	const startV = textured ? sprite.v * stride : 0;
+	const dv = textured ? sprite.dv * stride : 0;
+	const window = (cache.andY * stride) | (stride - 1);
 	const period = (cache.andX + 1) & ~cache.andX;
 	for (let left = 0; left < sprite.width;) {
 		let count = sprite.width - left;
@@ -79,15 +84,15 @@ function drawLinearSprite(software: GxGpuSoftwareState, textured: boolean, modul
 			count = Math.min(count, flip ? start + 1 : stride - start);
 		}
 		let offset = targetBase + left;
-		let v = textured ? sprite.v : 0;
+		let address = startV + start;
 		for (let rows = sprite.rows; rows; --rows, offset += pitch) {
 			const target = offset & software.vramWordMask;
 			if (!textured) {
 				for (let x = 0; x < count; ++x) gxGpuSoftwareWriteRgb555(software.vram, target + x, sprite.solid, blend, mode, check, mask);
 				continue;
 			}
-			const source = cache.directBase + (v & cache.andY) * stride + start;
-			v += sprite.dv;
+			const source = cache.directBase + (address & window);
+			address += dv;
 			for (let x = 0; x < count; ++x) {
 				const texel = cache.direct[source + x * step];
 				if (!texel) continue;

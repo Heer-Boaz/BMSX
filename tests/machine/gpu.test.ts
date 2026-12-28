@@ -329,6 +329,13 @@ check('lines and rectangles', [
 			0xe1001520, 0xe6000003, 0x67808080, at(0, 1), 2, at(3, 1))
 		.peek(...row(0, 0, 1, 2, 3), ...row(511, 1020, 1021, 1022, 1023), ...row(1, 0, 1, 2, 3)),
 		[0x8003, 1, 0x8005, 1, 1, 0x8003, 0, 0x8006, 0x8006, 0x8010, 0x8004, 1]],
+	['a reversed direct field uses the latched source pitch for every E2 row, including repeated rows', s => s
+		.poke(2, 1, 1).poke(2, 3, 3).poke(2, 5, 5).poke(2, 7, 7).poke(2, 17, 17).poke(2, 19, 19)
+		.poke(0, 5, 0x105).poke(0, 7, 0x107).poke(3, 19, 0x333).lua('idle()')
+		// X and Y decrease from (2,20). Bit 3 of V is cleared after stepping by -2.
+		.gp1(0x08000024).area(0, 0, 31, 31).gp0(0xe1003500, 0xe2000020, 0x65000000, at(0, 4), 0x1402, at(3, 16))
+		.peek([0, 5], [0, 7], [0, 9], [0, 11], [0, 13], [0, 15], [0, 17], [0, 19], [2, 17], [2, 19], [3, 19]),
+		[19, 17, 7, 5, 3, 1, 7, 5, 0x107, 0x105, 0x333]],
 	['partial final blocks blend each word once, for solid and mirrored direct sprites', s => s
 		.fill(8, 0, 0, 1008, 510, 16, 2).poke(1018, 511, 0x8008)
 		.lua('for x = 0, 12 do poke(x, 0, 0x8002 + x) end')

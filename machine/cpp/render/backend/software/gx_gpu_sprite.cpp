@@ -34,8 +34,7 @@ struct GxGpuSprite {
 // DuckStation, the last vector covers the rest of the run with a width mask.
 struct SpriteRun {
 	u32 target, source, whole;
-	i32 edge;
-	u32 edgeSource;
+	i32 overlap = 0;
 	u32 keep = 0u;
 	u32 turn = 0u;
 
@@ -43,21 +42,23 @@ struct SpriteRun {
 		: target(offset), source(start), whole(width & ~(GX_GPU_BLOCK_PIXELS - 1u)) {
 		const u32 tail = width - whole;
 		if (!tail) return;
-		// Slide the last vector back over its predecessor, preserving the
-		// overlap. For a shorter run both windows must fit on their own row.
 		u32 back = GX_GPU_BLOCK_PIXELS - tail;
-		u32 sourceBack = back;
-		if (!whole) {
+		if (whole) {
+			// Slide the last vector over its predecessor, preserving the overlap.
+			overlap = back;
+		} else {
+			// Fit the first vector on each physical row. The load and store
+			// can move by different amounts only at opposite row boundaries.
 			const u32 x = offset & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u);
 			const u32 sx = flip ? stride - 1u - start : start;
 			const u32 room = std::min(GX_GPU_VRAM_X_ADDRESS_PERIOD - x, stride - sx);
 			const u32 shift = GX_GPU_BLOCK_PIXELS - std::min(room, GX_GPU_BLOCK_PIXELS);
 			back = std::min(shift, x);
-			sourceBack = std::min(shift, sx);
+			const u32 sourceBack = std::min(shift, sx);
+			target -= back;
+			source = flip ? start + sourceBack : start - sourceBack;
 			turn = (sourceBack - back) & 7u;
 		}
-		edge = static_cast<i32>(whole) - static_cast<i32>(back);
-		edgeSource = flip ? start + sourceBack - whole - 7u : start + whole - sourceBack;
 		keep = 0xffu ^ (((1u << tail) - 1u) << back);
 	}
 };
@@ -101,29 +102,36 @@ void drawSpriteVectors(GxGpuSoftwareState& software, const GxGpuSprite& sprite, 
 	u16* const vram = software.vram.data();
 	const u32 wordMask = software.vramWordMask;
 	const u32 pitch = GX_GPU_VRAM_X_ADDRESS_PERIOD << sprite.lineShift;
+	// Both pitches (VRAM and the overlap latch) are powers of two.
+	// Keep V, its step and its window bits in word offsets throughout.
+	// A reversed cursor counts from the exclusive end, so the final
+	// decrement still lands within the source row.
 	const auto* base = cache.direct;
-	const u32 stride = cache.directStride, andY = cache.andY;
-	const i32 dv = Textured ? sprite.dv : 0;
-	const u32 start = run.source;
+	if constexpr (Flip) ++base;
+	const u32 stride = cache.directStride;
+	const u32 window = (cache.andY * stride) | (stride - 1u);
+	const u32 dv = Textured ? sprite.dv * stride : 0u;
 	const u32 whole = run.whole, keepBits = run.keep;
+	const auto overlap = run.overlap;
 	const auto edge = keepBits ? blockMask(keepBits) : zero;
 	u32 offset = run.target;
-	u32 v = Textured ? sprite.v : 0u;
+	u32 address = Textured ? sprite.v * stride + run.source : 0u;
 	for (u32 rows = sprite.rows; rows; --rows, offset += pitch) {
 		u16* target = vram + (offset & wordMask);
 		const u16* source;
 		if constexpr (Textured) {
-			source = base + (v & andY) * stride;
-			v += dv;
+			source = base + (address & window);
+			address += dv;
 		}
-		const auto emit = [&]<bool Edge>(i32 block, u32 sx) {
+		const auto emit = [&]<bool Edge>() {
 			auto pixels = solid;
 			auto keep = zero;
 			if constexpr (Textured) {
+				const u16* texels = Flip ? source - GX_GPU_BLOCK_PIXELS : source;
 #if defined(__ARM_NEON)
-				pixels = vld1q_u16(source + sx);
+				pixels = vld1q_u16(texels);
 #else
-				pixels = _mm_loadu_si128(reinterpret_cast<const __m128i*>(source + sx));
+				pixels = _mm_loadu_si128(reinterpret_cast<const __m128i*>(texels));
 #endif
 				if constexpr (Flip) pixels = reverseSpritePixels(pixels);
 				if constexpr (Edge) {
@@ -140,12 +148,19 @@ void drawSpriteVectors(GxGpuSoftwareState& software, const GxGpuSprite& sprite, 
 			} else if constexpr (Edge) {
 				keep = edge;
 			}
-			writeBlock<Textured, Blend, Mode>(target + block, pixels, keep, check, mask, Edge ? keepBits : 0u);
+			writeBlock<Textured, Blend, Mode>(target, pixels, keep, check, mask, Edge ? keepBits : 0u);
 		};
-		for (u32 x = 0; x < whole; x += GX_GPU_BLOCK_PIXELS) {
-			emit.template operator()<false>(x, Flip ? start - x - 7u : start + x);
+		for (u32 left = whole; left; left -= GX_GPU_BLOCK_PIXELS) {
+			emit.template operator()<false>();
+			target += GX_GPU_BLOCK_PIXELS;
+			if constexpr (Flip) source -= GX_GPU_BLOCK_PIXELS;
+			else if constexpr (Textured) source += GX_GPU_BLOCK_PIXELS;
 		}
-		if (keepBits) emit.template operator()<true>(run.edge, run.edgeSource);
+		if (keepBits) {
+			target -= overlap;
+			if constexpr (Textured) source += Flip ? overlap : -overlap;
+			emit.template operator()<true>();
+		}
 	}
 }
 
@@ -188,11 +203,16 @@ void drawLinearSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite, b
 		}
 		return;
 	}
+	const u32 stride = textured ? cache.directStride : GX_GPU_VRAM_X_ADDRESS_PERIOD;
 #if defined(__ARM_NEON) || defined(__SSE2__)
 	const auto& drivers = textured ? directDrivers[modulate][flip] : linearHandlers<false, false, false>;
 	const auto vectorDriver = drivers[check != 0u][blend ? 1u + mode : 0u];
+#else
+	const i32 step = flip ? -1 : 1;
+	const u32 startV = textured ? sprite.v * stride : 0u;
+	const u32 dv = textured ? sprite.dv * stride : 0u;
+	const u32 window = (cache.andY * stride) | (stride - 1u);
 #endif
-	const u32 stride = textured ? cache.directStride : GX_GPU_VRAM_X_ADDRESS_PERIOD;
 	const u32 period = (cache.andX + 1u) & ~cache.andX;
 	for (u32 left = 0; left < sprite.width;) {
 		u32 count = sprite.width - left;
@@ -206,17 +226,16 @@ void drawLinearSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite, b
 #if defined(__ARM_NEON) || defined(__SSE2__)
 		vectorDriver(software, sprite, SpriteRun(targetBase + left, start, count, stride, flip));
 #else
-		const i32 step = flip ? -1 : 1;
 		u32 offset = targetBase + left;
-		u32 v = textured ? sprite.v : 0u;
+		u32 address = startV + start;
 		for (u32 rows = sprite.rows; rows; --rows, offset += pitch) {
 			u16* target = software.vram.data() + (offset & software.vramWordMask);
 			if (!textured) {
 				for (u32 x = 0; x < count; ++x) gxGpuSoftwareWriteRgb555(target[x], sprite.solid, blend, mode, check, mask);
 				continue;
 			}
-			const u16* source = cache.direct + (v & cache.andY) * stride + start;
-			v += sprite.dv;
+			const u16* source = cache.direct + (address & window);
+			address += dv;
 			for (u32 x = 0; x < count; ++x) {
 				const u16 texel = source[static_cast<i32>(x) * step];
 				if (!texel) continue;
