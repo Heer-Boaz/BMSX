@@ -11,7 +11,7 @@
 // framebuffer is not scanned while the scanout is open, so its 1280x720 costs
 // no memory bandwidth. Layer 0 is the only layer this firmware composes.
 
-enum { SNESMINI_SCANOUT_BUFFERS = 4 };
+enum { SNESMINI_SCANOUT_BUFFERS = 3 };
 
 typedef struct SnesminiScanoutWindow {
 	int x;

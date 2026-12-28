@@ -474,7 +474,7 @@ static void scanout_open(unsigned width, unsigned height) {
 	}
 	presenter->scanout_width = width;
 	presenter->scanout_height = height;
-	presenter->scanout_buffer = snesmini_scanout_acquire();
+	presenter->scanout_buffer = SNESMINI_SCANOUT_BUFFERS;
 	message_mark_dirty();
 	fprintf(stderr, "[libretro-host] scanout %ux%u\n", width, height);
 }
@@ -490,6 +490,7 @@ static uintptr_t RETRO_CALLCONV hw_get_current_framebuffer(void) {
 		scanout_open(presenter->render_target_width, presenter->render_target_height);
 		presenter->render_target_dirty = false;
 	}
+	if (presenter->scanout_buffer == SNESMINI_SCANOUT_BUFFERS) presenter->scanout_buffer = snesmini_scanout_acquire();
 	const GLuint framebuffer = presenter->scanout_framebuffers[presenter->scanout_buffer];
 	glBindFramebuffer_ptr(GL_FRAMEBUFFER, framebuffer);
 	return (uintptr_t)framebuffer;
@@ -1374,7 +1375,7 @@ static bool present_hardware_frame(void) {
 	});
 	presenter->scanout_presented = buffer;
 	presenter->scanout_has_frame = true;
-	presenter->scanout_buffer = snesmini_scanout_acquire();
+	presenter->scanout_buffer = SNESMINI_SCANOUT_BUFFERS;
 	if (presenter->frame_timing->record_frame) {
 		presenter->frame_timing->current_blit_ns +=
 				presenter_monotonic_ns() - timing_start_ns;

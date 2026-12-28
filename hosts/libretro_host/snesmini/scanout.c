@@ -71,8 +71,13 @@ static void display_layer_console(unsigned* info, int display, int framebuffer) 
 	info[LAYER_INFO_CROP + 3] = variable.yres;
 }
 
-// The kernel's ION ABI; heap 4 is the contiguous CMA heap the display reads.
-enum { ION_HEAP_CMA_MASK = 1u << 4, SUNXI_ION_PHYS_ADDR = 7 };
+// Both of sunxi ION's physically contiguous heaps can back a Mali dma-buf
+// and a disp2 layer. CMA alone has room for only two 640x512 ARGB buffers.
+enum {
+	ION_HEAP_SYSTEM_CONTIG_MASK = 1u << 1,
+	ION_HEAP_CMA_MASK = 1u << 4,
+	SUNXI_ION_PHYS_ADDR = 7,
+};
 struct ion_allocation { size_t len, align; unsigned heap_mask, flags; unsigned handle; };
 struct ion_handle_data { unsigned handle; };
 struct ion_fd_data { unsigned handle; int fd; };
@@ -237,7 +242,11 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 	}
 	for (unsigned index = 0; index < SNESMINI_SCANOUT_BUFFERS; ++index) {
 		ScanoutBuffer* buffer = &scanout->buffers[index];
-		struct ion_allocation allocation = {(size_t)width * height * 4u, 4096u, ION_HEAP_CMA_MASK, 0u, 0u};
+		struct ion_allocation allocation = {
+			.len = (size_t)width * height * 4u,
+			.align = 4096u,
+			.heap_mask = ION_HEAP_SYSTEM_CONTIG_MASK | ION_HEAP_CMA_MASK,
+		};
 		if (ioctl(scanout->ion, ION_IOC_ALLOC, &allocation) != 0) {
 			host_fatal("ION allocation of %ux%u failed: %s", width, height, strerror(errno));
 		}
