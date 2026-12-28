@@ -45,6 +45,8 @@ export const GX_GPU_SOLID_VERTEX_BYTES = 12;
 export const GX_GPU_WIDE_VERTEX_BYTES = 24;
 export const GX_GPU_POLYGON_VERTEX_BYTES = 36;
 export const GX_GPU_SHADED_TEXTURE_VERTEX_BYTES = 48;
+// An instanced polygon carries B and C after its single plane record.
+export const GX_GPU_TRIANGLE_CORNERS_BYTES = 8;
 const GX_PLANE_RGB = 1;
 const GX_PLANE_UV = 2;
 const GX_PLANE_BOTH = GX_PLANE_RGB | GX_PLANE_UV;
@@ -136,7 +138,7 @@ function selectRenderMode(mode: number, textured: boolean, mask: number): GxGpuR
 	return GxGpuRenderMode.TwoPass;
 }
 
-function classifyDraw(state: GxGpuBatchState, commands: GxGpuCommandBufferView, index: number): void {
+function classifyDraw(state: GxGpuBatchState, commands: GxGpuCommandBufferView, index: number, triangleInstances: boolean): void {
 	const kind = commands.commandKind[index], opcode = commands.commandOpcode[index];
 	const mode = commands.commandDrawModeWord[index];
 	const fill = kind === GX_GPU_COMMAND_FILL_RECTANGLE;
@@ -159,7 +161,9 @@ function classifyDraw(state: GxGpuBatchState, commands: GxGpuCommandBufferView, 
 	const gouraud = polygon && gxGpuCommandGouraud(opcode);
 	state.rawTexture = textured && (gxGpuCommandRawTextureEnabled(opcode) || (!gouraud
 		&& (commands.words[commands.commandWordStart[index]] & 0x00ffffff) === 0x00808080));
-	state.planes = (polygon && textured ? GX_PLANE_UV : 0) | (gouraud && !state.rawTexture ? GX_PLANE_RGB : 0);
+	// On a bounded viewport even flat triangles need the three original corners.
+	const rgb = (gouraud && !state.rawTexture) || (triangleInstances && polygon && !textured);
+	state.planes = (polygon && textured ? GX_PLANE_UV : 0) | (rgb ? GX_PLANE_RGB : 0);
 	state.dither = line ? gxGpuDrawModeDitherEnabled(mode) : polygon && !state.rawTexture && gxGpuDitheredPolygon(mode, opcode);
 }
 
@@ -287,6 +291,8 @@ export class GxGpuGeometry {
 	private readonly secondaryArea = new DrawArea();
 	private projectedEnd = 0;
 
+	constructor(private readonly triangleInstances: boolean) {}
+
 	// Project the actual destinations of this draw run, not the entire scissor.
 	// The two E3/E4 areas can alternate. Only a miss requests a projection;
 	// even on repeated evictions each batch contributes to the masks once.
@@ -364,8 +370,8 @@ export class GxGpuGeometry {
 			batch.indexCount = 0;
 			batch.clearWord = fillWord;
 			batch.clearIndices = fillWord ? count : 0;
-			// Indices address the packed stream without padding between strides.
-			batch.vertexOffset = this.vertexBytes % state.vertexStride;
+			// Indexed draws use the stride remainder. Instances start at the record itself.
+			batch.vertexOffset = count ? this.vertexBytes % state.vertexStride : this.vertexBytes;
 			batch.readBarrier = barrier;
 		} else {
 			// A GP0(02) run may consist of several strips. Require a filled
@@ -625,6 +631,16 @@ export class GxGpuGeometry {
 			}
 		}
 
+		if (this.triangleInstances) {
+			// Keep clockwise winding for the GX top-left test. Planes are already
+			// anchored, so exchanging the last two corners leaves them unchanged.
+			this.admit(0);
+			words[i + n + +(determinant < 0)] = gxGpuPair16(bx, by);
+			words[i + n + +(determinant > 0)] = gxGpuPair16(cx, cy);
+			this.vertexBytes += stride + GX_GPU_TRIANGLE_CORNERS_BYTES;
+			return true;
+		}
+
 		// A quad's diagonal can be reused only when both the raster
 		// shift and the anchor/planes agree across the two triangles.
 		let shared = secondHalf;
@@ -672,7 +688,7 @@ export class GxGpuGeometry {
 			}
 			const start = commands.commandWordStart[index];
 			const state = this.state = this.batches[this.batchCount].state;
-			classifyDraw(state, commands, index);
+			classifyDraw(state, commands, index, this.triangleInstances);
 			if (kind === GX_GPU_COMMAND_FILL_RECTANGLE) {
 				this.fill(words[start], words[start + 1], words[start + 2]);
 				continue;

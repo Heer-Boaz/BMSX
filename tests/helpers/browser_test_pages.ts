@@ -5,6 +5,8 @@ import { afterTest } from './test_cleanup';
 
 const profiles = {
 	paced: {},
+	webgpu: { args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
+		'--enable-features=Vulkan', '--use-vulkan=swiftshader'] },
 	// These tests assert events and paint, not display refresh timing.
 	unpaced: { args: ['--disable-frame-rate-limit'] },
 };

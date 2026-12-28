@@ -14,7 +14,7 @@ import { WebGLGxGpuTransfer } from './gx_gpu_transfer';
 import fullscreenVertex from './shaders/gx_gpu_scanout.vert.glsl';
 
 export class WebGLGxGpuState {
-	readonly geometry = new GxGpuGeometry();
+	readonly geometry = new GxGpuGeometry(false);
 	readonly inputReads = new GxGpuDirtyRegions();
 	readonly targets: WebGLGxGpuDrawTargets;
 	readonly raster: GxGpuRasterPrograms;

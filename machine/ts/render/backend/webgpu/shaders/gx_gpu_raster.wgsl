@@ -26,21 +26,24 @@ struct Raster {
 	@location(6) @interpolate(flat) colorDx: vec3u,
 	@location(7) @interpolate(flat) colorDy: vec3u,
 	@location(8) @interpolate(flat) uvStep: vec4u,
+	@location(9) @interpolate(flat) edgeX: vec3i,
+	@location(10) @interpolate(flat) edgeY: vec3i,
+	@location(11) @interpolate(flat) edgeBase: vec3i,
 }
 
 @vertex
 fn vs_solid(@location(0) position: vec2f, @location(1) color: vec4u,
-	@location(4) placement: vec2u, @location(5) control: vec4u) -> Raster {
+	@location(4) placement: vec4u, @location(5) control: vec2u) -> Raster {
 	var out: Raster;
 	out.position = gxPosition(position, placement);
 	out.color = color.rgb;
-	out.control = vec4u(placement, control.xy);
+	out.control = vec4u(placement.xy, control);
 	return out;
 }
 
 @vertex
 fn vs_line(@location(0) position: vec2i, @location(1) color: vec4u, @location(2) high: vec4i,
-	@location(3) low: vec4u, @location(4) placement: vec2u, @location(5) control: vec4u) -> Raster {
+	@location(3) low: vec4u, @location(4) placement: vec4u, @location(5) control: vec2u) -> Raster {
 	// Conservative native RHI quad. Lines reuse the two flat texture
 	// attributes for signed coverage and the three Q12 colour slopes.
 	let delta = vec2i(i32(low.x), high.x);
@@ -54,20 +57,20 @@ fn vs_line(@location(0) position: vec2i, @location(1) color: vec4u, @location(2)
 	out.source = vec4u(vec4i(position, delta));
 	out.window = vec4u(vec3u(high.yzw * 1024 + vec3i(low.yzw)), 0u);
 	out.color = color.rgb;
-	out.control = vec4u(placement, control.xy);
+	out.control = vec4u(placement.xy, control);
 	return out;
 }
 
 @vertex
 fn vs_textured(@location(0) position: vec2i, @location(1) color: vec4u, @location(2) uv: vec2f,
-	@location(3) source: vec4u, @location(4) placement: vec2u,
-	@location(5) control: vec4u, @location(6) window: vec4u) -> Raster {
+	@location(3) source: vec4u, @location(4) placement: vec4u,
+	@location(5) control: vec2u, @location(6) window: vec4u) -> Raster {
 	var out: Raster;
 	out.position = gxPosition(vec2f(position) + vec2f(0.5), placement);
 	out.color = color.rgb;
 	out.uv = uv + vec2f(0.5);
 	out.source = source;
-	out.control = vec4u(placement, control.xy);
+	out.control = vec4u(placement.xy, control);
 	out.window = window;
 	return out;
 }
@@ -77,10 +80,12 @@ struct Polygon {
 	@location(1) color: vec4u,
 	@location(2) uv: vec4u,
 	@location(3) dx: vec4u,
-	@location(4) placement: vec2u,
-	@location(5) control: vec4u,
+	@location(4) placement: vec4u,
+	@location(5) control: vec2u,
 	@location(6) window: vec4u,
 	@location(7) dy: vec4u,
+	@location(10) bc: vec4i,
+	@builtin(vertex_index) corner: u32,
 }
 
 fn unpackStep(word: vec4u) -> vec3u {
@@ -90,11 +95,36 @@ fn unpackStep(word: vec4u) -> vec3u {
 
 fn gxPolygon(p: Polygon) -> Raster {
 	var out: Raster;
-	out.position = gxPosition(vec2f(p.position.xy) + vec2f(0.5), p.placement);
+	let a = p.position.xy;
+	let b = p.bc.xy;
+	let c = p.bc.zw;
+	let lo = min(a, min(b, c));
+	let hi = max(a, max(b, c));
+	let origin = vec2i(p.placement.xy);
+	let end = origin + vec2i(p.placement.zw);
+	if (all(lo >= origin) && all(hi < end)) {
+		let vertex = select(select(a, b, p.corner == 1u), c, p.corner == 2u);
+		out.position = gxPosition(vec2f(vertex) + vec2f(0.5), p.placement);
+	} else {
+		// Native clipping rounds new vertices to the host subpixel grid.
+		// Cover the intersection and test the original integer edges instead.
+		let first = max(lo, origin);
+		let size = min(hi, end) - first;
+		let corner = vec2i(i32(p.corner & 1u), i32(p.corner >> 1u));
+		out.position = gxPosition(vec2f(first + 2 * size * corner), p.placement);
+		let x = vec3i(a.x, b.x, c.x);
+		let y = vec3i(a.y, b.y, c.y);
+		let dx = x.yzx - x;
+		let dy = y.yzx - y;
+		let inclusive = (dy < vec3i(0)) | ((dy == vec3i(0)) & (dx > vec3i(0)));
+		out.edgeX = -dy;
+		out.edgeY = dx;
+		out.edgeBase = x * dy - y * dx - select(vec3i(1), vec3i(0), inclusive);
+	}
 	out.color = p.color.rgb;
 	out.anchor = vec4u(vec2u(p.position.zw), p.uv.xy & vec2u(255u));
 	out.source = vec4u((p.uv.xy >> vec2u(8u)) * vec2u(64, 256), p.uv.zw);
-	out.control = vec4u(p.placement, p.control.xy);
+	out.control = vec4u(p.placement.xy, p.control);
 	out.window = p.window;
 	return out;
 }
@@ -151,6 +181,7 @@ fn rgb8ToRgb5(rgb8: vec3u, coord: vec2u) -> vec3u {
 @fragment
 fn fs_main(input: Raster) -> @location(0) vec4f {
 	let coord = vec2u(input.position.xy) + input.control.xy;
+	if (planes != 0u && any(input.edgeX * i32(coord.x) + input.edgeY * i32(coord.y) + input.edgeBase < vec3i(0))) { discard; }
 	if (interlaced && (coord.y & 1u) == input.control.w) { discard; }
 	var rgb: vec3u;
 	var mask = 0u;

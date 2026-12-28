@@ -9,7 +9,7 @@ import {
 import { GX_GPU_UPLOAD_ROWS, GxGpuUploads } from '../gx_gpu_uploads';
 import { GxGpuVramCopyRect } from '../gx_gpu_vram_rect';
 import { GX_GPU_CHECK_MASK, type WebGpuGxGpuDrawTargets } from './gx_gpu_draw_targets';
-import { GX_GPU_DRAW_LAYOUT, GX_GPU_VIEWPORT } from './gx_gpu_stream';
+import { GX_GPU_DRAW_LAYOUT } from './gx_gpu_stream';
 import position from './shaders/gx_gpu_raster_position.wgsl';
 import transfer from './shaders/gx_gpu_transfer.wgsl';
 import words from './shaders/gx_gpu_words.wgsl';
@@ -40,7 +40,7 @@ export class WebGpuGxGpuTransfer {
 		});
 		this.pageGroup = this.bindWords(this.page);
 		const module = device.createShaderModule({ label: 'gx_gpu_transfer', code: words + position + transfer });
-		const vertex = { module, entryPoint: 'vs_main', constants: GX_GPU_VIEWPORT, buffers: [TRANSFER, GX_GPU_DRAW_LAYOUT] };
+		const vertex = { module, entryPoint: 'vs_main', buffers: [TRANSFER, GX_GPU_DRAW_LAYOUT] };
 		const upload = device.createPipelineLayout({ bindGroupLayouts: [this.uploadLayout] });
 		const copy = device.createPipelineLayout({ bindGroupLayouts: [targets.sourceLayout] });
 		for (let check = 0; check < 2; ++check) {

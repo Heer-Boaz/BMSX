@@ -56,7 +56,7 @@ export class WebGPUDisplay {
 			vertex: { module: this.vertex },
 			fragment: {
 				module: this.fragment, entryPoint: stage === 'signal' ? 'signal' : noise ? 'noisy' : 'main',
-				constants: { fromSignal: +(stage === 'screen') },
+				constants: stage === 'screen' ? { fromSignal: 1 } : undefined,
 				targets: [{ format: stage === 'signal' ? 'rgba8unorm' : backend.canvasFormat }],
 			},
 		});

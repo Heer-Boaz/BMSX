@@ -2,13 +2,13 @@ import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import { GX_GPU_SKIPPED_LINE_NONE } from '../../../machine/devices/gx/gpu_command_buffer';
 import {
 	GX_GPU_SOLID_VERTEX_BYTES, GX_GPU_WIDE_VERTEX_BYTES, GX_GPU_POLYGON_VERTEX_BYTES,
-	GX_GPU_SHADED_TEXTURE_VERTEX_BYTES, GX_GPU_RASTER_SOURCES, GxGpuMaterial, GxGpuRenderMode,
+	GX_GPU_SHADED_TEXTURE_VERTEX_BYTES, GX_GPU_TRIANGLE_CORNERS_BYTES, GX_GPU_RASTER_SOURCES, GxGpuMaterial, GxGpuRenderMode,
 	type GxGpuBatchState, type GxGpuPrimitiveBatch,
 } from '../gx_gpu_geometry';
 import { gxGpuMaskBitCheckBeforeDraw } from '../gx_gpu_render_rules';
 import type { GxGpuVramCopyRect } from '../gx_gpu_vram_rect';
 import { GX_GPU_CHECK_MASK, type WebGpuGxGpuDrawTargets } from './gx_gpu_draw_targets';
-import { GX_GPU_DRAW_LAYOUT, GX_GPU_VIEWPORT } from './gx_gpu_stream';
+import { GX_GPU_DRAW_LAYOUT } from './gx_gpu_stream';
 import position from './shaders/gx_gpu_raster_position.wgsl';
 import raster from './shaders/gx_gpu_raster.wgsl';
 import words from './shaders/gx_gpu_words.wgsl';
@@ -48,16 +48,19 @@ const PLANE_ATTRIBUTES: GPUVertexAttribute[] = [
 	{ shaderLocation: 7, offset: 28, format: 'uint16x4' },
 ];
 const POLYGON: GPUVertexBufferLayout = {
-	arrayStride: GX_GPU_POLYGON_VERTEX_BYTES, attributes: PLANE_ATTRIBUTES,
+	arrayStride: GX_GPU_POLYGON_VERTEX_BYTES + GX_GPU_TRIANGLE_CORNERS_BYTES, stepMode: 'instance',
+	attributes: [...PLANE_ATTRIBUTES, { shaderLocation: 10, offset: GX_GPU_POLYGON_VERTEX_BYTES, format: 'sint16x4' }],
 };
 const SHADED_TEXTURE: GPUVertexBufferLayout = {
-	arrayStride: GX_GPU_SHADED_TEXTURE_VERTEX_BYTES,
+	arrayStride: GX_GPU_SHADED_TEXTURE_VERTEX_BYTES + GX_GPU_TRIANGLE_CORNERS_BYTES, stepMode: 'instance',
 	attributes: [
 		...PLANE_ATTRIBUTES,
 		{ shaderLocation: 8, offset: 36, format: 'uint16x4' },
 		{ shaderLocation: 9, offset: 44, format: 'uint16x2' },
+		{ shaderLocation: 10, offset: GX_GPU_SHADED_TEXTURE_VERTEX_BYTES, format: 'sint16x4' },
 	],
 };
+const TRIANGLE_DRAW: GPUVertexBufferLayout = { arrayStride: 0, attributes: GX_GPU_DRAW_LAYOUT.attributes };
 const LAYOUTS = [SOLID, SPRITE, LINE, POLYGON, POLYGON, SHADED_TEXTURE];
 const VERTEX_ENTRY = ['vs_solid', 'vs_textured', 'vs_line', 'vs_color', 'vs_uv', 'vs_shaded_texture'];
 
@@ -108,8 +111,8 @@ export class GxGpuRasterPrograms {
 		return this.pipelines[key] = this.targets.backend.device.createRenderPipeline({
 			label: `gx_gpu_raster_${key}`, layout: this.layout,
 			vertex: {
-				module, entryPoint: VERTEX_ENTRY[format], constants: GX_GPU_VIEWPORT,
-				buffers: [LAYOUTS[format], GX_GPU_DRAW_LAYOUT],
+				module, entryPoint: VERTEX_ENTRY[format],
+				buffers: [LAYOUTS[format], state.planes ? TRIANGLE_DRAW : GX_GPU_DRAW_LAYOUT],
 			},
 			fragment: {
 				module, entryPoint: 'fs_main',

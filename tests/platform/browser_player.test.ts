@@ -101,3 +101,21 @@ test('picture fits the available 4:3 frame independently of CRT, then zooms arou
 	assert.ok(Math.abs(-landscape.y / landscape.height - 0.025) < 0.001);
 	assert.ok(landscape.x > 0 && landscape.x + landscape.width < 844);
 });
+
+test('WebGPU shows the cart with and without CRT on a device that rejects negative viewport origins', async t => {
+	const page = await openBrowserTestPage(t, { viewport: { width: 390, height: 844 } }, 'webgpu');
+	// Chromium accepts overhanging viewports. Apply WebKit's restriction at
+	// the API boundary, leaving actual command encoding and drawing on WebGPU.
+	await page.addInitScript(() => {
+		const viewport = GPURenderPassEncoder.prototype.setViewport;
+		GPURenderPassEncoder.prototype.setViewport = function (x, y, width, height, minDepth, maxDepth) {
+			if (x < 0 || y < 0) throw new Error('Viewport outside the attachment');
+			viewport.call(this, x, y, width, height, minDepth, maxDepth);
+		};
+	});
+	const screen = await loadPlayer(page);
+	assert.ok(await screen.evaluate((canvas: HTMLCanvasElement) => !!canvas.getContext('webgpu')));
+	for (const key of ['F10', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'F10']) await pressStudioChord(page, key);
+	await page.keyboard.down('KeyA');
+	await waitForPicture(screen, 'red');
+});

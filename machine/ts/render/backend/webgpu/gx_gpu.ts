@@ -78,7 +78,7 @@ function executeNewGxGpuCommands(gx: WebGpuGxGpuState, commands: GxGpuCommandBuf
 	geometry.commandIndex = gx.processedCommandCount;
 	while (geometry.commandIndex < limit) {
 		geometry.build(commands, limit, gx.backend.gxGpuVramTextureRowMask, false);
-		if (geometry.indexCount) stream.uploadGeometry();
+		if (geometry.vertexBytes) stream.uploadGeometry();
 		for (let i = 0; i < geometry.batchCount;) {
 			const batch = geometry.batches[i];
 			if (batch.state.material === GxGpuMaterial.Transfer) {

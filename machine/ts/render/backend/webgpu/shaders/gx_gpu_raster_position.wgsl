@@ -1,8 +1,7 @@
-override halfExtent: f32;
-
-// Put the target origin at the centre of an overhanging viewport. The
-// native half-pixel is exact and no attachment edge cuts the primitive.
-fn gxPosition(position: vec2f, origin: vec2u) -> vec4f {
-	let p = position - vec2f(origin);
-	return vec4f(p * vec2f(1.0 / halfExtent, -1.0 / halfExtent), 0.0, 1.0);
+// Use the attachment's own viewport. WebKit rejects a render pass whose
+// viewport starts outside it. Keep the half-pixel exact up to perspective division.
+fn gxPosition(position: vec2f, placement: vec4u) -> vec4f {
+	let size = vec2f(placement.zw);
+	let p = (position - vec2f(placement.xy)) * 2.0 - size;
+	return vec4f(p * vec2f(size.y, -size.x), 0.0, size.x * size.y);
 }
