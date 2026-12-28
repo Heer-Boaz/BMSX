@@ -92,6 +92,18 @@ export class GxGpuDrawTargets {
 		return GX_GPU_DRAW_TARGET_COUNT;
 	}
 
+	// The base cannot be pinned: draw and transfer barriers update it
+	// independently of presentation. Retain its visible field in the same
+	// spare used for VFB exchanges. Strided fields use a draw, not a blit.
+	prepareDisplay(width: number, height: number, copyBase: boolean): void {
+		if (width > this.spareWidth || height > this.spareHeight) {
+			this.spareWidth = Math.max(width, this.spareWidth);
+			this.spareHeight = Math.max(height, this.spareHeight);
+			this.allocate(GX_GPU_DISPLAY_TARGET, this.spareWidth, this.spareHeight);
+		}
+		if (copyBase) this.copy(GX_GPU_DRAW_TARGET_COUNT, GX_GPU_DISPLAY_TARGET, this.displayX, this.displayY, 0, 0, width, height);
+	}
+
 	private acquire(index: number, width: number, height: number, preserve: boolean): void {
 		const entry = this.entries[index];
 		if (this.pinnedDisplay === index) {
