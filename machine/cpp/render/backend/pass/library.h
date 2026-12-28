@@ -36,6 +36,10 @@ class RenderGraphRuntime;
 struct GxGpuPipelineState {
 	i32 width = 0;
 	i32 height = 0;
+#if BMSX_GLES2_SOFTWARE_GX
+	TextureHandle upload = nullptr;
+	TextureHandle history = nullptr;
+#endif
 };
 
 struct CRTPipelineOptions {
@@ -58,7 +62,6 @@ struct PresentPipelineState {
 	i32 srcWidth = 0;
 	i32 srcHeight = 0;
 	TextureHandle colorTex = nullptr;
-	TextureHandle targetColorTex = nullptr;
 };
 
 struct CRTPipelineState {
@@ -143,7 +146,7 @@ struct RenderPassDef {
 		std::vector<bmsx::RenderGraphSlot> reads;
 		std::vector<bmsx::RenderGraphSlot> writes;
 		PresentInput presentInput = PresentInput::Auto;
-		bool skip = false;
+		bool textureUpload = false;
 		void (*writeState)(const RenderGraphPassContext&, RenderPassStateStorage&) = nullptr;
 	};
 	std::optional<RenderPassGraphDef> graph;
@@ -161,7 +164,6 @@ struct RenderPassDef {
 	bool (*shouldExecute)(VideoPresenter*, void*) = nullptr;
 	void* context = nullptr;
 
-	bool stateOnly = false;
 	bool present = false;
 	bool writesDepth = false;
 	bool depthTest = false;
@@ -233,7 +235,6 @@ void setDeviceQuantizeGraph(RenderPassDef& desc, RenderGraphSlot target);
 bool shouldExecuteAutoPresentPass(VideoPresenter* presenter, void*);
 bool shouldExecuteAutoCRTPass(VideoPresenter* presenter, void*);
 bool shouldExecuteDeviceQuantizePass(VideoPresenter* presenter, void*);
-void registerFrameResolvePass(RenderPassLibrary& registry);
 
 /* ============================================================================
  * RenderPassLibrary

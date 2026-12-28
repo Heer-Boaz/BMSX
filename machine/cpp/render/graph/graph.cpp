@@ -176,9 +176,6 @@ void RenderGraphRuntime::setupPass(const RenderGraphPass& pass, RenderGraphIO& i
 			io.writeTex(m_frameColorHandle);
 			io.writeTex(m_frameDepthHandle);
 			break;
-		case RenderGraphPass::Kind::FrameResolve:
-			io.writeTex(m_frameColorHandle);
-			break;
 		case RenderGraphPass::Kind::Registered:
 			if (pass.isPresent) {
 				io.readTex(m_frameHistoryAHandle);
@@ -192,7 +189,7 @@ void RenderGraphRuntime::setupPass(const RenderGraphPass& pass, RenderGraphIO& i
 				for (const auto& slot : pass.writes) {
 					io.writeTex(graphHandle(slot));
 				}
-			} else if (!pass.isStateOnly) {
+			} else if (!pass.textureUpload) {
 				io.writeTex(m_frameColorHandle);
 				if (pass.writesDepth) io.writeTex(m_frameDepthHandle);
 				else if (pass.depthTest) io.readTex(m_frameDepthHandle);
@@ -225,9 +222,6 @@ void RenderGraphRuntime::executePass(
 			backend->endRenderPass(clearPass);
 			break;
 		}
-		case RenderGraphPass::Kind::FrameResolve:
-			pass.registry->execute("frame_resolve", nullptr, output);
-			break;
 		case RenderGraphPass::Kind::Registered: {
 			if (pass.writeState) {
 				RenderGraphPassContext passCtx;
@@ -247,7 +241,7 @@ void RenderGraphRuntime::executePass(
 				pass.registry->writeGraphState(pass.passId, passCtx, pass.writeState);
 			}
 
-			if (pass.isPresent || pass.isStateOnly) {
+			if (pass.isPresent || pass.textureUpload) {
 				pass.registry->execute(pass.passId, nullptr, output);
 				return;
 			}
@@ -455,7 +449,7 @@ void RenderGraphRuntime::invalidate() {
 RenderGraphRuntime::WriteTargets RenderGraphRuntime::writeTargetsForPass(i32 passIndex) const {
 	WriteTargets targets;
 	// Texture uploads declare graph dependencies but do not draw to an FBO.
-	if (m_passes[passIndex].isStateOnly) return targets;
+	if (m_passes[passIndex].textureUpload) return targets;
 	const auto& writes = m_passWrites[passIndex];
 	for (RenderGraphTexHandle handle : writes) {
 		const auto& res = m_texResources[handle];
@@ -556,7 +550,7 @@ void RenderGraphRuntime::realizeAll() {
 		}
 		res.tex = m_backend->createColorTexture(desc.width, desc.height, initialClearColor);
 		if (std::any_of(res.writerPasses.begin(), res.writerPasses.end(),
-				[this](i32 passIndex) { return !m_passes[passIndex].isStateOnly; })) {
+				[this](i32 passIndex) { return !m_passes[passIndex].textureUpload; })) {
 			res.fboColorOnly = m_backend->createRenderTarget(res.tex, nullptr);
 		}
 		if (kRenderGraphVerboseLog) {

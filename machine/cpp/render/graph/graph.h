@@ -115,7 +115,6 @@ struct RenderGraphPass {
 	enum class Kind {
 		FrameTargets,
 		FrameClear,
-		FrameResolve,
 		Registered,
 	};
 
@@ -133,7 +132,7 @@ struct RenderGraphPass {
 	RenderGraphPresentInput presentInput = RenderGraphPresentInput::Auto;
 	bool deviceColorEnabled = false;
 	bool isPresent = false;
-	bool isStateOnly = false;
+	bool textureUpload = false;
 	bool writesDepth = false;
 	bool depthTest = false;
 };

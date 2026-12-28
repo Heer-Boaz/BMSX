@@ -154,7 +154,6 @@ SoftwareBackend::SoftwareBackend(
 SoftwareBackend::~SoftwareBackend() = default;
 
 void SoftwareBackend::registerBuiltinPasses(RenderPassLibrary& registry) {
-	registerFrameResolvePass(registry);
 	registerGxGpuPassSoftware(registry);
 	DeviceQuantizePipeline::Software::registerPass(registry);
 	CRTPipeline::registerCRTPostSoftwarePass(registry);

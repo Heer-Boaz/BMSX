@@ -37,8 +37,9 @@ void packLinearRows(const GxGpuSoftwareState& software, const GxGpuPcrtcCircuit&
 void writeScanoutUploadState(const RenderGraphPassContext& ctx, RenderPassStateStorage& state) {
 	state.gxGpu.width = static_cast<i32>(ctx.presenter->offscreenCanvasSize.x);
 	state.gxGpu.height = static_cast<i32>(ctx.presenter->offscreenCanvasSize.y);
-	state.present.targetColorTex = presentedHistoryTexture(ctx);
-	state.deviceQuantize.colorTex = ctx.getTexture(RenderGraphSlot::FrameColor);
+	state.gxGpu.history = presentedHistoryTexture(ctx);
+	state.gxGpu.upload = ctx.presenter->deviceQuantizeMode() == DeviceQuantizeMode::None
+		? state.gxGpu.history : ctx.getTexture(RenderGraphSlot::FrameColor);
 }
 
 } // namespace
@@ -63,7 +64,7 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 	backend.m_gx_gpu.reset();
 }
 
-void executeGxGpuPass(GPUBackend* backend, VideoPresenter* presenter, void*,
+void executeGxGpuPass(GPUBackend* backend, VideoPresenter*, void*,
 	RenderPassStateStorage& stateStorage, void*, const GxGpuPresentation& output) {
 	auto& gles = *static_cast<OpenGLES2Backend*>(backend);
 	auto& gx = *gles.m_gx_gpu;
@@ -97,11 +98,11 @@ void executeGxGpuPass(GPUBackend* backend, VideoPresenter* presenter, void*,
 	if (profile != nullptr) uploadStart = Clock::now();
 	// The two retained game images are themselves the rotating uploads.
 	// Only quantization needs a separate input texture and a full-size target.
-	auto& history = *gles.asTexture(stateStorage.present.targetColorTex);
-	const bool quantize = presenter->deviceQuantizeMode() != DeviceQuantizeMode::None;
+	auto& history = *gles.asTexture(state.history);
+	auto& texture = *gles.asTexture(state.upload);
 	gles.setActiveTextureUnit(GLES2_TEXTURE_UNIT_UPLOAD);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-	if (quantize && (history.height != state.height || history.pixelType != GL_UNSIGNED_BYTE)) {
+	if (state.upload != state.history && (history.height != state.height || history.pixelType != GL_UNSIGNED_BYTE)) {
 		gles.bindTexture2D(&history);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, state.width, state.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 		history.height = state.height;
@@ -109,7 +110,6 @@ void executeGxGpuPass(GPUBackend* backend, VideoPresenter* presenter, void*,
 		history.sourceRows = {1.0f, 0.0f};
 		history.pixelType = GL_UNSIGNED_BYTE;
 	}
-	auto& texture = quantize ? *gles.asTexture(stateStorage.deviceQuantize.colorTex) : history;
 	const GLenum pixelType = packed ? GL_UNSIGNED_SHORT_5_5_5_1 : GL_UNSIGNED_BYTE;
 	gles.bindTexture2D(&texture);
 	if (texture.height != rows || texture.pixelType != pixelType) {
@@ -188,8 +188,8 @@ void registerGxGpuPass(RenderPassLibrary& registry) {
 	RenderPassDef desc;
 	desc.id = "gx_gpu";
 	desc.name = "GXGPU";
-	desc.stateOnly = true;
 	desc.graph.emplace();
+	desc.graph->textureUpload = true;
 	desc.graph->writes = {RenderGraphSlot::FrameColor, RenderGraphSlot::FrameHistoryA, RenderGraphSlot::FrameHistoryB};
 	desc.graph->writeState = writeScanoutUploadState;
 	desc.shouldExecute = [](VideoPresenter* presenter, void*) { return presenter->commitPresentationFrame; };

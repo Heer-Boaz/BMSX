@@ -201,9 +201,6 @@ static const u8* prepareGLES2TextureStorageData(const u8* data, i32 width, i32 h
 */
 
 void OpenGLES2Backend::registerBuiltinPasses(RenderPassLibrary& registry) {
-#if !BMSX_GLES2_SOFTWARE_GX
-	registerFrameResolvePass(registry);
-#endif
 	registerGxGpuPass(registry);
 	DeviceQuantizePipeline::GLES2::registerPass(registry, m_pipelines->deviceQuantize);
 

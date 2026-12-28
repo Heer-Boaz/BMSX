@@ -19,25 +19,6 @@ namespace bmsx {
 
 namespace {
 
-
-void noopRenderPass(
-	GPUBackend*,
-	VideoPresenter*,
-	void*,
-	RenderPassStateStorage&,
-	void*,
-	const GxGpuPresentation&
-) {
-}
-
-void setSkippedStatePass(RenderPassDef& desc, const char* id, const char* name) {
-	desc.id = id;
-	desc.name = name;
-	desc.stateOnly = true;
-	desc.graph = RenderPassDef::RenderPassGraphDef{};
-	desc.graph->skip = true;
-}
-
 RenderPassDef::RenderPassGraphDef& resetAutoPresentGraph(RenderPassDef& desc) {
 	desc.present = true;
 	desc.graph = RenderPassDef::RenderPassGraphDef{};
@@ -205,13 +186,6 @@ bool shouldExecuteDeviceQuantizePass(VideoPresenter* presenter, void*) {
 	return presenter->deviceQuantizeMode() != DeviceQuantizeMode::None;
 }
 
-void registerFrameResolvePass(RenderPassLibrary& registry) {
-	RenderPassDef frameResolve;
-	setSkippedStatePass(frameResolve, "frame_resolve", "FrameResolve");
-	frameResolve.exec = noopRenderPass;
-	registry.registerPass(frameResolve);
-}
-
 RenderPassLibrary::RenderPassLibrary(GPUBackend* backend, VideoPresenter* presenter)
 	: m_backend(backend)
 	, m_presenter(presenter)
@@ -300,20 +274,15 @@ bool RenderPassLibrary::isPassEnabled(const std::string& id) const {
 std::unique_ptr<RenderGraphRuntime> RenderPassLibrary::buildRenderGraph() {
 	VideoPresenter* presenter = m_presenter;
 	auto rg = std::make_unique<RenderGraphRuntime>(m_backend);
-	std::vector<const RenderPassDef*> passList;
-	passList.reserve(m_passes.size());
+	bool frameColorTarget = false;
+	bool deviceColorEnabled = false;
 	for (const auto& desc : m_passes) {
-		if (desc.graph && desc.graph->skip) continue;
-		passList.push_back(&desc);
+		if (!desc.graph || desc.graph->textureUpload) continue;
+		for (const auto slot : desc.graph->writes) {
+			if (slot == RenderGraphSlot::FrameColor) frameColorTarget = true;
+			if (slot == RenderGraphSlot::DeviceColor) deviceColorEnabled = true;
+		}
 	}
-	const auto hasRenderTarget = [&](RenderGraphSlot slot) {
-		return std::any_of(passList.begin(), passList.end(), [slot](const RenderPassDef* pass) {
-			if (!pass->graph || pass->stateOnly) return false;
-			const auto& writes = pass->graph->writes;
-			return std::find(writes.begin(), writes.end(), slot) != writes.end();
-		});
-	};
-	const bool deviceColorEnabled = hasRenderTarget(RenderGraphSlot::DeviceColor);
 
 	{
 		RenderGraphPass pass;
@@ -324,28 +293,19 @@ std::unique_ptr<RenderGraphRuntime> RenderPassLibrary::buildRenderGraph() {
 		rg->addPass(pass);
 	}
 
-	// A scanout uploaded to a texture has neither raster attachments to clear
-	// nor a render pass to resolve.
-	if (hasRenderTarget(RenderGraphSlot::FrameColor)) {
+	// An uploaded texture has no raster attachments to clear.
+	if (frameColorTarget) {
 		RenderGraphPass pass;
 		pass.name = "FrameClear";
 		pass.alwaysExecute = true;
 		pass.kind = RenderGraphPass::Kind::FrameClear;
 		pass.presenter = presenter;
 		rg->addPass(pass);
-
-		pass.name = "FrameResolve";
-		pass.alwaysExecute = true;
-		pass.kind = RenderGraphPass::Kind::FrameResolve;
-		pass.registry = this;
-		rg->addPass(pass);
 	}
 
-	for (const auto* descPtr : passList) {
-		const auto& desc = *descPtr;
+	for (const auto& desc : m_passes) {
 		RenderGraphPass pass;
 		pass.name = desc.name;
-		pass.alwaysExecute = desc.stateOnly;
 		pass.kind = RenderGraphPass::Kind::Registered;
 		pass.registry = this;
 		pass.presenter = presenter;
@@ -354,10 +314,10 @@ std::unique_ptr<RenderGraphRuntime> RenderPassLibrary::buildRenderGraph() {
 		pass.shouldExecute = desc.shouldExecute;
 		pass.deviceColorEnabled = deviceColorEnabled;
 		pass.isPresent = desc.present;
-		pass.isStateOnly = desc.stateOnly;
 		pass.writesDepth = desc.writesDepth;
 		pass.depthTest = desc.depthTest;
 		if (desc.graph) {
+			pass.textureUpload = desc.graph->textureUpload;
 			pass.reads = desc.graph->reads;
 			pass.writes = desc.graph->writes;
 			pass.presentInput = desc.graph->presentInput;
