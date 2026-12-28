@@ -301,11 +301,9 @@ inline PixelLanes loadSprite8(const u16* clut, const u8* indices,
 }
 #endif
 
-// Visit the swizzled tile one half-column at a time. The texture window
-// cannot change the low three U bits. Only the two exposed edges need
-// partial coverage; at the physical row ends rotate into an in-row store.
 // A 4-bit palette fits in NEON's 16-byte tables, one per output plane.
-// All other formats use the same CLUT gather after the page is unpacked.
+// Match gpu_neon's paired tile rows, finishing each half directly in VRAM.
+// Mirroring and row-edge rotations use the individual eight-lane columns.
 #if defined(__ARM_NEON) || defined(__SSE2__)
 template<bool Table, bool Modulate, bool Blend, u32 Mode>
 void drawIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite) {
@@ -320,14 +318,14 @@ void drawIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite) 
 	const auto blue = splatGain(gain >> 16u);
 #if defined(__ARM_NEON)
 	const u32 wordMask = software.vramWordMask;
-	uint8x16_t low, high, transparent;
+	uint8x16_t low, high, visible;
 	if constexpr (Table) {
 		auto a = vld1q_u16(clut);
 		auto b = vld1q_u16(clut + 8);
 		if constexpr (Modulate) {
 			// SpriteLitClut in gpu_unai lights a small palette once. Keep
 			// zero detection separate: a lit black texel can still write.
-			transparent = vcombine_u8(vmovn_u16(vceqq_u16(a, zero)), vmovn_u16(vceqq_u16(b, zero)));
+			visible = vcombine_u8(vmovn_u16(vcgtq_u16(a, zero)), vmovn_u16(vcgtq_u16(b, zero)));
 			a = modulateTexture<false>(a, red, green, blue, zero);
 			b = modulateTexture<false>(b, red, green, blue, zero);
 		}
@@ -335,6 +333,19 @@ void drawIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite) 
 		low = words.val[0];
 		high = words.val[1];
 	}
+	// Masked lanes carry index 0xff. VTBL returns zero for those lanes in
+	// both the palette and the original-texel visibility table.
+	const auto drawTable = [&](u16* target, uint8x8_t indices) {
+		const auto old = vld1q_u16(target);
+		const auto bytes = vzip_u8(lookupBytes(low, indices), lookupBytes(high, indices));
+		const auto pixels = vreinterpretq_u16_u8(vcombine_u8(bytes.val[0], bytes.val[1]));
+		auto keep = vtstq_u16(old, splatWord(check));
+		if constexpr (Modulate) {
+			const auto write = vmovl_s8(vreinterpret_s8_u8(lookupBytes(visible, indices)));
+			keep = vornq_u16(keep, vreinterpretq_u16_s16(write));
+		} else keep = textureMask(keep, pixels);
+		storeBlock<true, Blend, Mode>(target, old, pixels, keep, mask);
+	};
 #endif
 	auto* const vram = software.vram.data();
 	const u32 pitch = GX_GPU_VRAM_X_ADDRESS_PERIOD << sprite.lineShift;
@@ -346,17 +357,37 @@ void drawIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite) 
 	for (u32 left = 0; left < sprite.width;) {
 		const u32 u = sprite.u + left;
 		const u32 phase = u & 7u;
-		const u32 count = std::min(sprite.width - left, GX_GPU_BLOCK_PIXELS - phase);
 		const u32 x = sprite.x + left;
+		const auto* column = cache.indices + gxGpuSoftwareTextureOffset((u ^ flip) & cache.andX & ~7u, 0u);
+		const u32 remaining = sprite.width - left;
+#if defined(__ARM_NEON)
+		const uint8x8_t lanes = {0, 1, 2, 3, 4, 5, 6, 7};
+		if constexpr (Table) {
+			if (!(flip | (u & 8u)) && x >= phase && remaining >= 16u - phase) {
+				u32 offset = y + x - phase;
+				u32 v = startV;
+				const auto skipLeft = vclt_u8(lanes, vdup_n_u8(phase));
+				// E2 can map both halves of a 16-texel tile to the same eight indices.
+				const auto* second = column + (cache.andX & 8u);
+				for (u32 rows = sprite.rows; rows; --rows, offset += pitch, v = (v + dv) & ~0xf00u) {
+					const auto row = v & andY;
+					__builtin_prefetch(vram + ((offset + pitch) & wordMask));
+					drawTable(vram + offset, vorr_u8(vld1_u8(column + row), skipLeft));
+					drawTable(vram + offset + 8u, vld1_u8(second + row));
+				}
+				left += 16u - phase;
+				continue;
+			}
+		}
+#endif
+		const u32 count = std::min(remaining, GX_GPU_BLOCK_PIXELS - phase);
 		const i32 alignedX = static_cast<i32>(x) - static_cast<i32>(phase);
 		const u32 dx = std::clamp<i32>(alignedX, 0, GX_GPU_VRAM_X_ADDRESS_PERIOD - GX_GPU_BLOCK_PIXELS);
 		const u32 first = x - dx;
 		const u32 turn = (phase - first) & 7u;
 		const u32 keepBits = 0xffu ^ (((1u << count) - 1u) << first);
 		const auto edge = blockMask(keepBits);
-		const auto* column = cache.indices + gxGpuSoftwareTextureOffset((u ^ flip) & cache.andX & ~7u, 0u);
 #if defined(__ARM_NEON)
-		const uint8x8_t lanes = {0, 1, 2, 3, 4, 5, 6, 7};
 		const auto order = vand_u8(veor_u8(vadd_u8(lanes, vdup_n_u8(turn)), vdup_n_u8(flip)), vdup_n_u8(7u));
 		const auto words = vzip_u8(vshl_n_u8(order, 1), vsli_n_u8(vdup_n_u8(1u), order, 1));
 #endif
@@ -369,14 +400,8 @@ void drawIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite) 
 #if defined(__ARM_NEON)
 			if constexpr (Table) {
 				__builtin_prefetch(vram + ((offset + pitch) & wordMask));
-				const auto indices = vtbl1_u8(vld1_u8(source), order);
-				const auto bytes = vzip_u8(lookupBytes(low, indices), lookupBytes(high, indices));
-				pixels = vreinterpretq_u16_u8(vcombine_u8(bytes.val[0], bytes.val[1]));
-				if constexpr (Modulate) {
-					const auto skip = vmovl_s8(vreinterpret_s8_u8(lookupBytes(transparent, indices)));
-					keep = vorrq_u16(edge, vreinterpretq_u16_s16(skip));
-				} else keep = textureMask(edge, pixels);
-				writeBlock<true, Blend, Mode>(target, pixels, keep, check, mask, keepBits);
+				const auto select = vorr_u8(order, vmovn_u16(edge));
+				drawTable(target, vtbx1_u8(select, vld1_u8(source), select));
 			} else {
 				const auto old = vld1q_u16(target);
 				pixels = loadSprite8(clut, source, old, splatWord(check), edge, keep);
@@ -423,9 +448,11 @@ void drawIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite, 
 	const u32 dv = gxGpuSoftwareTextureRowStep(sprite.dv);
 	const u32 pitch = GX_GPU_VRAM_X_ADDRESS_PERIOD << sprite.lineShift;
 	const u32 targetBase = gxGpuSoftwareVramIndex(software, sprite.x, sprite.y);
+	// E2 can fix bit 3, but never changes the low three U bits.
+	const u32 columnMask = cache.andX & 15u;
 	for (u32 left = 0; left < sprite.width;) {
 		const u32 u = sprite.u + left;
-		const u32 count = std::min(sprite.width - left, GX_GPU_BLOCK_PIXELS - (u & 7u));
+		const u32 count = std::min(sprite.width - left, columnMask + 1u - (u & columnMask));
 		const auto* column = cache.indices + gxGpuSoftwareTextureOffset((u ^ sprite.flipX) & cache.andX, 0u);
 		u32 offset = targetBase + left;
 		u32 v = startV;

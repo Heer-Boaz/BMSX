@@ -20,7 +20,6 @@ import {
 	gxGpuTextureU,
 	gxGpuTextureV,
 } from '../gx_gpu_render_rules';
-import { GX_GPU_BLOCK_PIXELS } from './gx_gpu_blocks';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 import { gxGpuSoftwareTextureOffset, gxGpuSoftwareTextureRowStep } from './gx_gpu_texture_cache';
 import {
@@ -101,8 +100,7 @@ function drawLinearSprite(software: GxGpuSoftwareState, textured: boolean, modul
 	}
 }
 
-// Walk a swizzled tile half-column at a time, consuming the palette
-// lookup directly. The window cannot change the low three U bits.
+// Walk a swizzled tile up to its edge or the first fixed texture-window bit.
 function drawIndexedSprite(software: GxGpuSoftwareState, modulate: boolean, blend: boolean, mode: number): void {
 	const sprite = software.sprite;
 	const cache = software.textureCache;
@@ -112,9 +110,11 @@ function drawIndexedSprite(software: GxGpuSoftwareState, modulate: boolean, blen
 	const dv = gxGpuSoftwareTextureRowStep(sprite.dv);
 	const pitch = GX_GPU_VRAM_X_ADDRESS_PERIOD << sprite.lineShift;
 	const targetBase = gxGpuSoftwareVramIndex(software, sprite.x, sprite.y);
+	// E2 can fix bit 3, but never changes the low three U bits.
+	const columnMask = cache.andX & 15;
 	for (let left = 0; left < sprite.width;) {
 		const u = sprite.u + left;
-		const count = Math.min(sprite.width - left, GX_GPU_BLOCK_PIXELS - (u & 7));
+		const count = Math.min(sprite.width - left, columnMask + 1 - (u & columnMask));
 		const column = cache.indicesBase + gxGpuSoftwareTextureOffset((u ^ sprite.flipX) & cache.andX, 0);
 		let target = targetBase + left;
 		let v = startV;
