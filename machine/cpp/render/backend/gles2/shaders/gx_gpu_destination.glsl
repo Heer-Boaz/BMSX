@@ -18,17 +18,17 @@ ivec2 gxLogicalCoord(ivec2 storageCoord) {
 	return coord;
 }
 
-ivec3 rgb8ToRgb5(ivec3 rgb8, ivec2 logicalCoord) {
+vec3 rgb8ToRgb5(vec3 rgb8, ivec2 logicalCoord) {
 #if GX_GPU_DITHER
 	// The GX 4x4 matrix factors into the two low bits of X and Y.
 	vec4 bits = step(vec4(0.5), fract(vec2(logicalCoord).xyxy * vec4(0.5, 0.5, 0.25, 0.25)));
 	float offset = dot(abs(bits.xz - bits.yw), vec2(4.0, 1.0)) + 2.0 * bits.y;
-	rgb8 += ivec3(offset);
+	rgb8 += vec3(offset);
 #endif
-	return ivec3(min(vec3(rgb8) * (1.0 / 8.0), vec3(31.0)));
+	return min(floor(rgb8 * (1.0 / 8.0)), vec3(31.0));
 }
 
-vec4 gxWritePixel(ivec3 src5, int mask, bool blendTexel, ivec2 storageCoord) {
+vec4 gxWritePixel(vec3 src5, float mask, bool blendTexel, ivec2 storageCoord) {
 #if GX_GPU_SHADER_BLEND
 	// Only the checked or non-Mali half-sum needs the previous pixel.
 	if (u_checkMaskBit != 0 || blendTexel) {
@@ -43,10 +43,10 @@ vec4 gxWritePixel(ivec3 src5, int mask, bool blendTexel, ivec2 storageCoord) {
 			/ vec2(float(GX_GPU_VRAM_X_ADDRESS_PERIOD), float(GX_GPU_VRAM_TEXTURE_ROWS)));
 #endif
 		if (u_checkMaskBit != 0 && dst.a != 0.0) discard;
-		if (blendTexel) src5 = (src5 + gxColor5(dst)) / 2;
+		if (blendTexel) src5 = floor((src5 + gxColor5(dst)) * 0.5);
 	}
 #elif GX_GPU_QUARTER
-	if (blendTexel) src5 /= 4;
+	if (blendTexel) src5 = floor(src5 * 0.25);
 #endif
-	return vec4(vec3(src5) / 31.0, float(u_setMaskBit != 0 ? 1 : mask));
+	return vec4(src5 / 31.0, max(mask, float(u_setMaskBit)));
 }

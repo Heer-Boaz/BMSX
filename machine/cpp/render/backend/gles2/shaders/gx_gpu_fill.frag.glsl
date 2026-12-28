@@ -20,6 +20,6 @@ varying vec3 v_color;
 void main() {
 	ivec2 storageCoord = ivec2(gl_FragCoord.xy);
 	ivec2 logicalCoord = gxLogicalCoord(storageCoord);
-	ivec3 src5 = rgb8ToRgb5(ivec3(v_color), logicalCoord);
-	gl_FragColor = gxWritePixel(src5, 0, true, storageCoord);
+	vec3 src5 = rgb8ToRgb5(floor(v_color), logicalCoord);
+	gl_FragColor = gxWritePixel(src5, 0.0, true, storageCoord);
 }

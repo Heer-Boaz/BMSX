@@ -12,16 +12,16 @@ precision mediump int;
 uniform ivec4 u_circuit[4];
 uniform ivec4 u_interlace;
 
-ivec4 scanoutPixel(ivec2 coord) {
+vec4 scanoutPixel(ivec2 coord) {
 	// Select the same region as the clamped base sampler.
 	coord = ivec2(coord.x < 0 ? 0 : (coord.x >= GX_GPU_VRAM_X_ADDRESS_PERIOD ? GX_GPU_VRAM_X_ADDRESS_PERIOD - 1 : coord.x),
 		coord.y < 0 ? 0 : (coord.y >= GX_GPU_VRAM_TEXTURE_ROWS ? GX_GPU_VRAM_TEXTURE_ROWS - 1 : coord.y));
 	vec4 pixel = gxVramPixel(coord);
-	ivec3 color5 = gxColor5(pixel);
-	return ivec4(color5 * 8 + color5 / 4, int(pixel.a) * 128);
+	vec3 color5 = gxColor5(pixel);
+	return vec4(color5 * 8.0 + floor(color5 * 0.25), pixel.a * 128.0);
 }
 
-ivec4 circuitPixel(int outputX, int outputY) {
+vec4 circuitPixel(int outputX, int outputY) {
 #if defined(GX_GPU_SCANOUT_LINEAR)
 	int x = outputX - u_circuit[0].z;
 #if defined(GX_GPU_INTERLACED_FIELD)
@@ -49,11 +49,11 @@ ivec4 circuitPixel(int outputX, int outputY) {
 }
 
 vec4 outputPixel(int outputX, int outputY) {
-	ivec4 pixel = circuitPixel(outputX, outputY);
+	vec4 pixel = circuitPixel(outputX, outputY);
 #if defined(GX_GPU_SCANOUT_DOUBLE_ALPHA)
-	pixel.a = pixel.a * 2 > 255 ? 255 : pixel.a * 2;
+	pixel.a = min(pixel.a * 2.0, 255.0);
 #endif
-	return vec4(pixel) / 255.0;
+	return pixel / 255.0;
 }
 
 void main() {

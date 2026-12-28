@@ -47,29 +47,28 @@ vec4 samplePsxTexture() {
 #if GX_GPU_TEXTURE_MODE == 2
 	return texture2D(u_vram, v_textureSource.xy + texel * texelSize);
 #else
-	float wordX = floor(texel.x * (GX_GPU_TEXTURE_MODE == 0 ? 0.25 : 0.5));
-	vec4 word = texture2D(u_vram, v_textureSource.xy + vec2(wordX, texel.y) * texelSize);
-	ivec2 bytes = gxRgb5WordBytes(word);
+	float wordX = texel.x * (GX_GPU_TEXTURE_MODE == 0 ? 0.25 : 0.5);
+	vec4 word = texture2D(u_vram, v_textureSource.xy + vec2(floor(wordX), texel.y) * texelSize);
+	vec2 bytes = gxRgb5WordBytes(word);
 #if GX_GPU_TEXTURE_MODE == 0
-	float lane = texel.x - wordX * 4.0;
-	int packedByte = lane < 2.0 ? bytes.x : bytes.y;
-	int high = packedByte / 16;
-	int index = fract(lane * 0.5) == 0.0 ? packedByte - high * 16 : high;
+	float nibbles = (fract(wordX) < 0.5 ? bytes.x : bytes.y) * (1.0 / 16.0);
+	float index = fract(texel.x * 0.5) == 0.0 ? fract(nibbles) * 16.0 : floor(nibbles);
 #else
-	int index = texel.x == wordX * 2.0 ? bytes.x : bytes.y;
+	float index = fract(wordX) == 0.0 ? bytes.x : bytes.y;
 #endif
-	return texture2D(u_vram, v_textureSource.zw + vec2(float(index) * texelSize.x, 0.0));
+	return texture2D(u_vram, v_textureSource.zw + vec2(index * texelSize.x, 0.0));
 #endif
 }
 
-ivec3 modulatedTextureRgb5(ivec3 texture5, ivec3 vertex8, ivec2 logicalCoord) {
+vec3 modulatedTextureRgb5(vec3 texture5, vec3 vertex8, ivec2 logicalCoord) {
+	vec3 gain = vertex8 * (1.0 / 16.0);
 #ifdef GL_FRAGMENT_PRECISION_HIGH
-	ivec3 rgb8 = (texture5 * vertex8) / 16;
+	// Final RGB5 truncation also drops the fractional part of the product.
+	vec3 rgb8 = texture5 * gain;
 #else
-	// GLES2 mediump need only retain 10 bits. Evaluate the same product
-	// one nibble at a time: both partial products fit in nine bits.
-	ivec3 high = vertex8 / 16;
-	ivec3 rgb8 = texture5 * high + (texture5 * (vertex8 - high * 16)) / 16;
+	// The full product exceeds mediump's ten bits. Truncate the low
+	// nibble product before adding, so it cannot round the next byte up.
+	vec3 rgb8 = texture5 * floor(gain) + floor(texture5 * fract(gain));
 #endif
 	return rgb8ToRgb5(rgb8, logicalCoord);
 }
@@ -80,18 +79,17 @@ void main() {
 	vec4 sampled = samplePsxTexture();
 	// Zero is transparent. Masked black is a visible texel.
 	if (all(equal(sampled, vec4(0.0)))) discard;
-	int mask = int(sampled.a);
 #if GX_GPU_SPLIT
-	if (mask != u_blendClass) discard;
+	if (sampled.a != float(u_blendClass)) discard;
 #endif
 #if GX_GPU_RAW_TEXTURE && !GX_GPU_SHADER_BLEND && !GX_GPU_QUARTER
 	sampled.a = max(sampled.a, float(u_setMaskBit));
 	gl_FragColor = sampled;
 #else
-	ivec3 src5 = gxColor5(sampled);
+	vec3 src5 = gxColor5(sampled);
 #if !GX_GPU_RAW_TEXTURE
-	src5 = modulatedTextureRgb5(src5, ivec3(v_color), logicalCoord);
+	src5 = modulatedTextureRgb5(src5, floor(v_color), logicalCoord);
 #endif
-	gl_FragColor = gxWritePixel(src5, mask, mask != 0, storageCoord);
+	gl_FragColor = gxWritePixel(src5, sampled.a, sampled.a != 0.0, storageCoord);
 #endif
 }
