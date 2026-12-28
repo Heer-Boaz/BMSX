@@ -11,7 +11,7 @@ import vertexShaderCRTCode from './shaders/crt.vert.wgsl';
 import vertexShaderFullscreenCode from '../../webgpu/shaders/fullscreen.vert.wgsl';
 import { DeviceQuantizeMode } from '../../device_quantize/mode';
 
-const CRT_UNIFORM_FLOATS = 24;
+const CRT_UNIFORM_FLOATS = 20;
 
 type TextureBindCache = {
 	texture: GPUTexture | null;
@@ -19,32 +19,30 @@ type TextureBindCache = {
 	bindGroup: GPUBindGroup | null;
 };
 
-function writeCrtUniforms(out: Float32Array, state: RenderPassStateRegistry['crt'], sourceTexelX: number, sourceTexelY: number): void {
-	out[0] = state.srcWidth;
-	out[1] = state.srcHeight;
-	out[2] = sourceTexelX;
-	out[3] = sourceTexelY;
+function writeCrtUniforms(out: Float32Array, state: RenderPassStateRegistry['crt']): void {
 	const opts = state.options;
+	out[0] = state.width;
+	out[1] = state.height;
+	out[2] = 1 / state.srcWidth;
+	out[3] = opts.applyNoise ? 1 : 0;
 	if (opts.applyNoise) {
 		out[4] = state.noisePhase & (CRT_NOISE_WIDTH - 1);
-		out[14] = state.noisePhase >>> 9;
+		out[5] = state.noisePhase >>> 9;
 	}
-	out[5] = opts.applyNoise ? 1 : 0;
-	out[6] = opts.applyColorBleed ? 1 : 0;
-	out[7] = opts.applyScanlines ? 1 : 0;
-	out[8] = opts.applyBlur ? 1 : 0;
-	out[9] = opts.applyGlow ? 1 : 0;
-	out[10] = opts.applyFringing ? 1 : 0;
-	out[11] = opts.applyAperture ? 1 : 0;
-	out[12] = opts.noiseIntensity;
-	out[13] = opts.blurIntensity;
-	out[15] = state.scale;
-	out[16] = opts.colorBleed[0];
-	out[17] = opts.colorBleed[1];
-	out[18] = opts.colorBleed[2];
-	out[20] = opts.glowColor[0];
-	out[21] = opts.glowColor[1];
-	out[22] = opts.glowColor[2];
+	out[6] = opts.noiseIntensity;
+	out[7] = opts.blurIntensity;
+	out[8] = opts.colorBleed[0];
+	out[9] = opts.colorBleed[1];
+	out[10] = opts.colorBleed[2];
+	out[11] = opts.applyColorBleed ? 1 : 0;
+	out[12] = opts.glowColor[0];
+	out[13] = opts.glowColor[1];
+	out[14] = opts.glowColor[2];
+	out[15] = opts.applyGlow ? 1 : 0;
+	out[16] = opts.applyScanlines ? 1 : 0;
+	out[17] = opts.applyBlur ? 1 : 0;
+	out[18] = opts.applyFringing ? 1 : 0;
+	out[19] = opts.applyAperture ? 1 : 0;
 }
 
 function createPresentPipeline(device: GPUDevice, layout: GPUBindGroupLayout, targetFormat: GPUTextureFormat): GPURenderPipeline {
@@ -85,7 +83,7 @@ function createCrtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
 		entries: [
 			{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
 			{ binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
-			{ binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+			{ binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
 			{ binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
 			{ binding: 4, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } },
 		],
@@ -147,15 +145,10 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	let presentCanvasPipeline: GPURenderPipeline;
 	let crtPipeline: GPURenderPipeline;
 	let sampler: GPUSampler;
-	let crtSampler: GPUSampler;
 	let noiseSampler: GPUSampler;
 	let uniformBuffer: GPUBuffer;
 	let noiseTexture: GPUTexture;
 	let noiseView: GPUTextureView;
-	let crtSourceWidth = 0;
-	let crtSourceHeight = 0;
-	let crtSourceTexelX = 0;
-	let crtSourceTexelY = 0;
 	const crtUniformScratch = new Float32Array(CRT_UNIFORM_FLOATS);
 	const historyACache: TextureBindCache = { texture: null, view: null, bindGroup: null };
 	const historyBCache: TextureBindCache = { texture: null, view: null, bindGroup: null };
@@ -178,8 +171,6 @@ export function registerCRT(registry: RenderPassLibrary): void {
 		presentCanvasPipeline = createPresentPipeline(wgpu.device, presentLayout, wgpu.canvasFormat);
 		crtPipeline = createCrtPipeline(wgpu.device, crtLayout, wgpu.canvasFormat);
 		sampler = wgpu.device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-		// The blur tap magnifies linearly; the CRT shader biases its nearest taps into minification.
-		crtSampler = wgpu.device.createSampler({ magFilter: 'linear', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
 		noiseSampler = wgpu.device.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat' });
 		uniformBuffer = wgpu.device.createBuffer({ size: CRT_UNIFORM_FLOATS * Float32Array.BYTES_PER_ELEMENT, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 		// The noise the CRT pass binds is built with the passes when the presenter's options ask
@@ -253,15 +244,9 @@ export function registerCRT(registry: RenderPassLibrary): void {
 		shouldExecute: shouldExecuteAutoCrtPass,
 		exec: (backend, _fbo, state: RenderPassStateRegistry['crt']) => {
 			const wgpu = backend as WebGPUBackend;
-			if (crtSourceWidth !== state.srcWidth || crtSourceHeight !== state.srcHeight) {
-				crtSourceWidth = state.srcWidth;
-				crtSourceHeight = state.srcHeight;
-				crtSourceTexelX = 1 / state.srcWidth;
-				crtSourceTexelY = 1 / state.srcHeight;
-			}
-			writeCrtUniforms(crtUniformScratch, state, crtSourceTexelX, crtSourceTexelY);
+			writeCrtUniforms(crtUniformScratch, state);
 			wgpu.device.queue.writeBuffer(uniformBuffer, 0, crtUniformScratch);
-			const bindGroup = crtBindGroupForTexture(wgpu.device, crtLayout, uniformBuffer, crtSampler, crtCache, state.colorTex as GPUTexture, crtNoiseView(wgpu), noiseSampler);
+			const bindGroup = crtBindGroupForTexture(wgpu.device, crtLayout, uniformBuffer, sampler, crtCache, state.colorTex as GPUTexture, crtNoiseView(wgpu), noiseSampler);
 			renderFullscreen(backend, crtPipeline, bindGroup, wgpu.context.getCurrentTexture());
 		},
 	});

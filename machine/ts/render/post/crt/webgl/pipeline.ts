@@ -38,7 +38,6 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	let crtNoiseTexture: WebGLTexture;
 	let crtBackend: WebGLBackend;
 	let crtSourceWidth = 0;
-	let crtSourceHeight = 0;
 	const crtColorBleedScratch = new Float32Array(3);
 	const crtGlowColorScratch = new Float32Array(3);
 	function noiseTexture(backend: WebGLBackend): WebGLTexture {
@@ -52,13 +51,10 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	}
 	function bindCRTUniforms(backend: WebGLBackend, state: RenderPassStateRegistry['crt']): void {
 		backend.setUniform2f('u_resolution', state.width, state.height);
-		if (crtSourceWidth !== state.srcWidth || crtSourceHeight !== state.srcHeight) {
+		if (crtSourceWidth !== state.srcWidth) {
 			crtSourceWidth = state.srcWidth;
-			crtSourceHeight = state.srcHeight;
-			backend.setUniform2f('u_srcResolution', state.srcWidth, state.srcHeight);
-			backend.setUniform2f('u_srcTexel', 1 / state.srcWidth, 1 / state.srcHeight);
+			backend.setUniform1f('u_srcTexelX', 1 / state.srcWidth);
 		}
-		backend.setUniform1f('u_targetScale', state.scale);
 		const opts = state.options;
 		if (opts.applyNoise) {
 			const texture = noiseTexture(backend);
@@ -225,14 +221,8 @@ export function registerCRT(registry: RenderPassLibrary): void {
 			destroyFullscreenQuad(crtQuad);
 			if (crtNoiseTexture !== undefined) crtBackend.destroyTexture(crtNoiseTexture);
 		},
-		exec: (be: WebGLBackend, _fbo, state: RenderPassStateRegistry['crt']) => {
-			const gl = be.gl;
-			// The blur tap magnifies with LINEAR filtering; every other reader of
-			// the presented frame samples it NEAREST.
-			be.setActiveTexture(TEXTURE_UNIT_POST_PROCESSING_SOURCE);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+		exec: (_be: WebGLBackend, _fbo, state: RenderPassStateRegistry['crt']) => {
 			renderFullscreenToFramebuffer(crtQuad, null, state.width, state.height);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 		},
 		prepare: (be: WebGLBackend, state: RenderPassStateRegistry['crt']) => {
 			bindCRTUniforms(be, state);

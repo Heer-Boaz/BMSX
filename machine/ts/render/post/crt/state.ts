@@ -67,8 +67,6 @@ export function createCrtPassState(): CRTPipelineState {
 		width: 0,
 		height: 0,
 		srcWidth: 0,
-		srcHeight: 0,
-		scale: 0,
 		noisePhase: 0,
 		colorTex: null,
 		options: {
@@ -93,8 +91,6 @@ export function writeCrtPassState(ctx: RenderGraphPassContext, state: CRTPipelin
 	state.width = presenter.canvasSize.x;
 	state.height = presenter.canvasSize.y;
 	state.srcWidth = presenter.offscreenCanvasSize.x;
-	state.srcHeight = presenter.offscreenCanvasSize.y;
-	state.scale = presenter.presentationScale;
 	state.colorTex = presentedHistoryTexture(ctx);
 	const options = state.options;
 	options.applyNoise = applyCrt && presenter.enable_noise;
