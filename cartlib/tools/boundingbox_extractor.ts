@@ -529,69 +529,19 @@ export class BoundingBoxExtractor {
 		return src;
 	}
 
-	static extractConvexHull(
-		image: ImageResource['img'],
-		opts?: {
-			alphaThreshold?: number;
-			thicken?: number;
-			closeGaps?: boolean;
-			mode?: 'convex' | 'concave';
-			k?: number;
+	/** The hull around every pixel that shows, however little of its own box they fill. */
+	static extractConvexHull(image: ImageResource['img']): Polygon {
+		const { width, height, mask } = this.extractMask(image);
+		const points: vec2arr[] = [];
+		for (let y = 0; y < height; y++) {
+			const row = mask.subarray(y * width, (y + 1) * width);
+			const first = row.indexOf(1);
+			if (first < 0) continue;
+			points.push([first, y]);
+			const last = row.lastIndexOf(1);
+			if (last > first) points.push([last, y]);
 		}
-	): Polygon {
-		const { width: w, height: h, mask } = this.extractMask(image, opts);
-
-		const index = (x: number, y: number) => y * w + x;
-		const on = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && mask[index(x, y)] === 1;
-		const isBoundary = (x: number, y: number) =>
-			on(x, y) && (
-				x === 0 ||
-				y === 0 ||
-				x === w - 1 ||
-				y === h - 1 ||
-				!on(x - 1, y) ||
-				!on(x + 1, y) ||
-				!on(x, y - 1) ||
-				!on(x, y + 1)
-			);
-
-		const pts: vec2arr[] = [];
-		let minx = w;
-		let miny = h;
-		let maxx = -1;
-		let maxy = -1;
-		let onCount = 0;
-		for (let y = 0; y < h; y++) {
-			for (let x = 0; x < w; x++) {
-				if (mask[index(x, y)]) {
-					onCount++;
-					if (x < minx) minx = x;
-					if (y < miny) miny = y;
-					if (x > maxx) maxx = x;
-					if (y > maxy) maxy = y;
-				}
-				if (isBoundary(x, y)) pts.push([x, y]);
-			}
-		}
-		if (pts.length === 0) return [];
-
-		const bboxArea = Math.max(1, (maxx - minx + 1) * (maxy - miny + 1));
-		const fillRatio = onCount / bboxArea;
-		const wantConcave = opts?.mode === 'concave' || (fillRatio < 0.32 && pts.length >= 6);
-		if (wantConcave) {
-			const k0 = Math.max(3, Math.min(20, opts?.k ?? 8));
-			const hullPts = this.concaveHullK(pts, k0);
-			if (hullPts.length >= 3) {
-				const out = new Array<number>(hullPts.length * 2);
-				for (let i = 0; i < hullPts.length; i++) {
-					out[i * 2] = hullPts[i][0];
-					out[i * 2 + 1] = hullPts[i][1];
-				}
-				return out;
-			}
-		}
-
-		return this.computeConvexPolygon(pts).flat();
+		return this.computeConvexPolygon(points).flat();
 	}
 
 	public static calculateCenterPoint(boundingBox: RectBounds): vec2arr {
@@ -623,72 +573,8 @@ export class BoundingBoxExtractor {
 		return lower.concat(upper);
 	}
 
-	private static concaveHullK(points: vec2arr[], kStart: number): vec2arr[] {
-		if (points.length < 4) return points.slice();
-		const key = (p: vec2arr) => `${p[0]}|${p[1]}`;
-		const dist2 = (a: vec2arr, b: vec2arr) => {
-			const dx = a[0] - b[0];
-			const dy = a[1] - b[1];
-			return dx * dx + dy * dy;
-		};
-		const kNearest = (pts: vec2arr[], q: vec2arr, k: number) => pts.slice().sort((a, b) => dist2(a, q) - dist2(b, q)).slice(0, k);
-		const minY = points.reduce((m, p) => (p[1] < m[1] || (p[1] === m[1] && p[0] < m[0])) ? p : m, points[0]);
-		for (let k = kStart; k <= Math.min(points.length - 1, 35); k++) {
-			const used = new Set<string>();
-			const hull: vec2arr[] = [minY];
-			used.add(key(minY));
-			let current = minY;
-			let prev: vec2arr = [minY[0] - 1, minY[1]];
-			let guard = points.length * 20;
-			while (guard-- > 0) {
-				const neighbors = kNearest(points, current, k);
-				const vx = current[0] - prev[0];
-				const vy = current[1] - prev[1];
-				neighbors.sort((a, b) => {
-					const ax = a[0] - current[0];
-					const ay = a[1] - current[1];
-					const bx = b[0] - current[0];
-					const by = b[1] - current[1];
-					const ca = Math.atan2(vx * ay - vy * ax, vx * ax + vy * ay);
-					const cb = Math.atan2(vx * by - vy * bx, vx * bx + vy * by);
-					return cb - ca;
-				});
-				let advanced = false;
-				for (const candidate of neighbors) {
-					const candKey = key(candidate);
-					if (used.has(candKey) && !(candidate[0] === minY[0] && candidate[1] === minY[1])) continue;
-					const a = current;
-					const b = candidate;
-					let ok = true;
-					for (let i = 1; i < hull.length; i++) {
-						const c = hull[i - 1];
-						const d = hull[i];
-						const adjacent = (a[0] === c[0] && a[1] === c[1]) || (b[0] === d[0] && b[1] === d[1]);
-						if (!adjacent && this.segsIntersect(a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1])) {
-							ok = false;
-							break;
-						}
-					}
-					if (!ok) continue;
-					if (candidate[0] === minY[0] && candidate[1] === minY[1]) {
-						if (hull.length >= 3) return hull;
-						continue;
-					}
-					hull.push(candidate);
-					used.add(candKey);
-					prev = current;
-					current = candidate;
-					advanced = true;
-					break;
-				}
-				if (!advanced) break;
-			}
-		}
-		return this.computeConvexPolygon(points);
-	}
-
 	/**
-	 * Cross product of OA and OB vectors (for concave hull orientation test).
+	 * Cross product of OA and OB vectors (for hull orientation test).
 	 */
 	private static cross(o: vec2arr, a: vec2arr, b: vec2arr): number {
 		return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -765,44 +651,6 @@ export class BoundingBoxExtractor {
 			tris.push([poly[a * 2], poly[a * 2 + 1], poly[b * 2], poly[b * 2 + 1], poly[c * 2], poly[c * 2 + 1]]);
 		}
 		return tris;
-	}
-
-	private static orient(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {
-		return (bx - ax) * (cy - ay) - (by - ay) * (cx - bx);
-	}
-	private static onSeg(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): boolean {
-		return Math.min(ax, bx) - 1e-8 <= cx && cx <= Math.max(ax, bx) + 1e-8 && Math.min(ay, by) - 1e-8 <= cy && cy <= Math.max(ay, by) + 1e-8;
-	}
-	private static segsIntersect(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): boolean {
-		const o1 = this.orient(ax, ay, bx, by, cx, cy);
-		const o2 = this.orient(ax, ay, bx, by, dx, dy);
-		const o3 = this.orient(cx, cy, dx, dy, ax, ay);
-		const o4 = this.orient(cx, cy, dx, dy, bx, by);
-		if (o1 * o2 < 0 && o3 * o4 < 0) return true;
-		if (Math.abs(o1) < 1e-12 && this.onSeg(ax, ay, bx, by, cx, cy)) return true;
-		if (Math.abs(o2) < 1e-12 && this.onSeg(ax, ay, bx, by, dx, dy)) return true;
-		if (Math.abs(o3) < 1e-12 && this.onSeg(cx, cy, dx, dy, ax, ay)) return true;
-		if (Math.abs(o4) < 1e-12 && this.onSeg(cx, cy, dx, dy, bx, by)) return true;
-		return false;
-	}
-
-	// @ts-ignore
-	private static isSelfIntersecting(poly: Polygon): boolean {
-		const n = poly.length;
-		for (let i = 0; i < n; i += 2) {
-			const i2 = (i + 2) % n;
-			const ax = poly[i], ay = poly[i + 1];
-			const bx = poly[i2], by = poly[i2 + 1];
-			for (let j = i + 4; j < n; j += 2) {
-				const j2 = (j + 2) % n;
-				// Skip adjacent segments and wrap-around adjacency
-				if (i === 0 && j2 === 0) continue;
-				const cx = poly[j], cy = poly[j + 1];
-				const dx = poly[j2], dy = poly[j2 + 1];
-				if (this.segsIntersect(ax, ay, bx, by, cx, cy, dx, dy)) return true;
-			}
-		}
-		return false;
 	}
 
 	private static pointOnSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number, eps = 1e-9): boolean {
