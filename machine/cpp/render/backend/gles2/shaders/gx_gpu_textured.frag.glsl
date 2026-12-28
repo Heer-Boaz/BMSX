@@ -1,5 +1,7 @@
 #ifdef GX_GPU_FRAMEBUFFER_FETCH_ARM
 #extension GL_ARM_shader_framebuffer_fetch : require
+#elif defined(GX_GPU_FRAMEBUFFER_FETCH_EXT)
+#extension GL_EXT_shader_framebuffer_fetch : require
 #endif
 
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -18,7 +20,7 @@ uniform ivec2 u_textureWindowAnd;
 uniform ivec2 u_textureWindowOr;
 uniform int u_textureMode;
 uniform int u_rawTexture;
-#ifdef GX_GPU_HARDWARE_BLEND
+#ifndef GX_GPU_SHADER_BLEND
 uniform int u_blendClass;
 #endif
 varying vec2 v_uv;
@@ -115,8 +117,8 @@ void main() {
 	gl_FragColor = sampled;
 #else
 	int mask = int(sampled.a);
-#ifdef GX_GPU_HARDWARE_BLEND
-	if (mask != u_blendClass) discard;
+#ifndef GX_GPU_SHADER_BLEND
+	if (u_blendClass != 0 && u_blendClass != mask + 1) discard;
 #endif
 	ivec3 src5 = gxColor5(sampled);
 	if (u_rawTexture == 0) {

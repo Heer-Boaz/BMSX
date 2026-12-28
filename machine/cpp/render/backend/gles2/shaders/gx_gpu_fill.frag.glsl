@@ -1,5 +1,7 @@
 #ifdef GX_GPU_FRAMEBUFFER_FETCH_ARM
 #extension GL_ARM_shader_framebuffer_fetch : require
+#elif defined(GX_GPU_FRAMEBUFFER_FETCH_EXT)
+#extension GL_EXT_shader_framebuffer_fetch : require
 #endif
 
 #ifdef GL_FRAGMENT_PRECISION_HIGH

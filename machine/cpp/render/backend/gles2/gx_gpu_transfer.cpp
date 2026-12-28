@@ -52,13 +52,9 @@ void GxGpuDrawTargets::prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 wid
 	};
 
 	const auto area = std::span{pieces}.first(count);
-	for (const auto& bounds : area) {
-		if (enabled()) appendBase(appendBase, bounds, 0);
-		else emit(bounds);
-	}
+	for (const auto& bounds : area) appendBase(appendBase, bounds, 0);
 	if (transfer.quadCount != 0)
 		transfer.draws[transfer.drawCount++] = {m_baseFramebuffer, 0, 0, 0, transfer.quadCount};
-	if (!enabled()) return;
 	for (auto& entry : m_entries) {
 		if (!entry.valid) continue;
 		const u32 first = transfer.quadCount;

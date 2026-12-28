@@ -10,8 +10,7 @@ struct GxGpuRasterProgram {
 	GLuint id = 0;
 	GxGpuTargetUniforms target;
 	GLint blendClass = -1;
-	GLint logicalYBase = -1;
-	GLint blendEnable = -1, blendMode = -1;
+	GLint quarterForeground = -1;
 	GLint checkMaskBit = -1, setMaskBit = -1;
 	GLint ditherEnable = -1, skippedLineParity = -1;
 	GLint rasterPhase = -1;
@@ -19,7 +18,7 @@ struct GxGpuRasterProgram {
 	GLint textureMode = -1, rawTexture = -1;
 	GxGpuBatchState previous{};
 
-	void initialize(OpenGLES2Backend& backend, bool textured, bool textureBarrier,
+	void initialize(OpenGLES2Backend& backend, bool textured,
 		const char* label, const char* defines);
 	void bind(OpenGLES2Backend& backend, const GxGpuPrimitiveBatch& batch,
 		const GxGpuVramCopyRect& bounds, GLuint vertexBuffer);

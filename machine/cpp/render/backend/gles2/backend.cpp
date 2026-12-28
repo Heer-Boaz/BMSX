@@ -251,12 +251,10 @@ OpenGLES2Backend::OpenGLES2Backend(
 	i32 width,
 	i32 height,
 	bool profileGxUploads,
-	u32 gxGpuVramByteCount,
-	GxGpuDrawTargetMode drawTargetMode)
+	u32 gxGpuVramByteCount)
 	: m_default_width(width)
 	, m_default_height(height)
 	, m_profile_gx_uploads(profileGxUploads)
-	, m_gx_draw_target_mode(drawTargetMode)
 	, m_gx_gpu_vram_texture_rows(gxGpuVramByteCount / GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT)
 	, m_pipelines(std::make_unique<OpenGLES2Pipelines>()) {}
 
@@ -638,20 +636,25 @@ void OpenGLES2Backend::onContextReset() {
 	const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
 	m_supports_srgb_textures = hasExtensionToken(extensions, "GL_EXT_sRGB");
 	m_supports_uint_indices = hasExtensionToken(extensions, "GL_OES_element_index_uint");
-	m_arm_framebuffer_fetch_available = hasExtensionToken(extensions, "GL_ARM_shader_framebuffer_fetch");
-	m_texture_barrier = !m_arm_framebuffer_fetch_available && hasExtensionToken(extensions, "GL_NV_texture_barrier")
-		? resolveProcAddress("glTextureBarrierNV")
-		: nullptr;
+	if (hasExtensionToken(extensions, "GL_ARM_shader_framebuffer_fetch")) {
+		m_framebuffer_read = GLES2FramebufferRead::ArmFetch;
+	} else if (hasExtensionToken(extensions, "GL_EXT_shader_framebuffer_fetch")) {
+		m_framebuffer_read = GLES2FramebufferRead::ExtFetch;
+	} else if (hasExtensionToken(extensions, "GL_NV_texture_barrier")) {
+		m_framebuffer_read = GLES2FramebufferRead::TextureBarrier;
+		m_texture_barrier = resolveProcAddress("glTextureBarrierNV");
+	} else {
+		m_framebuffer_read = GLES2FramebufferRead::Sample;
+	}
 	glGenFramebuffers(1, &m_readback_fbo);
 	DeviceQuantizePipeline::GLES2::init(*this, m_pipelines->deviceQuantize);
 	CRTPipeline::initPresentGLES2(*this, m_pipelines->present);
 	CRTPipeline::initCRTGLES2(*this, m_pipelines->crt);
 	if (kGLES2VerboseLog) {
-		std::fprintf(stderr, "[BMSX][GLES2] EXT_sRGB=%d OES_element_index_uint=%d ARM_framebuffer_fetch=%d NV_texture_barrier=%d\n",
+		std::fprintf(stderr, "[BMSX][GLES2] EXT_sRGB=%d OES_element_index_uint=%d framebuffer_read=%u\n",
 			m_supports_srgb_textures ? 1 : 0,
 			m_supports_uint_indices ? 1 : 0,
-			m_arm_framebuffer_fetch_available ? 1 : 0,
-			m_texture_barrier != nullptr ? 1 : 0);
+			static_cast<unsigned>(m_framebuffer_read));
 	}
 }
 
@@ -679,7 +682,7 @@ void OpenGLES2Backend::onContextLost() {
 	invalidateTextureBindingCache();
 	m_supports_srgb_textures = false;
 	m_supports_uint_indices = false;
-	m_arm_framebuffer_fetch_available = false;
+	m_framebuffer_read = GLES2FramebufferRead::Sample;
 	m_texture_barrier = nullptr;
 }
 

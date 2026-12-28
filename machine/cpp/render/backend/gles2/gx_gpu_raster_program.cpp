@@ -13,17 +13,15 @@ constexpr std::array<GLES2AttributeBinding, 4> kAttributes{{
 }};
 } // namespace
 
-void GxGpuRasterProgram::initialize(OpenGLES2Backend& backend, bool textured, bool textureBarrier,
+void GxGpuRasterProgram::initialize(OpenGLES2Backend& backend, bool textured,
 	const char* label, const char* defines) {
 	id = backend.buildProgram(textured ? kGxGpuTexturedVertexShader : kGxGpuFillVertexShader,
 		textured ? kGxGpuTexturedFragmentShader : kGxGpuFillFragmentShader, label, defines, kAttributes);
 	target.initialize(id);
 	backend.drawState.useProgram(id);
 	glUniform1i(glGetUniformLocation(id, "u_destination"),
-		textureBarrier ? GLES2_TEXTURE_UNIT_GX_DESTINATION : GLES2_TEXTURE_UNIT_GX_SAMPLE);
-	logicalYBase = glGetUniformLocation(id, "u_logicalYBase");
-	blendEnable = glGetUniformLocation(id, "u_blendEnable");
-	blendMode = glGetUniformLocation(id, "u_blendMode");
+		backend.framebufferRead() == GLES2FramebufferRead::TextureBarrier ? GLES2_TEXTURE_UNIT_GX_DESTINATION : GLES2_TEXTURE_UNIT_GX_SAMPLE);
+	quarterForeground = glGetUniformLocation(id, "u_quarterForeground");
 	checkMaskBit = glGetUniformLocation(id, "u_checkMaskBit");
 	setMaskBit = glGetUniformLocation(id, "u_setMaskBit");
 	ditherEnable = glGetUniformLocation(id, "u_ditherEnable");
@@ -48,13 +46,16 @@ void GxGpuRasterProgram::bind(OpenGLES2Backend& backend, const GxGpuPrimitiveBat
 	auto& draw = backend.drawState;
 	draw.useProgram(id);
 	target.write(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
-	if (previous.maskBitMode != state.maskBitMode) {
+	if (state.renderMode == GxGpuRenderMode::ShaderBlend &&
+		gxGpuMaskBitCheckBeforeDraw(previous.maskBitMode) != gxGpuMaskBitCheckBeforeDraw(state.maskBitMode))
 		glUniform1i(checkMaskBit, gxGpuMaskBitCheckBeforeDraw(state.maskBitMode));
+	if (gxGpuMaskBitSetWhileDrawing(previous.maskBitMode) != gxGpuMaskBitSetWhileDrawing(state.maskBitMode))
 		glUniform1i(setMaskBit, gxGpuMaskBitSetWhileDrawing(state.maskBitMode));
-	}
 	if (previous.skippedLineParity != state.skippedLineParity) glUniform1i(skippedLineParity, state.skippedLineParity);
-	if (previous.blend != state.blend) glUniform1i(blendEnable, state.blend);
-	if (previous.blendMode != state.blendMode) glUniform1i(blendMode, state.blendMode);
+	if ((previous.blendMode == 3u) != (state.blendMode == 3u))
+		glUniform1i(quarterForeground, state.blendMode == 3u);
+	if (previous.renderMode == GxGpuRenderMode::TwoPass && state.renderMode != GxGpuRenderMode::TwoPass)
+		glUniform1i(blendClass, 0);
 	if (previous.dither != state.dither) glUniform1i(ditherEnable, state.dither);
 	draw.bindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
 	draw.enableVertexAttribArray(kPosition);

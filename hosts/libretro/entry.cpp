@@ -1025,20 +1025,11 @@ void retro_init(void) {
 	switch (g_active_backend) {
 		case bmsx::BackendType::OpenGLES2: {
 #if BMSX_ENABLE_GLES2
-			auto targetMode = bmsx::PLATFORM_GLES_DRAW_TARGETS;
-			if (const char* target = std::getenv("BMSX_GLES2_TARGETS")) {
-				if (std::strcmp(target, "full") == 0) targetMode = bmsx::GxGpuDrawTargetMode::FullVram;
-				else if (std::strcmp(target, "rgb5") == 0) targetMode = bmsx::GxGpuDrawTargetMode::SmallRgb5;
-				else if (bmsx::PLATFORM_GLES_MALI_BLENDING && std::strcmp(target, "rgb5-mali") == 0)
-					targetMode = bmsx::GxGpuDrawTargetMode::SmallRgb5Mali;
-				else throw std::runtime_error("Unknown BMSX_GLES2_TARGETS mode");
-			}
 			backend = std::make_unique<bmsx::OpenGLES2Backend>(
 				viewportWidth,
 				viewportHeight,
 				profile_gx_uploads,
-				bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes,
-				targetMode);
+				bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
 			break;
 #else
 			throw std::runtime_error("OpenGLES2 backend disabled at compile time.");

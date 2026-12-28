@@ -7,7 +7,6 @@
 
 #include "render/backend/backend.h"
 #include "render/backend/gles2/draw_state.h"
-#include "render/backend/gles2/gx_gpu_draw_target_mode.h"
 #include "render/backend/gx_gpu_upload_profile.h"
 #include <array>
 #include <cstdint>
@@ -51,6 +50,8 @@ struct GLES2AttributeBinding {
 	const char* name;
 };
 
+enum class GLES2FramebufferRead : u8 { Sample, TextureBarrier, ArmFetch, ExtFetch };
+
 class OpenGLES2Backend : public GPUBackend {
 public:
 	GLES2DrawState drawState;
@@ -58,9 +59,7 @@ public:
 	using ProcAddress = void (*)();
 	using ProcAddressGetter = ProcAddress (*)(const char*);
 
-	OpenGLES2Backend(i32 width, i32 height, bool profileGxUploads, u32 gxGpuVramByteCount,
-		GxGpuDrawTargetMode drawTargetMode = GxGpuDrawTargetMode::FullVram);
-	GxGpuDrawTargetMode gxGpuDrawTargetMode() const { return m_gx_draw_target_mode; }
+	OpenGLES2Backend(i32 width, i32 height, bool profileGxUploads, u32 gxGpuVramByteCount);
 	~OpenGLES2Backend() override;
 
 	BackendType type() const override { return BackendType::OpenGLES2; }
@@ -147,8 +146,7 @@ public:
 	ProcAddress resolveProcAddress(const char* name) const;
 	ProcAddress resolveProcAddress(const char* coreName, const char* angleName, const char* extName) const;
 	bool supportsUintIndices() const { return m_supports_uint_indices; }
-	bool armFramebufferFetchAvailable() const { return m_arm_framebuffer_fetch_available; }
-	bool textureBarrierAvailable() const { return m_texture_barrier != nullptr; }
+	GLES2FramebufferRead framebufferRead() const { return m_framebuffer_read; }
 	void textureBarrier() const { m_texture_barrier(); }
 	GLuint backbuffer() const { return m_backbuffer_fbo; }
 	u32 contextGeneration() const { return m_context_generation; }
@@ -182,7 +180,6 @@ private:
 	i32 m_default_height = 0;
 	FrameStats m_stats{};
 	bool m_profile_gx_uploads = false;
-	GxGpuDrawTargetMode m_gx_draw_target_mode;
 	u32 m_gx_gpu_vram_texture_rows = 0u;
 	GxUploadProfileFrame m_gx_upload_profile_frame{};
 	i32 m_active_texture_unit = -1;
@@ -195,7 +192,7 @@ private:
 	const char* m_shader_language = "";
 	bool m_supports_srgb_textures = false;
 	bool m_supports_uint_indices = false;
-	bool m_arm_framebuffer_fetch_available = false;
+	GLES2FramebufferRead m_framebuffer_read = GLES2FramebufferRead::Sample;
 	ProcAddress m_texture_barrier = nullptr;
 	std::unique_ptr<OpenGLES2GxGpuState, OpenGLES2GxGpuStateDeleter> m_gx_gpu;
 };

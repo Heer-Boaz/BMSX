@@ -7,7 +7,27 @@
 namespace bmsx {
 namespace {
 
-GxGpuBatchState classifyDraw(const GxGpuCommandStorage& commands, u32 index, bool hardwareBlending) {
+// RGB5_A1 exposes the source STP and destination protection bit directly
+// to the blend unit. A checked average needs both a fractional coefficient
+// and destination alpha; GLES2 has no factor for that product.
+GxGpuRenderMode selectRenderMode(u32 mode, bool textured, u32 maskBitMode) {
+#if defined(BMSX_PLATFORM_SNESMINI)
+	const bool shaderAverage = gxGpuMaskBitCheckBeforeDraw(maskBitMode);
+#else
+	// Half-sum tie rounding is driver-dependent on normalized targets.
+	constexpr bool shaderAverage = true;
+#endif
+	if (mode == 0u && shaderAverage) return GxGpuRenderMode::ShaderBlend;
+	if (!textured) return GxGpuRenderMode::Hardware;
+	// Add and quarter-add use STP as the destination coefficient. Reverse
+	// subtraction needs two equations; a forced mask overwrites STP; mask
+	// checking already needs a destination-dependent coefficient.
+	if ((mode == 1u || mode == 3u) && !gxGpuMaskBitSetWhileDrawing(maskBitMode)
+		&& !gxGpuMaskBitCheckBeforeDraw(maskBitMode)) return GxGpuRenderMode::Hardware;
+	return GxGpuRenderMode::TwoPass;
+}
+
+GxGpuBatchState classifyDraw(const GxGpuCommandStorage& commands, u32 index) {
 	GxGpuBatchState state{};
 	state.yAddressWord = commands.commandVramYAddressExtensionWord[index];
 	state.skippedLineParity = commands.commandSkippedLineParity[index];
@@ -22,24 +42,26 @@ GxGpuBatchState classifyDraw(const GxGpuCommandStorage& commands, u32 index, boo
 	state.maskBitMode = commands.commandMaskBitModeWord[index];
 	const u32 mode = commands.commandDrawModeWord[index];
 	const u32 opcode = commands.commandOpcode[index];
-	const bool checkMask = gxGpuMaskBitCheckBeforeDraw(state.maskBitMode);
-	state.blend = gxGpuCommandSemiTransparencyEnabled(opcode);
-	state.blendMode = state.blend ? gxGpuDrawModeTransparencyMode(mode) : 0u;
-	state.hardwareBlend = state.blend && hardwareBlending && !checkMask;
-	if (kind == GX_GPU_COMMAND_DRAW_LINE || kind == GX_GPU_COMMAND_DRAW_POLYLINE) {
+	const bool line = kind == GX_GPU_COMMAND_DRAW_LINE || kind == GX_GPU_COMMAND_DRAW_POLYLINE;
+	const bool textured = !line && gxGpuCommandTextureEnabled(opcode);
+	if (gxGpuCommandSemiTransparencyEnabled(opcode)) {
+		state.blendMode = gxGpuDrawModeTransparencyMode(mode);
+		state.renderMode = selectRenderMode(state.blendMode, textured, state.maskBitMode);
+	}
+	if (line) {
 		state.dither = gxGpuDrawModeDitherEnabled(mode);
 		return state;
 	}
 	const bool polygon = kind == GX_GPU_COMMAND_DRAW_POLYGON;
 	state.dither = polygon && gxGpuDitheredPolygon(mode, opcode);
-	if (!gxGpuCommandTextureEnabled(opcode)) return state;
+	if (!textured) return state;
 
 	state.polygon = polygon;
 	state.textureWindow = commands.commandTextureWindowWord[index];
 	state.textureMode = std::min(gxGpuDrawModeTextureMode(mode), 2u);
 	state.material = GxGpuMaterial::Textured;
 	state.rawTexture = gxGpuCommandRawTextureEnabled(opcode);
-	if (!state.blend && !checkMask && state.textureWindow == 0u &&
+	if (state.renderMode == GxGpuRenderMode::Opaque && state.textureWindow == 0u &&
 		(state.rawTexture || !polygon || !gxGpuCommandGouraud(opcode))) {
 		const u32 gain = commands.words[commands.commandWordStart[index]] & 0x00ffffffu;
 		if (state.rawTexture || gain == 0x00808080u || gain == 0u) {
@@ -60,6 +82,7 @@ struct DrawVertex {
 struct Emitter {
 	GxGpuGeometry& geometry;
 	const u32 rowMask;
+	const bool coherentFetch;
 	GxGpuVramCopyRect writes{};
 	GxGpuBatchState state{};
 	GxGpuVramCopyRect clip{};
@@ -71,11 +94,10 @@ struct Emitter {
 			return gxGpuVramLogicalAreaOverlapsBounds(x, y, width, height, writes.left, writes.top,
 				writes.right, writes.bottom, state.yAddressWord, rowMask);
 		};
-		// Two-pass textured blending cannot move an opaque texel past a
-		// translucent texel at the same address. Single-pass RGB5 blending can.
-		const bool ordered = gxGpuMaskBitCheckBeforeDraw(state.maskBitMode) ||
-			(state.blend && (!state.hardwareBlend || textured));
-		bool barrier = ordered && overlaps(draw.left, draw.top, draw.right - draw.left, draw.bottom - draw.top);
+		// Only sampled destinations need an ordering barrier. Coherent
+		// framebuffer fetch and fixed blending see the preceding fragment.
+		bool barrier = state.renderMode == GxGpuRenderMode::ShaderBlend && !coherentFetch &&
+			overlaps(draw.left, draw.top, draw.right - draw.left, draw.bottom - draw.top);
 		if (textured) {
 			barrier |= overlaps(read.x, read.y, read.width, read.height) ||
 				(read.clutWidth && overlaps(read.clutX, read.clutY, read.clutWidth, 1u));
@@ -85,10 +107,12 @@ struct Emitter {
 		includeGxGpuVramCopyRect(writes, draw);
 
 		GxGpuPrimitiveBatch* batch = geometry.batchCount ? &geometry.batches[geometry.batchCount - 1u] : nullptr;
-		// A draw iterates logical bands in ascending order. Never let a later
-		// low-band write precede a high-band write to the same physical cell.
+		// Keep opaque and transparent passes ordered at overlapping texels.
+		// A pass boundary alone does not require a new sampler snapshot.
+		// Logical bands draw in ascending order, so split inverted aliases.
 		if (!batch || barrier || batch->state.material == GxGpuMaterial::Transfer || state != batch->state ||
-			batch->bounds.bottom - draw.top > static_cast<i32>(rowMask + 1u)) {
+			batch->bounds.bottom - draw.top > static_cast<i32>(rowMask + 1u) ||
+			(state.renderMode == GxGpuRenderMode::TwoPass && gxGpuPhysicalVramRectsOverlap(batch->bounds, draw))) {
 			batch = &geometry.batches[geometry.batchCount++];
 			// Indices address the whole packed stream. When a textured run
 			// follows an odd number of solid vertices, bias its attributes
@@ -292,9 +316,9 @@ struct Emitter {
 
 } // namespace
 
-void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32 rowMask, bool hardwareBlending) {
+void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32 rowMask, bool coherentFetch) {
 	vertexBytes = indexCount = primitiveCount = batchCount = 0u;
-	Emitter emitter{*this, rowMask};
+	Emitter emitter{*this, rowMask, coherentFetch};
 	// A fill can cross one X and one Y seam. Reserve four primitive slots
 	// at command boundaries; polylines also check at segment boundaries.
 	for (; commandIndex < limit && primitiveCount <= kCapacity - 4u && batchCount <= kCapacity - 4u; ++commandIndex) {
@@ -308,7 +332,7 @@ void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32
 			continue;
 		}
 		const auto* words = commands.words.data() + commands.commandWordStart[commandIndex];
-		emitter.state = classifyDraw(commands, commandIndex, hardwareBlending);
+		emitter.state = classifyDraw(commands, commandIndex);
 		if (kind == GX_GPU_COMMAND_FILL_RECTANGLE) {
 			emitter.fill(words);
 			continue;

@@ -13,11 +13,9 @@ uniform ivec4 u_circuit[4];
 uniform ivec4 u_interlace;
 
 ivec4 scanoutPixel(ivec2 coord) {
-#ifdef GX_GPU_CACHED_TARGETS
 	// Select the same region as the clamped base sampler.
 	coord = ivec2(coord.x < 0 ? 0 : (coord.x >= GX_GPU_VRAM_X_ADDRESS_PERIOD ? GX_GPU_VRAM_X_ADDRESS_PERIOD - 1 : coord.x),
 		coord.y < 0 ? 0 : (coord.y >= GX_GPU_VRAM_TEXTURE_ROWS ? GX_GPU_VRAM_TEXTURE_ROWS - 1 : coord.y));
-#endif
 	vec4 pixel = gxVramPixel(coord);
 	ivec3 color5 = gxColor5(pixel);
 	return ivec4(color5 * 8 + color5 / 4, int(pixel.a) * 128);

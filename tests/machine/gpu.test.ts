@@ -279,6 +279,29 @@ const blend = (s: Stream, selection: number) => s.poke(8, 8, 0x7445).poke(13, 8,
 const texel = (s: Stream, word: number, command: number, setMask = 0) => s.gp0(0xe6000000).poke(8, 8, 0x7445).poke(0, 64, word).gp0(0xe6000000 | setMask, command << 24, at(8, 8), 64 << 8).peek([8, 8]);
 
 check('blending and mask bits', [
+	['overlapping opaque and STP texels keep command order with every blend and mask selection', s => {
+		s.area(0, 0, 63, 31).fill(96, 0, 0, 32, 8, 16, 4)
+			.poke(0, 64, 0x8007).poke(1, 64, 0x0013).poke(2, 64, 0x8007);
+		for (let mode = 0; mode < 4; ++mode) {
+			s.gp0(0xe1000500 | mode << 5);
+			for (let mask = 0; mask < 4; ++mask) {
+				const xy = at(32 + mask * 2, 8 + mode);
+				// Blend then overwrite in the left pixel, overwrite then blend in the right.
+				s.gp0(0xe6000000 | mask, 0x67000000, xy, 0x4000, at(2, 1),
+					0x67000000, xy, 0x4001, at(2, 1));
+			}
+		}
+		for (let y = 8; y < 12; ++y) s.peek(...row(y, 32, 33, 34, 35, 36, 37, 38, 39));
+	}, [
+		0x0013, 0x800d, 0x8013, 0x800d, 0x8009, 0x800d, 0x8009, 0x8013,
+		0x0013, 0x801a, 0x8013, 0x801a, 0x8013, 0x801a, 0x8013, 0x8013,
+		0x0013, 0x800c, 0x8013, 0x800c, 0x8005, 0x800c, 0x8005, 0x8013,
+		0x0013, 0x8014, 0x8013, 0x8014, 0x800d, 0x8014, 0x800d, 0x8013,
+	]],
+	['odd five-bit sums round down before the next blend', s => s
+		.area(0, 0, 63, 31).gp0(0xe1000400).poke(8, 8, 8).poke(9, 8, 8)
+		.gp0(0x620000c8, at(8, 8), at(2, 1), 0x6a000090, at(9, 8)).peek([8, 8], [9, 8]),
+		[16, 17]],
 	['the four blending selections', s => { s.area(0, 0, 63, 31); for (let selection = 0; selection < 4; selection++) blend(s, selection); },
 		[0x4884, 0x1271, 0x4884, 0x7d28, 0x23ff, 0x7d28, 0x5802, 0x031c, 0x5802, 0x7865, 0x0bff, 0x7865]],
 	['a texel is blended only where its bit 15 is set, and 0000H is not drawn', s => {

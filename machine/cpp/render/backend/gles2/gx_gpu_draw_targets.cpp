@@ -1,4 +1,5 @@
 #include "render/backend/gles2/gx_gpu_draw_targets.h"
+#include "render/backend/gles2/gx_gpu_geometry.h"
 #include "render/backend/gles2/shaders/gx_gpu_shaders.h"
 #include "render/backend/gles2/texture_units.h"
 #include "render/backend/texture_params.h"
@@ -6,9 +7,9 @@
 
 namespace bmsx {
 
-void GxGpuDrawTargets::initialize(OpenGLES2Backend& backend, GxGpuDrawTargetMode mode,
+void GxGpuDrawTargets::initialize(OpenGLES2Backend& backend,
 	GLES2Texture& base, GLuint baseFramebuffer, GLES2Texture& baseSample, GLuint vertices) {
-	m_backend = &backend; m_mode = mode; m_base = &base; m_baseFramebuffer = baseFramebuffer;
+	m_backend = &backend; m_base = &base; m_baseFramebuffer = baseFramebuffer;
 	m_baseBounds = {0, 0, base.width, base.height};
 	m_sourceDirty.mark(0, 0, base.width, base.height);
 	const GLES2AttributeBinding bindings[]{{0, "a_position"}};
@@ -21,7 +22,6 @@ void GxGpuDrawTargets::initialize(OpenGLES2Backend& backend, GxGpuDrawTargetMode
 	backend.drawState.bindFramebuffer(m_sampleFramebuffer);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, baseSample.id, 0);
 	m_vertices = vertices;
-	if (!enabled()) return;
 	for (auto& entry : m_entries) {
 		glGenTextures(1, &entry.color.id);
 		glGenFramebuffers(1, &entry.framebuffer);
@@ -73,7 +73,6 @@ void GxGpuDrawTargets::materialize(Entry& entry) {
 }
 
 void GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds) {
-	if (!enabled()) return;
 	++m_selections;
 	for (size_t i = 0; i < m_entries.size(); ++i) {
 		auto& entry = m_entries[i];
@@ -103,7 +102,6 @@ void GxGpuDrawTargets::markWritten(const GxGpuVramCopyRect& bounds) {
 
 void GxGpuDrawTargets::markDrawn(const GxGpuVramCopyRect& bounds) {
 	markWritten(bounds);
-	if (!enabled()) return;
 	auto& entry = m_entries[m_current];
 	entry.dirty.mark(bounds.left, bounds.top, bounds.right, bounds.bottom);
 }
@@ -111,18 +109,16 @@ void GxGpuDrawTargets::markDrawn(const GxGpuVramCopyRect& bounds) {
 void GxGpuDrawTargets::synchronizeSource(const GxGpuVramCopyRect& bounds) {
 	// Copy changed cells straight from the owning region. Cache edges align
 	// to whole cells, so the remaining runs all belong to the base texture.
-	if (enabled()) {
-		for (auto& entry : m_entries) {
-			const auto& region = entry.bounds;
-			if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(region, bounds)) continue;
-			const auto demand = gxGpuPhysicalVramIntersection(region, bounds);
-			m_sourceDirty.consume(demand.left, demand.top, demand.right, demand.bottom,
-				[&](i32 x, i32 y, i32 endX, i32 endY) {
-					copy(entry.color, m_sampleFramebuffer, x - region.left, y - region.top, x, y, endX - x, endY - y);
-					++m_sampleCopies;
-				});
-			if (gxGpuPhysicalVramRectContains(region, bounds)) return;
-		}
+	for (auto& entry : m_entries) {
+		const auto& region = entry.bounds;
+		if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(region, bounds)) continue;
+		const auto demand = gxGpuPhysicalVramIntersection(region, bounds);
+		m_sourceDirty.consume(demand.left, demand.top, demand.right, demand.bottom,
+			[&](i32 x, i32 y, i32 endX, i32 endY) {
+				copy(entry.color, m_sampleFramebuffer, x - region.left, y - region.top, x, y, endX - x, endY - y);
+				++m_sampleCopies;
+			});
+		if (gxGpuPhysicalVramRectContains(region, bounds)) return;
 	}
 	m_sourceDirty.consume(bounds.left, bounds.top, bounds.right, bounds.bottom,
 		[&](i32 x, i32 y, i32 endX, i32 endY) {
@@ -165,7 +161,7 @@ void GxGpuDrawTargets::ReadUniforms::initialize(GLuint program) {
 }
 
 void GxGpuDrawTargets::publishReadUniforms(ReadUniforms& uniforms) const {
-	if (!enabled() || uniforms.revision == m_revision) return;
+	if (uniforms.revision == m_revision) return;
 	for (size_t i = 0; i < m_entries.size(); ++i) {
 		const auto& entry = m_entries[i];
 		const auto& rect = entry.bounds;
@@ -179,46 +175,61 @@ void GxGpuDrawTargets::publishReadUniforms(ReadUniforms& uniforms) const {
 void GxGpuDrawTargets::bindReadTextures() {
 	m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SCANOUT);
 	m_backend->bindTexture2D(m_base);
-	if (enabled()) {
-		// Unallocated regions have empty read rectangles; their texture units
-		// still need complete textures on GLES2.
-		m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_TRANSFER);
-		m_backend->bindTexture2D(m_entries[0].valid ? &m_entries[0].color : m_base);
-		m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_DESTINATION);
-		m_backend->bindTexture2D(m_entries[1].valid ? &m_entries[1].color : m_base);
-	}
+	// Unallocated regions have empty read rectangles; their texture units
+	// still need complete textures on GLES2.
+	m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_TRANSFER);
+	m_backend->bindTexture2D(m_entries[0].valid ? &m_entries[0].color : m_base);
+	m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_DESTINATION);
+	m_backend->bindTexture2D(m_entries[1].valid ? &m_entries[1].color : m_base);
 }
 
-const GxGpuVramCopyRect& GxGpuDrawTargets::bounds() const { return enabled() ? m_entries[m_current].bounds : m_baseBounds; }
-GLES2Texture& GxGpuDrawTargets::color() { return enabled() ? m_entries[m_current].color : *m_base; }
+const GxGpuVramCopyRect& GxGpuDrawTargets::bounds() const { return m_entries[m_current].bounds; }
+GLES2Texture& GxGpuDrawTargets::color() { return m_entries[m_current].color; }
 void GxGpuDrawTargets::bind(i32 logicalYBase) {
 	const auto& target = bounds();
-	m_backend->drawState.bindFramebuffer(enabled() ? m_entries[m_current].framebuffer : m_baseFramebuffer);
+	m_backend->drawState.bindFramebuffer(m_entries[m_current].framebuffer);
 	m_backend->drawState.viewport(kViewportMin - target.left, kViewportMin - target.top - logicalYBase,
 		kViewportExtent, kViewportExtent);
 }
 
-void GxGpuDrawTargets::bindHardwareBlend(u32 mode) {
-	m_backend->drawState.enable(GLES2Capability::Blend);
-	m_backend->drawState.blendEquationSeparate(mode == 2u ? GL_FUNC_REVERSE_SUBTRACT : GL_FUNC_ADD, GL_FUNC_ADD);
-	if (mode == 0u) {
-		// Validated Mali-400 RGB5_A1 quantization profile. Quarter-foreground
-		// truncation is performed on the source in the fragment datapath.
+void GxGpuDrawTargets::bindOpaque(u32 maskBitMode) {
+	auto& draw = m_backend->drawState;
+	if (!gxGpuMaskBitCheckBeforeDraw(maskBitMode)) {
+		draw.disable(GLES2Capability::Blend);
+		return;
+	}
+	// DST_ALPHA is exactly 0 or 1. Select the old word when it is protected,
+	// including the alpha bit itself. Transfers use the same path as draws.
+	draw.enable(GLES2Capability::Blend);
+	draw.blendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+	draw.blendFuncSeparate(GL_ONE_MINUS_DST_ALPHA, GL_DST_ALPHA, GL_ONE_MINUS_DST_ALPHA, GL_DST_ALPHA);
+}
+
+void GxGpuDrawTargets::bindHardwareBlend(const GxGpuBatchState& state) {
+	auto& draw = m_backend->drawState;
+	draw.enable(GLES2Capability::Blend);
+	draw.blendEquationSeparate(state.blendMode == 2u ? GL_FUNC_REVERSE_SUBTRACT : GL_FUNC_ADD, GL_FUNC_ADD);
+	if (state.blendMode == 0u) {
+		// Mali-400 rounds RGB5 after blending. Bias exact half-way sums down.
 		constexpr GLfloat half = 0.5f - 1.0f / 256.0f;
-		m_backend->drawState.blendColor(half, half, half, half);
-		m_backend->drawState.blendFuncSeparate(GL_CONSTANT_COLOR, GL_CONSTANT_COLOR, GL_ONE, GL_ZERO);
-	} else m_backend->drawState.blendFuncSeparate(GL_ONE, GL_ONE, GL_ONE, GL_ZERO);
+		draw.blendColor(half, half, half, half);
+		draw.blendFuncSeparate(GL_CONSTANT_COLOR, GL_CONSTANT_COLOR, GL_ONE, GL_ZERO);
+	} else if (gxGpuMaskBitCheckBeforeDraw(state.maskBitMode)) {
+		// +FG, -FG or +(FG>>2): a masked destination suppresses the source.
+		draw.blendFuncSeparate(GL_ONE_MINUS_DST_ALPHA, GL_ONE, GL_ONE_MINUS_DST_ALPHA, GL_DST_ALPHA);
+	} else {
+		const bool mixed = state.renderMode == GxGpuRenderMode::Hardware && state.material != GxGpuMaterial::Solid;
+		draw.blendFuncSeparate(GL_ONE, mixed ? GL_SRC_ALPHA : GL_ONE, GL_ONE, GL_ZERO);
+	}
 }
 
 void GxGpuDrawTargets::shutdown() {
 	glDeleteProgram(m_copyProgram);
 	glDeleteFramebuffers(1, &m_sampleFramebuffer);
-	if (!enabled()) return;
 	m_backend->drawState.invalidate();
 	m_backend->invalidateTextureBindingCache();
 	if (m_backend->profilesGxUploads()) std::fprintf(stderr,
-		"[gx-cache] format=rgb5 hardware_blending=%d selections=%llu resizes=%llu resolves=%llu sample_copies=%llu\n",
-		hardwareBlending() ? 1 : 0,
+		"[gx-cache] selections=%llu resizes=%llu resolves=%llu sample_copies=%llu\n",
 		static_cast<unsigned long long>(m_selections), static_cast<unsigned long long>(m_resizes),
 		static_cast<unsigned long long>(m_resolves), static_cast<unsigned long long>(m_sampleCopies));
 	for (auto& entry : m_entries) {

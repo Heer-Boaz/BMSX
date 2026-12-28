@@ -38,12 +38,15 @@ inline void gxGpuWriteQuadIndices(u16* indices, u32 base) {
 
 enum class GxGpuMaterial : u8 { Solid, Textured, OpaqueWord, ZeroGain, Transfer };
 
+enum class GxGpuRenderMode : u8 { Opaque, Hardware, TwoPass, ShaderBlend };
+
 struct GxGpuBatchState {
 	u32 topLeft, bottomRight;
 	u32 yAddressWord, maskBitMode, textureWindow;
 	GxGpuMaterial material;
+	GxGpuRenderMode renderMode;
 	u8 skippedLineParity, textureMode, blendMode;
-	bool blend, hardwareBlend, dither, polygon, rawTexture;
+	bool dither, polygon, rawTexture;
 
 	bool operator==(const GxGpuBatchState&) const = default;
 };
@@ -79,7 +82,7 @@ struct GxGpuGeometry {
 	u32 vertexBytes, indexCount, primitiveCount, batchCount;
 	u32 commandIndex, segment;
 
-	void build(const GxGpuCommandStorage& commands, size_t limit, u32 rowMask, bool hardwareBlending);
+	void build(const GxGpuCommandStorage& commands, size_t limit, u32 rowMask, bool coherentFetch);
 };
 
 } // namespace bmsx

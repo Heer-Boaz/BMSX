@@ -7,9 +7,11 @@
 
 namespace bmsx {
 
+struct GxGpuBatchState;
+
 // All targets store native RGB5_A1. Each disjoint region owns its words
-// until eviction. Scanout and GPUREAD see the owners directly. Texture,
-// blend and mask reads share one immutable view of the demanded VRAM cells.
+// until eviction. Scanout and GPUREAD see the owners directly. Texture
+// and sampled half-blend reads share one view of the demanded VRAM cells.
 class GxGpuDrawTargets {
 public:
 	static constexpr size_t kRegionCount = 2;
@@ -20,12 +22,11 @@ public:
 	static constexpr i32 kViewportMin = -GX_GPU_VERTEX_COORD_PERIOD;
 	static constexpr i32 kViewportExtent = GX_GPU_VERTEX_COORD_PERIOD * 2;
 
-	void initialize(OpenGLES2Backend& backend, GxGpuDrawTargetMode mode,
+	void initialize(OpenGLES2Backend& backend,
 		GLES2Texture& base, GLuint baseFramebuffer, GLES2Texture& baseSample, GLuint vertices);
 	void shutdown();
-	bool enabled() const { return m_mode != GxGpuDrawTargetMode::FullVram; }
-	bool hardwareBlending() const { return m_mode == GxGpuDrawTargetMode::SmallRgb5Mali; }
-	void bindHardwareBlend(u32 mode);
+	void bindOpaque(u32 maskBitMode);
+	void bindHardwareBlend(const GxGpuBatchState& state);
 	void select(const GxGpuVramCopyRect& bounds);
 	void markDrawn(const GxGpuVramCopyRect& bounds);
 	void markWritten(const GxGpuVramCopyRect& bounds);
@@ -83,7 +84,6 @@ private:
 		i32 sourceX, i32 sourceY, i32 targetX, i32 targetY, i32 width, i32 height);
 
 	OpenGLES2Backend* m_backend = nullptr;
-	GxGpuDrawTargetMode m_mode = GxGpuDrawTargetMode::FullVram;
 	GLES2Texture* m_base = nullptr;
 	GLuint m_baseFramebuffer = 0, m_sampleFramebuffer = 0, m_vertices = 0;
 	GxGpuVramCopyRect m_baseBounds{}, m_snapshotDirty{};
