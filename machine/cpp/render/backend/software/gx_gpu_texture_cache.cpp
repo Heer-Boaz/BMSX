@@ -15,8 +15,53 @@ namespace {
 
 constexpr u32 pageBytes = 256u * 256u;
 constexpr u32 tileBytes = 16u * 16u;
-constexpr u32 textureOverlap = 1u;
-constexpr u32 clutOverlap = 2u;
+
+// E2 preserves at least the low three bits. Each replaced bit folds two
+// cells together: at most 16 distinct cells, one split by the UV seam.
+struct TextureAxis {
+	struct Run { u32 first, size; };
+	std::array<Run, 17> runs;
+	u32 count;
+
+	void project(u32 base, u32 stepX, u32 stepY, i32 width, i32 height, u32 andBits, u32 orBits) {
+		// Take the affine extrema before wrapping the 20-bit accumulator.
+		// These cover diagonal gradients as well as a sprite's +/-1 steps.
+		const i32 start = static_cast<i32>(base & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK);
+		const i32 dx = gxGpuTriangleAttributeSignedStep(stepX & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK) * (width - 1);
+		const i32 dy = gxGpuTriangleAttributeSignedStep(stepY & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK) * (height - 1);
+		const i32 low = (start + std::min(0, dx) + std::min(0, dy)) >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
+		const i32 high = (start + std::max(0, dx) + std::max(0, dy)) >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
+		const i32 mask = andBits & ~(andBits + 1u);
+		const u32 first = (low & andBits) | orBits;
+		if (high <= (low | mask)) {
+			runs[0] = {first, static_cast<u32>(high - low + 1)};
+			count = 1u;
+			return;
+		}
+
+		// Project whole cells once. Keep the two exposed fragments exact,
+		// unless a whole cell or their union already covers both.
+		const u32 shift = std::countr_one(andBits);
+		const i32 begin = (low | mask) + 1, end = high & ~mask;
+		u32 cells = begin < end ? gxGpuTextureAxisCells(begin, end - 1, shift, andBits, orBits) : 0u;
+		const u32 last = (high & andBits) | orBits;
+		const u32 firstBit = 1u << (first >> shift), lastBit = 1u << (last >> shift);
+		if (firstBit == lastBit && first <= last + 1u) cells |= firstBit;
+		count = 0u;
+		if (!(cells & firstBit)) runs[count++] = {first, static_cast<u32>(begin - low)};
+		if (!(cells & lastBit)) runs[count++] = {last & ~mask, static_cast<u32>(high - end + 1)};
+		for (; cells; cells &= cells - 1u) {
+			runs[count++] = {static_cast<u32>(std::countr_zero(cells)) << shift, 1u << shift};
+		}
+	}
+
+	bool overlaps(u32 origin, u32 start, u32 size, u32 addressMask) const {
+		for (u32 i = 0; i < count; ++i) {
+			if (gxGpuVramRunsOverlap(origin + runs[i].first, runs[i].size, start, size, addressMask)) return true;
+		}
+		return false;
+	}
+};
 
 // An X wrap stays in the same 256-row band, even for an 8-bit page at X=960.
 u32 columns(u32 left, u32 right) {
@@ -90,14 +135,18 @@ void GxGpuSoftwareTextureCache::clear() {
 	for (auto& parity : dirty8) parity.fill(0xffffu);
 }
 
-u32 GxGpuSoftwareTextureCache::dirtySources(u32 band, u32 mask) {
+bool GxGpuSoftwareTextureCache::dirtySources(u32 band, u32 mask) {
 	dirty8[0][band] |= mask;
 	dirty8[1][band] |= mask;
-	u32 overlap = 0u;
-	if (band == (page >> 4u) && (mask & pageMask)) overlap |= textureOverlap;
-	if (band == (clutIndex >> 18u) && (mask & clutMask)) overlap |= clutOverlap;
-	if (overlap != 0u) active = false;
-	return overlap;
+	if (band == (clutIndex >> 18u) && (mask & clutMask)) {
+		active = false;
+		return clut != clutLatch.data();
+	}
+	if (band == (page >> 4u) && (mask & pageMask)) {
+		active = false;
+		return mode >= GX_GPU_TEXTURE_MODE_DIRECT16;
+	}
+	return false;
 }
 
 void GxGpuSoftwareTextureCache::invalidateWord(u32 index) {
@@ -107,10 +156,10 @@ void GxGpuSoftwareTextureCache::invalidateWord(u32 index) {
 	dirtySources(band, bit);
 }
 
-u32 GxGpuSoftwareTextureCache::invalidate(u32 left, u32 top, u32 right, u32 bottom, u32 vramYAddressExtensionWord) {
+bool GxGpuSoftwareTextureCache::invalidate(u32 left, u32 top, u32 right, u32 bottom, u32 vramYAddressExtensionWord) {
 	const u32 mask = columns(left, right);
 	const u32 bandMask = (gxGpuVramYAddressMask(vramYAddressExtensionWord) & rowMask) >> 8u;
-	u32 overlap = 0u;
+	bool overlap = false;
 	for (u32 y = top & ~255u; y < bottom; y += 256u) {
 		const u32 band = (y >> 8u) & bandMask;
 		dirty4[band] |= mask;
@@ -206,36 +255,42 @@ void GxGpuSoftwareTextureCache::latch(GxGpuSoftwareState& software, u32 left, u3
 	u32 ext, u32 rowU, u32 rowV, u32 uStepX, u32 uStepY, u32 vStepX, u32 vStepY) {
 	// Indexed texels are already stable. Direct and CLUT reads that alias this
 	// primitive must also see the words at its start, independent of span size.
-	const u32 overlap = invalidate(left, top, right, bottom, ext);
 	if (mode < GX_GPU_TEXTURE_MODE_DIRECT16) {
-		if ((overlap & clutOverlap) && clut != clutLatch.data()) {
-			const u32 count = mode == GX_GPU_TEXTURE_MODE_PALETTE4 ? 16u : 256u;
-			if (gxGpuVramLogicalAreaOverlapsBounds(clutIndex & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u), clutIndex >> 10u, count, 1u, left, top, right, bottom, ext, rowMask)) {
-				software.blocks.flush(software);
-				std::copy_n(clut, count, clutLatch.data());
-				clut = clutLatch.data();
-			}
+		const u32 count = mode == GX_GPU_TEXTURE_MODE_PALETTE4 ? 16u : 256u;
+		if (gxGpuVramRunsOverlap(clutIndex, count, left, right - left, GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u)
+			&& gxGpuVramRunsOverlap(clutIndex >> 10u, 1u, top, bottom - top, gxGpuVramYAddressMask(ext) & rowMask)) {
+			software.blocks.flush(software);
+			std::copy_n(clut, count, clutLatch.data());
+			clut = clutLatch.data();
 		}
 		return;
 	}
-	if ((overlap & textureOverlap) == 0u) return;
 	const u32 x = (page & 15u) << 6u;
 	const u32 y = (page >> 4u) << 8u;
 	const u32 orX = gxGpuTextureWindowOrX(window);
+	TextureAxis u, v;
+	u.project(rowU, uStepX, uStepY, right - left, bottom - top, andX, orX);
+	if (!u.overlaps(x, left, right - left, GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u)) return;
 	const u32 orY = gxGpuTextureWindowOrY(window);
-	std::array<i32, 4u> bounds;
-	gxGpuTextureAxisBounds(bounds, 0u, rowU, uStepX, uStepY, right - left, bottom - top, andX, orX);
-	gxGpuTextureAxisBounds(bounds, 2u, rowV, vStepX, vStepY, right - left, bottom - top, andY, orY);
-	const u32 width = bounds[1] - bounds[0];
-	const u32 sourceX = (x + bounds[0]) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u);
-	if (!gxGpuVramLogicalAreaOverlapsBounds(sourceX, y + bounds[2], width, bounds[3] - bounds[2], left, top, right, bottom, ext, rowMask)) return;
+	v.project(rowV, vStepX, vStepY, right - left, bottom - top, andY, orY);
+	if (!v.overlaps(y, top, bottom - top, gxGpuVramYAddressMask(ext) & rowMask)) return;
+
+	// All reads of this primitive use the same snapshot. Copy its projected
+	// texels, not just the portion that intersects the destination.
 	software.blocks.flush(software);
-	const u32 first = gxGpuVramWrappedWidth(sourceX, width);
-	for (i32 v = bounds[2]; v < bounds[3]; ++v) {
-		const u16* row = software.vram.data() + (y + v) * GX_GPU_VRAM_X_ADDRESS_PERIOD;
-		u16* dst = directLatch.get() + v * 256 + bounds[0];
-		std::copy_n(row + sourceX, first, dst);
-		if (first != width) std::copy_n(row, width - first, dst + first);
+	for (u32 i = 0; i < u.count; ++i) {
+		const auto [column, width] = u.runs[i];
+		const u32 sourceX = (x + column) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u);
+		const u32 first = gxGpuVramWrappedWidth(sourceX, width);
+		for (u32 j = 0; j < v.count; ++j) {
+			const auto [line, height] = v.runs[j];
+			for (u32 row = line; row < line + height; ++row) {
+				const u16* src = software.vram.data() + (y + row) * GX_GPU_VRAM_X_ADDRESS_PERIOD;
+				u16* dst = directLatch.get() + row * 256u + column;
+				std::copy_n(src + sourceX, first, dst);
+				if (first != width) std::copy_n(src, width - first, dst + first);
+			}
+		}
 	}
 	direct = directLatch.get() + orY * 256u;
 	directStride = 256u;

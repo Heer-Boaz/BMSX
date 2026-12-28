@@ -185,10 +185,10 @@ function drawTriangle(software: GxGpuSoftwareState, commands: GxGpuCommandBuffer
 	if (state & GxGpuBlockState.Texture) {
 		const texture = commands.words[commands.commandWordStart[index] + 2];
 		cache.select(software, commands.commandDrawModeWord[index], texture, commands.commandTextureWindowWord[index], ext);
+	}
+	if (cache.invalidate(left, top, right, bottom, ext) && (state & GxGpuBlockState.Texture)) {
 		cache.latch(software, left, top, right, bottom, ext,
 			uv[0] + left * uv[2] + top * uv[4], uv[1] + left * uv[3] + top * uv[5], uv[2], uv[4], uv[3], uv[5]);
-	} else {
-		cache.invalidate(left, top, right, bottom, ext);
 	}
 	setupTriangleBlocks(software);
 }

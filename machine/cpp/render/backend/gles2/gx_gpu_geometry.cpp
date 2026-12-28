@@ -207,30 +207,12 @@ struct Emitter {
 		}
 	}
 
-	// Project an inclusive UV interval onto physical cells, not onto a
-	// bounding box. U/V wrap at 256 before E2 replaces individual bits.
-	// Combining the two halves for each replaced bit also handles windows
-	// with holes, independently of sprite length or direction.
-	static u32 textureAxis(i32 low, i32 high, u32 shift, u32 andBits, u32 orBits) {
-		const u32 period = 256u >> shift;
-		const u32 first = (static_cast<u32>(low) & 255u) >> shift;
-		const u32 n = std::min(period, static_cast<u32>((high >> shift) - (low >> shift) + 1));
-		const u32 span = ((1u << n) - 1u) << first;
-		u32 cells = (span | (span >> period)) & ((1u << period) - 1u);
-		constexpr u32 halves[] = {0x5555u, 0x3333u, 0x0f0fu, 0x00ffu};
-		for (u32 mask = (~andBits & 255u) >> shift; mask; mask &= mask - 1u) {
-			const u32 bit = std::countr_zero(mask);
-			cells = (cells | (cells >> (1u << bit))) & halves[bit];
-		}
-		return cells << (orBits >> shift);
-	}
-
 	GxGpuTextureRead textureRead(i32 u0, i32 v0, i32 u1, i32 v1) const {
 		constexpr u32 shift = GxGpuVramCells::kShift;
 		const u32 window = state.textureWindow;
-		const u32 columns = textureAxis(u0, u1, shift + gxGpuTextureWordShift(state.textureMode),
+		const u32 columns = gxGpuTextureAxisCells(u0, u1, shift + gxGpuTextureWordShift(state.textureMode),
 			gxGpuTextureWindowAndX(window), gxGpuTextureWindowOrX(window));
-		const u32 rows = textureAxis(v0, v1, shift, gxGpuTextureWindowAndY(window), gxGpuTextureWindowOrY(window));
+		const u32 rows = gxGpuTextureAxisCells(v0, v1, shift, gxGpuTextureWindowAndY(window), gxGpuTextureWindowOrY(window));
 		const u32 clutWidth = state.textureMode == GX_GPU_TEXTURE_MODE_PALETTE4 ? GX_GPU_CLUT_4BIT_WORDS
 			: state.textureMode == GX_GPU_TEXTURE_MODE_PALETTE8 ? GX_GPU_CLUT_8BIT_WORDS : 0u;
 		return {std::rotl(static_cast<u64>(columns), source.pageX >> shift), static_cast<u16>(rows),

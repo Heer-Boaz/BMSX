@@ -29,22 +29,22 @@ export function gxGpuTriangleAttributeSignedStep(word: number): number {
 	return (word & 0x80000) !== 0 ? word - 0x100000 : word;
 }
 
-// Conservative texel bounds for an affine fixed-point plane over a draw box.
-// Window masks describe all possible output bits when the UV interval wraps.
-export function gxGpuTextureAxisBounds(out: Int32Array, offset: number,
-	base: number, stepX: number, stepY: number, width: number, height: number, andMask: number, orMask: number): void {
-	const start = base & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
-	const dx = gxGpuTriangleAttributeSignedStep(stepX & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK) * (width - 1);
-	const dy = gxGpuTriangleAttributeSignedStep(stepY & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK) * (height - 1);
-	const low = start + Math.min(0, dx) + Math.min(0, dy);
-	const high = start + Math.max(0, dx) + Math.max(0, dy);
-	if (andMask !== 0xff || orMask !== 0 || low < 0 || high > GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK) {
-		out[offset] = orMask;
-		out[offset + 1] = (andMask | orMask) + 1;
-	} else {
-		out[offset] = low >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
-		out[offset + 1] = (high >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) + 1;
+const HALVES = [0x55555555, 0x33333333, 0x0f0f0f0f, 0x00ff00ff, 0x0000ffff];
+
+// Project an inclusive UV interval onto cells. Wrap at 256, then fold
+// the two halves for each replaced E2 bit, including holes. At the smallest
+// window granularity (8 texels) all 32 bits of the mask can be set.
+export function gxGpuTextureAxisCells(low: number, high: number, shift: number, andBits: number, orBits: number): number {
+	const period = 256 >>> shift;
+	const first = (low & 255) >>> shift;
+	const n = Math.min(period, (high >> shift) - (low >> shift) + 1);
+	const span = -1 >>> (32 - n);
+	let cells = ((span << first) | (span >>> (period - first))) & (-1 >>> (32 - period));
+	for (let mask = (~andBits & 255) >>> shift; mask; mask &= mask - 1) {
+		const bit = 31 - Math.clz32(mask & -mask);
+		cells = (cells | (cells >>> (1 << bit))) & HALVES[bit];
 	}
+	return cells << (orBits >>> shift);
 }
 
 export function gxGpuTriangleRasterShift(coord0: number, coord1: number, coord2: number): number {
@@ -145,32 +145,10 @@ export function gxGpuVramWrappedHeight(y: number, height: number, vramYAddressEx
 	return height <= edgeHeight ? height : edgeHeight;
 }
 
-export function gxGpuVramLogicalAreaOverlapsBounds(x: number, y: number, width: number, height: number, left: number, top: number, right: number, bottom: number, vramYAddressExtensionWord: number, textureRowMask: number): boolean {
-	if (right <= left || bottom <= top) return false;
-	const yAddressMask = gxGpuVramYAddressMask(vramYAddressExtensionWord) & textureRowMask;
-	let boundsY = top & yAddressMask;
-	let remainingBoundsHeight = bottom - top;
-	while (remainingBoundsHeight !== 0) {
-		const boundsRunHeight = gxGpuVramWrappedHeight(boundsY, remainingBoundsHeight, vramYAddressExtensionWord, textureRowMask);
-		let rowY = y & yAddressMask;
-		let remainingHeight = height;
-		while (remainingHeight !== 0) {
-			const runHeight = gxGpuVramWrappedHeight(rowY, remainingHeight, vramYAddressExtensionWord, textureRowMask);
-			let columnX = x & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1);
-			let remainingWidth = width;
-			while (remainingWidth !== 0) {
-				const runWidth = gxGpuVramWrappedWidth(columnX, remainingWidth);
-				if (columnX < right && left < columnX + runWidth && rowY < boundsY + boundsRunHeight && boundsY < rowY + runHeight) return true;
-				columnX = (columnX + runWidth) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1);
-				remainingWidth -= runWidth;
-			}
-			rowY = (rowY + runHeight) & yAddressMask;
-			remainingHeight -= runHeight;
-		}
-		boundsY = (boundsY + boundsRunHeight) & yAddressMask;
-		remainingBoundsHeight -= boundsRunHeight;
-	}
-	return false;
+// Two nonempty runs on a wrapping axis intersect iff either contains
+// the other's first word. Distances fold both logical and physical aliases.
+export function gxGpuVramRunsOverlap(a: number, sizeA: number, b: number, sizeB: number, mask: number): boolean {
+	return ((a - b) & mask) < sizeB || ((b - a) & mask) < sizeA;
 }
 
 export function gxGpuTransferX(xyWord: number): number {

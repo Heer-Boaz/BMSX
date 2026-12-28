@@ -198,10 +198,10 @@ void drawTriangle(GxGpuSoftwareState& software, const GxGpuCommandStorage& comma
 	if (state & GX_BLOCK_TEXTURE) {
 		const u32 texture = commands.words[commands.commandWordStart[index] + 2u];
 		cache.select(software, commands.commandDrawModeWord[index], texture, commands.commandTextureWindowWord[index], ext);
+	}
+	if (cache.invalidate(left, top, right, bottom, ext) && (state & GX_BLOCK_TEXTURE)) {
 		cache.latch(software, left, top, right, bottom, ext,
 			uv[0] + left * uv[2] + top * uv[4], uv[1] + left * uv[3] + top * uv[5], uv[2], uv[4], uv[3], uv[5]);
-	} else {
-		cache.invalidate(left, top, right, bottom, ext);
 	}
 	handler.setup(software);
 }

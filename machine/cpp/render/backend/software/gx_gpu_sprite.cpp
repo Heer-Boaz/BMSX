@@ -443,9 +443,11 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 			sprite.solid = modulate ? gxGpuSoftwareModulateTexture(texel, color, 0u) : texel;
 		} else {
 			cache.select(software, mode, texture, window, ext);
-			cache.latch(software, left, top, right, bottom, ext,
-				u * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE, v * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE,
-				du * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE, 0u, 0u, dv * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE);
+			if (cache.invalidate(left, top, right, bottom, ext)) {
+				cache.latch(software, left, top, right, bottom, ext,
+					u * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE, v * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE,
+					du * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE, 0u, 0u, dv * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE);
+			}
 			sprite.flipX = du < 0 ? 255u : 0u;
 			sprite.u = u ^ sprite.flipX;
 			sprite.v = v;

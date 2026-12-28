@@ -26,7 +26,7 @@ import {
 	gxGpuDrawModeTexturePageBaseX, gxGpuDrawModeTexturePageBaseY, gxGpuDrawModeTextureRectangleXFlip,
 	gxGpuDrawModeTextureRectangleYFlip, gxGpuDrawModeTransparencyMode, gxGpuFillHeight, gxGpuFillWidth, gxGpuFillX,
 	gxGpuLineColorStep, gxGpuMaskBitCheckBeforeDraw, gxGpuMaskBitSetWhileDrawing,
-	gxGpuTextureClutBaseX, gxGpuTextureClutBaseY, gxGpuTextureU, gxGpuTextureV, gxGpuTextureWindowAndX,
+	gxGpuTextureAxisCells, gxGpuTextureClutBaseX, gxGpuTextureClutBaseY, gxGpuTextureU, gxGpuTextureV, gxGpuTextureWindowAndX,
 	gxGpuTextureWindowAndY, gxGpuTextureWindowOrX, gxGpuTextureWindowOrY, gxGpuTextureWordShift,
 	gxGpuTransferY, gxGpuTriangleAttributePlane, gxGpuTrianglePlaneAnchor, gxGpuTriangleRasterShift,
 	gxGpuVertexY, gxGpuVramWrappedHeight, gxGpuVramWrappedWidth,
@@ -206,23 +206,6 @@ class SampledDestination {
 	}
 }
 
-const HALVES = [0x5555, 0x3333, 0x0f0f, 0x00ff];
-
-// Project the inclusive UV interval onto physical cells. Wrap at 256,
-// then fold the two halves for each replaced E2 bit, including holes.
-function textureAxis(low: number, high: number, shift: number, andBits: number, orBits: number): number {
-	const period = 256 >>> shift;
-	const first = (low & 255) >>> shift;
-	const n = Math.min(period, (high >> shift) - (low >> shift) + 1);
-	const span = ((1 << n) - 1) << first;
-	let cells = (span | (span >>> period)) & ((1 << period) - 1);
-	for (let mask = (~andBits & 255) >>> shift; mask; mask &= mask - 1) {
-		const bit = 31 - Math.clz32(mask & -mask);
-		cells = (cells | (cells >>> (1 << bit))) & HALVES[bit];
-	}
-	return cells << (orBits >>> shift);
-}
-
 // A page spans at most 16 cells on either axis and a CLUT only one row.
 // Keep the compact projection per primitive until its group is submitted.
 class TextureReads {
@@ -337,9 +320,9 @@ export class GxGpuGeometry {
 	private textureRead(u0: number, v0: number, u1: number, v1: number): void {
 		const shift = GxGpuVramCells.shift, mode = this.state.textureMode, window = this.state.textureWindow;
 		const i = this.primitiveCount, reads = this.reads;
-		reads.columns[i] = textureAxis(u0, u1, shift + gxGpuTextureWordShift(mode),
+		reads.columns[i] = gxGpuTextureAxisCells(u0, u1, shift + gxGpuTextureWordShift(mode),
 			gxGpuTextureWindowAndX(window), gxGpuTextureWindowOrX(window));
-		reads.rows[i] = textureAxis(v0, v1, shift, gxGpuTextureWindowAndY(window), gxGpuTextureWindowOrY(window));
+		reads.rows[i] = gxGpuTextureAxisCells(v0, v1, shift, gxGpuTextureWindowAndY(window), gxGpuTextureWindowOrY(window));
 		reads.firstColumn[i] = (this.page & 0xffff) >>> shift;
 		reads.firstRow[i] = ((this.page >>> 16) & this.rowMask) >>> shift;
 		reads.clutColumn[i] = (this.clut & 0xffff) >>> shift;

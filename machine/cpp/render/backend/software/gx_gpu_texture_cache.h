@@ -30,7 +30,8 @@ struct GxGpuSoftwareTextureCache {
 	void latch(GxGpuSoftwareState& software, u32 left, u32 top, u32 right, u32 bottom, u32 vramYAddressExtensionWord,
 		u32 rowU, u32 rowV, u32 uStepX, u32 uStepY, u32 vStepX, u32 vStepY);
 	void invalidateWord(u32 index);
-	u32 invalidate(u32 left, u32 top, u32 right, u32 bottom, u32 vramYAddressExtensionWord);
+	// Returns whether a texture or CLUT still sampled from VRAM may alias.
+	bool invalidate(u32 left, u32 top, u32 right, u32 bottom, u32 vramYAddressExtensionWord);
 	void update(const u16* vram, u32 x, u32 y, u32 width, u32 height, u32 vramYAddressExtensionWord);
 
 	const u8* indices = nullptr;
@@ -42,7 +43,7 @@ struct GxGpuSoftwareTextureCache {
 	u32 andY = 0u;
 
 private:
-	u32 dirtySources(u32 band, u32 mask);
+	bool dirtySources(u32 band, u32 mask);
 
 	// One bit per physical 64-word x 256-row slice. An 8-bit slice can
 	// belong to two pages, one starting at each parity of the column.

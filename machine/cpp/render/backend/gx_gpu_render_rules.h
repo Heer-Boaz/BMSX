@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 
 namespace bmsx {
 
@@ -21,21 +22,21 @@ inline i32 gxGpuTriangleAttributeSignedStep(u32 word) {
 	return (word & 0x80000u) != 0u ? static_cast<i32>(word) - 0x100000 : static_cast<i32>(word);
 }
 
-// Conservative texel bounds for an affine fixed-point plane over a draw box.
-inline void gxGpuTextureAxisBounds(std::array<i32, 4u>& out, size_t offset,
-	u32 base, u32 stepX, u32 stepY, i32 width, i32 height, u32 andMask, u32 orMask) {
-	const i32 start = static_cast<i32>(base & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK);
-	const i32 dx = gxGpuTriangleAttributeSignedStep(stepX & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK) * (width - 1);
-	const i32 dy = gxGpuTriangleAttributeSignedStep(stepY & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK) * (height - 1);
-	const i32 low = start + std::min(0, dx) + std::min(0, dy);
-	const i32 high = start + std::max(0, dx) + std::max(0, dy);
-	if (andMask != 0xffu || orMask != 0u || low < 0 || high > static_cast<i32>(GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK)) {
-		out[offset] = static_cast<i32>(orMask);
-		out[offset + 1u] = static_cast<i32>((andMask | orMask) + 1u);
-	} else {
-		out[offset] = low >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
-		out[offset + 1u] = (high >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) + 1;
+// Project an inclusive UV interval onto cells. Wrap at 256, then fold
+// the two halves for each replaced E2 bit, including holes. At the smallest
+// window granularity (8 texels) all 32 bits of the mask can be set.
+inline u32 gxGpuTextureAxisCells(i32 low, i32 high, u32 shift, u32 andBits, u32 orBits) {
+	const u32 period = 256u >> shift;
+	const u32 first = (static_cast<u32>(low) & 255u) >> shift;
+	const u32 n = std::min(period, static_cast<u32>((high >> shift) - (low >> shift) + 1));
+	const u32 span = ~0u >> (32u - n);
+	u32 cells = ((span << first) | (span >> ((period - first) & 31u))) & (~0u >> (32u - period));
+	static constexpr u32 halves[] = {0x55555555u, 0x33333333u, 0x0f0f0f0fu, 0x00ff00ffu, 0x0000ffffu};
+	for (u32 mask = (~andBits & 255u) >> shift; mask; mask &= mask - 1u) {
+		const u32 bit = std::countr_zero(mask);
+		cells = (cells | (cells >> (1u << bit))) & halves[bit];
 	}
+	return cells << (orBits >> shift);
 }
 
 inline i32 gxGpuTriangleRasterShift(i32 coord0, i32 coord1, i32 coord2) {
@@ -135,42 +136,10 @@ inline u32 gxGpuVramWrappedHeight(u32 y, u32 height, u32 vramYAddressExtensionWo
 	return height <= edgeHeight ? height : edgeHeight;
 }
 
-inline bool gxGpuVramLogicalAreaOverlapsBounds(
-	u32 x,
-	u32 y,
-	u32 width,
-	u32 height,
-	i32 left,
-	i32 top,
-	i32 right,
-	i32 bottom,
-	u32 vramYAddressExtensionWord,
-	u32 textureRowMask) {
-	if (right <= left || bottom <= top) return false;
-	const u32 yAddressMask = gxGpuVramYAddressMask(vramYAddressExtensionWord) & textureRowMask;
-	u32 boundsY = static_cast<u32>(top) & yAddressMask;
-	u32 remainingBoundsHeight = static_cast<u32>(bottom - top);
-	while (remainingBoundsHeight != 0u) {
-		const u32 boundsRunHeight = gxGpuVramWrappedHeight(boundsY, remainingBoundsHeight, vramYAddressExtensionWord, textureRowMask);
-		u32 rowY = y & yAddressMask;
-		u32 remainingHeight = height;
-		while (remainingHeight != 0u) {
-			const u32 runHeight = gxGpuVramWrappedHeight(rowY, remainingHeight, vramYAddressExtensionWord, textureRowMask);
-			u32 columnX = x & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u);
-			u32 remainingWidth = width;
-			while (remainingWidth != 0u) {
-				const u32 runWidth = gxGpuVramWrappedWidth(columnX, remainingWidth);
-				if (static_cast<i32>(columnX) < right && left < static_cast<i32>(columnX + runWidth) && rowY < boundsY + boundsRunHeight && boundsY < rowY + runHeight) return true;
-				columnX = (columnX + runWidth) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u);
-				remainingWidth -= runWidth;
-			}
-			rowY = (rowY + runHeight) & yAddressMask;
-			remainingHeight -= runHeight;
-		}
-		boundsY = (boundsY + boundsRunHeight) & yAddressMask;
-		remainingBoundsHeight -= boundsRunHeight;
-	}
-	return false;
+// Two nonempty runs on a wrapping axis intersect iff either contains
+// the other's first word. Distances fold both logical and physical aliases.
+inline bool gxGpuVramRunsOverlap(u32 a, u32 sizeA, u32 b, u32 sizeB, u32 mask) {
+	return ((a - b) & mask) < sizeB || ((b - a) & mask) < sizeA;
 }
 
 inline u32 gxGpuTransferX(u32 xyWord) {
