@@ -39,6 +39,13 @@ inline u32 gxGpuSoftwareTextureModulationChannel5(u32 texture5, u32 vertex8, u32
 	return channel5 < 31u ? channel5 : 31u;
 }
 
+inline u16 gxGpuSoftwareModulateTexture(u32 texel, u32 color, u32 dither) {
+	const u32 r = gxGpuSoftwareTextureModulationChannel5(texel & 31u, color & 255u, dither);
+	const u32 g = gxGpuSoftwareTextureModulationChannel5((texel >> 5u) & 31u, (color >> 8u) & 255u, dither);
+	const u32 b = gxGpuSoftwareTextureModulationChannel5((texel >> 10u) & 31u, (color >> 16u) & 255u, dither);
+	return (texel & 0x8000u) | r | (g << 5u) | (b << 10u);
+}
+
 inline void gxGpuSoftwareWriteMaskedVramWord(
 	GxGpuSoftwareState& software,
 	size_t index,
@@ -89,6 +96,14 @@ inline u32 gxGpuSoftwareBlendRgb555(u32 sourceWord, u32 destinationWord, u32 ble
 	return color & 0x7fffu;
 }
 
+inline bool gxGpuSoftwareWriteRgb555(u16& target, u32 pixel, bool blend, u32 blendMode, u16 check, u16 mask) {
+	const u16 destination = target;
+	if (destination & check) return false;
+	if (blend) pixel = gxGpuSoftwareBlendRgb555(pixel, destination, blendMode) | (pixel & 0x8000u);
+	target = pixel | mask;
+	return true;
+}
+
 // The dither matrix: 0 to 7 in a 4 x 4 pattern, added to a colour before its low three bits are dropped.
 // A colour whose low three bits are 0 keeps its level at every position.
 constexpr u32 gxGpuSoftwareDitherOffset(i32 x, i32 y) {
@@ -121,11 +136,8 @@ inline void gxGpuSoftwareWriteRenderVramPixel(
 		b = b > 255u ? 255u : b;
 	}
 	const size_t index = gxGpuSoftwareVramIndex(software, x, y);
-	const u32 dst = software.vram[index];
-	if (checkMaskBit && (dst & 0x8000u)) return;
-	u32 color = (r >> 3u) | ((g >> 3u) << 5u) | ((b >> 3u) << 10u);
-	if (blendEnabled) color = gxGpuSoftwareBlendRgb555(color, dst, blendMode);
-	software.vram[index] = static_cast<u16>(color | (setMaskBit ? 0x8000u : 0u));
+	const u32 pixel = (r >> 3u) | ((g >> 3u) << 5u) | ((b >> 3u) << 10u);
+	gxGpuSoftwareWriteRgb555(software.vram[index], pixel, blendEnabled, blendMode, checkMaskBit ? 0x8000u : 0u, setMaskBit ? 0x8000u : 0u);
 }
 
 } // namespace bmsx

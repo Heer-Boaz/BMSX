@@ -15,9 +15,9 @@ import {
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 import { gxGpuSoftwareTextureOffset } from './gx_gpu_texture_cache';
 import {
-	gxGpuSoftwareBlendRgb555,
+	gxGpuSoftwareWriteRgb555,
 	gxGpuSoftwareDitherOffset,
-	gxGpuSoftwareTextureModulationChannel5,
+	gxGpuSoftwareModulateTexture,
 	gxGpuSoftwareVramIndex,
 } from './gx_gpu_vram';
 
@@ -197,10 +197,8 @@ function shadeBlocks(software: GxGpuSoftwareState, blend: boolean): void {
 			const index = i * GX_GPU_BLOCK_PIXELS + lane;
 			const texture = queue.samples[index];
 			const dither = dithered ? gxGpuSoftwareDitherOffset(lane, target >>> 10) : 0;
-			const r = gxGpuSoftwareTextureModulationChannel5(texture & 31, shaded ? queue.red[index] : color & 255, dither);
-			const g = gxGpuSoftwareTextureModulationChannel5(texture >>> 5 & 31, shaded ? queue.green[index] : color >>> 8 & 255, dither);
-			const b = gxGpuSoftwareTextureModulationChannel5(texture >>> 10 & 31, shaded ? queue.blue[index] : color >>> 16, dither);
-			const pixel = (texture & 0x8000) | r | (g << 5) | (b << 10);
+			const rgb = shaded ? queue.red[index] | (queue.green[index] << 8) | (queue.blue[index] << 16) : color;
+			const pixel = gxGpuSoftwareModulateTexture(texture, rgb, dither);
 			if (blend) queue.pixels[index] = pixel;
 			else if (texture !== 0 && !(mask & (1 << lane)) && (!check || !(software.vram[target + lane] & 0x8000))) {
 				software.vram[target + lane] = pixel | queue.mask;
@@ -222,13 +220,9 @@ function blendBlocks(software: GxGpuSoftwareState): void {
 		for (let lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
 			const index = i * GX_GPU_BLOCK_PIXELS + lane;
 			const keep = textured ? queue.samples[index] === 0 || (mask & (1 << lane)) : queue.samples[index];
-			const dst = software.vram[target + lane];
-			if (keep || (check && (dst & 0x8000))) continue;
-			let pixel = pixels[index];
-			if (blend && (!textured || (pixel & 0x8000))) {
-				pixel = gxGpuSoftwareBlendRgb555(pixel, dst, mode) | (pixel & 0x8000);
-			}
-			software.vram[target + lane] = pixel | queue.mask;
+			if (keep) continue;
+			const pixel = pixels[index];
+			gxGpuSoftwareWriteRgb555(software.vram, target + lane, pixel, blend && (!textured || (pixel & 0x8000) !== 0), mode, check ? 0x8000 : 0, queue.mask);
 		}
 	}
 }

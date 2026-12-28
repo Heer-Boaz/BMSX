@@ -224,25 +224,53 @@ inline PixelLanes textureMask(u32 drawMask, PixelLanes samples) {
 #endif
 }
 
-// Direct writes do not visit the later blend stage. Only covered pixels
-// with nonzero source words reach the destination of a textured block.
-template<bool Textured, bool Check>
-inline void writeBlock(u16* target, PixelLanes pixels, PixelLanes keep, u16 mask, u32 drawMask) {
+template<bool Dither>
+inline PixelLanes modulateTexture(PixelLanes texel, PixelLanes r, PixelLanes g, PixelLanes b, PixelLanes dither) {
+	const auto rgb = packChannels(
+		modulatedChannel5<Dither>(channelOf(texel, 0), r, dither),
+		modulatedChannel5<Dither>(channelOf(texel, 1), g, dither),
+		modulatedChannel5<Dither>(channelOf(texel, 2), b, dither));
 #if defined(__ARM_NEON)
-	pixels = vorrq_u16(pixels, vdupq_n_u16(mask));
-	if (Textured || drawMask) {
+	return vsriq_n_u16(texel, vshlq_n_u16(rgb, 1), 1);
+#else
+	return _mm_or_si128(rgb, _mm_and_si128(texel, _mm_set1_epi16(-32768)));
+#endif
+}
+
+// Final RGB555 combiner, shared by staged blocks and consecutive sprite
+// runs. STP selects the blend per textured lane. E6 applies at the write.
+template<bool Textured, bool Blend, u32 Mode>
+inline void writeBlock(u16* target, PixelLanes pixels, PixelLanes keep, u16 check, u16 mask, u32 drawMask) {
+#if defined(__ARM_NEON)
+	if (Textured || Blend || check || drawMask) {
 		const auto old = vld1q_u16(target);
-		if constexpr (Check) keep = vorrq_u16(keep, vtstq_u16(old, vdupq_n_u16(0x8000u)));
-		pixels = vbslq_u16(keep, old, pixels);
-	}
+		if (check) keep = vorrq_u16(keep, vtstq_u16(old, vdupq_n_u16(0x8000u)));
+		if constexpr (Blend) {
+			auto blended = blendRgb555<Mode>(pixels, old);
+			if constexpr (Textured) {
+				const auto msb = vdupq_n_u16(0x8000u);
+				blended = vbslq_u16(vtstq_u16(pixels, msb), vorrq_u16(blended, msb), pixels);
+			}
+			pixels = blended;
+		}
+		pixels = vbslq_u16(keep, old, vorrq_u16(pixels, vdupq_n_u16(mask)));
+	} else pixels = vorrq_u16(pixels, vdupq_n_u16(mask));
 	vst1q_u16(target, pixels);
 #else
-	pixels = _mm_or_si128(pixels, _mm_set1_epi16(mask));
-	if (Textured || drawMask) {
+	if (Textured || Blend || check || drawMask) {
 		const auto old = _mm_loadu_si128(reinterpret_cast<const __m128i*>(target));
-		if constexpr (Check) keep = _mm_or_si128(keep, _mm_srai_epi16(old, 15));
-		pixels = _mm_or_si128(_mm_and_si128(old, keep), _mm_andnot_si128(keep, pixels));
-	}
+		if (check) keep = _mm_or_si128(keep, _mm_srai_epi16(old, 15));
+		if constexpr (Blend) {
+			auto blended = blendRgb555<Mode>(pixels, old);
+			if constexpr (Textured) {
+				const auto transparent = _mm_srai_epi16(pixels, 15);
+				blended = _mm_or_si128(_mm_and_si128(transparent, _mm_or_si128(blended, _mm_set1_epi16(-32768))),
+					_mm_andnot_si128(transparent, pixels));
+			}
+			pixels = blended;
+		}
+		pixels = _mm_or_si128(_mm_and_si128(old, keep), _mm_andnot_si128(keep, _mm_or_si128(pixels, _mm_set1_epi16(mask))));
+	} else pixels = _mm_or_si128(pixels, _mm_set1_epi16(mask));
 	_mm_storeu_si128(reinterpret_cast<__m128i*>(target), pixels);
 #endif
 }

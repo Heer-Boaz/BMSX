@@ -25,6 +25,13 @@ export function gxGpuSoftwareTextureModulationChannel5(texture5: number, vertex8
 	return channel5 < 31 ? channel5 : 31;
 }
 
+export function gxGpuSoftwareModulateTexture(texel: number, color: number, dither: number): number {
+	const r = gxGpuSoftwareTextureModulationChannel5(texel & 31, color & 255, dither);
+	const g = gxGpuSoftwareTextureModulationChannel5(texel >>> 5 & 31, color >>> 8 & 255, dither);
+	const b = gxGpuSoftwareTextureModulationChannel5(texel >>> 10 & 31, color >>> 16 & 255, dither);
+	return (texel & 0x8000) | r | (g << 5) | (b << 10);
+}
+
 export function gxGpuSoftwareWriteMaskedVramWord(software: GxGpuSoftwareState, index: number, word: number, checkMaskBit: boolean, setMaskBit: boolean): void {
 	const dstWord = software.vram[index];
 	if (checkMaskBit && (dstWord & 0x8000) !== 0) {
@@ -70,6 +77,15 @@ export function gxGpuSoftwareBlendRgb555(sourceWord: number, destinationWord: nu
 	return color & 0x7fff;
 }
 
+export function gxGpuSoftwareWriteRgb555(vram: Uint16Array, index: number, pixel: number,
+	blend: boolean, blendMode: number, check: number, mask: number): boolean {
+	const destination = vram[index];
+	if (destination & check) return false;
+	if (blend) pixel = gxGpuSoftwareBlendRgb555(pixel, destination, blendMode) | (pixel & 0x8000);
+	vram[index] = pixel | mask;
+	return true;
+}
+
 /** The dither matrix: 0 to 7 in a 4 x 4 pattern, added to a colour before its low three bits are dropped.
  * A colour whose low three bits are 0 keeps its level at every position. */
 export function gxGpuSoftwareDitherOffset(x: number, y: number): number {
@@ -93,9 +109,6 @@ export function gxGpuSoftwareWriteRenderVramPixel(software: GxGpuSoftwareState, 
 		b = ditheredByte(b, offset);
 	}
 	const index = gxGpuSoftwareVramIndex(software, x, y);
-	const dst = software.vram[index];
-	if (checkMaskBit && (dst & 0x8000)) return;
-	let color = (r >>> 3) | ((g >>> 3) << 5) | ((b >>> 3) << 10);
-	if (blendEnabled) color = gxGpuSoftwareBlendRgb555(color, dst, blendMode);
-	software.vram[index] = color | (setMaskBit ? 0x8000 : 0);
+	const pixel = (r >>> 3) | ((g >>> 3) << 5) | ((b >>> 3) << 10);
+	gxGpuSoftwareWriteRgb555(software.vram, index, pixel, blendEnabled, blendMode, checkMaskBit ? 0x8000 : 0, setMaskBit ? 0x8000 : 0);
 }
