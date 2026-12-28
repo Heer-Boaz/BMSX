@@ -5,6 +5,7 @@
 #include "machine/devices/gx/gpu_command_buffer.h"
 #include "spec/gx/gp0.h"
 #include "machine/devices/gx/gpu_pcrtc.h"
+#include "render/backend/gx_gpu_command_range.h"
 #include "render/backend/gx_gpu_render_rules.h"
 #include "render/backend/gles2/backend.h"
 #include "render/backend/gles2/texture_units.h"
@@ -1036,27 +1037,29 @@ void replaceGxGpuVramSnapshot(OpenGLES2GxGpuState& gx, std::span<const u8> bytes
 	if (!gx.vramSnapshotValid || gx.vramSnapshotSerial != serial) {
 		uploadGxGpuVramSnapshot(gx, bytes);
 		gx.processedCommandCount = 0u;
+		gx.processedCommandSerial = 0u;
 		gx.vramSnapshotSerial = serial;
 		gx.vramSnapshotValid = true;
 	}
 }
 
-void executeGxGpuCommandPrefix(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commands, size_t commandLimit) {
+void executeGxGpuCommandRange(OpenGLES2GxGpuState& gx, const GxGpuCommandRange& commands) {
+	if (gx.processedCommandSerial != commands.serial) {
+		gx.processedCommandCount = commands.first;
+		gx.processedCommandSerial = commands.serial;
+	}
+	if (gx.processedCommandCount >= commands.end) return;
 	// Drains/readbacks can run before beginFrame, after the frontend used the
 	// context. These are GX invariants, independent of the selected primitive.
 	gx.backend->drawState.disable(GLES2Capability::Dither);
 	gx.backend->drawState.disable(GLES2Capability::StencilTest);
 	gx.backend->drawState.colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-	if (gx.processedCommandSerial != commands.serial) {
-		gx.processedCommandCount = 0u;
-		gx.processedCommandSerial = commands.serial;
-	}
-	executeNewGxGpuCommands(gx, commands, commandLimit);
+	executeNewGxGpuCommands(gx, *commands.storage, commands.end);
 }
 
 void executeGxGpuVramCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commandBuffer, GxGpuReadbackPort& readback, std::span<const u8> snapshotBytes, u64 snapshotSerial, size_t commandLimit) {
 	replaceGxGpuVramSnapshot(gx, snapshotBytes, snapshotSerial);
-	executeGxGpuCommandPrefix(gx, commandBuffer, commandLimit);
+	executeGxGpuCommandRange(gx, {commandBuffer, commandLimit});
 	completeGxGpuReadback(gx, commandLimit, readback);
 }
 
@@ -1081,8 +1084,8 @@ void OpenGLES2Backend::executeGxGpuPresentation(const GxGpuDeviceOutput& output)
 		output.vramSnapshotBytes, output.vramSnapshotSerial, output.commandBuffer.presentCommandCount);
 }
 
-void OpenGLES2Backend::executeGxGpuCommands(const GxGpuCommandStorage& commands) {
-	executeGxGpuCommandPrefix(*m_gx_gpu, commands, commands.commandCount);
+void OpenGLES2Backend::executeGxGpuCommands(const GxGpuCommandRange& commands) {
+	executeGxGpuCommandRange(*m_gx_gpu, commands);
 }
 
 void OpenGLES2Backend::replaceGxGpuVramSnapshot(std::span<const u8> bytes, u64 serial) {
@@ -1124,7 +1127,7 @@ void OpenGLES2Backend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {
 	}
 	gx.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(
 		gx.vramSnapshotScratch,
-		gx.processedCommandCount);
+		output.commandBuffer.commandCount);
 	gx.vramSnapshotValid = true;
 }
 

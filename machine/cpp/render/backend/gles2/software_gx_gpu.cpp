@@ -141,8 +141,8 @@ void OpenGLES2Backend::executeGxGpuPresentation(const GxGpuDeviceOutput& output)
 	executeGxGpuSoftwareVramCommands(m_gx_gpu->software, output, output.commandBuffer.presentCommandCount, gxUploadProfile());
 }
 
-void OpenGLES2Backend::executeGxGpuCommands(const GxGpuCommandStorage& commands) {
-	executeGxGpuSoftwareCommandPrefix(m_gx_gpu->software, commands, commands.commandCount, gxUploadProfile());
+void OpenGLES2Backend::executeGxGpuCommands(const GxGpuCommandRange& commands) {
+	executeGxGpuSoftwareCommandRange(m_gx_gpu->software, commands, gxUploadProfile());
 }
 
 void OpenGLES2Backend::replaceGxGpuVramSnapshot(std::span<const u8> bytes, u64 serial) {

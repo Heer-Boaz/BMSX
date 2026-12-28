@@ -63,7 +63,7 @@ void GxGpu::reset() {
 	m_pcrtcTimingPublicationPending = true;
 	m_vramYAddressExtensionWord = 0u;
 	m_gpuReadWord = 0u;
-	m_commandBuffer.reset();
+	m_commandBuffer.reset(m_backendSubmissionPending);
 	initializeGxGpuVramPowerOn(m_vramSnapshotBytes);
 	publishVramSnapshotRevision();
 	publishVramReplacementRevision();
@@ -287,7 +287,7 @@ void GxGpu::restoreIngressContext(GxGpuIngressContextBank& context, const GxGpuI
 void GxGpu::resetTransientContext() {
 	m_gp0Fifo.reset();
 	m_gp0DmaIngress.reset();
-	m_commandBuffer.reset();
+	m_commandBuffer.reset(m_backendSubmissionPending);
 	clearGp0CommandState();
 	m_gpuReadWord = 0u;
 	m_vramYAddressExtensionWord = 0u;
@@ -1022,8 +1022,20 @@ void GxGpu::retireExecutedCommands() {
 
 void GxGpu::retireCommandPrefix(size_t retiredCommands) {
 	m_commandBuffer.retireCommandsPreservingVram(retiredCommands);
+	if (!m_backendSubmissionPending) m_commandBuffer.releaseConsumedSpace();
 	drainGp0Pipeline(m_scheduler.currentNowCycles());
 	rescheduleDeviceService();
+}
+
+void GxGpu::completePublishedCommands() {
+	const bool restart = commandBufferDrainRequired() && m_commandBuffer.commandCount == 0u;
+	m_backendSubmissionPending = false;
+	m_commandBuffer.releaseConsumedSpace();
+	if (restart) {
+		drainGp0Pipeline(m_scheduler.currentNowCycles());
+		rescheduleDeviceService();
+	}
+	notifySupervisorBoundary();
 }
 
 u32 GxGpu::readDrawModeWord() const {
@@ -1093,7 +1105,7 @@ void GxGpu::clearGp0Fifo(i64 nowCycles) {
 	m_gp0Fifo.reset();
 	clearGp0IngressState();
 	flushImageLoadToVram(nowCycles);
-	m_commandBuffer.abortReadbackAndQueuedCommands();
+	m_commandBuffer.abortReadbackAndQueuedCommands(m_backendSubmissionPending);
 	// Accepted work keeps its time; only the queue is dropped.
 	m_gp0ResumeCycle = -1;
 	m_executionPacket.words.fill(0u);
@@ -1182,7 +1194,7 @@ void GxGpu::pushImageLoadCommand(u32 commandWordCount, i64 commandStartCycle) {
 		m_maskBitModeWord,
 		m_skippedLineParity);
 	if (m_operationObserver.emitted != nullptr) {
-		m_operationObserver.emitted(m_operationObserver.context, m_commandBuffer, m_commandBuffer.commandCount - 1u, commandStartCycle,
+		m_operationObserver.emitted(m_operationObserver.context, m_commandBuffer, m_commandBuffer.commandEnd() - 1u, commandStartCycle,
 			std::span<const u32>(m_commandBuffer.words.data() + wordStart, commandWordCount));
 	}
 }
@@ -1254,9 +1266,9 @@ void GxGpu::beginPolylinePayload(const GxGpuPacket& packet, i64 nowCycles) {
 }
 
 bool GxGpu::commandBufferDrainRequired() const {
-	return m_commandBuffer.commandCount >= GX_GPU_COMMAND_DRAIN_THRESHOLD
+	return m_commandBuffer.commandEnd() >= GX_GPU_COMMAND_DRAIN_THRESHOLD
 		|| (m_gp0ImageLoadWordsRemaining == 0u
-			&& m_commandBuffer.wordCount > GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD);
+			&& m_commandBuffer.wordEnd() > GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD);
 }
 
 void GxGpu::emitPreparedGp0Command(const GxGpuPacket& packet, i64 nowCycles) {
@@ -1264,7 +1276,7 @@ void GxGpu::emitPreparedGp0Command(const GxGpuPacket& packet, i64 nowCycles) {
 	const size_t wordStart = m_commandBuffer.appendWords(packet.words.data(), packet.wordCount);
 	m_commandBuffer.pushPreparedCommand(packet, wordStart);
 	if (m_operationObserver.emitted != nullptr) {
-		m_operationObserver.emitted(m_operationObserver.context, m_commandBuffer, m_commandBuffer.commandCount - 1u,
+		m_operationObserver.emitted(m_operationObserver.context, m_commandBuffer, m_commandBuffer.commandEnd() - 1u,
 			commandStartCycle, std::span<const u32>(packet.words.data(), packet.wordCount));
 	}
 	chargeCommand(packet.ticks, commandStartCycle);
@@ -1285,9 +1297,7 @@ void GxGpu::beginImageLoadToVram(const GxGpuPacket& packet) {
 	const u32 width = gxGpuTransferWidth(sizeWord);
 	const u32 height = gxGpuTransferHeight(sizeWord);
 	m_gp0ImageLoadWordsRemaining = ((width * height) + 1u) >> 1u;
-	// Every later part adds a header of its own.
-	m_gp0ImageLoadCommandWordStart = m_commandBuffer.appendWords(packet.words.data(), packet.wordCount,
-		m_gp0ImageLoadWordsRemaining + 3u * (height - 1u));
+	m_gp0ImageLoadCommandWordStart = m_commandBuffer.appendWords(packet.words.data(), packet.wordCount);
 	m_gp0ImageLoadCommandWordCount = packet.wordCount;
 	m_gp0ImageLoadCommandOpcode = packet.opcode;
 	m_gp0ImageLoadVramYAddressExtensionWord = m_vramYAddressExtensionWord;

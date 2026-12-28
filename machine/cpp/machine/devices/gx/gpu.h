@@ -251,8 +251,8 @@ public:
 	const GxGpuDeviceOutput& readVramCaptureOutput();
 	// Host submission granularity, not guest FIFO capacity or device timing.
 	void setBackendSubmissionCommandLimit(size_t commands);
-	// Publication transfers command bytes to a backend owner; this outstanding
-	// dependency is completed on the machine thread, never by the GL consumer.
+	// Published intervals remain addressable until the backend acknowledges
+	// consumption. Admission yields before the producer could reuse a slot.
 	void retirePublishedCommands() {
 		m_backendSubmissionPending = true;
 		retireExecutedCommands();
@@ -261,12 +261,10 @@ public:
 		m_backendSubmissionPending = true;
 		retirePresentedCommands();
 	}
-	void completePublishedCommands() {
-		m_backendSubmissionPending = false;
-		notifySupervisorBoundary();
-	}
+	void completePublishedCommands();
 	bool backendSubmissionFencePending() const {
-		return m_backendSubmissionPending && m_supervisorIngressQuiesceRequested;
+		return m_backendSubmissionPending && (m_supervisorIngressQuiesceRequested
+			|| (m_commandBuffer.commandCount == 0u && commandBufferDrainRequired()));
 	}
 	bool backendCommandDrainPending() const {
 		const u8 phase = m_commandBuffer.readback.phase();

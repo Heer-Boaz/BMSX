@@ -35,7 +35,7 @@ struct GLES2Texture {
 #endif
 };
 
-struct GxGpuCommandStorage;
+struct GxGpuCommandRange;
 struct GxGpuReadbackRequest;
 struct OpenGLES2GxGpuState;
 struct OpenGLES2GxGpuStateDeleter {
@@ -94,7 +94,7 @@ public:
 	void executeGxGpuPresentation(const GxGpuDeviceOutput& output) override;
 	void executeGxGpuCommandDrain(GxGpu& gxGpu) override;
 	void executeGxGpuReadback(GxGpu& gxGpu) override;
-	void executeGxGpuCommands(const GxGpuCommandStorage& commands);
+	void executeGxGpuCommands(const GxGpuCommandRange& commands);
 	void replaceGxGpuVramSnapshot(std::span<const u8> bytes, u64 serial);
 	void readGxGpuVram(const GxGpuReadbackRequest& request, u8* pixels);
 	void finishGxGpuReadbacks() override;

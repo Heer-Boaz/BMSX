@@ -426,6 +426,16 @@ check('fill, upload, readback and copy', [
 ]);
 
 check('control commands', [
+	['GPUREAD sees both sides of successive command drains before the next VBlank', s => s
+		.area(0, 0, 1023, 7).lua(`
+for y = 0, 7 do
+	for x = 0, 1023 do
+		*gp0 = 0x68000000 | ((y + 1) << 3) | ((x >> 5) << 11) | ((x & 31) << 19)
+		*gp0 = x | (y << 16)
+	end
+end`)
+		.peek(...row(0, 0, 127, 128), ...row(3, 511, 512), [1023, 6], ...row(7, 0, 1023)),
+		[1, 0x7c61, 0x0081, 0x7de4, 0x0204, 0x7fe7, 8, 0x7fe8]],
 	// The first fill holds back the FIFO. An IRQ, twelve draw modes and the next fill
 	// occupy all sixteen slots. The stalled readback store resumes at the first
 	// free slot and schedules a barrier behind the second fill.

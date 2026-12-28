@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <cstring>
 #include <memory>
 #include <vector>
 
@@ -204,15 +203,22 @@ private:
 
 	void activateReadback(size_t commandIndex) {
 		const size_t wordStart = commandWordStart[commandIndex];
-		readback.activate(words[wordStart + 1u], words[wordStart + 2u], commandIndex + 1u, commandVramYAddressExtensionWord[commandIndex]);
+		readback.activate(words[wordStart + 1u], words[wordStart + 2u], commandCount, commandVramYAddressExtensionWord[commandIndex]);
 	}
 
-	void clearCommandState() {
+	void clearCommandState(bool published) {
+		// RESET and GP1 can discard ingress while earlier work is still being
+		// read. Only the unpublished suffix is writable in that case.
+		if (!published || commandHead == 0u) {
+			commandHead = 0u;
+			wordHead = 0u;
+			drawCount = 0u;
+		} else if (commandCount != 0u) {
+			drawCount = commandDrawIndex[commandHead];
+		}
 		commandCount = 0u;
 		presentCommandCount = 0u;
-		wordHead = 0u;
 		wordCount = 0u;
-		drawCount = 0u;
 		readback.reset();
 	}
 
@@ -223,27 +229,26 @@ public:
 
 	GxGpuReadbackPort readback;
 
-	void reset() {
+	void reset(bool published) {
 		publishRevision();
-		clearCommandState();
+		clearCommandState(published);
 	}
 
-	void abortReadbackAndQueuedCommands() {
+	void abortReadbackAndQueuedCommands(bool published) {
 		if (readback.m_phase == GX_GPU_READBACK_IDLE) {
 			return;
 		}
 		if (readback.m_phase == GX_GPU_READBACK_PENDING && readback.m_fenceCommandCount != 0u) {
 			commandCount = readback.m_fenceCommandCount - 1u;
-			drawCount = commandDrawIndex[commandCount];
-			truncateWords(commandWordStart[commandCount]);
+			drawCount = commandDrawIndex[commandEnd()];
+			truncateWords(commandWordStart[commandEnd()]);
 			if (presentCommandCount > commandCount) {
 				presentCommandCount = commandCount;
 			}
 			readback.reset();
 			return;
 		}
-		publishRevision();
-		clearCommandState();
+		reset(published);
 	}
 
 	GxGpuCommandBufferState captureState() const {
@@ -251,20 +256,20 @@ public:
 		state.commandCount = commandCount;
 		state.presentCommandCount = presentCommandCount;
 		state.wordCount = wordCount;
-		state.commandKind.assign(commandKind.begin(), commandKind.begin() + static_cast<std::ptrdiff_t>(commandCount));
-		state.commandOpcode.assign(commandOpcode.begin(), commandOpcode.begin() + static_cast<std::ptrdiff_t>(commandCount));
+		state.commandKind.assign(commandKind.data() + commandHead, commandKind.data() + commandEnd());
+		state.commandOpcode.assign(commandOpcode.data() + commandHead, commandOpcode.data() + commandEnd());
 		state.commandWordStart.resize(commandCount);
-		for (size_t i = 0u; i < commandCount; ++i) state.commandWordStart[i] = commandWordStart[i] - static_cast<u32>(wordHead);
-		state.commandWordCount.assign(commandWordCount.begin(), commandWordCount.begin() + static_cast<std::ptrdiff_t>(commandCount));
-		state.commandDrawModeWord.assign(commandDrawModeWord.begin(), commandDrawModeWord.begin() + static_cast<std::ptrdiff_t>(commandCount));
-		state.commandVramYAddressExtensionWord.assign(commandVramYAddressExtensionWord.begin(), commandVramYAddressExtensionWord.begin() + static_cast<std::ptrdiff_t>(commandCount));
-		state.commandTextureWindowWord.assign(commandTextureWindowWord.begin(), commandTextureWindowWord.begin() + static_cast<std::ptrdiff_t>(commandCount));
-		state.commandDrawingAreaTopLeftWord.assign(commandDrawingAreaTopLeftWord.begin(), commandDrawingAreaTopLeftWord.begin() + static_cast<std::ptrdiff_t>(commandCount));
-		state.commandDrawingAreaBottomRightWord.assign(commandDrawingAreaBottomRightWord.begin(), commandDrawingAreaBottomRightWord.begin() + static_cast<std::ptrdiff_t>(commandCount));
-		state.commandDrawingOffsetWord.assign(commandDrawingOffsetWord.begin(), commandDrawingOffsetWord.begin() + static_cast<std::ptrdiff_t>(commandCount));
-		state.commandMaskBitModeWord.assign(commandMaskBitModeWord.begin(), commandMaskBitModeWord.begin() + static_cast<std::ptrdiff_t>(commandCount));
-		state.commandSkippedLineParity.assign(commandSkippedLineParity.begin(), commandSkippedLineParity.begin() + static_cast<std::ptrdiff_t>(commandCount));
-		state.words.assign(words.begin() + static_cast<std::ptrdiff_t>(wordHead), words.begin() + static_cast<std::ptrdiff_t>(wordEnd()));
+		for (size_t i = 0u; i < commandCount; ++i) state.commandWordStart[i] = commandWordStart[commandHead + i] - static_cast<u32>(wordHead);
+		state.commandWordCount.assign(commandWordCount.data() + commandHead, commandWordCount.data() + commandEnd());
+		state.commandDrawModeWord.assign(commandDrawModeWord.data() + commandHead, commandDrawModeWord.data() + commandEnd());
+		state.commandVramYAddressExtensionWord.assign(commandVramYAddressExtensionWord.data() + commandHead, commandVramYAddressExtensionWord.data() + commandEnd());
+		state.commandTextureWindowWord.assign(commandTextureWindowWord.data() + commandHead, commandTextureWindowWord.data() + commandEnd());
+		state.commandDrawingAreaTopLeftWord.assign(commandDrawingAreaTopLeftWord.data() + commandHead, commandDrawingAreaTopLeftWord.data() + commandEnd());
+		state.commandDrawingAreaBottomRightWord.assign(commandDrawingAreaBottomRightWord.data() + commandHead, commandDrawingAreaBottomRightWord.data() + commandEnd());
+		state.commandDrawingOffsetWord.assign(commandDrawingOffsetWord.data() + commandHead, commandDrawingOffsetWord.data() + commandEnd());
+		state.commandMaskBitModeWord.assign(commandMaskBitModeWord.data() + commandHead, commandMaskBitModeWord.data() + commandEnd());
+		state.commandSkippedLineParity.assign(commandSkippedLineParity.data() + commandHead, commandSkippedLineParity.data() + commandEnd());
+		state.words.assign(words.data() + wordHead, words.data() + wordEnd());
 		// The image is VRAM, not state: a restored read-back fetches it again.
 		state.readbackPhase = readback.m_phase == GX_GPU_READBACK_IDLE ? GX_GPU_READBACK_IDLE : GX_GPU_READBACK_PENDING;
 		state.readbackFenceCommandCount = readback.m_fenceCommandCount;
@@ -279,6 +284,7 @@ public:
 
 	void restoreState(const GxGpuCommandBufferState& state) {
 		publishRevision();
+		commandHead = 0u;
 		commandCount = state.commandCount;
 		presentCommandCount = state.presentCommandCount;
 		wordHead = 0u;
@@ -314,51 +320,28 @@ public:
 	}
 
 	void retireCommandsPreservingVram(size_t retiredCommands) {
-		if (retiredCommands == 0u) {
-			return;
-		}
-		const size_t oldCommandCount = commandCount;
-		const size_t retiredDraws = retiredCommands == oldCommandCount ? drawCount : commandDrawIndex[retiredCommands];
-		const size_t remainingDraws = drawCount - retiredDraws;
-		const size_t nextWordHead = retiredCommands == oldCommandCount
-			? commandWordStart[retiredCommands - 1u] + commandWordCount[retiredCommands - 1u]
-			: commandWordStart[retiredCommands];
-		const size_t remainingCommands = oldCommandCount - retiredCommands;
-
-		for (size_t commandIndex = 0u; commandIndex < remainingCommands; commandIndex += 1u) {
-			const size_t sourceIndex = retiredCommands + commandIndex;
-			commandKind[commandIndex] = commandKind[sourceIndex];
-			commandOpcode[commandIndex] = commandOpcode[sourceIndex];
-			commandWordStart[commandIndex] = commandWordStart[sourceIndex];
-			commandWordCount[commandIndex] = commandWordCount[sourceIndex];
-			commandDrawModeWord[commandIndex] = commandDrawModeWord[sourceIndex];
-			commandVramYAddressExtensionWord[commandIndex] = commandVramYAddressExtensionWord[sourceIndex];
-			commandTextureWindowWord[commandIndex] = commandTextureWindowWord[sourceIndex];
-			commandDrawingAreaTopLeftWord[commandIndex] = commandDrawingAreaTopLeftWord[sourceIndex];
-			commandDrawingAreaBottomRightWord[commandIndex] = commandDrawingAreaBottomRightWord[sourceIndex];
-			commandDrawingOffsetWord[commandIndex] = commandDrawingOffsetWord[sourceIndex];
-			commandMaskBitModeWord[commandIndex] = commandMaskBitModeWord[sourceIndex];
-			commandSkippedLineParity[commandIndex] = commandSkippedLineParity[sourceIndex];
-			commandDrawIndex[commandIndex] = static_cast<u16>(commandDrawIndex[sourceIndex] - retiredDraws);
-		}
-		if (retiredDraws != 0u) {
-			for (size_t record = 0u; record < remainingDraws; ++record) {
-				drawVertexCount[record] = drawVertexCount[retiredDraws + record];
-				drawPositionStride[record] = drawPositionStride[retiredDraws + record];
-				drawColorStride[record] = drawColorStride[retiredDraws + record];
-				drawSizeOffset[record] = drawSizeOffset[retiredDraws + record];
-			}
-		}
-		drawCount = remainingDraws;
-		wordCount = wordEnd() - nextWordHead;
-		wordHead = wordCount != 0u ? nextWordHead : 0u;
-		commandCount = remainingCommands;
+		if (retiredCommands == 0u) return;
+		commandHead += retiredCommands;
+		commandCount -= retiredCommands;
+		// The word tail can contain an image load still receiving its payload.
+		const size_t end = wordEnd();
+		wordHead = commandWordStart[commandHead - 1u] + commandWordCount[commandHead - 1u];
+		wordCount = end - wordHead;
 		presentCommandCount = retiredCommands < presentCommandCount
 			? presentCommandCount - retiredCommands
 			: 0u;
 		readback.m_fenceCommandCount = retiredCommands < readback.m_fenceCommandCount
 			? readback.m_fenceCommandCount - retiredCommands
 			: 0u;
+	}
+
+	// Only the acknowledged, empty streams wrap. A live tail keeps absolute
+	// command, draw and upload addresses without moving or rebasing any data.
+	void releaseConsumedSpace() {
+		if (commandCount != 0u || commandHead == 0u) return;
+		commandHead = 0u;
+		drawCount = 0u;
+		if (wordCount == 0u) wordHead = 0u;
 		publishRevision();
 	}
 
@@ -376,26 +359,18 @@ public:
 
 	void truncateWords(size_t end) {
 		wordCount = end - wordHead;
-		if (wordCount == 0u) wordHead = 0u;
+		if (wordCount == 0u && commandHead == 0u) wordHead = 0u;
 	}
 
-	size_t appendWords(const u32* sourceWords, size_t sourceWordCount, size_t incomingPayload = 0u) {
-		// Admission budgets live words. Reclaim the consumed prefix only if
-		// this whole packet does not fit in the physical tail.
-		if (wordEnd() + sourceWordCount + incomingPayload > GX_GPU_COMMAND_WORD_CAPACITY) {
-			std::memmove(words.data(), words.data() + wordHead, wordCount * sizeof(u32));
-			for (size_t i = 0u; i < commandCount; ++i) commandWordStart[i] -= static_cast<u32>(wordHead);
-			wordHead = 0u;
-		}
+	size_t appendWords(const u32* sourceWords, size_t sourceWordCount) {
 		const size_t start = wordEnd();
 		std::copy_n(sourceWords, sourceWordCount, words.data() + start);
 		wordCount += sourceWordCount;
 		return start;
 	}
 
-
 	void pushPreparedCommand(const GxGpuPacket& packet, size_t wordStart) {
-		const size_t index = commandCount;
+		const size_t index = commandEnd();
 		const auto& state = packet.drawState;
 		commandKind[index] = packet.kind;
 		commandOpcode[index] = packet.opcode;
@@ -417,7 +392,7 @@ public:
 			drawSizeOffset[drawCount] = packet.sizeOffset;
 			++drawCount;
 		}
-		commandCount = index + 1u;
+		++commandCount;
 		// A readback owns the port from the command that starts it.
 		if (packet.kind == GX_GPU_COMMAND_READ_VRAM_TO_CPU) activateReadback(index);
 	}
@@ -435,7 +410,7 @@ public:
 		u32 drawingOffsetWord,
 		u32 maskBitModeWord,
 		u8 skippedLineParity) {
-		const size_t commandIndex = commandCount;
+		const size_t commandIndex = commandEnd();
 		commandKind[commandIndex] = kind;
 		commandOpcode[commandIndex] = opcode;
 		commandWordStart[commandIndex] = static_cast<u32>(wordStart);
@@ -449,7 +424,7 @@ public:
 		commandMaskBitModeWord[commandIndex] = maskBitModeWord;
 		commandSkippedLineParity[commandIndex] = skippedLineParity;
 		appendDrawLayout(commandIndex);
-		commandCount = commandIndex + 1u;
+		++commandCount;
 	}
 };
 

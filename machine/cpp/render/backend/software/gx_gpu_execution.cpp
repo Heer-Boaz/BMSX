@@ -1,6 +1,7 @@
 #include "render/backend/software/gx_gpu_execution.h"
 
 #include "machine/devices/gx/gpu.h"
+#include "render/backend/gx_gpu_command_range.h"
 #include "render/backend/software/gx_gpu_commands.h"
 #include "render/backend/software/gx_gpu_vram.h"
 
@@ -14,14 +15,15 @@ void replaceGxGpuSoftwareVramSnapshot(GxGpuSoftwareState& software, std::span<co
 	software.vramSnapshotSerial = serial;
 }
 
-void executeGxGpuSoftwareCommandPrefix(GxGpuSoftwareState& software, const GxGpuCommandStorage& commands,
-	size_t limit, GxUploadProfileFrame* profile) {
+void executeGxGpuSoftwareCommandRange(GxGpuSoftwareState& software, const GxGpuCommandRange& commands,
+	GxUploadProfileFrame* profile) {
 	if (software.processedCommandSerial != commands.serial) {
-		software.processedCommandCount = 0u;
+		software.processedCommandCount = commands.first;
 		software.processedCommandSerial = commands.serial;
 	}
+	if (software.processedCommandCount >= commands.end) return;
 	software.processedCommandCount = executeGxGpuSoftwareCommands(
-		software, commands, software.processedCommandCount, limit, profile);
+		software, *commands.storage, software.processedCommandCount, commands.end, profile);
 }
 
 void readGxGpuSoftwareVram(const GxGpuSoftwareState& software, const GxGpuReadbackRequest& request, u8* pixels) {
@@ -41,7 +43,7 @@ void readGxGpuSoftwareVram(const GxGpuSoftwareState& software, const GxGpuReadba
 void executeGxGpuSoftwareVramCommands(GxGpuSoftwareState& software, const GxGpuDeviceOutput& output,
 	size_t limit, GxUploadProfileFrame* profile) {
 	replaceGxGpuSoftwareVramSnapshot(software, output.vramSnapshotBytes, output.vramSnapshotSerial);
-	executeGxGpuSoftwareCommandPrefix(software, output.commandBuffer, limit, profile);
+	executeGxGpuSoftwareCommandRange(software, {output.commandBuffer, limit}, profile);
 	auto& readback = output.readbackPort;
 	if (readback.claimReadback(limit)) {
 		const u32 token = readback.token();
@@ -55,7 +57,7 @@ void captureGxGpuSoftwareVramSnapshot(GxGpuSoftwareState& software, GxGpu& gxGpu
 	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
 	executeGxGpuSoftwareVramCommands(software, output, output.commandBuffer.commandCount, profile);
 	const auto* snapshotBytes = reinterpret_cast<const u8*>(software.vram.data());
-	software.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(std::span<const u8>(snapshotBytes, software.vram.size() * sizeof(u16)), software.processedCommandCount);
+	software.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(std::span<const u8>(snapshotBytes, software.vram.size() * sizeof(u16)), output.commandBuffer.commandCount);
 }
 
 // A history slot keeps rendered VRAM as the rasterizer holds it.

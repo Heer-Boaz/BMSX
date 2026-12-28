@@ -5,7 +5,6 @@
 #include "spec/gx/vram.h"
 #include "spec/gx/gp0.h"
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 
@@ -26,15 +25,17 @@ constexpr u8 GX_GPU_READBACK_IDLE = 0u;
 constexpr u8 GX_GPU_READBACK_PENDING = 1u;
 constexpr u8 GX_GPU_READBACK_SUBMITTED = 2u;
 constexpr u8 GX_GPU_READBACK_READY = 3u;
-// Raw, latched backend commands. The device owns writable ingress storage;
-// published batches own independent storage until their consumer has finished.
+// Append-only GP0 arena. Command and word counts describe the live suffix.
+// Publication hands out immutable intervals; the producer can append after
+// them but cannot reuse those slots until the renderer releases the arena.
 struct GxGpuCommandStorage {
 	u32 serial = 0u;
+	size_t commandHead = 0u;
 	size_t commandCount = 0u;
 	size_t presentCommandCount = 0u;
 	size_t wordHead = 0u;
 	size_t wordCount = 0u;
-	size_t drawCount = 0u;
+	size_t drawCount = 0u; // Absolute draw cursor, like commandEnd().
 	std::array<u8, GX_GPU_COMMAND_CAPACITY> commandKind{};
 	std::array<u8, GX_GPU_COMMAND_CAPACITY> commandOpcode{};
 	std::array<u32, GX_GPU_COMMAND_CAPACITY> commandWordStart{};
@@ -56,6 +57,7 @@ struct GxGpuCommandStorage {
 	std::array<u32, GX_GPU_COMMAND_CAPACITY> drawSizeOffset{};
 	std::array<u32, GX_GPU_COMMAND_WORD_CAPACITY> words{};
 
+	size_t commandEnd() const { return commandHead + commandCount; }
 	size_t wordEnd() const { return wordHead + wordCount; }
 
 	void appendDrawLayout(size_t index) {
@@ -78,34 +80,6 @@ struct GxGpuCommandStorage {
 		drawColorStride[drawCount] = kind != GX_GPU_COMMAND_DRAW_RECTANGLE && gouraud != 0u ? stride : 0u;
 		drawSizeOffset[drawCount] = kind == GX_GPU_COMMAND_DRAW_RECTANGLE ? commandWordCount[index] - 1u : 0u;
 		++drawCount;
-	}
-
-	void copyPrefix(const GxGpuCommandStorage& source, size_t count) {
-		serial = source.serial;
-		commandCount = count;
-		presentCommandCount = std::min(source.presentCommandCount, count);
-		wordHead = 0u;
-		wordCount = count == 0u ? 0u
-			: source.commandWordStart[count - 1u] + source.commandWordCount[count - 1u] - source.wordHead;
-		drawCount = count == source.commandCount ? source.drawCount : source.commandDrawIndex[count];
-		std::copy_n(source.commandKind.begin(), count, commandKind.begin());
-		std::copy_n(source.commandOpcode.begin(), count, commandOpcode.begin());
-		for (size_t i = 0u; i < count; ++i) commandWordStart[i] = source.commandWordStart[i] - static_cast<u32>(source.wordHead);
-		std::copy_n(source.commandWordCount.begin(), count, commandWordCount.begin());
-		std::copy_n(source.commandDrawModeWord.begin(), count, commandDrawModeWord.begin());
-		std::copy_n(source.commandVramYAddressExtensionWord.begin(), count, commandVramYAddressExtensionWord.begin());
-		std::copy_n(source.commandTextureWindowWord.begin(), count, commandTextureWindowWord.begin());
-		std::copy_n(source.commandDrawingAreaTopLeftWord.begin(), count, commandDrawingAreaTopLeftWord.begin());
-		std::copy_n(source.commandDrawingAreaBottomRightWord.begin(), count, commandDrawingAreaBottomRightWord.begin());
-		std::copy_n(source.commandDrawingOffsetWord.begin(), count, commandDrawingOffsetWord.begin());
-		std::copy_n(source.commandMaskBitModeWord.begin(), count, commandMaskBitModeWord.begin());
-		std::copy_n(source.commandSkippedLineParity.begin(), count, commandSkippedLineParity.begin());
-		std::copy_n(source.commandDrawIndex.begin(), count, commandDrawIndex.begin());
-		std::copy_n(source.drawVertexCount.begin(), drawCount, drawVertexCount.begin());
-		std::copy_n(source.drawPositionStride.begin(), drawCount, drawPositionStride.begin());
-		std::copy_n(source.drawColorStride.begin(), drawCount, drawColorStride.begin());
-		std::copy_n(source.drawSizeOffset.begin(), drawCount, drawSizeOffset.begin());
-		std::copy_n(source.words.begin() + static_cast<std::ptrdiff_t>(source.wordHead), wordCount, words.begin());
 	}
 };
 

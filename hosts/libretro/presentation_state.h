@@ -24,7 +24,7 @@ public:
 	void requestHeldPresentation();
 	void requestRestoredPresentation();
 	void syncAfterRuntimeUpdate(Runtime& runtime, i64 previousTickSequence);
-	// The producer uses this borrowed output only to submit/copy the selected
+	// The producer uses this borrowed output only to submit the selected
 	// prefix. The frame itself owns every value consumed by presentation.
 	const GxGpuDeviceOutput* prepare(Runtime& runtime, bool pausedPresent, RenderPresentation& frame);
 	void present(VideoPresenter& presenter, const RenderPresentation& frame, f64 currentTime, f64 deltaTime);
