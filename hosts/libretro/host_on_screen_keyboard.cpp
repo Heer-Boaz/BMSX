@@ -22,7 +22,7 @@ constexpr i32 kPanelPadding = 4;
 constexpr i32 kTitleGap = 3;
 constexpr i32 kHelpGap = 3;
 constexpr i32 kHelpLineGap = 1;
-constexpr u32 kPanelColor = 0x60465264u;
+constexpr u32 kPanelColor = 0xc00a0e14u;
 constexpr u32 kKeyColor = 0x80bccbdbu;
 constexpr u32 kSelectedKeyColor = 0xff7eb4d9u;
 constexpr u32 kPressedKeyColor = 0xffffe09au;
@@ -48,7 +48,7 @@ constexpr std::array<KeycapIcon, HostOnScreenKeyboard::IconCount> kKeycapIcons{{
 } // namespace
 
 HostOnScreenKeyboard::HostOnScreenKeyboard(OnScreenKeyboard& model) : m_model(model) {
-	m_panel_rect.kind = RectRenderKind::Rect;
+	m_panel_rect.kind = RectRenderKind::Fill;
 	m_panel_rect.color = kPanelColor;
 	m_panel_rect.layer = Layer2D::IDE;
 	m_title_glyphs.items.emplace_back(kTitles[0]);

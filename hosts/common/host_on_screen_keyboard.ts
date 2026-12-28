@@ -27,7 +27,7 @@ const PANEL_PADDING = 4;
 const TITLE_GAP = 3;
 const HELP_GAP = 3;
 const HELP_LINE_GAP = 1;
-const COLOR_PANEL = 0x60465264;
+const COLOR_PANEL = 0xc00a0e14;
 const COLOR_KEY = 0x80bccbdb;
 const COLOR_KEY_SELECTED = 0xff7eb4d9;
 const COLOR_KEY_PRESSED = 0xffffe09a;
@@ -53,7 +53,7 @@ const KEY_ICONS = [
 /** Bitmap presentation of an explicitly owned keyboard model. */
 export class HostOnScreenKeyboard {
 	private readonly panelRect: RectRenderSubmission = {
-		kind: RectRenderKind.Rect,
+		kind: RectRenderKind.Fill,
 		area: { left: 0, top: 0, right: 1, bottom: 1, z: 920 },
 		color: COLOR_PANEL,
 		layer: LAYER_2D_IDE,
