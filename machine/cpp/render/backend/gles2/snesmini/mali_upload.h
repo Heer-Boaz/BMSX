@@ -1,8 +1,7 @@
 #pragma once
 
+#include "mali_fence.h"
 #include "mali_pixmap.h"
-#include <EGL/egl.h>
-#include <EGL/eglext.h>
 
 namespace bmsx {
 
@@ -11,14 +10,11 @@ namespace bmsx {
 struct MaliUpload {
 	MaliPixmap pixmap;
 	void* pixels = nullptr;
-	EGLDisplay display = eglGetCurrentDisplay();
+	MaliFence readers;
 	EGLImageKHR image = EGL_NO_IMAGE_KHR;
-	EGLSyncKHR fence = EGL_NO_SYNC_KHR;
 
 	~MaliUpload();
 	void import(unsigned width, unsigned height, MaliPixelSize pixelSize);
-	void acquire();
-	void submitted();
 };
 
 } // namespace bmsx

@@ -10,25 +10,21 @@ void GxGpuDrawTargets::initialize(OpenGLES2Backend& backend,
 	GLES2Texture& base, GLuint baseFramebuffer) {
 	m_backend = &backend; m_base = &base; m_baseFramebuffer = baseFramebuffer;
 	m_baseBounds = {0, 0, base.width, base.height};
-	for (auto& entry : m_entries) {
-		glGenTextures(1, &entry.color.id);
-		glGenFramebuffers(1, &entry.framebuffer);
-		entry.color.generation = backend.contextGeneration();
-		backend.setActiveTextureUnit(0);
-		backend.bindTexture2D(&entry.color);
-		applyGLES2TextureParams(RGBA8_LINEAR_TEXTURE_PARAMS);
-		backend.drawState.bindFramebuffer(entry.framebuffer);
-		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, entry.color.id, 0);
-	}
 }
 
-void GxGpuDrawTargets::allocate(Entry& entry, i32 width, i32 height) {
-	entry.color.width = width;
-	entry.color.height = height;
-	m_backend->setActiveTextureUnit(0);
-	m_backend->bindTexture2D(&entry.color);
+void GxGpuDrawTargets::allocate(GLES2Texture& color, i32 width, i32 height) {
+	color.width = width;
+	color.height = height;
+	m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_UPLOAD);
+	const bool create = !color.id;
+	if (create) {
+		glGenTextures(1, &color.id);
+		color.generation = m_backend->contextGeneration();
+	}
+	m_backend->bindTexture2D(&color);
+	if (create) applyGLES2TextureParams(RGBA8_LINEAR_TEXTURE_PARAMS);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, nullptr);
-	++m_resizes;
+	m_backend->framebufferName(&color);
 }
 
 // Copy from the framebuffer that owns the source. Reading the old
@@ -44,7 +40,7 @@ void GxGpuDrawTargets::copy(GLuint framebuffer, GLES2Texture& target,
 void GxGpuDrawTargets::materialize(Entry& entry, const GxGpuDirtyRegions* demand) {
 	entry.dirty.consume(demand,
 		[&](i32 left, i32 top, i32 right, i32 bottom) {
-			copy(entry.framebuffer, *m_base,
+			copy(entry.color.framebuffer, *m_base,
 				left - entry.bounds.left, top - entry.bounds.top, left, top,
 				right - left, bottom - top);
 			++m_resolves;
@@ -80,8 +76,10 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 	// Ownership follows the current rectangle; storage follows the largest
 	// use of each axis in this slot. A smaller area needs no glTexImage2D
 	// and publishes neither the unused columns nor the unused rows.
-	if (entry.color.width < width || entry.color.height < height)
-		allocate(entry, std::max((width + 63) & ~63, entry.color.width), std::max((height + 63) & ~63, entry.color.height));
+	if (entry.color.width < width || entry.color.height < height) {
+		allocate(entry.color, std::max((width + 63) & ~63, entry.color.width), std::max((height + 63) & ~63, entry.color.height));
+		++m_resizes;
+	}
 	entry.bounds = region; entry.valid = true; entry.used = ++m_clock;
 	if (!overwrite) copy(m_baseFramebuffer, entry.color, region.left, region.top, 0, 0, width, height);
 	++m_revision;
@@ -90,7 +88,7 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 
 void GxGpuDrawTargets::clear(u32 word) {
 	auto& draw = m_backend->drawState;
-	draw.bindFramebuffer(m_entries[m_current].framebuffer);
+	draw.bindFramebuffer(m_entries[m_current].color.framebuffer);
 	draw.disable(GLES2Capability::ScissorTest);
 	glClearColor(((word >> 3u) & 31u) / 31.0f, ((word >> 11u) & 31u) / 31.0f, ((word >> 19u) & 31u) / 31.0f, 0.0f);
 	glClear(GL_COLOR_BUFFER_BIT);
@@ -135,7 +133,7 @@ void GxGpuDrawTargets::selectCopy(u32 x, u32 y, u32 width, u32 height, u32 yAddr
 }
 
 void GxGpuDrawTargets::markDrawn(const GxGpuVramCopyRect& bounds) {
-	includeGxGpuVramCopyRect(m_snapshotDirty, bounds);
+	includeGxGpuVramCopyRect(m_damage[m_current], bounds);
 	auto& entry = m_entries[m_current];
 	entry.dirty.mark(GxGpuVramCells::rectangle(bounds.left, bounds.top, bounds.right, bounds.bottom, m_base->height - 1u));
 }
@@ -160,12 +158,26 @@ void GxGpuDrawTargets::invalidate(const GxGpuVramCopyRect& bounds, bool overwrit
 	}
 }
 
-void GxGpuDrawTargets::resolveAll() {
-	for (auto& entry : m_entries) if (entry.valid) materialize(entry);
+void GxGpuDrawTargets::publishDamage() {
+	for (const auto& bounds : m_damage) {
+		if (!bounds.right) continue;
+		includeGxGpuVramCopyRect(m_snapshotDirty, bounds);
+		const auto cells = GxGpuVramCells::rectangle(bounds.left, bounds.top, bounds.right, bounds.bottom, m_base->height - 1u);
+		for (auto& checkpoint : m_checkpoints) checkpoint.damage.mark(cells);
+	}
+	m_damage = {};
+}
+
+GxGpuVramCopyRect GxGpuDrawTargets::takeSnapshotDamage() {
+	publishDamage();
+	return std::exchange(m_snapshotDirty, {});
 }
 
 void GxGpuDrawTargets::replace(bool fromSnapshot) {
 	for (auto& entry : m_entries) { entry.valid = false; entry.dirty.clear(); }
+	m_damage = {};
+	const auto all = GxGpuVramCells::rectangle(0, 0, m_base->width, m_base->height, m_base->height - 1u);
+	for (auto& checkpoint : m_checkpoints) checkpoint.damage.mark(all);
 	m_snapshotDirty = fromSnapshot ? GxGpuVramCopyRect{} : m_baseBounds;
 	++m_revision;
 }
@@ -206,7 +218,7 @@ const GxGpuVramCopyRect& GxGpuDrawTargets::bounds() const { return m_entries[m_c
 GLES2Texture& GxGpuDrawTargets::color() { return m_entries[m_current].color; }
 void GxGpuDrawTargets::bind(i32 logicalYBase) {
 	const auto& target = bounds();
-	m_backend->drawState.bindFramebuffer(m_entries[m_current].framebuffer);
+	m_backend->drawState.bindFramebuffer(m_entries[m_current].color.framebuffer);
 	m_backend->drawState.viewport(kViewportMin - target.left, kViewportMin - target.top - logicalYBase,
 		kViewportExtent, kViewportExtent);
 }
@@ -243,16 +255,24 @@ void GxGpuDrawTargets::bindHardwareBlend(const GxGpuBatchState& state) {
 }
 
 void GxGpuDrawTargets::shutdown() {
-	m_backend->drawState.invalidate();
-	m_backend->invalidateTextureBindingCache();
+	releaseCheckpoints();
 	if (m_backend->profilesGxUploads()) std::fprintf(stderr,
 		"[gx-cache] selections=%llu resizes=%llu resolves=%llu\n",
 		static_cast<unsigned long long>(m_selections), static_cast<unsigned long long>(m_resizes),
 		static_cast<unsigned long long>(m_resolves));
 	for (auto& entry : m_entries) {
 		glDeleteTextures(1, &entry.color.id);
-		glDeleteFramebuffers(1, &entry.framebuffer);
+		glDeleteFramebuffers(1, &entry.color.framebuffer);
 	}
+}
+
+void GxGpuDrawTargets::releaseCheckpoints() {
+	for (const auto& checkpoint : m_checkpoints) {
+		glDeleteFramebuffers(1, &checkpoint.color.framebuffer);
+		glDeleteTextures(1, &checkpoint.color.id);
+	}
+	m_checkpoints.clear();
+	m_backend->invalidateContextState();
 }
 
 } // namespace bmsx

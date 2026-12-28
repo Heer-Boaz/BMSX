@@ -94,7 +94,7 @@ void OpenGLES2Backend::renderGxGpuScanout(const GxGpuPipelineState& state,
 		texture.height = rows;
 		texture.pixelType = pixelType;
 	} else {
-		texture.upload->acquire();
+		texture.upload->readers.acquire();
 	}
 	const i32 stride = texture.upload->pixmap.width;
 	void* source = texture.upload->pixels;

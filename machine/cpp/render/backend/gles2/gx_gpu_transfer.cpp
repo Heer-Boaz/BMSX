@@ -27,7 +27,7 @@ void GxGpuDrawTargets::prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 wid
 	std::array<GxGpuVramCopyRect, 6> pieces;
 	size_t count = 0;
 	const auto collect = [&](const GxGpuVramCopyRect& bounds) {
-		includeGxGpuVramCopyRect(m_snapshotDirty, bounds);
+		includeGxGpuVramCopyRect(m_damage[kRegionCount], bounds);
 		pieces[count++] = bounds;
 	};
 	visitGxGpuVramRects(x, y, width, rows, yAddressWord, m_base->height, collect);
@@ -68,9 +68,41 @@ void GxGpuDrawTargets::prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 wid
 			emit(damage);
 		}
 		if (transfer.quadCount != first)
-			transfer.draws[transfer.drawCount++] = {entry.framebuffer, entry.bounds.left, entry.bounds.top,
+			transfer.draws[transfer.drawCount++] = {entry.color.framebuffer, entry.bounds.left, entry.bounds.top,
 				first, transfer.quadCount - first};
 	}
+}
+
+// History textures have the same physical layout as VRAM. Emit one transfer
+// over all the changed cells in this slot, reading the live owners directly.
+void GxGpuDrawTargets::prepareCheckpoint(Transfer& transfer, size_t slot) {
+	publishDamage();
+	if (slot >= m_checkpoints.size()) m_checkpoints.resize(slot + 1u);
+	auto& checkpoint = m_checkpoints[slot];
+	auto& target = checkpoint.color;
+	if (!target.id) {
+		allocate(target, m_base->width, m_base->height);
+		checkpoint.damage.mark(GxGpuVramCells::rectangle(0, 0, target.width, target.height, target.height - 1u));
+	}
+	// Alternating dirty and clean columns form the most runs per row.
+	static_assert(GxGpuVramCells::kCount * GxGpuVramCells::kCount / 2u <= Transfer::kQuadCapacity);
+	transfer.quadCount = 0;
+	checkpoint.damage.consume(nullptr, [&](i32 left, i32 top, i32 right, i32 bottom) {
+		transfer.append(left, top, right - left, bottom - top, left, top);
+	});
+	transfer.drawCount = 1u;
+	transfer.draws[0] = {target.framebuffer, 0, 0, 0, transfer.quadCount};
+}
+
+GLES2Texture& GxGpuDrawTargets::prepareRestore(Transfer& transfer, size_t slot) {
+	replace(false);
+	auto& checkpoint = m_checkpoints[slot];
+	checkpoint.damage.clear();
+	transfer.quadCount = 0;
+	transfer.append(0, 0, m_base->width, m_base->height, 0, 0);
+	transfer.drawCount = 1u;
+	transfer.draws[0] = {m_baseFramebuffer, 0, 0, 0, 1};
+	return checkpoint.color;
 }
 
 void GxGpuDrawTargets::prepareUpload(Transfer& transfer, u32 sourceOffset, u32 x, u32 y,

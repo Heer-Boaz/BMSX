@@ -4,13 +4,14 @@
 #include "render/backend/gles2/gx_gpu_vram_rect.h"
 #include "render/backend/gx_gpu_dirty_regions.h"
 #include "render/backend/gx_gpu_render_rules.h"
+#include <vector>
 
 namespace bmsx {
 
 struct GxGpuBatchState;
 
 // All targets store native RGB5_A1. Each disjoint region owns its words
-// until eviction. Scanout and GPUREAD see the owners directly. Sampling
+// until eviction. Scanout, GPUREAD and checkpoints see the owners directly. Sampling
 // reads the base, resolving only demanded cells still owned by a target.
 class GxGpuDrawTargets {
 public:
@@ -52,9 +53,11 @@ public:
 
 	bool hasDirtyTargets() const;
 	void synchronizeSource(GxGpuDirtyRegions& demand);
-	void resolveAll();
 	void replace(bool fromSnapshot);
-	GxGpuVramCopyRect takeSnapshotDamage() { return std::exchange(m_snapshotDirty, {}); }
+	GxGpuVramCopyRect takeSnapshotDamage();
+	void prepareCheckpoint(Transfer& transfer, size_t slot);
+	GLES2Texture& prepareRestore(Transfer& transfer, size_t slot);
+	void releaseCheckpoints();
 	void bind(i32 logicalYBase);
 	const GxGpuVramCopyRect& bounds() const;
 	GLES2Texture& color();
@@ -70,13 +73,17 @@ public:
 private:
 	struct Entry {
 		GLES2Texture color{};
-		GLuint framebuffer = 0;
 		GxGpuVramCopyRect bounds{};
 		GxGpuDirtyRegions dirty;
 		u64 used = 0;
 		bool valid = false;
 	};
-	void allocate(Entry& entry, i32 width, i32 height);
+	struct Checkpoint {
+		GLES2Texture color{};
+		GxGpuDirtyRegions damage;
+	};
+	void allocate(GLES2Texture& color, i32 width, i32 height);
+	void publishDamage();
 	void materialize(Entry& entry, const GxGpuDirtyRegions* demand = nullptr);
 	void invalidate(const GxGpuVramCopyRect& bounds, bool overwrite);
 	template<u8 Kind, class Emit>
@@ -89,6 +96,10 @@ private:
 	GLES2Texture* m_base = nullptr;
 	GLuint m_baseFramebuffer = 0;
 	GxGpuVramCopyRect m_baseBounds{}, m_snapshotDirty{};
+	// Accumulate bounds per draw target and for transfers. Only a capture
+	// distributes those writes to the CPU snapshot and individual history slots.
+	std::array<GxGpuVramCopyRect, kRegionCount + 1u> m_damage{};
+	std::vector<Checkpoint> m_checkpoints;
 	std::array<Entry, kRegionCount> m_entries{};
 	size_t m_current = 0;
 	u64 m_clock = 0, m_revision = 1;

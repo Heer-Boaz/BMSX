@@ -400,7 +400,7 @@ void OpenGLES2Backend::endFrame() {
 	// One field feeds the frame: either the quantizer input, or history
 	// sampled by present/CRT and the host overlay. Fence its last reader.
 	if (m_sampled_upload) {
-		m_sampled_upload->submitted();
+		m_sampled_upload->readers.submitted();
 		m_sampled_upload = nullptr;
 	}
 #endif
