@@ -3,8 +3,8 @@
  */
 
 #include "render/post/crt/noise.h"
+#include "render/post/crt/signal.h"
 
-#include "common/clamp.h"
 #include "render/backend/backend.h"
 #include "render/presentation_chain.h"
 
@@ -15,15 +15,6 @@
 namespace bmsx {
 namespace CRTPipeline::Software {
 namespace {
-
-inline f32 smoothstep(f32 edge0, f32 edge1, f32 x) {
-	const f32 t = clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
-	return t * t * (3.0f - 2.0f * t);
-}
-
-inline u8 signalByte(f32 c) {
-	return static_cast<u8>(clamp(c, 0.0f, 1.0f) * 255.0f + 0.5f);
-}
 
 constexpr auto kByteToLinearTable = [] {
 	std::array<f32, 256> table{};
@@ -88,7 +79,7 @@ void renderBeam(SoftwareBackend& backend, const SoftwareTexture& frame, const CR
 					(left.b + right.b) * 0.25f + center.b * 0.5f,
 				};
 				const f32 contrast = luminance({center.r - blurred.r, center.g - blurred.g, center.b - blurred.b});
-				edge = smoothstep(0.01f, 0.05f, std::abs(contrast));
+				edge = beamEdge(std::abs(contrast));
 				if (options.applyBlur) {
 					const f32 amount = options.blurIntensity * (1.0f - 0.75f * edge);
 					color.r += (blurred.r - color.r) * amount;
@@ -104,7 +95,7 @@ void renderBeam(SoftwareBackend& backend, const SoftwareTexture& frame, const CR
 			}
 
 			const f32 lum = luminance(color);
-			const f32 lit = smoothstep(0.015f, 0.060f, lum);
+			const f32 lit = beamLight(lum);
 			const f32 beamWeight = (1.0f - edge) * lit;
 			const f32 scanline = options.applyScanlines ? (0.036f + 0.028f * lum) * beamWeight : 0.0f;
 			const f32 grain = options.noiseIntensity * (1.0f - 0.8f * lum) * lit;

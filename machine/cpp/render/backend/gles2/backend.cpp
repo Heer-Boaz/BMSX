@@ -497,8 +497,9 @@ void OpenGLES2Backend::bindDisplayTexture(TextureHandle source, [[maybe_unused]]
 	const auto& texture = *asTexture(source);
 #endif
 #if !BMSX_GLES2_SOFTWARE_GX
-	glUniform3f(display, texture.displayStride, texture.displayY + 0.5f,
-		texture.sourceTransform.y < 0.0f ? 1.0f / texture.height : 0.0f);
+	const bool field = texture.displayStride != 0;
+	glUniform4f(display, texture.displayStride, field ? texture.displayY + 0.5f : 0.0f,
+		texture.sourceTransform.y < 0.0f ? 1.0f / texture.height : 0.0f, field ? 0.0f : 1.0f);
 #endif
 #if BMSX_GLES2_MALI_SCANOUT
 	if (texture.upload) m_sampled_image = &texture.upload->access;
@@ -511,6 +512,11 @@ void OpenGLES2Backend::drawFullscreenTexture(TextureHandle source, GLint sourceT
 	drawState.disable(GLES2Capability::DepthTest);
 	drawState.disable(GLES2Capability::CullFace);
 	drawState.disable(GLES2Capability::Blend);
+#if BMSX_PLATFORM_SNESMINI
+	// This opaque pass replaces the entire attachment. Start with empty
+	// tiles instead of importing the previous frame from external memory.
+	glClear(GL_COLOR_BUFFER_BIT);
+#endif
 	bindFullscreenTriangle();
 	setActiveTextureUnit(GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 	bindDisplayTexture(source, display);

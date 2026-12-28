@@ -37,6 +37,10 @@ struct CRTGLES2Program {
 struct CRTGLES2State {
 	std::array<CRTGLES2Program, 128> programs{};
 	std::unique_ptr<GLES2Texture> noiseTexture;
+#if BMSX_PLATFORM_SNESMINI
+	std::unique_ptr<GLES2Texture> responseTexture;
+	std::unique_ptr<GLES2Texture> maskTexture;
+#endif
 };
 
 struct PresentGLES2State {

@@ -4,13 +4,15 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec2 v_texcoord;
-varying vec2 v_left;
-varying vec2 v_right;
-#ifdef BMSX_DISPLAY_VIEW
+varying float v_dx;
 varying vec2 v_edge;
-#endif
 varying vec2 v_noiseUv;
+#ifdef BMSX_CRT_MALI
+varying vec2 v_mask;
+varying vec2 v_phase;
+#else
 varying float v_triad;
+#endif
 
 precision highp float;
 
@@ -25,23 +27,27 @@ void main() {
 	// The libretro backbuffer holds the top of the image in row 0.
 	gl_Position = vec4(a_position * 2.0 - 1.0, 0.0, 1.0);
 	vec2 uv = vec2(a_position.x, 1.0 - a_position.y);
-	vec2 dx = vec2(u_srcTexelX, 0.0);
+	float dx = u_srcTexelX * u_sourceTransform.x;
 	uv = uv * u_sourceTransform.xy + u_sourceTransform.zw;
-	dx.x *= u_sourceTransform.x;
-	// A horizontal colour separation of one source pixel at any output
-	// scale. All taps follow the same field and can issue independently.
+	// Interpolate the centre only. On the Mali-400 a half-float endpoint
+	// of 2 + dx can move a neighbour tap into the next texel.
 	v_texcoord = uv;
-	v_left = uv - dx;
-	v_right = uv + dx;
-#ifdef BMSX_DISPLAY_VIEW
-	v_edge = vec2(a_position.x, 1.0 - a_position.x) - u_srcTexelX;
-#endif
+	v_dx = dx;
+	v_edge = u_sourceTransform.zz + vec2(dx * 0.5, u_sourceTransform.x - dx * 0.5);
 
 	// Shift by whole tiles to keep interpolated texel centres near zero on
 	// mediump GPUs. The nearest sampler repeats the tile.
 	vec2 tiles = u_resolution / BMSX_CRT_NOISE_SIZE;
 	vec2 phase = u_noiseOffset / BMSX_CRT_NOISE_SIZE;
+#ifdef BMSX_CRT_MALI
+	v_noiseUv = a_position * tiles - floor(0.5 + 0.5 * tiles);
+	v_phase = phase;
+	// Keep the triad in centred pixel coordinates until sampling. Rounding
+	// the vertex positions in thirds loses the periodicity on mediump.
+	v_mask = a_position * u_resolution * vec2(1.0, 0.5)
+		- vec2(3.0, 1.0) * floor(u_resolution * vec2(1.0/6.0, 0.25));
+#else
 	v_noiseUv = a_position * tiles + phase - floor(phase + 0.5 + 0.5 * tiles);
-	// Centre this period too: mediump loses gl_FragCoord.x half-pixels at 1024.
 	v_triad = a_position.x * u_resolution.x / 3.0 - floor(u_resolution.x / 6.0);
+#endif
 }

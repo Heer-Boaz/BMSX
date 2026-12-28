@@ -39,8 +39,6 @@ void packLinearRows(const GxGpuSoftwareState& software, const GxGpuPcrtcCircuit&
 		const size_t first = std::min(width, vram.size() - start);
 		pack(target, vram.data() + start, first);
 		if (first != width) pack(target + first, vram.data(), width - first);
-		// The horizontal CRT tap at the crop edge duplicates the last texel.
-		if (stride != width) target[width] = target[width - 1u];
 		address += rowAdvance;
 	}
 }
@@ -129,12 +127,6 @@ TextureHandle OpenGLES2Backend::renderGxGpuScanout(GxGpuPipelineState& state,
 	} else {
 		auto* rgba = static_cast<u32*>(source);
 		scanoutGxGpuDisplayTexture(gx.software, rgba, stride, rows, state, scanout);
-		if (stride != state.width) {
-			for (i32 y = 0; y < rows; ++y) {
-				auto* edge = rgba + y * stride + state.width;
-				*edge = edge[-1];
-			}
-		}
 	}
 	if (profile) {
 		const auto written = Clock::now();
