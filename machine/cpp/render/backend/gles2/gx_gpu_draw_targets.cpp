@@ -56,16 +56,40 @@ static GxGpuVramCopyRect allocationRegion(const GxGpuVramCopyRect& bounds) {
 		(bounds.right + 63) & ~63, (bounds.bottom + 63) & ~63};
 }
 
+void GxGpuDrawTargets::replaceBacking(Entry& entry, i32 width, i32 height) {
+#if BMSX_PLATFORM_SNESMINI
+	// A replacement needs no pixels from the retired backing. Leave it
+	// with its sampling fence and reuse the previous retirement instead.
+	// At most one extra color surface; it never owns any VRAM words.
+	if (entry.readers.sync != EGL_NO_SYNC_KHR) {
+		m_retiredReaders.acquire();
+		std::swap(entry.color, m_retiredColor);
+		std::swap(entry.readers.sync, m_retiredReaders.sync);
+	}
+#endif
+	// Storage follows the largest use of each axis in this backing.
+	// A smaller area publishes neither unused columns nor unused rows.
+	if (entry.color.width < width || entry.color.height < height) {
+		allocate(entry.color, std::max((width + 63) & ~63, entry.color.width), std::max((height + 63) & ~63, entry.color.height));
+		++m_resizes;
+	}
+	++m_revision;
+}
+
 bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 	++m_selections;
 	for (size_t i = 0; i < m_entries.size(); ++i) {
 		auto& entry = m_entries[i];
 		if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, bounds)) {
+			overwrite = overwrite && gxGpuPhysicalVramRectContains(bounds, entry.bounds);
 #if BMSX_PLATFORM_SNESMINI
-			entry.readers.acquire();
+			if (entry.readers.sync != EGL_NO_SYNC_KHR) {
+				if (overwrite) replaceBacking(entry, bounds.right - bounds.left, bounds.bottom - bounds.top);
+				else entry.readers.acquire();
+			}
 #endif
 			m_current = i; entry.used = ++m_clock;
-			return overwrite && gxGpuPhysicalVramRectContains(bounds, entry.bounds);
+			return overwrite;
 		}
 	}
 	// A full overwrite can take ownership of exactly the cells it writes
@@ -77,17 +101,8 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 	m_current = !m_entries[0].valid ? 0 : (!m_entries[1].valid ? 1 : (m_entries[0].used <= m_entries[1].used ? 0 : 1));
 	auto& entry = m_entries[m_current];
 	if (entry.valid) materialize(entry);
-#if BMSX_PLATFORM_SNESMINI
-	entry.readers.acquire();
-#endif
 	const i32 width = region.right - region.left, height = region.bottom - region.top;
-	// Ownership follows the current rectangle; storage follows the largest
-	// use of each axis in this slot. A smaller area needs no glTexImage2D
-	// and publishes neither the unused columns nor the unused rows.
-	if (entry.color.width < width || entry.color.height < height) {
-		allocate(entry.color, std::max((width + 63) & ~63, entry.color.width), std::max((height + 63) & ~63, entry.color.height));
-		++m_resizes;
-	}
+	replaceBacking(entry, width, height);
 	entry.bounds = region; entry.valid = true; entry.used = ++m_clock;
 	if (!overwrite) {
 		auto& transfer = m_transfer;
@@ -97,7 +112,6 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 		transfer.draws[0] = {entry.color.framebuffer, 0, 0, 0, 1};
 		blit(*m_base, 0);
 	}
-	++m_revision;
 	return overwrite;
 }
 
@@ -275,6 +289,10 @@ void GxGpuDrawTargets::shutdown() {
 	glDeleteProgram(m_transfer.checkpointProgram);
 	glDeleteBuffers(1, &m_transfer.vertexBuffer);
 	glDeleteBuffers(1, &m_transfer.indexBuffer);
+#if BMSX_PLATFORM_SNESMINI
+	glDeleteTextures(1, &m_retiredColor.id);
+	glDeleteFramebuffers(1, &m_retiredColor.framebuffer);
+#endif
 	if (m_backend->profilesGxUploads()) std::fprintf(stderr,
 		"[gx-cache] selections=%llu resizes=%llu resolves=%llu\n",
 		static_cast<unsigned long long>(m_selections), static_cast<unsigned long long>(m_resizes),

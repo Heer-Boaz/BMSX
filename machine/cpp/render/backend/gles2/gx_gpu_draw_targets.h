@@ -98,6 +98,7 @@ private:
 		GxGpuDirtyRegions damage;
 	};
 	void allocate(GLES2Texture& color, i32 width, i32 height);
+	void replaceBacking(Entry& entry, i32 width, i32 height);
 	void publishDamage();
 	void materialize(Entry& entry, const GxGpuDirtyRegions* demand = nullptr);
 	void invalidate(const GxGpuVramCopyRect& bounds, bool overwrite);
@@ -116,6 +117,10 @@ private:
 	std::array<GxGpuVramCopyRect, kRegionCount + 1u> m_damage{};
 	std::vector<Checkpoint> m_checkpoints;
 	std::array<Entry, kRegionCount> m_entries{};
+#if BMSX_PLATFORM_SNESMINI
+	GLES2Texture m_retiredColor;
+	MaliFence m_retiredReaders;
+#endif
 	size_t m_current = 0;
 	u64 m_clock = 0, m_revision = 1;
 	u64 m_selections = 0, m_resizes = 0, m_resolves = 0;
