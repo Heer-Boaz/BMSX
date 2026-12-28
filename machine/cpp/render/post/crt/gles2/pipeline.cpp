@@ -94,11 +94,11 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 		"#define u_enableNoise %s\n#define u_enableColorBleed %s\n"
 		"#define u_enableScanlines %s\n#define u_enableBlur %s\n"
 		"#define u_enableGlow %s\n#define u_enableFringing %s\n#define u_enableAperture %s\n"
-		"#define BMSX_CRT_NOISE_SIZE vec2(%u.0, %u.0)\n#define BMSX_CRT_SCALE %u\n",
+		"#define BMSX_CRT_NOISE_SIZE vec2(%u.0, %u.0)\n",
 		(effects & 1u) ? "true" : "false", (effects & 2u) ? "true" : "false",
 		(effects & 4u) ? "true" : "false", (effects & 8u) ? "true" : "false",
 		(effects & 16u) ? "true" : "false", (effects & 32u) ? "true" : "false",
-		(effects & 64u) ? "true" : "false", NOISE_WIDTH, NOISE_HEIGHT, (effects >> 7u) + 1u);
+		(effects & 64u) ? "true" : "false", NOISE_WIDTH, NOISE_HEIGHT);
 	pipeline.program = backend.buildProgram(kCRTVertexShader, kCRTFragmentShader, "crt", defines);
 
 	pipeline.attrib_pos = glGetAttribLocation(pipeline.program, "a_position");
@@ -108,8 +108,7 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 #if BMSX_GLES2_SOFTWARE_GX
 	pipeline.uniform_source_rows = glGetUniformLocation(pipeline.program, "u_sourceRows");
 #endif
-	pipeline.uniform_src_resolution = glGetUniformLocation(pipeline.program, "u_srcResolution");
-	pipeline.uniform_src_texel = glGetUniformLocation(pipeline.program, "u_srcTexel");
+	pipeline.uniform_src_texel_x = glGetUniformLocation(pipeline.program, "u_srcTexelX");
 	pipeline.uniform_noise_offset = glGetUniformLocation(pipeline.program, "u_noiseOffset");
 	pipeline.uniform_noise_intensity = glGetUniformLocation(pipeline.program, "u_noiseIntensity");
 	pipeline.uniform_color_bleed = glGetUniformLocation(pipeline.program, "u_colorBleed");
@@ -122,15 +121,15 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 	glUniform1i(glGetUniformLocation(pipeline.program, "u_noise"), GLES2_TEXTURE_UNIT_CRT_NOISE);
 	if (kCRTVerboseLog) {
 		std::fprintf(stderr,
-						"[BMSX][GLES2][CRT] init program=%u attribs(pos=%d uv=%d) uniforms(res=%d srcRes=%d srcTexel=%d noiseOffset=%d tex=%d)\n",
+						"[BMSX][GLES2][CRT] init program=%u attribs(pos=%d uv=%d) uniforms(res=%d srcTexel=%d noiseOffset=%d tex=%d)\n",
 						static_cast<unsigned>(pipeline.program), pipeline.attrib_pos,
 						pipeline.attrib_uv, pipeline.uniform_resolution,
-						pipeline.uniform_src_resolution, pipeline.uniform_src_texel,
+						pipeline.uniform_src_texel_x,
 						pipeline.uniform_noise_offset, pipeline.uniform_texture);
 	}
 }
 
-// One program per combination of effects and scale.
+// The same channel taps serve every presentation scale.
 static CRTGLES2Program& crtProgram(OpenGLES2Backend& backend, CRTGLES2State& pipeline, const CRTPipelineState& state) {
 	const auto& options = state.options;
 	const u32 effects = static_cast<u32>(options.applyNoise)
@@ -140,9 +139,8 @@ static CRTGLES2Program& crtProgram(OpenGLES2Backend& backend, CRTGLES2State& pip
 		| (static_cast<u32>(options.applyGlow) << 4u)
 		| (static_cast<u32>(options.applyFringing) << 5u)
 		| (static_cast<u32>(options.applyAperture) << 6u);
-	const u32 programKey = effects | (static_cast<u32>(state.scale - 1) << 7u);
-	auto& program = pipeline.programs[programKey];
-	if (program.program == 0) initializeCrtProgram(backend, program, programKey);
+	auto& program = pipeline.programs[effects];
+	if (program.program == 0) initializeCrtProgram(backend, program, effects);
 	return program;
 }
 
@@ -248,11 +246,9 @@ void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, con
 		state.width,
 		state.height);
 	glUniform2f(program.uniform_resolution, static_cast<float>(state.width), static_cast<float>(state.height));
-	if (program.source_width != state.srcWidth || program.source_height != state.srcHeight) {
+	if (program.source_width != state.srcWidth) {
 		program.source_width = state.srcWidth;
-		program.source_height = state.srcHeight;
-		glUniform2f(program.uniform_src_resolution, static_cast<float>(state.srcWidth), static_cast<float>(state.srcHeight));
-		glUniform2f(program.uniform_src_texel, 1.0f / static_cast<float>(state.srcWidth), 1.0f / static_cast<float>(state.srcHeight));
+		glUniform1f(program.uniform_src_texel_x, 1.0f / static_cast<float>(state.srcWidth));
 	}
 	if (state.options.applyNoise) {
 		GLES2Texture* noiseTexture = crtNoiseTexture(backend, pipeline);
@@ -279,11 +275,7 @@ void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, con
 	const auto rows = OpenGLES2Backend::asTexture(state.colorTex)->sourceRows;
 	glUniform2f(program.uniform_source_rows, rows.x, rows.y);
 #endif
-	// The blur tap magnifies with LINEAR filtering; every other reader of the
-	// presented frame samples it NEAREST.
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glDrawArrays(GL_TRIANGLES, 0, 6);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 }
 
 

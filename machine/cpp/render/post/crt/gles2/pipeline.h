@@ -28,8 +28,7 @@ struct CRTGLES2Program {
 #if BMSX_GLES2_SOFTWARE_GX
 	GLint uniform_source_rows = -1;
 #endif
-	GLint uniform_src_resolution = -1;
-	GLint uniform_src_texel = -1;
+	GLint uniform_src_texel_x = -1;
 	GLint uniform_noise_offset = -1;
 	GLint uniform_noise_intensity = -1;
 	GLint uniform_color_bleed = -1;
@@ -37,11 +36,10 @@ struct CRTGLES2Program {
 	GLint uniform_glow_color = -1;
 	GLint uniform_texture = -1;
 	i32 source_width = 0;
-	i32 source_height = 0;
 };
 
 struct CRTGLES2State {
-	std::array<CRTGLES2Program, 256> programs{};
+	std::array<CRTGLES2Program, 128> programs{};
 	std::unique_ptr<GLES2Texture> noiseTexture;
 	FullscreenQuad quad;
 };

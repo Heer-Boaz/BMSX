@@ -1,189 +1,58 @@
 precision highp float;
 
 uniform sampler2D u_texture;
-uniform vec2 u_srcResolution;
-uniform vec2 u_srcTexel;
-
 uniform sampler2D u_noise;
-varying vec2 v_noiseUv;
-
-// The program owner supplies the seven effect switches and BMSX_CRT_SCALE, the
-// target pixels per source pixel, as compile-time definitions.
-const float TARGET_SCALE = float(BMSX_CRT_SCALE);
-
 uniform float u_noiseIntensity;
 uniform vec3 u_colorBleed;
 uniform float u_blurIntensity;
 uniform vec3 u_glowColor;
 
+varying vec2 v_texcoord;
+varying vec2 v_left;
+varying vec2 v_right;
+varying vec2 v_noiseUv;
+
+// The program owner supplies the seven effect switches at compile time.
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);
 
-const float APERTURE_STRENGTH = 0.08;
-const float FRINGING_BASE_PX       = 0.8;
-const float FRINGING_QUAD_COEF     = 2.5;
-const float FRINGING_CONTRAST_COEF = 0.4;
-const float FRINGING_MIX           = 0.11;
-
-const float FRINGING_OFFSET = 0.5;
-const float ONE_THIRD = 1.0 / 3.0;
-const float TWO_THIRDS = 2.0 / 3.0;
-
-const float BLACK_CUTOFF = 0.015;
-const float BLACK_SOFT   = 0.060;
-
-varying vec2 v_texcoord;
-#ifdef BMSX_GLES2_SOFTWARE_GX
-uniform vec2 u_sourceRows;
-varying float v_logicalY;
-#else
-#define v_logicalY v_texcoord.y
-#endif
-varying vec2 v_nearAfter;
-#if BMSX_CRT_SCALE == 2
-varying vec2 v_nearBefore;
-#endif
-
-
-struct BlurContrast { vec3 center; vec3 blurred; float contrast; };
-
-// The source magnifies with LINEAR filtering and minifies with NEAREST. The
-// taps choose their filter by biasing the level of detail: neighbouring taps
-// a texel or more apart would otherwise count as minification.
-const float NEAREST_BIAS = 2.0;
-const float LINEAR_BIAS = -2.0;
-
-// Per axis, the blur kernel weighs the centre, the near neighbour and the far
-// neighbour 10:5:1, and the contrast kernel 2:1:0. One LINEAR tap a third of a
-// texel from the centre towards the near neighbour weighs centre and that
-// neighbour 2:1 in both axes: it is the contrast neighbourhood exactly and it
-// stands in for the blur without the far neighbour's 1/16. At scale 2 the near
-// neighbour lies on the fragment's side of its source pixel; at scale 1 it is
-// the next one.
-BlurContrast applyBlurAndContrast(vec2 uv, vec2 sourcePixel){
-#if BMSX_CRT_SCALE == 2
-	vec2 after = step(vec2(0.5), fract(sourcePixel));
-	vec2 nearUv = vec2(after.x > 0.0 ? v_nearAfter.x : v_nearBefore.x, after.y > 0.0 ? v_nearAfter.y : v_nearBefore.y);
-#else
-	vec2 nearUv = v_nearAfter;
-#endif
-	BlurContrast bc;
-	bc.center = texture2D(u_texture, uv, NEAREST_BIAS).rgb;
-	bc.blurred = texture2D(u_texture, nearUv, LINEAR_BIAS).rgb;
-	bc.contrast = abs(dot(bc.center, LUMA) - dot(bc.blurred * 9.0 - bc.center, LUMA) * 0.125);
-	return bc;
-}
-
-const float SCANLINE_DEPTH = 0.07;
-
-// Beam and gap alternate per target line: at scale 2 the beam lights the upper
-// half of each source line, at scale 1 every other source line.
-vec3 applyScanlines(vec3 colorLinear, float sourceY){
-	float phase = 1.0 - 2.0 * step(0.5, fract(sourceY * (TARGET_SCALE * 0.5)));
-
-	float lum = dot(colorLinear, LUMA);
-	float A   = mix(SCANLINE_DEPTH, 0.12, lum);
-
-	float m = 1.0 - A * (0.5 - 0.5 * phase);
-	m      /= (1.0 - 0.5 * A);
-
-	float k = smoothstep(BLACK_CUTOFF, BLACK_SOFT, lum);
-	return colorLinear * (1.0 + k * (m - 1.0));
-}
-
-// A triad spans three target pixels.
-vec3 applyApertureMask(vec3 colorLinear, float sourceX){
-	float p = fract(sourceX * (TARGET_SCALE * ONE_THIRD));
-	float greenOrBlue = step(ONE_THIRD, p);
-	float blue = step(TWO_THIRDS, p);
-	vec3 apertureChannel = vec3(1.0 - greenOrBlue, greenOrBlue - blue, blue);
-	vec3 maskDelta = APERTURE_STRENGTH * (apertureChannel * 2.0 - 1.0);
-
-	float lum = dot(colorLinear, LUMA);
-	float k   = smoothstep(0.0, 0.25, lum);
-	k = sqrt(k);
-	return colorLinear * (1.0 + k * maskDelta);
-}
-
-vec3 applyFringing(vec3 color, vec2 uv, float centerGreen, float contrast, float mixAmount){
-	vec2 dUV = vec2(uv.x, v_logicalY) - vec2(FRINGING_OFFSET);
-	float d  = length(dUV) / length(vec2(0.5));
-	vec2 dir = (d > 0.0) ? (dUV / d) : vec2(1.0, 0.0);
-
-	float shiftPx = FRINGING_BASE_PX
-					+ FRINGING_QUAD_COEF * (d * d)
-					+ FRINGING_CONTRAST_COEF * contrast;
-
-	// A nearest tap a shift away from the texel centre reads the texel
-	// floor(0.5 + shift) further on. Naming that texel keeps the tap on a
-	// texel centre, which fp16 coordinates (Mali-400) still hit.
-	vec2 shift = dir * shiftPx;
-	vec2 texel = u_srcTexel;
-#ifdef BMSX_GLES2_SOFTWARE_GX
-	texel.y *= u_sourceRows.x;
-#endif
-	float r = texture2D(u_texture, uv + floor(0.5 + shift) * texel, NEAREST_BIAS).r;
-	float b = texture2D(u_texture, uv + floor(0.5 - shift) * texel, NEAREST_BIAS).b;
-	vec3 fringed = vec3(r, centerGreen, b);
-
-	return mix(color, fringed, mixAmount);
-}
-
-vec3 applyNoise(vec3 color){
-	vec2 grain = texture2D(u_noise, v_noiseUv).rg - vec2(0.5);
-	float lum      = dot(color, LUMA);
-	float n        = mix(grain.r, grain.g, 0.35);
-	float k        = smoothstep(BLACK_CUTOFF, BLACK_SOFT, lum);
-	float amp      = u_noiseIntensity * mix(0.2, 1.0, 1.0 - lum);
-	return color * (n * amp * k);
-}
-
-void main(){
-	vec2 sourcePixel = vec2(v_texcoord.x, v_logicalY) * u_srcResolution;
-	BlurContrast bc;
-	if (u_enableBlur || u_enableFringing || u_enableAperture || u_enableScanlines) {
-		bc = applyBlurAndContrast(v_texcoord, sourcePixel);
-	} else {
-		bc.center = texture2D(u_texture, v_texcoord, NEAREST_BIAS).rgb;
-		bc.blurred = bc.center;
-		bc.contrast = 0.0;
-	}
-	vec3 color = bc.center;
-
+void main() {
+	vec3 center = texture2D(u_texture, v_texcoord).rgb;
+	vec3 color = center;
 	if (u_enableColorBleed) color += u_colorBleed;
 
-	float edge = smoothstep(0.01, 0.05, bc.contrast);
-
-	if (u_enableBlur) {
-		float blurK = mix(0.25, 1.0, 1.0 - edge) * u_blurIntensity;
-		color = mix(color, bc.blurred, blurK);
+	// PPSSPP-style channel taps double as the 1:2:1 horizontal beam
+	// footprint. Edges retain detail and carry the red/blue separation.
+	float edge = 0.0;
+	if (u_enableBlur || u_enableFringing || u_enableScanlines || u_enableAperture) {
+		vec3 left = texture2D(u_texture, v_left).rgb;
+		vec3 right = texture2D(u_texture, v_right).rgb;
+		vec3 blurred = (left + right) * 0.25 + center * 0.5;
+		edge = smoothstep(0.01, 0.05, abs(dot(center - blurred, LUMA)));
+		if (u_enableBlur) color = mix(color, blurred, u_blurIntensity * (1.0 - 0.75 * edge));
+		if (u_enableFringing) color = mix(color, vec3(right.r, center.g, left.b), 0.11 * edge);
 	}
 
-	if (u_enableFringing) {
-		float mixK = FRINGING_MIX * edge;
-		color = applyFringing(color, v_texcoord, bc.center.g, bc.contrast, mixK);
-	}
-
+	// Drive the phosphors, beam and grain from one signal, not the output
+	// of each preceding effect. Beam and gap average to one unit of gain.
+	float lum = dot(color, LUMA);
+	float lit = smoothstep(0.015, 0.060, lum);
+	float gain = 1.0;
 	if (u_enableScanlines) {
-		vec3 s = applyScanlines(color, sourcePixel.y);
-		color = mix(s, color, edge);
+		float beam = 1.0 - 2.0 * step(0.5, fract(gl_FragCoord.y * 0.5));
+		gain += beam * (0.036 + 0.028 * lum) * (1.0 - edge) * lit;
 	}
-
+	if (u_enableNoise) {
+		vec2 grain = texture2D(u_noise, v_noiseUv).rg - vec2(0.5);
+		gain += dot(grain, vec2(0.65, 0.35)) * u_noiseIntensity * (1.0 - 0.8 * lum) * lit;
+	}
 	if (u_enableAperture) {
-		vec3 a = applyApertureMask(color, sourcePixel.x);
-		color = mix(a, color, edge);
+		float triad = fract(gl_FragCoord.x / 3.0);
+		float gb = step(1.0 / 3.0, triad);
+		float b = step(2.0 / 3.0, triad);
+		vec3 channel = vec3(1.0 - gb, gb - b, b);
+		float strength = 0.08 * (1.0 - edge) * sqrt(smoothstep(0.0, 0.25, lum));
+		color *= 1.0 + strength * (channel * 2.0 - 1.0);
 	}
-
-	if (u_enableGlow) {
-		float b = dot(color, LUMA);
-		float k = smoothstep(BLACK_CUTOFF, BLACK_SOFT, b);
-		color += u_glowColor * b * k;
-	}
-
-	if (u_enableNoise) color += applyNoise(color);
-
-	float lumFinal = dot(color, LUMA);
-	float keep     = smoothstep(BLACK_CUTOFF, BLACK_SOFT, lumFinal);
-	color *= keep;
-
-gl_FragColor = vec4(color, 1.0);
+	if (u_enableGlow) color += u_glowColor * (lum * lit);
+	gl_FragColor = vec4(color * (lit * gain), 1.0);
 }
