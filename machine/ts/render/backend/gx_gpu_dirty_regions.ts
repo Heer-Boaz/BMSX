@@ -47,7 +47,8 @@ function trailingOnes(word: number): number {
 	return ~word === 0 ? 32 : 31 - Math.clz32(~word & (word + 1));
 }
 
-// Each cell belongs to one backing surface and can be copied in full.
+// Cells track damage, not ownership. A draw target clips the emitted
+// runs to its own physical rectangle before publishing them.
 export class GxGpuDirtyRegions {
 	private readonly rows = new Int32Array(GxGpuVramCells.count * 2);
 	private readonly active = new Int32Array(2);

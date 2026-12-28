@@ -36,6 +36,10 @@ void GxGpuDrawTargets::materialize(Entry& entry, const GxGpuDirtyRegions* demand
 	auto& transfer = m_transfer;
 	transfer.quadCount = 0;
 	entry.dirty.consume(demand, [&](i32 left, i32 top, i32 right, i32 bottom) {
+		// GP0(02) aligns X and width to cells, but two owners (or the
+		// base) can share the same cell row. Publish only our scanlines.
+		top = std::max(top, entry.bounds.top);
+		bottom = std::min(bottom, entry.bounds.bottom);
 		transfer.append(left, top, right - left, bottom - top, left - entry.bounds.left, top - entry.bounds.top);
 	});
 	if (!transfer.quadCount) return;
@@ -191,10 +195,8 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 			return overwrite;
 		}
 	}
-	// A full overwrite can take ownership of exactly the cells it writes
-	// (e.g. 320x240), without importing the rest of the 64-aligned storage.
-	constexpr u32 cellMask = (1u << GxGpuVramCells::kShift) - 1u;
-	overwrite = overwrite && !((bounds.left | bounds.top | bounds.right | bounds.bottom) & cellMask);
+	// A proven clear owns exactly the written rectangle. The padding
+	// of its backing is neither imported nor part of the VRAM mapping.
 	const auto region = overwrite ? bounds : allocationRegion(bounds);
 	invalidate(region, overwrite);
 	m_current = !m_entries[0].valid ? 0 : (!m_entries[1].valid ? 1 : (m_entries[0].used <= m_entries[1].used ? 0 : 1));
@@ -239,7 +241,7 @@ void GxGpuDrawTargets::selectCopy(u32 x, u32 y, u32 width, u32 height, u32 yAddr
 		a.top = first.top;
 		b.bottom = last.bottom;
 	}
-	// Even the padding in b's allocation could evict a 16-aligned
+	// Even the padding in b's allocation could evict a smaller
 	// resident covering a. Replace it before either strip is written.
 	const auto region = allocationRegion(b);
 	for (const auto& entry : m_entries) {

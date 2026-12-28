@@ -1,6 +1,6 @@
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import { GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1, type GxGpuPcrtcScanout } from '../../machine/devices/gx/gpu_pcrtc';
-import { GxGpuDirtyRegions, GxGpuVramCells } from './gx_gpu_dirty_regions';
+import { GxGpuDirtyRegions } from './gx_gpu_dirty_regions';
 import type { GxGpuGeometry, GxGpuPrimitiveBatch } from './gx_gpu_geometry';
 import type { GxGpuTransfer } from './gx_gpu_transfer';
 import {
@@ -37,6 +37,10 @@ class Entry {
 	constructor(private readonly index: number, private readonly copy: Copy) {}
 
 	readonly materialize = (left: number, top: number, right: number, bottom: number): void => {
+		// GP0(02) aligns X and width to cells, but two owners (or the
+		// base) can share the same cell row. Publish only our scanlines.
+		top = Math.max(top, this.bounds.top);
+		bottom = Math.min(bottom, this.bounds.bottom);
 		this.copy(this.index, GX_GPU_DRAW_TARGET_COUNT, left - this.bounds.left, top - this.bounds.top,
 			left, top, right - left, bottom - top);
 	};
@@ -141,10 +145,8 @@ export class GxGpuDrawTargets {
 			}
 		}
 
-		// A full overwrite can own exactly the cells it writes, without
-		// importing the rest of the 64-aligned storage.
-		const cellMask = (1 << GxGpuVramCells.shift) - 1;
-		overwrite = overwrite && ((bounds.left | bounds.top | bounds.right | bounds.bottom) & cellMask) === 0;
+		// A proven clear owns exactly the written rectangle. The padding
+		// of its backing is neither imported nor part of the VRAM mapping.
 		const region = overwrite ? bounds : allocationRegion(this.region, bounds);
 		for (let i = 0; i < entries.length; ++i) {
 			const entry = entries[i];
@@ -206,7 +208,7 @@ export class GxGpuDrawTargets {
 			a.top = first.top;
 			b.bottom = last.bottom;
 		}
-		// Even the padding in b's allocation could evict a 16-aligned
+		// Even the padding in b's allocation could evict a smaller
 		// resident covering a. Replace it before either strip is written.
 		const region = allocationRegion(this.region, b);
 		for (let i = 0; i < this.entries.length; ++i) {

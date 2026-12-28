@@ -30,8 +30,8 @@ struct GxGpuVramCells {
 	}
 };
 
-// Drawing-cache owners are cell-aligned. Each cell belongs to exactly
-// one backing surface and can be copied in full, including untouched words.
+// Cells track damage, not ownership. A draw target clips the emitted
+// runs to its own physical rectangle before publishing them.
 class GxGpuDirtyRegions {
 public:
 	bool empty() const { return m_active == 0; }
