@@ -1,76 +1,45 @@
-struct ScanoutUniforms {
-	circuit: array<vec4<u32>, 4>,
-	interlace: vec4<u32>,
-};
+override linearSampling: bool;
+override interlaced: bool;
+override pitch: u32;
+override addressMask: u32;
 
-override linearSampling: bool = false;
-override doubleAlpha: bool = false;
-override interlacedField: bool = false;
-override gxGpuVramXAddressPeriod: u32;
-override gxGpuVramPhysicalWordMask: u32;
+@group(1) @binding(0) var<uniform> circuits: array<array<vec4u, 4>, 2>;
 
-@group(0) @binding(0) var<uniform> u: ScanoutUniforms;
-@group(0) @binding(1) var u_vram: texture_2d<f32>;
-@group(0) @binding(2) var u_sampler: sampler;
+struct Circuit {
+	@builtin(position) position: vec4f,
+	@location(0) @interpolate(flat) origin: vec4u,
+	@location(1) @interpolate(flat) source: vec4u,
+	@location(2) @interpolate(flat) step: vec4u,
+	@location(3) @interpolate(flat) field: vec4u,
+}
 
 @vertex
-fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> @builtin(position) vec4<f32> {
-	var positions = array<vec2<f32>, 3>(vec2<f32>(-1.0, -3.0), vec2<f32>(3.0, 1.0), vec2<f32>(-1.0, 1.0));
-	return vec4<f32>(positions[vertexIndex], 0.0, 1.0);
+fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) index: u32) -> Circuit {
+	let p = vec2f(f32(vertex & 2u), f32((vertex << 1u) & 2u));
+	return Circuit(vec4f(p * 2.0 - vec2f(1.0), 0.0, 1.0),
+		circuits[index][0], circuits[index][1], circuits[index][2], circuits[index][3]);
 }
 
-fn rawWordAtAddress(address: u32) -> u32 {
-	let wrappedAddress = address & gxGpuVramPhysicalWordMask;
-	let rawPixel = textureLoad(u_vram, vec2<i32>(
-		i32(wrappedAddress % gxGpuVramXAddressPeriod),
-		i32(wrappedAddress / gxGpuVramXAddressPeriod)), 0);
-	let lowByte = u32(rawPixel.r * 255.0 + 0.5);
-	let highByte = u32(rawPixel.g * 255.0 + 0.5);
-	return lowByte | (highByte << 8u);
-}
-
-fn rgb555Pixel(word: u32) -> vec4<u32> {
-	let color5 = vec3<u32>(word & 0x1fu, (word >> 5u) & 0x1fu, (word >> 10u) & 0x1fu);
-	let rgb8 = color5 * vec3<u32>(8u) + color5 / vec3<u32>(4u);
-	return vec4<u32>(rgb8, select(0u, 128u, (word & 0x8000u) != 0u));
-}
-
-fn circuitPixel(outputX: u32, outputY: u32) -> vec4<u32> {
+@fragment
+fn fs_main(circuit: Circuit) -> @location(0) vec4f {
+	let x = u32(circuit.position.x);
+	var y = u32(circuit.position.y);
+	if (interlaced) {
+		let field = circuit.field.w;
+		y = field + ((max(y, field) - field) & ~1u);
+	}
+	var sx: u32;
+	var sy: u32;
 	if (linearSampling) {
-		let sourceX = u.circuit[0].x + outputX - u.circuit[0].z;
-		let sourceY = u.circuit[3].x
-			+ ((outputY - u.circuit[2].w) >> select(0u, 1u, interlacedField)) * u.circuit[3].y;
-		return rgb555Pixel(rawWordAtAddress(sourceY * gxGpuVramXAddressPeriod + sourceX));
+		sx = circuit.origin.x + x - circuit.origin.z;
+		sy = circuit.field.x + ((y - circuit.step.w) >> select(0u, 1u, interlaced)) * circuit.field.y;
+	} else {
+		let numerator = circuit.source.y + (x - circuit.origin.z) * circuit.source.w;
+		sx = circuit.origin.x + ((numerator * circuit.step.y) >> 18u);
+		sy = circuit.origin.y + ((((y - circuit.origin.w) * circuit.source.x) >> 18u) * circuit.step.x) + circuit.source.z;
 	}
-	let sourceXNumerator = u.circuit[1].y + (outputX - u.circuit[0].z) * u.circuit[1].w;
-	let sourceX = u.circuit[0].x + ((sourceXNumerator * u.circuit[2].y) >> 18u);
-	let sourceY = u.circuit[0].y
-		+ ((((outputY - u.circuit[0].w) * u.circuit[1].x) >> 18u) * u.circuit[2].x)
-		+ u.circuit[1].z;
-	return rgb555Pixel(rawWordAtAddress(sourceY * gxGpuVramXAddressPeriod + sourceX));
-}
-
-fn outputPixel(outputX: u32, outputY: u32) -> vec4<f32> {
-	var pixel = circuitPixel(outputX, outputY);
-	if (doubleAlpha) {
-		pixel.a = min(pixel.a << 1u, 255u);
-	}
-	return vec4<f32>(pixel) / 255.0;
-}
-
-@fragment
-fn fs_circuit(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-	return outputPixel(u32(position.x), u32(position.y));
-}
-
-@fragment
-fn fs_interlaced_field(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-	let fieldLine = u32(position.y) - u.interlace.w;
-	return outputPixel(u32(position.x), u.interlace.z + fieldLine * 2u);
-}
-
-@fragment
-fn fs_interlaced_field_show(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-	let fieldLine = (max(u32(position.y), u.interlace.z) - u.interlace.z) >> 1u;
-	return textureLoad(u_vram, vec2<i32>(i32(u32(position.x)), i32(u.interlace.w + fieldLine)), 0);
+	let address = (sy * pitch + sx) & addressMask;
+	let pixel = gxVramPixel(vec2u(address % pitch, address / pitch));
+	let rgb = (pixel.rgb << vec3u(3u)) | (pixel.rgb >> vec3u(2u));
+	return vec4f(vec3f(rgb) / 255.0, f32(pixel.a | circuit.field.z));
 }

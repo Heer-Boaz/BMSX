@@ -1,51 +1,23 @@
-struct ReadbackUniforms {
-	params: vec4<u32>,
-	vram_y_address_extension_word: u32,
-	_padding0: u32,
-	_padding1: u32,
-	_padding2: u32,
-};
-
-override gxGpuVramXAddressPeriod: u32;
-override gxGpuVramYAddressPeriod: u32;
-override gxGpuVramYAddressExtensionBit: u32;
-override gxGpuVramTextureRowMask: u32;
-
-@group(0) @binding(0) var<uniform> u: ReadbackUniforms;
-@group(0) @binding(1) var u_vram: texture_2d<f32>;
-
-struct VSOut {
-	@builtin(position) position: vec4<f32>,
-};
-
-@vertex
-fn vs_main(@builtin(vertex_index) vertexIndex: u32) -> VSOut {
-	var positions = array<vec2<f32>, 3>(vec2<f32>(-1.0, -3.0), vec2<f32>(3.0, 1.0), vec2<f32>(-1.0, 1.0));
-	var out: VSOut;
-	out.position = vec4<f32>(positions[vertexIndex], 0.0, 1.0);
-	return out;
+struct Readback {
+	origin: vec2u,
+	extent: vec2u,
+	mask: vec2u,
 }
 
-fn readRawPixel(transferCoord: vec2<u32>) -> vec2<f32> {
-	let x = (u.params.x + transferCoord.x) & (gxGpuVramXAddressPeriod - 1u);
-	let yAddressMask = select(
-		gxGpuVramYAddressExtensionBit - 1u,
-		gxGpuVramYAddressPeriod - 1u,
-		u.vram_y_address_extension_word != 0u);
-	let logicalY = (u.params.y + transferCoord.y) & yAddressMask;
-	return textureLoad(u_vram, vec2<i32>(i32(x), i32(logicalY & gxGpuVramTextureRowMask)), 0).rg;
-}
+@group(1) @binding(0) var<uniform> request: Readback;
+@group(1) @binding(1) var<storage, read_write> destination: array<u32>;
 
-@fragment
-fn fs_main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-	let wordIndex = u32(position.y) * u.params.w + u32(position.x);
-	let firstPixelIndex = wordIndex * 2u;
-	let row = firstPixelIndex / u.params.z;
-	let column = firstPixelIndex - row * u.params.z;
-	var secondColumn = column + 1u;
-	let rowAdvance = select(0u, 1u, secondColumn >= u.params.z);
-	secondColumn -= rowAdvance * u.params.z;
-	let firstPixel = readRawPixel(vec2<u32>(column, row));
-	let secondPixel = readRawPixel(vec2<u32>(secondColumn, row + rowAdvance));
-	return vec4<f32>(firstPixel, secondPixel);
+@compute @workgroup_size(8, 8)
+fn pack(@builtin(global_invocation_id) id: vec3u) {
+	let width = request.extent.x;
+	let row = id.y;
+	// At odd widths, the final pair on each even row takes its high
+	// half from the next row. No row padding reaches the read port.
+	let x = (id.x << 1u) + (row & width & 1u);
+	if (x >= width || row >= request.extent.y) { return; }
+	let first = vec2u(x, row);
+	let second = select(vec2u(x + 1u, row), vec2u(0u, row + 1u), x + 1u == width);
+	let lo = gxWord(gxVramPixel((request.origin + first) & request.mask));
+	let hi = gxWord(gxVramPixel((request.origin + second) & request.mask));
+	destination[(row * width + x) >> 1u] = lo | (hi << 16u);
 }

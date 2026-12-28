@@ -11,8 +11,6 @@ import {
 	captureRenderedVramSnapshot,
 	executeGxGpuVramCommands,
 	registerGxGpuPass,
-	releaseGxGpuVramCheckpoints,
-	restoreGxGpuVramCheckpoint,
 	serviceGxGpuReadback,
 	type WebGpuGxGpuState,
 } from './gx_gpu';
@@ -142,7 +140,7 @@ export class WebGPUBackend implements GPUBackend {
 	getFrameStats() { return { draws: 0, drawIndexed: 0, drawsInstanced: 0, drawIndexedInstanced: 0, bytesUploaded: this._bytesUploaded, vertexBytes: 0, indexBytes: 0, uniformBytes: this._bytesUploaded, textureBytes: 0 }; }
 	executeGxGpuCommandDrain(gxGpu: GxGpu): void {
 		const output = gxGpu.readDeviceOutput();
-		executeGxGpuVramCommands(this.gxGpuState, output, output.commandBuffer.commandCount, false);
+		executeGxGpuVramCommands(this.gxGpuState, output, output.commandBuffer.commandCount);
 		gxGpu.retireExecutedCommands();
 	}
 	executeGxGpuReadback(gxGpu: GxGpu): void {
@@ -161,10 +159,10 @@ export class WebGPUBackend implements GPUBackend {
 		captureGxGpuVramCheckpoint(this.gxGpuState, gxGpu, gxGpu.readVramCaptureOutput(), slot);
 	}
 	restoreGxGpuVramCheckpoint(slot: number): void {
-		restoreGxGpuVramCheckpoint(this.gxGpuState, slot);
+		this.gxGpuState.readback.restoreCheckpoint(slot);
 	}
 	releaseGxGpuVramCheckpoints(): void {
-		releaseGxGpuVramCheckpoints(this.gxGpuState);
+		this.gxGpuState.readback.releaseCheckpoints();
 	}
 	accountUpload(_kind: 'vertex' | 'index' | 'uniform' | 'texture', bytes: number): void {
 		this._bytesUploaded += bytes;
@@ -415,7 +413,7 @@ export class WebGPUBackend implements GPUBackend {
 		attachment.storeOp = color.discardAfter ? 'discard' : 'store';
 	}
 
-	private textureView(texture: GPUTexture): GPUTextureView {
+	textureView(texture: GPUTexture): GPUTextureView {
 		let view = this.textureViewCache.get(texture);
 		if (view === undefined) {
 			view = texture.createView();
