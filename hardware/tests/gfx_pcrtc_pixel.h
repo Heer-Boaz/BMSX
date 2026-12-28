@@ -18,7 +18,7 @@ inline u32 scanPixel(const GxGpuSoftwareState& image, u32 pmode, u32 background,
 	words[GX_GPU_PCRTC_DISPLAY1_LOW] = words[GX_GPU_PCRTC_DISPLAY2_LOW] = 0u;
 	words[GX_GPU_PCRTC_DISPLAY1_HIGH] = words[GX_GPU_PCRTC_DISPLAY2_HIGH] = 0u;
 	GxGpuPcrtcScanout scanout;
-	scanout.update(words, GxGpuPcrtcTiming{});
+	scanout.update(words, GxGpuPcrtcTiming{}, 0);
 	// These are post-window coordinates, not 11-bit DISPFB register fields.
 	scanout.circuits[0].framebufferX = x1;
 	scanout.circuits[0].framebufferY = y1;

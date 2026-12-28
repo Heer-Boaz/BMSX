@@ -281,6 +281,25 @@ bgcolor[0] = 0x0000ff00
 		assert.deepEqual([shown.size, shown.at(0, 0), shown.at(127, 191), shown.at(128, 0), shown.at(255, 191)], [[256, 192], left, left, right, right]);
 	});
 
+	await t.test('a one-line window contributes only to the even field; the odd field shows the background', () => {
+		const strip = `
+poke(0, 0, 0x801f)
+display1[0] = 0x01800000
+display1[1] = 3
+*bgcolor = 0x00123456
+*syncv = 0x02101401
+*smode2 = 1
+*pmode = 0x0000ff21
+`;
+		const even = picture('single line, even field', strip);
+		const odd = picture('single line, odd field', strip + 'wait_vblanks(1)');
+		const next = picture('single line, next even field', strip + 'wait_vblanks(2)');
+		assert.deepEqual([even.size, odd.size, next.size], [[1, 1], [1, 1], [1, 1]]);
+		assert.deepEqual([even.at(0, 0), odd.at(0, 0), next.at(0, 0)], [
+			rgba(255, 0, 0, 128), rgba(0x56, 0x34, 0x12, 0), rgba(255, 0, 0, 128),
+		]);
+	});
+
 	await t.test('a start position past the end of a line continues on the next line', () => {
 		const shown = picture('next line', `
 poke(0, 17, 0x801f)

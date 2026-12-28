@@ -25,7 +25,7 @@ function compose(pm:number,bg:number,mask:number,x1:number,y1:number,x2:number,y
 // The burst places circuit 2 on a different framebuffer row than circuit 1.
 const burstY2=512;
 if(sat){const words=Uint32Array.from(GX_GPU_PCRTC_RESET_CONFIG_WORDS);words[0]=0x8003;words[12]=(words[12]!&~0x01e30000)|(1<<21);words[14]=0;words[4]=0;words[5]=4095;words[6]=burstY2<<11;words[8]=0;words[9]=4095;
- const timing=new GxGpuPcrtcTiming();timing.update(words);const scan=new GxGpuPcrtcScanout();scan.setField(0);scan.update(words,timing);
+ const timing=new GxGpuPcrtcTiming();timing.update(words);const scan=new GxGpuPcrtcScanout();scan.update(words,timing,0);
  if(!scan.outputActive||scan.circuits.some(c=>c.displayX!==0||c.displayY!==0||c.sourceAdvanceX!==1||c.fieldSourcePhase!==0))throw new Error('burst scanout setup');}
 process.stdout.write(`${count}\n`);
 for(let n=0;n<count;n++){

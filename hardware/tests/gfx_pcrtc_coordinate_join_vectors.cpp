@@ -7,7 +7,7 @@ int main(){GxGpuSoftwareState software(2u<<20);for(u32 i=0;i<software.vram.size(
   u32 tag,pm,bg,sm1,sm2,field,running,ox,sy,f1,d1l,d1h,f2,d2l,d2h,expected_mask,ex1,ey1,ex2,ey2,expected;
   std::cin>>std::hex>>tag>>pm>>bg>>sm1>>sm2>>field>>running>>ox>>sy>>f1>>d1l>>d1h>>f2>>d2l>>d2h>>expected_mask>>ex1>>ey1>>ex2>>ey2>>expected;
   auto w=GX_GPU_PCRTC_RESET_CONFIG_WORDS;w[0]=pm;w[12]=sm1;w[14]=sm2;w[4]=d1l;w[5]=d1h;w[2]=f1;w[8]=d2l;w[9]=d2h;w[6]=f2;
-  GxGpuPcrtcTiming timing;timing.update(w);if(timing.running!=static_cast<bool>(running))return 1;GxGpuPcrtcScanout scan;scan.setField(field);scan.update(w,timing);
+  GxGpuPcrtcTiming timing;timing.update(w);if(timing.running!=static_cast<bool>(running))return 1;GxGpuPcrtcScanout scan;scan.update(w,timing,field);
   u32 mask=0,out[4]={};if(scan.outputActive){const u32 step=timing.signalStepX,crop=(scan.cropSignalX+step-1)/step;
    const i64 x=static_cast<i64>(ox)-crop,y=static_cast<i64>(sy)-scan.cropSignalY;
    for(u32 lane=0;lane<2;lane++){const auto &c=scan.circuits[lane];i64 row=y-c.fieldDisplayY;

@@ -267,7 +267,6 @@ export class GxGpuPcrtcScanout {
 	public circuit1OutputPath = GX_GPU_PCRTC_SCANOUT_DRAW_NONE;
 	public backgroundRequired = 1;
 	public interlaced = false;
-	public frameMode = false;
 	public field = 0;
 	public outputRowStep = 1;
 	public evenFieldHeight = 0;
@@ -282,45 +281,46 @@ export class GxGpuPcrtcScanout {
 	public outputHeight = 0;
 	public revision = 0;
 
-	private updateFieldTraversal(circuit: GxGpuPcrtcCircuit): void {
-		circuit.fieldDisplayY = this.interlaced
-			? circuit.displayY + ((circuit.displayY ^ this.field) & 1)
-			: circuit.displayY;
-		circuit.fieldDisplayLineStart = circuit.fieldDisplayY >> 1;
-		if (circuit.fieldDisplayY < circuit.displayBottom) {
-			const rowSpan = circuit.displayBottom - circuit.fieldDisplayY - 1;
-			circuit.fieldDisplayLineCount = (rowSpan - rowSpan % this.outputRowStep) / this.outputRowStep + 1;
-		} else {
-			circuit.fieldDisplayLineCount = 0;
-		}
-		const relativeY = circuit.fieldDisplayY - circuit.displayY;
-		circuit.fieldSourceNumeratorY = circuit.sourcePhaseY + relativeY * circuit.sourceStepY;
-		circuit.fieldSourceNumeratorStepY = this.outputRowStep * circuit.sourceStepY;
-		circuit.fieldSourceDivisionMultiplierY = this.interlaced
-			? circuit.interlacedSourceDivisionMultiplierY
-			: circuit.sourceDivisionMultiplierY;
-		circuit.linearFieldSourceY = circuit.framebufferY + (this.interlaced
-			? (relativeY >> 1) * circuit.fieldSourceStride + circuit.fieldSourcePhase
-			: relativeY);
-		circuit.linearFieldSourceRowStep = this.interlaced ? circuit.fieldSourceStride : 1;
-	}
-
-	public setField(field: number): void {
-		this.field = field;
-		if (!this.interlaced) return;
-		this.fieldHeight = field === 0 ? this.evenFieldHeight : this.oddFieldHeight;
-		this.fieldOffset = field === 0 ? 0 : this.evenFieldHeight;
+	private updateFieldTraversal(): void {
+		this.fieldHeight = this.field === 0 ? this.evenFieldHeight : this.oddFieldHeight;
+		this.fieldOffset = this.field === 0 ? 0 : this.evenFieldHeight;
+		const fields = this.outputRowStep === 2;
 		for (const circuit of this.circuits) {
-			circuit.fieldSourcePhase = !this.frameMode
-				? (circuit.displaySignalY ^ field) & 1
-				: 0;
-			this.updateFieldTraversal(circuit);
+			circuit.fieldSourcePhase = circuit.fieldSourceStride === 2 ? (circuit.displaySignalY ^ this.field) & 1 : 0;
+			const relativeY = fields ? (circuit.displayY ^ this.field) & 1 : 0;
+			circuit.fieldDisplayY = circuit.displayY + relativeY;
+			circuit.fieldDisplayLineStart = circuit.fieldDisplayY >> 1;
+			if (circuit.fieldDisplayY < circuit.displayBottom) {
+				const rowSpan = circuit.displayBottom - circuit.fieldDisplayY - 1;
+				circuit.fieldDisplayLineCount = (rowSpan - rowSpan % this.outputRowStep) / this.outputRowStep + 1;
+			} else {
+				circuit.fieldDisplayLineCount = 0;
+			}
+			circuit.fieldSourceNumeratorY = circuit.sourcePhaseY + relativeY * circuit.sourceStepY;
+			circuit.fieldSourceNumeratorStepY = this.outputRowStep * circuit.sourceStepY;
+			circuit.fieldSourceDivisionMultiplierY = fields
+				? circuit.interlacedSourceDivisionMultiplierY
+				: circuit.sourceDivisionMultiplierY;
+			circuit.linearFieldSourceY = circuit.framebufferY + circuit.fieldSourcePhase;
+			circuit.linearFieldSourceRowStep = circuit.fieldSourceStride;
 		}
 	}
 
-	public update(words: ArrayLike<number>, timing: GxGpuPcrtcTiming): void {
+	public setField(field: number, pmode: number): void {
+		this.field = field;
+		if (this.outputRowStep === 1) return;
+		this.updateFieldTraversal();
+		// Only a one-line window can enter or leave the mix as FIELD toggles.
+		if (this.circuits[0].displayHeight === 1 || this.circuits[1].displayHeight === 1) this.updateComposition(pmode);
+	}
+
+	public update(words: ArrayLike<number>, timing: GxGpuPcrtcTiming, field: number): void {
+		this.field = field;
 		const pmode = words[GX_GPU_PCRTC_PMODE_LOW]!;
 		const smode2 = words[GX_GPU_PCRTC_SMODE2_LOW]!;
+		const fields = (smode2 & GX_GPU_PCRTC_SMODE2_INT) !== 0;
+		this.outputRowStep = fields ? 2 : 1;
+		const fieldSourceStride = fields && (smode2 & GX_GPU_PCRTC_SMODE2_FFMD) === 0 ? 2 : 1;
 		for (let index = 0; index < this.circuits.length; index += 1) {
 			const circuit = this.circuits[index]!;
 			const dispFbLowIndex = circuitDispFbLowIndex(index);
@@ -336,6 +336,7 @@ export class GxGpuPcrtcScanout {
 			circuit.magnificationY = ((displayLow >>> 27) & 0x3) + 1;
 			circuit.sourceStepX = timing.signalStepX;
 			circuit.sourceStepY = 1;
+			circuit.fieldSourceStride = fieldSourceStride;
 			circuit.sourceAdvanceX = (timing.signalStepX - timing.signalStepX % circuit.magnificationX) / circuit.magnificationX;
 			circuit.sourceRemainderStepX = timing.signalStepX % circuit.magnificationX;
 			circuit.sourceDivisionMultiplierX = sourceDivisionMultiplier(circuit.magnificationX);
@@ -371,8 +372,6 @@ export class GxGpuPcrtcScanout {
 				circuit.displayBottom = 0;
 				circuit.sourcePhaseX = 0;
 				circuit.sourcePhaseY = 0;
-				circuit.fieldSourcePhase = 0;
-				circuit.fieldSourceStride = 1;
 				circuit.linearSampling = false;
 				continue;
 			}
@@ -396,17 +395,6 @@ export class GxGpuPcrtcScanout {
 		}
 		this.backgroundColor = words[GX_GPU_PCRTC_BGCOLOR_LOW]! & 0x00ffffff;
 		this.blendAlpha = (pmode >>> GX_GPU_PCRTC_PMODE_ALP_SHIFT) & 0xff;
-		this.interlaced = (smode2 & GX_GPU_PCRTC_SMODE2_INT) !== 0;
-		this.frameMode = this.interlaced && (smode2 & GX_GPU_PCRTC_SMODE2_FFMD) !== 0;
-		this.outputRowStep = this.interlaced ? 2 : 1;
-		for (const circuit of this.circuits) {
-			circuit.fieldSourceStride = this.interlaced && !this.frameMode ? 2 : 1;
-			circuit.fieldSourcePhase = this.interlaced && !this.frameMode
-				? (circuit.displaySignalY ^ this.field) & 1
-				: 0;
-			this.updateFieldTraversal(circuit);
-		}
-
 		this.outputWidth = circuit1.enabled ? circuit1.displayRight : circuit2.enabled ? circuit2.displayRight : 0;
 		this.outputHeight = circuit1.enabled ? circuit1.displayBottom : circuit2.enabled ? circuit2.displayBottom : 0;
 		if (circuit1.enabled && circuit2.enabled) {
@@ -415,8 +403,14 @@ export class GxGpuPcrtcScanout {
 		}
 		this.evenFieldHeight = (this.outputHeight + 1) >> 1;
 		this.oddFieldHeight = this.outputHeight >> 1;
-		this.fieldHeight = this.field === 0 ? this.evenFieldHeight : this.oddFieldHeight;
-		this.fieldOffset = this.field === 0 ? 0 : this.evenFieldHeight;
+		this.updateFieldTraversal();
+		this.updateComposition(pmode);
+		this.revision = (this.revision + 1) >>> 0;
+	}
+
+	private updateComposition(pmode: number): void {
+		const circuit1 = this.circuits[0];
+		const circuit2 = this.circuits[1];
 		const circuit1CoversOutput = circuit1.displayX === 0
 			&& circuit1.displayY === 0
 			&& circuit1.displayRight >= this.outputWidth
@@ -429,7 +423,7 @@ export class GxGpuPcrtcScanout {
 		const amod = pmode >>> GX_GPU_PCRTC_PMODE_AMOD_SHIFT & 1;
 		const slbg = pmode >>> GX_GPU_PCRTC_PMODE_SLBG_SHIFT & 1;
 		this.circuit2OutputPath = GX_GPU_PCRTC_SCANOUT_DRAW_NONE;
-		if (circuit2.enabled) {
+		if (circuit2.fieldDisplayLineCount !== 0) {
 			if (slbg === 0) {
 				this.circuit2OutputPath = (amod === 0
 					? GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB
@@ -439,7 +433,7 @@ export class GxGpuPcrtcScanout {
 			}
 		}
 		this.circuit1OutputPath = GX_GPU_PCRTC_SCANOUT_DRAW_NONE;
-		if (circuit1.enabled) {
+		if (circuit1.fieldDisplayLineCount !== 0) {
 			if (mmod === 0) {
 				this.circuit1OutputPath = amod === 0
 					? GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGBA
@@ -469,8 +463,9 @@ export class GxGpuPcrtcScanout {
 		}
 		const circuit1SampleRequired = this.circuit1OutputPath !== GX_GPU_PCRTC_SCANOUT_DRAW_NONE;
 		const circuit2SampleRequired = this.circuit2OutputPath !== GX_GPU_PCRTC_SCANOUT_DRAW_NONE;
-		if (circuit1.enabled
-			&& circuit1.linearSampling
+		// Without a contributing circuit there is only BGCOLOR, no field to expand.
+		this.interlaced = this.outputRowStep === 2 && (circuit1SampleRequired || circuit2SampleRequired);
+		if (circuit1.linearSampling
 			&& this.circuit1OutputPath === GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA
 			&& circuit1CoversOutput) {
 			this.compositionPath = GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1;
@@ -480,7 +475,6 @@ export class GxGpuPcrtcScanout {
 		} else {
 			this.compositionPath = GX_GPU_PCRTC_COMPOSE_GENERIC;
 		}
-		this.revision = (this.revision + 1) >>> 0;
 	}
 }
 
@@ -512,7 +506,6 @@ export class GxGpuPcrtc {
 		this.imrWord = GX_GPU_PCRTC_RESET_IMR_WORD;
 		this.timing.update(this.registerWords);
 		this.presentationTiming.update(this.presentWords);
-		this.scanout.setField(0);
 		this.presentationWordsDirty = false;
 		this.presentationTimingDirty = false;
 		this.restartBeam(nowCycles);
@@ -643,7 +636,7 @@ export class GxGpuPcrtc {
 			} else {
 				this.csrWord = (this.csrWord | GX_GPU_PCRTC_CSR_FIELD) >>> 0;
 			}
-			this.scanout.setField(this.field());
+			this.scanout.setField(this.field(), this.presentWords[GX_GPU_PCRTC_PMODE_LOW]!);
 			if (this.raiseEvent(GX_GPU_PCRTC_CSR_VSINT)) result |= GX_GPU_PCRTC_SERVICE_IRQ;
 		}
 
@@ -720,7 +713,6 @@ export class GxGpuPcrtc {
 			this.halfLineRemainderCycles = 0;
 			this.timing.nextVblankCycleBudget = 0;
 		}
-		this.scanout.setField(this.field());
 		this.publishConfiguration();
 	}
 
@@ -740,7 +732,6 @@ export class GxGpuPcrtc {
 			this.presentWords[index] = presentWords[index]!;
 		}
 		this.refreshPresentationDirtyState();
-		this.scanout.setField(this.field());
 		this.publishConfiguration();
 	}
 
@@ -771,7 +762,7 @@ export class GxGpuPcrtc {
 	}
 
 	private publishConfiguration(): void {
-		this.scanout.update(this.presentWords, this.presentationTiming);
+		this.scanout.update(this.presentWords, this.presentationTiming, this.field());
 	}
 
 	private configureHalfLinePeriod(): void {

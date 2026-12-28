@@ -115,7 +115,6 @@ struct GxGpuPcrtcScanout {
 	u32 circuit1OutputPath = GX_GPU_PCRTC_SCANOUT_DRAW_NONE;
 	u32 backgroundRequired = 1u;
 	bool interlaced = false;
-	bool frameMode = false;
 	u32 field = 0u;
 	u32 outputRowStep = 1u;
 	u32 evenFieldHeight = 0u;
@@ -130,10 +129,14 @@ struct GxGpuPcrtcScanout {
 	u32 outputHeight = 0u;
 	u32 revision = 0u;
 
-	void setField(u32 value);
+	void setField(u32 value, u32 pmode);
 	void update(
 		const std::array<u32, GX_GPU_PCRTC_CONFIG_WORD_COUNT>& words,
-		const GxGpuPcrtcTiming& timing);
+		const GxGpuPcrtcTiming& timing, u32 fieldValue);
+
+private:
+	void updateFieldTraversal();
+	void updateComposition(u32 pmode);
 };
 
 class GxGpuPcrtc {

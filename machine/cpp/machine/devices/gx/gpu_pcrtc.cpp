@@ -21,26 +21,6 @@ constexpr u32 sourceDivisionMultiplier(u32 divisor) {
 	return (PCRTC_SOURCE_DIVISION_SCALE + divisor - 1u) / divisor;
 }
 
-void updateFieldTraversal(GxGpuPcrtcCircuit& circuit, bool interlaced, u32 field, u32 outputRowStep) {
-	circuit.fieldDisplayY = interlaced
-		? circuit.displayY + ((circuit.displayY ^ field) & 1u)
-		: circuit.displayY;
-	circuit.fieldDisplayLineStart = circuit.fieldDisplayY >> 1u;
-	circuit.fieldDisplayLineCount = circuit.fieldDisplayY < circuit.displayBottom
-		? ((circuit.displayBottom - circuit.fieldDisplayY - 1u) / outputRowStep) + 1u
-		: 0u;
-	const u32 relativeY = circuit.fieldDisplayY - circuit.displayY;
-	circuit.fieldSourceNumeratorY = circuit.sourcePhaseY + relativeY * circuit.sourceStepY;
-	circuit.fieldSourceNumeratorStepY = outputRowStep * circuit.sourceStepY;
-	circuit.fieldSourceDivisionMultiplierY = interlaced
-		? circuit.interlacedSourceDivisionMultiplierY
-		: circuit.sourceDivisionMultiplierY;
-	circuit.linearFieldSourceY = circuit.framebufferY + (interlaced
-		? (relativeY >> 1u) * circuit.fieldSourceStride + circuit.fieldSourcePhase
-		: relativeY);
-	circuit.linearFieldSourceRowStep = interlaced ? circuit.fieldSourceStride : 1u;
-}
-
 constexpr bool isBeamTimingWord(u32 index) {
 	return index == GX_GPU_PCRTC_SMODE1_LOW
 		|| index == GX_GPU_PCRTC_SMODE1_HIGH
@@ -103,11 +83,45 @@ void GxGpuPcrtcTiming::update(const std::array<u32, GX_GPU_PCRTC_CONFIG_WORD_COU
 	revision += 1u;
 }
 
+void GxGpuPcrtcScanout::updateFieldTraversal() {
+	fieldHeight = field == 0u ? evenFieldHeight : oddFieldHeight;
+	fieldOffset = field == 0u ? 0u : evenFieldHeight;
+	const bool fields = outputRowStep == 2u;
+	for (GxGpuPcrtcCircuit& circuit : circuits) {
+		circuit.fieldSourcePhase = circuit.fieldSourceStride == 2u ? (circuit.displaySignalY ^ field) & 1u : 0u;
+		const u32 relativeY = fields ? (circuit.displayY ^ field) & 1u : 0u;
+		circuit.fieldDisplayY = circuit.displayY + relativeY;
+		circuit.fieldDisplayLineStart = circuit.fieldDisplayY >> 1u;
+		circuit.fieldDisplayLineCount = circuit.fieldDisplayY < circuit.displayBottom
+			? ((circuit.displayBottom - circuit.fieldDisplayY - 1u) / outputRowStep) + 1u
+			: 0u;
+		circuit.fieldSourceNumeratorY = circuit.sourcePhaseY + relativeY * circuit.sourceStepY;
+		circuit.fieldSourceNumeratorStepY = outputRowStep * circuit.sourceStepY;
+		circuit.fieldSourceDivisionMultiplierY = fields
+			? circuit.interlacedSourceDivisionMultiplierY
+			: circuit.sourceDivisionMultiplierY;
+		circuit.linearFieldSourceY = circuit.framebufferY + circuit.fieldSourcePhase;
+		circuit.linearFieldSourceRowStep = circuit.fieldSourceStride;
+	}
+}
+
+void GxGpuPcrtcScanout::setField(u32 value, u32 pmode) {
+	field = value;
+	if (outputRowStep == 1u) return;
+	updateFieldTraversal();
+	// Only a one-line window can enter or leave the mix as FIELD toggles.
+	if (circuits[0].displayHeight == 1u || circuits[1].displayHeight == 1u) updateComposition(pmode);
+}
+
 void GxGpuPcrtcScanout::update(
 	const std::array<u32, GX_GPU_PCRTC_CONFIG_WORD_COUNT>& words,
-	const GxGpuPcrtcTiming& timing) {
+	const GxGpuPcrtcTiming& timing, u32 fieldValue) {
+	field = fieldValue;
 	const u32 pmode = words[GX_GPU_PCRTC_PMODE_LOW];
 	const u32 smode2 = words[GX_GPU_PCRTC_SMODE2_LOW];
+	const bool fields = (smode2 & GX_GPU_PCRTC_SMODE2_INT) != 0u;
+	outputRowStep = fields ? 2u : 1u;
+	const u32 fieldSourceStride = fields && (smode2 & GX_GPU_PCRTC_SMODE2_FFMD) == 0u ? 2u : 1u;
 	for (u32 index = 0u; index < circuits.size(); index += 1u) {
 		GxGpuPcrtcCircuit& circuit = circuits[index];
 		const u32 dispFbLowIndex = circuitDispFbLowIndex(index);
@@ -123,6 +137,7 @@ void GxGpuPcrtcScanout::update(
 		circuit.magnificationY = ((displayLow >> 27u) & 0x03u) + 1u;
 		circuit.sourceStepX = timing.signalStepX;
 		circuit.sourceStepY = 1u;
+		circuit.fieldSourceStride = fieldSourceStride;
 		circuit.sourceAdvanceX = timing.signalStepX / circuit.magnificationX;
 		circuit.sourceRemainderStepX = timing.signalStepX % circuit.magnificationX;
 		circuit.sourceDivisionMultiplierX = sourceDivisionMultiplier(circuit.magnificationX);
@@ -155,8 +170,6 @@ void GxGpuPcrtcScanout::update(
 			circuit.displayBottom = 0u;
 			circuit.sourcePhaseX = 0u;
 			circuit.sourcePhaseY = 0u;
-			circuit.fieldSourcePhase = 0u;
-			circuit.fieldSourceStride = 1u;
 			circuit.linearSampling = false;
 			continue;
 		}
@@ -178,15 +191,6 @@ void GxGpuPcrtcScanout::update(
 	}
 	backgroundColor = words[GX_GPU_PCRTC_BGCOLOR_LOW] & 0x00ffffffu;
 	blendAlpha = (pmode >> GX_GPU_PCRTC_PMODE_ALP_SHIFT) & 0xffu;
-	interlaced = (smode2 & GX_GPU_PCRTC_SMODE2_INT) != 0u;
-	frameMode = interlaced && (smode2 & GX_GPU_PCRTC_SMODE2_FFMD) != 0u;
-	outputRowStep = interlaced ? 2u : 1u;
-	for (GxGpuPcrtcCircuit& circuit : circuits) {
-		circuit.fieldSourceStride = interlaced && !frameMode ? 2u : 1u;
-		circuit.fieldSourcePhase = interlaced && !frameMode ? (circuit.displaySignalY ^ field) & 1u : 0u;
-		updateFieldTraversal(circuit, interlaced, field, outputRowStep);
-	}
-
 	outputWidth = circuit1.enabled ? circuit1.displayRight : circuit2.enabled ? circuit2.displayRight : 0u;
 	outputHeight = circuit1.enabled ? circuit1.displayBottom : circuit2.enabled ? circuit2.displayBottom : 0u;
 	if (circuit1.enabled && circuit2.enabled) {
@@ -195,8 +199,14 @@ void GxGpuPcrtcScanout::update(
 	}
 	evenFieldHeight = (outputHeight + 1u) >> 1u;
 	oddFieldHeight = outputHeight >> 1u;
-	fieldHeight = field == 0u ? evenFieldHeight : oddFieldHeight;
-	fieldOffset = field == 0u ? 0u : evenFieldHeight;
+	updateFieldTraversal();
+	updateComposition(pmode);
+	revision += 1u;
+}
+
+void GxGpuPcrtcScanout::updateComposition(u32 pmode) {
+	const GxGpuPcrtcCircuit& circuit1 = circuits[0];
+	const GxGpuPcrtcCircuit& circuit2 = circuits[1];
 	const bool circuit1CoversOutput = circuit1.displayX == 0u
 		&& circuit1.displayY == 0u
 		&& circuit1.displayRight >= outputWidth
@@ -209,7 +219,7 @@ void GxGpuPcrtcScanout::update(
 	const u32 amod = (pmode >> GX_GPU_PCRTC_PMODE_AMOD_SHIFT) & 1u;
 	const u32 slbg = (pmode >> GX_GPU_PCRTC_PMODE_SLBG_SHIFT) & 1u;
 	circuit2OutputPath = GX_GPU_PCRTC_SCANOUT_DRAW_NONE;
-	if (circuit2.enabled != 0u) {
+	if (circuit2.fieldDisplayLineCount != 0u) {
 		if (slbg == 0u) {
 			circuit2OutputPath = (amod == 0u
 				? GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB
@@ -219,7 +229,7 @@ void GxGpuPcrtcScanout::update(
 		}
 	}
 	circuit1OutputPath = GX_GPU_PCRTC_SCANOUT_DRAW_NONE;
-	if (circuit1.enabled != 0u) {
+	if (circuit1.fieldDisplayLineCount != 0u) {
 		if (mmod == 0u) {
 			circuit1OutputPath = amod == 0u
 				? GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGBA
@@ -249,8 +259,9 @@ void GxGpuPcrtcScanout::update(
 	}
 	const bool circuit1SampleRequired = circuit1OutputPath != GX_GPU_PCRTC_SCANOUT_DRAW_NONE;
 	const bool circuit2SampleRequired = circuit2OutputPath != GX_GPU_PCRTC_SCANOUT_DRAW_NONE;
-	if (circuit1.enabled
-		&& circuit1.linearSampling
+	// Without a contributing circuit there is only BGCOLOR, no field to expand.
+	interlaced = outputRowStep == 2u && (circuit1SampleRequired || circuit2SampleRequired);
+	if (circuit1.linearSampling
 		&& circuit1OutputPath == GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA
 		&& circuit1CoversOutput) {
 		compositionPath = GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1;
@@ -259,20 +270,6 @@ void GxGpuPcrtcScanout::update(
 		compositionPath = GX_GPU_PCRTC_COMPOSE_LINEAR;
 	} else {
 		compositionPath = GX_GPU_PCRTC_COMPOSE_GENERIC;
-	}
-	revision += 1u;
-}
-
-void GxGpuPcrtcScanout::setField(u32 value) {
-	field = value;
-	if (!interlaced) return;
-	fieldHeight = value == 0u ? evenFieldHeight : oddFieldHeight;
-	fieldOffset = value == 0u ? 0u : evenFieldHeight;
-	for (GxGpuPcrtcCircuit& circuit : circuits) {
-		circuit.fieldSourcePhase = !frameMode
-			? (circuit.displaySignalY ^ value) & 1u
-			: 0u;
-		updateFieldTraversal(circuit, interlaced, field, outputRowStep);
 	}
 }
 
@@ -283,7 +280,6 @@ void GxGpuPcrtc::reset(i64 nowCycles) {
 	m_imrWord = GX_GPU_PCRTC_RESET_IMR_WORD;
 	timing.update(m_registerWords);
 	m_presentationTiming.update(m_presentWords);
-	scanout.setField(0u);
 	m_presentationWordsDirty = false;
 	m_presentationTimingDirty = false;
 	restartBeam(nowCycles);
@@ -392,7 +388,7 @@ u32 GxGpuPcrtc::service(i64 nowCycles) {
 		} else {
 			m_csrWord |= GX_GPU_PCRTC_CSR_FIELD;
 		}
-		scanout.setField(field());
+		scanout.setField(field(), m_presentWords[GX_GPU_PCRTC_PMODE_LOW]);
 		if (raiseEvent(GX_GPU_PCRTC_CSR_VSINT)) result |= GX_GPU_PCRTC_SERVICE_IRQ;
 	}
 
@@ -468,7 +464,6 @@ void GxGpuPcrtc::restoreState(const GxGpuPcrtcState& state, i64 nowCycles) {
 		m_halfLineRemainderCycles = 0u;
 		timing.nextVblankCycleBudget = 0;
 	}
-	scanout.setField(field());
 	publishConfiguration();
 }
 
@@ -489,7 +484,6 @@ void GxGpuPcrtc::restoreContext(
 		m_presentWords[index] = presentWords[index];
 	}
 	refreshPresentationDirtyState();
-	scanout.setField(field());
 	publishConfiguration();
 }
 
@@ -520,7 +514,7 @@ void GxGpuPcrtc::refreshPresentationDirtyState() {
 }
 
 void GxGpuPcrtc::publishConfiguration() {
-	scanout.update(m_presentWords, m_presentationTiming);
+	scanout.update(m_presentWords, m_presentationTiming, field());
 }
 
 void GxGpuPcrtc::configureHalfLinePeriod() {
