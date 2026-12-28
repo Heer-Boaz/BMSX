@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { OffscreenVideoOutput } from 'bmsx-hosts/common/offscreen_video_output';
-import type { HeadlessTexture } from 'bmsx-machine/render/backend/backend';
+import type { GPUBackend, HeadlessTexture } from 'bmsx-machine/render/backend/backend';
 import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
-import type { CRTPipelineState } from 'bmsx-machine/render/presentation_chain';
 import { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 
 type DeviceOutput = Parameters<VideoPresenter['submitScanout']>[0];
+type CRTPipelineState = Parameters<GPUBackend['renderCRT']>[0];
 
 /** A backend with a CRT pass; these frames draw nothing. */
 class CrtBackend extends HeadlessGPUBackend {

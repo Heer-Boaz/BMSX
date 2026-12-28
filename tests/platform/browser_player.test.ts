@@ -85,6 +85,13 @@ test('the player waits for both the ROM and WebGPU before accepting the start ge
 	await page.getByText('Press any key').waitFor();
 	const screen = page.locator('#gamescreen');
 	assert.ok(await screen.isHidden());
+	// The initial picture, including the default CRT, must use the pipelines
+	// already compiled at the prompt. Leave command encoding and draws intact.
+	await page.evaluate(() => {
+		for (const api of ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync'] as const) {
+			GPUDevice.prototype[api] = () => { throw new Error(`${api} after the start prompt`); };
+		}
+	});
 	await page.touchscreen.tap(150, 200);
 	await waitForPicture(screen, 'blue');
 	assert.ok(await page.locator('#d-pad-controls').isVisible());
