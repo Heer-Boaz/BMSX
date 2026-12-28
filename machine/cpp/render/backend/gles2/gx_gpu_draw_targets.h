@@ -46,8 +46,8 @@ public:
 	};
 	void prepareUpload(Transfer& transfer, u32 sourceOffset, u32 x, u32 y, u32 width,
 		u32 rows, u32 tail, u32 yAddressWord);
-	void prepareCopy(Transfer& transfer, u32 sourceX, u32 sourceY, u32 x, u32 y, u32 width,
-		u32 height, u32 yAddressWord);
+	void prepareCopy(Transfer& transfer, GxGpuDirtyRegions& demand, u32 sourceX, u32 sourceY,
+		u32 x, u32 y, u32 width, u32 height, u32 yAddressWord, u32 feedbackX);
 
 	bool hasDirtyTargets() const;
 	void synchronizeSource(GxGpuDirtyRegions& demand);
@@ -78,7 +78,7 @@ private:
 	void allocate(Entry& entry, i32 width, i32 height);
 	void materialize(Entry& entry, const GxGpuDirtyRegions* demand = nullptr);
 	void invalidate(const GxGpuVramCopyRect& bounds);
-	template<class Emit>
+	template<u8 Kind, class Emit>
 	void prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 width, u32 rows,
 		u32 tail, u32 yAddressWord, Emit emit);
 	void copy(GLES2Texture& source, GLuint framebuffer,

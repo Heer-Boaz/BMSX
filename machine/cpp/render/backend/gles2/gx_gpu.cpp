@@ -595,13 +595,8 @@ void copyVramToVram(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commands
 		[&](u32 x, u32 y, u32 width, u32 height, u32 ext) {
 			gx.drawTargets.selectCopy(x, y, width, height, ext);
 		},
-		[&](u32 sx, u32 sy, u32 x, u32 y, u32 width, u32 height, u32 mask, u32 ext) {
-			visitGxGpuVramRects(sx, sy, width, height, ext, gx.vramTextureRows, [&](const auto& source) {
-				gx.inputReads.mark(GxGpuVramCells::rectangle(source.left, source.top, source.right, source.bottom,
-					gx.vramTextureRowMask));
-			});
-			gx.drawTargets.synchronizeSource(gx.inputReads);
-			gx.drawTargets.prepareCopy(gx.transfer, sx, sy, x, y, width, height, ext);
+		[&](u32 sx, u32 sy, u32 x, u32 y, u32 width, u32 height, u32 mask, u32 ext, u32 feedbackX) {
+			gx.drawTargets.prepareCopy(gx.transfer, gx.inputReads, sx, sy, x, y, width, height, ext, feedbackX);
 			renderTransferCommands(gx, gx.vramTexture, GLES2_TEXTURE_UNIT_GX_SAMPLE, mask);
 		});
 }

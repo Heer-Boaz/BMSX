@@ -407,6 +407,12 @@ check('fill, upload, readback and copy', [
 		.poke(254, 20, 5).poke(255, 20, 6).poke(256, 20, 7)
 		.gp0(0x80000000, at(0, 20), at(1, 20), at(257, 1)).peek(...row(20, 127, 128, 129, 130, 255, 256, 257)),
 		[1, 2, 2, 4, 5, 6, 6]],
+	['a 127-word shift propagates through successive latches after source wrap', s => s
+		.poke(901, 20, 1).poke(902, 20, 2).poke(903, 20, 3)
+		.poke(3, 20, 4).poke(131, 20, 5).poke(259, 20, 6)
+		.gp0(0xe6000001, 0x80000000, at(900, 20), at(3, 20), at(385, 1))
+		.peek(...row(20, 131, 257, 258, 259, 384, 385, 386, 387)),
+		[0x8001, 0x8004, 0x8005, 0x8002, 0x8004, 0x8005, 0x8006, 0x8003]],
 	['a shift longer than one latch repeats at the shift distance', s => s
 		.fill(0, 0, 0, 32, 20, 400, 1)
 		.poke(32, 20, 1).poke(33, 20, 2).poke(160, 20, 3).poke(161, 20, 4)

@@ -208,6 +208,39 @@ inline u32 gxGpuVramCopyRunWidth(u32 width, u32 distanceX, bool sameRow) {
 	return sameRow && distanceX != 0u ? std::min(width, std::max(distanceX, GX_GPU_VRAM_COPY_LATCH_WIDTH)) : width;
 }
 
+inline bool gxGpuMaskBitCheckBeforeDraw(u32 maskBitModeWord) {
+	return (maskBitModeWord & 0x02u) != 0u;
+}
+
+// A latch without destination protection has a deterministic source.
+// For a short shift D, the first D words of each piece point back into
+// the previous piece. Each hop advances by (128-D) within a piece until
+// the original word, or the first piece, is reached. Emit the whole run
+// with that same displacement. Long shifts repeat the first D words.
+template <typename Visit>
+inline void visitGxGpuVramCopyStrips(u32 width, u32 feedbackX, Visit visit) {
+	constexpr u32 latch = GX_GPU_VRAM_COPY_LATCH_WIDTH;
+	if (!feedbackX) {
+		visit(0u, 0u, width);
+		return;
+	}
+	for (u32 offset = 0u; offset < width;) {
+		u32 source, columns;
+		if (feedbackX >= latch) {
+			source = offset % feedbackX;
+			columns = std::min(width - offset, feedbackX - source);
+		} else {
+			const u32 remaining = latch - offset % latch;
+			const u32 stride = latch - feedbackX;
+			const u32 hops = std::min(offset / latch, (remaining - 1u) / stride);
+			source = offset - hops * feedbackX;
+			columns = std::min(width - offset, remaining - hops * stride);
+		}
+		visit(offset, source, columns);
+		offset += columns;
+	}
+}
+
 template <typename SelectTarget, typename CopyArea>
 inline void submitGxGpuVramCopy(const GxGpuCommandStorage& commandBuffer, size_t commandIndex,
 	u32 textureRowMask, SelectTarget selectTarget, CopyArea copyArea) {
@@ -231,13 +264,17 @@ inline void submitGxGpuVramCopy(const GxGpuCommandStorage& commandBuffer, size_t
 	constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
 	const u32 distanceX = (targetX - sourceX) & xMask;
 	const u32 distanceY = (targetY - sourceY) & gxGpuVramYAddressMask(ext) & textureRowMask;
-	const u32 runWidth = gxGpuVramCopyRunWidth(width, distanceX, distanceY == 0u);
+	const u32 orderedWidth = gxGpuVramCopyRunWidth(width, distanceX, distanceY == 0u);
+	// A protected word can keep its previous contents. Only these copies
+	// need the GPU to publish the result between horizontal latches.
+	const u32 feedbackX = orderedWidth != width && !gxGpuMaskBitCheckBeforeDraw(mask) ? distanceX : 0u;
+	const u32 runWidth = feedbackX ? width : orderedWidth;
 	const bool overlapX = distanceX < width || GX_GPU_VRAM_X_ADDRESS_PERIOD - distanceX < width;
 	const u32 runHeight = distanceY != 0u && overlapX ? distanceY : height;
 	for (u32 y = 0u; y < height; y += runHeight) {
 		for (u32 x = 0u; x < width; x += runWidth) {
 			copyArea((sourceX + x) & xMask, sourceY + y, (targetX + x) & xMask, targetY + y,
-				std::min(runWidth, width - x), std::min(runHeight, height - y), mask, ext);
+				std::min(runWidth, width - x), std::min(runHeight, height - y), mask, ext, feedbackX);
 		}
 	}
 }
@@ -349,10 +386,6 @@ inline u32 gxGpuTextureWindowOrY(u32 textureWindowWord) {
 
 inline bool gxGpuMaskBitSetWhileDrawing(u32 maskBitModeWord) {
 	return (maskBitModeWord & 0x01u) != 0u;
-}
-
-inline bool gxGpuMaskBitCheckBeforeDraw(u32 maskBitModeWord) {
-	return (maskBitModeWord & 0x02u) != 0u;
 }
 
 inline u32 gxGpuDrawingAreaX(u32 word) {
