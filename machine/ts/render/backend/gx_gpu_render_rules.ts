@@ -119,32 +119,6 @@ export function gxGpuCommandGouraud(opcode: number): boolean {
 	return (opcode & 0x10) !== 0;
 }
 
-export function gxGpuCommandRectangleWidth(opcode: number, sizeWord: number): number {
-	switch (opcode & 0x18) {
-		case 0x08:
-			return 1;
-		case 0x10:
-			return 8;
-		case 0x18:
-			return 16;
-		default:
-			return sizeWord & 0x3ff;
-	}
-}
-
-export function gxGpuCommandRectangleHeight(opcode: number, sizeWord: number): number {
-	switch (opcode & 0x18) {
-		case 0x08:
-			return 1;
-		case 0x10:
-			return 8;
-		case 0x18:
-			return 16;
-		default:
-			return (sizeWord >>> 16) & 0x1ff;
-	}
-}
-
 export function gxGpuFillX(xyWord: number): number {
 	return xyWord & 0x3f0;
 }

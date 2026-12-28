@@ -2,7 +2,7 @@ import { formatNumberAsHex } from 'bmsx-common/byte_hex_string';
 import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import * as commands from 'bmsx-machine/machine/devices/gx/gpu_command_buffer';
 import { gxGpuDrawingAreaBottomExclusive, gxGpuDrawingAreaLeft, gxGpuDrawingAreaRightExclusive, gxGpuDrawingAreaTop,
-	gxGpuSigned11, gxGpuTransferHeight, gxGpuTransferWidth } from 'bmsx-spec/gx/gp0';
+	gxGpuRectangleSize, gxGpuSigned11, gxGpuTransferHeight, gxGpuTransferWidth } from 'bmsx-spec/gx/gp0';
 import * as rules from 'bmsx-machine/render/backend/gx_gpu_render_rules';
 import type { GpuOperationRecord, GpuOperationSnapshot, RuntimeGpuHistory } from '../../../runtime/gpu_history';
 import type { InspectedProperty } from '../../ui/property_inspector/model';
@@ -106,7 +106,8 @@ export class GpuDebugPresentation {
 			this.vertex(1, gxGpuSigned11(words[second]), rules.gxGpuVertexY(words[second]), this.gouraud ? words[2] : words[0], 0, dx, dy);
 			this.edges.push(0, 1);
 		} else if (kind === commands.GX_GPU_COMMAND_DRAW_RECTANGLE) {
-			const size = words[record.wordCount - 1], width = rules.gxGpuCommandRectangleWidth(opcode, size), height = rules.gxGpuCommandRectangleHeight(opcode, size);
+			const size = gxGpuRectangleSize(opcode, words[record.wordCount - 1]);
+			const width = size & 0xffff, height = size >>> 16;
 			const px = gxGpuSigned11(words[1]), py = rules.gxGpuVertexY(words[1]);
 			this.rectangle(gxGpuSigned11(px + dx), gxGpuSigned11(py + dy), width, height, words[0]);
 			this.vertices[0].packetX = px; this.vertices[0].packetY = py;

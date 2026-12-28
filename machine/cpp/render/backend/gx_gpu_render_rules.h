@@ -113,32 +113,6 @@ inline bool gxGpuCommandGouraud(u32 opcode) {
 	return (opcode & 0x10u) != 0u;
 }
 
-inline u32 gxGpuCommandRectangleWidth(u32 opcode, u32 sizeWord) {
-	switch (opcode & 0x18u) {
-		case 0x08u:
-			return 1u;
-		case 0x10u:
-			return 8u;
-		case 0x18u:
-			return 16u;
-		default:
-			return sizeWord & 0x3ffu;
-	}
-}
-
-inline u32 gxGpuCommandRectangleHeight(u32 opcode, u32 sizeWord) {
-	switch (opcode & 0x18u) {
-		case 0x08u:
-			return 1u;
-		case 0x10u:
-			return 8u;
-		case 0x18u:
-			return 16u;
-		default:
-			return (sizeWord >> 16u) & 0x1ffu;
-	}
-}
-
 inline u32 gxGpuFillX(u32 xyWord) {
 	return xyWord & 0x3f0u;
 }

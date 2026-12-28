@@ -293,7 +293,7 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 	const u32 start = commands.commandWordStart[index];
 	const u32 opcode = commands.commandOpcode[index];
 	const u32 xy = commands.words[start + 1u];
-	const u32 size = commands.words[start + commands.drawSizeOffset[commands.commandDrawIndex[index]]];
+	const u32 size = commands.drawRectangleSize[commands.commandDrawIndex[index]];
 	const u32 offset = commands.commandDrawingOffsetWord[index];
 	const i32 x = gxGpuSigned11(offset + xy);
 	const i32 y = gxGpuSigned11(gxGpuDrawingOffsetY(offset) + gxGpuVertexY(xy));
@@ -301,8 +301,8 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 	const u32 tl = commands.commandDrawingAreaTopLeftWord[index];
 	const u32 br = commands.commandDrawingAreaBottomRightWord[index];
 	const i32 left = std::max<i32>(gxGpuDrawingAreaLeft(tl, br), x);
-	const i32 right = std::min<i32>(gxGpuDrawingAreaRightExclusive(tl, br), x + gxGpuCommandRectangleWidth(opcode, size));
-	const i32 bottom = std::min<i32>(gxGpuDrawingAreaBottomExclusive(tl, br, ext), y + gxGpuCommandRectangleHeight(opcode, size));
+	const i32 right = std::min<i32>(gxGpuDrawingAreaRightExclusive(tl, br), x + (size & 0xffffu));
+	const i32 bottom = std::min<i32>(gxGpuDrawingAreaBottomExclusive(tl, br, ext), y + (size >> 16u));
 	i32 top = std::max<i32>(gxGpuDrawingAreaTop(tl, br, ext), y);
 	const i32 skipped = commands.commandSkippedLineParity[index];
 	if ((top & 1) == skipped) ++top;
@@ -313,23 +313,21 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 	const u32 mask = commands.commandMaskBitModeWord[index];
 	const u32 color = commands.words[start] & 0xffffffu;
 	const bool textured = gxGpuCommandTextureEnabled(opcode);
-	const bool modulate = textured && !gxGpuCommandRawTextureEnabled(opcode) && color != 0x808080u;
 	const bool blend = gxGpuCommandSemiTransparencyEnabled(opcode);
 	const u32 blendMode = gxGpuDrawModeTransparencyMode(mode);
 	const u32 width = right - left;
 	const u32 rows = ((bottom - top - 1) >> lineShift) + 1;
 	const bool dot = width == 1u && rows == 1u;
 	const u32 format = gxGpuDrawModeTextureMode(mode);
-	const bool indexed = textured && format < GX_GPU_TEXTURE_MODE_DIRECT16 && !dot;
+	const bool indexed = textured && format < GX_GPU_TEXTURE_MODE_DIRECT16;
 	auto& blocks = software.blocks;
-	if (indexed) {
-		const u32 state = gxGpuBlockState(opcode, mode, mask, false, color);
-		blocks.select(software, gxGpuIndexedSpriteStages[state], modulate ? color : 0u, mask);
-	} else if (blocks.count) blocks.flush(software);
+	if (blocks.count && (dot || !indexed)) blocks.flush(software);
 
 	GxGpuSprite sprite;
 	auto& cache = software.textureCache;
+	bool modulate = false;
 	if (textured) {
+		modulate = !gxGpuCommandRawTextureEnabled(opcode) && color != 0x808080u;
 		const u32 texture = commands.words[start + 2u];
 		const i32 du = gxGpuDrawModeTextureRectangleXFlip(mode) ? -1 : 1;
 		const i32 dv = gxGpuDrawModeTextureRectangleYFlip(mode) ? -1 : 1;
@@ -341,6 +339,10 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 			if (!texel) return;
 			sprite.solid = modulate ? gxGpuSoftwareModulateTexture(texel, color, 0u) : texel;
 		} else {
+			if (indexed) {
+				const u32 state = gxGpuBlockState(opcode, mode, mask, false, color);
+				blocks.select(software, gxGpuIndexedSpriteStages[state], modulate ? color : 0u, mask);
+			}
 			cache.select(software, mode, texture, window, ext);
 			cache.latch(software, left, top, right, bottom, ext,
 				u * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE, v * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE,

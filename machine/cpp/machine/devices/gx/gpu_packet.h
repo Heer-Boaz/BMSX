@@ -42,7 +42,7 @@ struct GxGpuPacket {
 	u32 vertexCount = 0u;
 	u8 positionStride = 1u;
 	u8 colorStride = 0u;
-	u32 sizeOffset = 0u;
+	u32 rectangleSize = 0u;
 	u32 controlWord = 0u;
 	u32 textureAttribute = 0u;
 	i64 ticks = 0;

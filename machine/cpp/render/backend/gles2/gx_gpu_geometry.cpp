@@ -483,8 +483,8 @@ void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32
 			break;
 		}
 		case GX_GPU_COMMAND_DRAW_RECTANGLE: {
-			const u32 size = words[commands.drawSizeOffset[record]], opcode = commands.commandOpcode[commandIndex];
-			emitter.rectangle(vertex(0), gxGpuCommandRectangleWidth(opcode, size), gxGpuCommandRectangleHeight(opcode, size), mode);
+			const u32 size = commands.drawRectangleSize[record];
+			emitter.rectangle(vertex(0), size & 0xffffu, size >> 16u, mode);
 			break;
 		}
 		case GX_GPU_COMMAND_DRAW_LINE:

@@ -54,7 +54,7 @@ struct GxGpuCommandStorage {
 	std::array<u32, GX_GPU_COMMAND_CAPACITY> drawVertexCount{};
 	std::array<u8, GX_GPU_COMMAND_CAPACITY> drawPositionStride{};
 	std::array<u8, GX_GPU_COMMAND_CAPACITY> drawColorStride{};
-	std::array<u32, GX_GPU_COMMAND_CAPACITY> drawSizeOffset{};
+	std::array<u32, GX_GPU_COMMAND_CAPACITY> drawRectangleSize{};
 	std::array<u32, GX_GPU_COMMAND_WORD_CAPACITY> words{};
 
 	size_t commandEnd() const { return commandHead + commandCount; }
@@ -78,7 +78,8 @@ struct GxGpuCommandStorage {
 		drawVertexCount[drawCount] = vertices;
 		drawPositionStride[drawCount] = stride;
 		drawColorStride[drawCount] = kind != GX_GPU_COMMAND_DRAW_RECTANGLE && gouraud != 0u ? stride : 0u;
-		drawSizeOffset[drawCount] = kind == GX_GPU_COMMAND_DRAW_RECTANGLE ? commandWordCount[index] - 1u : 0u;
+		drawRectangleSize[drawCount] = kind == GX_GPU_COMMAND_DRAW_RECTANGLE
+			? gxGpuRectangleSize(opcode, words[commandWordStart[index] + commandWordCount[index] - 1u]) : 0u;
 		++drawCount;
 	}
 };

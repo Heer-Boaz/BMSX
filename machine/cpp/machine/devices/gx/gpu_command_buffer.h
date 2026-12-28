@@ -289,6 +289,7 @@ public:
 		presentCommandCount = state.presentCommandCount;
 		wordHead = 0u;
 		wordCount = state.wordCount;
+		std::copy_n(state.words.data(), wordCount, words.data());
 		drawCount = 0u;
 		for (size_t index = 0u; index < commandCount; index += 1u) {
 			commandKind[index] = state.commandKind[index];
@@ -304,9 +305,6 @@ public:
 			commandMaskBitModeWord[index] = state.commandMaskBitModeWord[index];
 			commandSkippedLineParity[index] = state.commandSkippedLineParity[index];
 			appendDrawLayout(index);
-		}
-		for (size_t index = 0u; index < wordCount; index += 1u) {
-			words[index] = state.words[index];
 		}
 		readback.m_phase = state.readbackPhase;
 		readback.m_fenceCommandCount = state.readbackFenceCommandCount;
@@ -389,7 +387,7 @@ public:
 			drawVertexCount[drawCount] = packet.vertexCount;
 			drawPositionStride[drawCount] = packet.positionStride;
 			drawColorStride[drawCount] = packet.colorStride;
-			drawSizeOffset[drawCount] = packet.sizeOffset;
+			drawRectangleSize[drawCount] = packet.rectangleSize;
 			++drawCount;
 		}
 		++commandCount;

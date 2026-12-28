@@ -10,6 +10,7 @@ import {
 	GX_GPU_TRANSFER_MAX_HEIGHT,
 	GX_GPU_TRANSFER_MAX_PIXEL_COUNT,
 	GX_GPU_TRANSFER_MAX_WIDTH,
+	gxGpuRectangleSize,
 	gxGpuTransferHeight,
 	gxGpuTransferWidth,
 } from 'bmsx-spec/gx/gp0';
@@ -79,7 +80,7 @@ export type GxGpuCommandBufferView = {
 	readonly drawVertexCount: ArrayLike<number>;
 	readonly drawPositionStride: ArrayLike<number>;
 	readonly drawColorStride: ArrayLike<number>;
-	readonly drawSizeOffset: ArrayLike<number>;
+	readonly drawRectangleSize: ArrayLike<number>;
 	readonly words: Uint32Array;
 	readonly wordBytes: Uint8Array;
 	readonly wordHalves: Uint16Array;
@@ -298,7 +299,7 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 	public readonly drawVertexCount = new Uint32Array(GX_GPU_COMMAND_CAPACITY);
 	public readonly drawPositionStride = new Uint8Array(GX_GPU_COMMAND_CAPACITY);
 	public readonly drawColorStride = new Uint8Array(GX_GPU_COMMAND_CAPACITY);
-	public readonly drawSizeOffset = new Uint32Array(GX_GPU_COMMAND_CAPACITY);
+	public readonly drawRectangleSize = new Uint32Array(GX_GPU_COMMAND_CAPACITY);
 	public readonly words = new Uint32Array(GX_GPU_COMMAND_WORD_CAPACITY);
 	public readonly wordBytes = new Uint8Array(this.words.buffer);
 	public readonly wordHalves = new Uint16Array(this.words.buffer);
@@ -382,9 +383,9 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		this.commandDrawingOffsetWord.set(state.commandDrawingOffsetWord, 0);
 		this.commandMaskBitModeWord.set(state.commandMaskBitModeWord, 0);
 		this.commandSkippedLineParity.set(state.commandSkippedLineParity, 0);
+		this.words.set(state.words, 0);
 		this.drawCount = 0;
 		for (let index = 0; index < this.commandCount; index += 1) this.appendDrawLayout(index);
-		this.words.set(state.words, 0);
 		this.readback.phase = state.readbackPhase;
 		this.readback.fenceCommandCount = state.readbackFenceCommandCount;
 		this.readback.x = state.readbackX;
@@ -493,7 +494,7 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 			this.drawVertexCount[draw] = packet.vertexCount;
 			this.drawPositionStride[draw] = packet.positionStride;
 			this.drawColorStride[draw] = packet.colorStride;
-			this.drawSizeOffset[draw] = packet.sizeOffset;
+			this.drawRectangleSize[draw] = packet.rectangleSize;
 		}
 		this.commandCount += 1;
 		// A readback owns the port from the command that starts it.
@@ -519,6 +520,7 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		this.drawVertexCount[record] = vertices;
 		this.drawPositionStride[record] = stride;
 		this.drawColorStride[record] = kind !== GX_GPU_COMMAND_DRAW_RECTANGLE && gouraud !== 0 ? stride : 0;
-		this.drawSizeOffset[record] = kind === GX_GPU_COMMAND_DRAW_RECTANGLE ? this.commandWordCount[index] - 1 : 0;
+		this.drawRectangleSize[record] = kind === GX_GPU_COMMAND_DRAW_RECTANGLE
+			? gxGpuRectangleSize(opcode, this.words[this.commandWordStart[index] + this.commandWordCount[index] - 1]) : 0;
 	}
 }

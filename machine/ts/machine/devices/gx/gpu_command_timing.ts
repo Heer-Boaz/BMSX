@@ -29,6 +29,7 @@ import {
 	gxGpuDrawingAreaLeft,
 	gxGpuDrawingAreaRightExclusive,
 	gxGpuDrawingAreaTop,
+	gxGpuRectangleSize,
 	gxGpuSigned11,
 } from 'bmsx-spec/gx/gp0';
 import {
@@ -197,9 +198,8 @@ function polygonTicks(
 
 function rectangleTicks(
 	opcode: number,
-	words: ArrayLike<number>,
-	wordStart: number,
-	sizeOffset: number,
+	positionWord: number,
+	rectangleSize: number,
 	drawModeWord: number,
 	vramYAddressExtensionWord: number,
 	drawingAreaTopLeftWord: number,
@@ -208,29 +208,8 @@ function rectangleTicks(
 	maskBitModeWord: number,
 	skippedLineParity: number,
 ): number {
-	let width: number;
-	let height: number;
-	switch (opcode & 0x18) {
-		case 0x08:
-			width = 1;
-			height = 1;
-			break;
-		case 0x10:
-			width = 8;
-			height = 8;
-			break;
-		case 0x18:
-			width = 16;
-			height = 16;
-			break;
-		default: {
-			const sizeWord = words[wordStart + sizeOffset]!;
-			width = sizeWord & 0x3ff;
-			height = (sizeWord >>> 16) & 0x1ff;
-			break;
-		}
-	}
-	const positionWord = words[wordStart + 1]!;
+	const width = rectangleSize & 0xffff;
+	const height = rectangleSize >>> 16;
 	const x = gxGpuSigned11(positionWord) + gxGpuSigned11(drawingOffsetWord);
 	const y = gxGpuSigned11(positionWord >>> 16) + gxGpuSigned11(drawingOffsetWord >>> 11);
 	const areaLeft = gxGpuDrawingAreaLeft(drawingAreaTopLeftWord, drawingAreaBottomRightWord);
@@ -322,7 +301,7 @@ function polylineTicks(
 
 export function gxGpuPacketTicks(
 	kind: number, opcode: number, words: ArrayLike<number>, wordStart: number,
-	vertexCount: number, positionStride: number, sizeOffset: number,
+	vertexCount: number, positionStride: number, rectangleSize: number,
 	state: Readonly<GxGpuDrawState>,
 ): number {
 	const drawModeWord = state.drawModeWord;
@@ -344,7 +323,7 @@ export function gxGpuPacketTicks(
 				(opcode & 0x02) !== 0 || (maskBitModeWord & 0x02) !== 0,
 				drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, drawingOffsetWord, skippedLineParity);
 		case GX_GPU_COMMAND_DRAW_RECTANGLE:
-			return rectangleTicks(opcode, words, wordStart, sizeOffset, drawModeWord, vramYAddressExtensionWord, drawingAreaTopLeftWord, drawingAreaBottomRightWord, drawingOffsetWord, maskBitModeWord, skippedLineParity);
+			return rectangleTicks(opcode, words[wordStart + 1], rectangleSize, drawModeWord, vramYAddressExtensionWord, drawingAreaTopLeftWord, drawingAreaBottomRightWord, drawingOffsetWord, maskBitModeWord, skippedLineParity);
 		case GX_GPU_COMMAND_FILL_RECTANGLE: {
 			const sizeWord = words[wordStart + 2]!;
 			const width = ((sizeWord & 0x3ff) + 0x0f) & ~0x0f;
@@ -386,7 +365,7 @@ export function prepareGpuPacket(
 	packet.positionStride = 1;
 	packet.vertexCount = 0;
 	packet.colorStride = 0;
-	packet.sizeOffset = 0;
+	packet.rectangleSize = 0;
 	packet.controlWord = 0;
 	packet.textureAttribute = 0;
 	if (kind === GX_GPU_COMMAND_DRAW_POLYGON) {
@@ -398,7 +377,7 @@ export function prepareGpuPacket(
 		packet.vertexCount = kind === GX_GPU_COMMAND_DRAW_LINE ? 2 : 1 + (((wordCount - 2) / packet.positionStride) | 0);
 	} else if (kind === GX_GPU_COMMAND_DRAW_RECTANGLE) {
 		packet.vertexCount = 1;
-		packet.sizeOffset = wordCount - 1;
+		packet.rectangleSize = gxGpuRectangleSize(opcode, packet.words[wordCount - 1]);
 	}
 	if (kind >= GX_GPU_COMMAND_DRAW_POLYGON && kind <= GX_GPU_COMMAND_DRAW_POLYLINE && gouraud !== 0) packet.colorStride = packet.positionStride;
 	switch (opcode) {
@@ -435,5 +414,5 @@ export function retimeGpuPacket(packet: GxGpuPacket, projectedState: GxGpuDrawSt
 	drawState.skippedLineParity = (projectedState.drawModeWord & GX_GPU_DRAW_MODE_DRAW_TO_DISPLAYED_FIELD) !== 0
 		? GX_GPU_SKIPPED_LINE_NONE : projectedState.skippedLineParity;
 	packet.ticks = gxGpuPacketTicks(packet.kind, packet.opcode, packet.words, 0,
-		packet.vertexCount, packet.positionStride, packet.sizeOffset, projectedState);
+		packet.vertexCount, packet.positionStride, packet.rectangleSize, projectedState);
 }

@@ -16,7 +16,7 @@ import { GxGpuVramCopyRect, gxGpuPhysicalVramRectsOverlap, includeGxGpuVramCopyR
 import {
 	GX_GPU_MAX_PRIMITIVE_WIDTH, GX_GPU_MAX_PRIMITIVE_HEIGHT, GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
 	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE, GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES, GX_GPU_TRIANGLE_UV_COMPONENTS,
-	gxGpuCommandGouraud, gxGpuCommandRawTextureEnabled, gxGpuCommandRectangleWidth, gxGpuCommandRectangleHeight,
+	gxGpuCommandGouraud, gxGpuCommandRawTextureEnabled,
 	gxGpuCommandSemiTransparencyEnabled, gxGpuCommandTextureEnabled, gxGpuDitheredPolygon,
 	gxGpuDrawingOffsetY, gxGpuDrawModeDitherEnabled, gxGpuDrawModeTextureMode,
 	gxGpuDrawModeTexturePageBaseX, gxGpuDrawModeTexturePageBaseY, gxGpuDrawModeTextureRectangleXFlip,
@@ -607,8 +607,8 @@ export class GxGpuGeometry {
 				packet[n].read(words, start, positionStride, colorStride, n, dx, dy, textured);
 			}
 			if (kind === GX_GPU_COMMAND_DRAW_RECTANGLE) {
-				const size = words[start + commands.drawSizeOffset[record]], opcode = commands.commandOpcode[index];
-				this.rectangle(packet[0], gxGpuCommandRectangleWidth(opcode, size), gxGpuCommandRectangleHeight(opcode, size), mode);
+				const size = commands.drawRectangleSize[record];
+				this.rectangle(packet[0], size & 0xffff, size >>> 16, mode);
 			} else {
 				const first = this.triangle(packet[0], packet[1], packet[2], false);
 				if (count === 4) this.triangle(packet[2], packet[1], packet[3], first);

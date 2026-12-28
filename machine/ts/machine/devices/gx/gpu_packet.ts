@@ -35,7 +35,7 @@ export class GxGpuPacket {
 	public vertexCount = 0;
 	public positionStride = 1;
 	public colorStride = 0;
-	public sizeOffset = 0;
+	public rectangleSize = 0;
 	public controlWord = 0;
 	public textureAttribute = 0;
 	public ticks = 0;

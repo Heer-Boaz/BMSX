@@ -132,9 +132,8 @@ i64 polygonTicks(
 
 i64 rectangleTicks(
 	u8 opcode,
-	const u32* words,
-	size_t wordStart,
-	u32 sizeOffset,
+	u32 positionWord,
+	u32 rectangleSize,
 	u32 drawModeWord,
 	u32 vramYAddressExtensionWord,
 	u32 drawingAreaTopLeftWord,
@@ -142,20 +141,8 @@ i64 rectangleTicks(
 	u32 drawingOffsetWord,
 	u32 maskBitModeWord,
 	u8 skippedLineParity) {
-	u32 width;
-	u32 height;
-	switch (opcode & 0x18u) {
-		case 0x08u: width = 1u; height = 1u; break;
-		case 0x10u: width = 8u; height = 8u; break;
-		case 0x18u: width = 16u; height = 16u; break;
-		default: {
-			const u32 sizeWord = words[wordStart + sizeOffset];
-			width = sizeWord & 0x3ffu;
-			height = (sizeWord >> 16u) & 0x1ffu;
-			break;
-		}
-	}
-	const u32 positionWord = words[wordStart + 1u];
+	const u32 width = rectangleSize & 0xffffu;
+	const u32 height = rectangleSize >> 16u;
 	const i32 x = gxGpuSigned11(positionWord) + gxGpuSigned11(drawingOffsetWord);
 	const i32 y = gxGpuSigned11(positionWord >> 16u) + gxGpuSigned11(drawingOffsetWord >> 11u);
 	const i32 areaLeft = static_cast<i32>(gxGpuDrawingAreaLeft(drawingAreaTopLeftWord, drawingAreaBottomRightWord));
@@ -247,7 +234,7 @@ i64 polylineTicks(
 } // namespace
 
 i64 gxGpuPacketTicks(u8 kind, u8 opcode, const u32* words, size_t wordStart,
-	u32 vertexCount, u8 positionStride, u32 sizeOffset, const GxGpuDrawState& state) {
+	u32 vertexCount, u8 positionStride, u32 rectangleSize, const GxGpuDrawState& state) {
 	const u32 drawModeWord = state.drawModeWord;
 	const u32 vramYAddressExtensionWord = state.vramYAddressExtensionWord;
 	const u32 drawingAreaTopLeftWord = state.drawingAreaTopLeftWord;
@@ -267,7 +254,7 @@ i64 gxGpuPacketTicks(u8 kind, u8 opcode, const u32* words, size_t wordStart,
 				(opcode & 0x02u) != 0u || (maskBitModeWord & 0x02u) != 0u,
 				drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, drawingOffsetWord, skippedLineParity);
 		case GX_GPU_COMMAND_DRAW_RECTANGLE:
-			return rectangleTicks(opcode, words, wordStart, sizeOffset, drawModeWord, vramYAddressExtensionWord, drawingAreaTopLeftWord, drawingAreaBottomRightWord, drawingOffsetWord, maskBitModeWord, skippedLineParity);
+			return rectangleTicks(opcode, words[wordStart + 1u], rectangleSize, drawModeWord, vramYAddressExtensionWord, drawingAreaTopLeftWord, drawingAreaBottomRightWord, drawingOffsetWord, maskBitModeWord, skippedLineParity);
 		case GX_GPU_COMMAND_FILL_RECTANGLE: {
 			const u32 sizeWord = words[wordStart + 2u];
 			const u32 width = ((sizeWord & 0x3ffu) + 0x0fu) & ~0x0fu;
@@ -306,7 +293,7 @@ void prepareGpuPacket(GxGpuPacket& packet, u32 wordCount,
 	packet.positionStride = 1u;
 	packet.vertexCount = 0u;
 	packet.colorStride = 0u;
-	packet.sizeOffset = 0u;
+	packet.rectangleSize = 0u;
 	packet.controlWord = 0u;
 	packet.textureAttribute = 0u;
 	if (kind == GX_GPU_COMMAND_DRAW_POLYGON) {
@@ -318,7 +305,7 @@ void prepareGpuPacket(GxGpuPacket& packet, u32 wordCount,
 		packet.vertexCount = kind == GX_GPU_COMMAND_DRAW_LINE ? 2u : 1u + (wordCount - 2u) / packet.positionStride;
 	} else if (kind == GX_GPU_COMMAND_DRAW_RECTANGLE) {
 		packet.vertexCount = 1u;
-		packet.sizeOffset = wordCount - 1u;
+		packet.rectangleSize = gxGpuRectangleSize(opcode, packet.words[wordCount - 1u]);
 	}
 	if (kind >= GX_GPU_COMMAND_DRAW_POLYGON && kind <= GX_GPU_COMMAND_DRAW_POLYLINE && gouraud != 0u) packet.colorStride = packet.positionStride;
 	switch (opcode) {
@@ -347,7 +334,7 @@ void retimeGpuPacket(GxGpuPacket& packet, GxGpuDrawState& projectedState) {
 	packet.drawState = projectedState;
 	if ((projectedState.drawModeWord & GX_GPU_DRAW_MODE_DRAW_TO_DISPLAYED_FIELD) != 0u) packet.drawState.skippedLineParity = GX_GPU_SKIPPED_LINE_NONE;
 	packet.ticks = gxGpuPacketTicks(packet.kind, packet.opcode, packet.words.data(), 0u,
-		packet.vertexCount, packet.positionStride, packet.sizeOffset, projectedState);
+		packet.vertexCount, packet.positionStride, packet.rectangleSize, projectedState);
 }
 
 } // namespace bmsx

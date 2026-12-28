@@ -12,8 +12,6 @@ import { GX_GPU_SKIPPED_LINE_NONE, type GxGpuCommandBufferView } from '../../../
 import {
 	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE,
 	gxGpuCommandRawTextureEnabled,
-	gxGpuCommandRectangleHeight,
-	gxGpuCommandRectangleWidth,
 	gxGpuCommandSemiTransparencyEnabled,
 	gxGpuCommandTextureEnabled,
 	gxGpuDrawingOffsetY,
@@ -183,7 +181,7 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 	const start = commands.commandWordStart[index];
 	const opcode = commands.commandOpcode[index];
 	const xy = commands.words[start + 1];
-	const size = commands.words[start + commands.drawSizeOffset[commands.commandDrawIndex[index]]];
+	const size = commands.drawRectangleSize[commands.commandDrawIndex[index]];
 	const offset = commands.commandDrawingOffsetWord[index];
 	const x = gxGpuSigned11(offset + xy);
 	const y = gxGpuSigned11(gxGpuDrawingOffsetY(offset) + gxGpuVertexY(xy));
@@ -191,8 +189,8 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 	const tl = commands.commandDrawingAreaTopLeftWord[index];
 	const br = commands.commandDrawingAreaBottomRightWord[index];
 	const left = Math.max(gxGpuDrawingAreaLeft(tl, br), x);
-	const right = Math.min(gxGpuDrawingAreaRightExclusive(tl, br), x + gxGpuCommandRectangleWidth(opcode, size));
-	const bottom = Math.min(gxGpuDrawingAreaBottomExclusive(tl, br, ext), y + gxGpuCommandRectangleHeight(opcode, size));
+	const right = Math.min(gxGpuDrawingAreaRightExclusive(tl, br), x + (size & 0xffff));
+	const bottom = Math.min(gxGpuDrawingAreaBottomExclusive(tl, br, ext), y + (size >>> 16));
 	let top = Math.max(gxGpuDrawingAreaTop(tl, br, ext), y);
 	const skipped = commands.commandSkippedLineParity[index];
 	if ((top & 1) === skipped) ++top;
@@ -203,23 +201,21 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 	const mask = commands.commandMaskBitModeWord[index];
 	const color = commands.words[start] & 0xffffff;
 	const textured = gxGpuCommandTextureEnabled(opcode);
-	const modulate = textured && !gxGpuCommandRawTextureEnabled(opcode) && color !== 0x808080;
 	const blend = gxGpuCommandSemiTransparencyEnabled(opcode);
 	const blendMode = gxGpuDrawModeTransparencyMode(mode);
 	const width = right - left;
 	const rows = ((bottom - top - 1) >>> lineShift) + 1;
 	const dot = width === 1 && rows === 1;
 	const format = gxGpuDrawModeTextureMode(mode);
-	const indexed = textured && format < GX_GPU_TEXTURE_MODE_DIRECT16 && !dot;
+	const indexed = textured && format < GX_GPU_TEXTURE_MODE_DIRECT16;
 	const blocks = software.blocks;
-	if (indexed) {
-		const state = gxGpuBlockState(opcode, mode, mask, false, color);
-		blocks.select(software, state, modulate ? color : 0, mask);
-	} else if (blocks.count) blocks.flush(software);
+	if (blocks.count && (dot || !indexed)) blocks.flush(software);
 
 	const sprite = software.sprite;
 	const cache = software.textureCache;
+	let modulate = false;
 	if (textured) {
+		modulate = !gxGpuCommandRawTextureEnabled(opcode) && color !== 0x808080;
 		const texture = commands.words[start + 2];
 		const du = gxGpuDrawModeTextureRectangleXFlip(mode) ? -1 : 1;
 		const dv = gxGpuDrawModeTextureRectangleYFlip(mode) ? -1 : 1;
@@ -231,6 +227,10 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 			if (!texel) return;
 			sprite.solid = modulate ? gxGpuSoftwareModulateTexture(texel, color, 0) : texel;
 		} else {
+			if (indexed) {
+				const state = gxGpuBlockState(opcode, mode, mask, false, color);
+				blocks.select(software, state, modulate ? color : 0, mask);
+			}
 			cache.select(software, mode, texture, window, ext);
 			cache.latch(software, left, top, right, bottom, ext,
 				u * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE, v * GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE,

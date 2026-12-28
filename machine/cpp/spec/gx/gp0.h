@@ -67,6 +67,17 @@ inline u32 gxGpuPair16(u32 low, u32 high) {
 	return (low & 0xffffu) | ((high & 0xffffu) << 16u);
 }
 
+// Only variable rectangles carry a size word. Latch both dimensions at
+// packet decode: ten width bits, nine height bits, including zero.
+inline u32 gxGpuRectangleSize(u32 opcode, u32 lastWord) {
+	switch (opcode & GX_GPU_GP0_RECTANGLE_SIZE_MASK) {
+		case 0x08u: return 0x00010001u;
+		case 0x10u: return 0x00080008u;
+		case 0x18u: return 0x00100010u;
+		default: return lastWord & 0x01ff03ffu;
+	}
+}
+
 inline i32 gxGpuSigned11(u32 value) {
 	const i32 raw = static_cast<i32>(value & 0x7ffu);
 	return (raw & 0x400) != 0 ? raw - 0x800 : raw;

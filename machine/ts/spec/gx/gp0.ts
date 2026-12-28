@@ -65,6 +65,17 @@ export function gxGpuPair16(low: number, high: number): number {
 	return ((low & 0xffff) | ((high & 0xffff) << 16)) >>> 0;
 }
 
+// Only variable rectangles carry a size word. Latch both dimensions at
+// packet decode: ten width bits, nine height bits, including zero.
+export function gxGpuRectangleSize(opcode: number, lastWord: number): number {
+	switch (opcode & GX_GPU_GP0_RECTANGLE_SIZE_MASK) {
+		case 0x08: return 0x00010001;
+		case 0x10: return 0x00080008;
+		case 0x18: return 0x00100010;
+		default: return lastWord & 0x01ff03ff;
+	}
+}
+
 export function gxGpuSigned11(value: number): number {
 	const raw = value & 0x7ff;
 	return (raw & 0x400) !== 0 ? raw - 0x800 : raw;
