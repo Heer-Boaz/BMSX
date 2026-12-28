@@ -122,6 +122,13 @@ export class GxGpuSoftwareTextureCache {
 		return overlap;
 	}
 
+	public invalidateWord(index: number): void {
+		const band = index >>> 18;
+		const bit = 1 << (index >>> 6 & 15);
+		this.dirty4[band] |= bit;
+		this.dirtySources(band, bit);
+	}
+
 	public invalidate(left: number, top: number, right: number, bottom: number, vramYAddressExtensionWord: number): number {
 		const mask = columns(left, right);
 		const bandMask = (gxGpuVramYAddressMask(vramYAddressExtensionWord) & this.rowMask) >>> 8;

@@ -1,4 +1,17 @@
+import { GX_GPU_TEXTURE_MODE_DIRECT16, GX_GPU_TEXTURE_MODE_PALETTE4 } from 'bmsx-spec/gx/gp0';
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
+import {
+	gxGpuDrawModeTextureMode,
+	gxGpuDrawModeTexturePageBaseX,
+	gxGpuDrawModeTexturePageBaseY,
+	gxGpuTextureClutBaseX,
+	gxGpuTextureClutBaseY,
+	gxGpuTextureWindowAndX,
+	gxGpuTextureWindowAndY,
+	gxGpuTextureWindowOrX,
+	gxGpuTextureWindowOrY,
+	gxGpuTextureWordShift,
+} from '../gx_gpu_render_rules';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 
 export function loadGxGpuSoftwareVramBytes(software: GxGpuSoftwareState, source: Uint8Array): void {
@@ -8,6 +21,22 @@ export function loadGxGpuSoftwareVramBytes(software: GxGpuSoftwareState, source:
 
 export function gxGpuSoftwareVramIndex(software: GxGpuSoftwareState, x: number, y: number): number {
 	return (y * GX_GPU_VRAM_X_ADDRESS_PERIOD + (x & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1))) & software.vramWordMask;
+}
+
+// A point consumes its texel and any palette entry before the single store.
+export function gxGpuSoftwareReadTexel(software: GxGpuSoftwareState, mode: number, texture: number, window: number,
+	ext: number, u: number, v: number): number {
+	u = (u & gxGpuTextureWindowAndX(window)) | gxGpuTextureWindowOrX(window);
+	v = (v & gxGpuTextureWindowAndY(window)) | gxGpuTextureWindowOrY(window);
+	const format = gxGpuDrawModeTextureMode(mode);
+	const x = gxGpuDrawModeTexturePageBaseX(mode) + (u >>> gxGpuTextureWordShift(format));
+	const y = gxGpuDrawModeTexturePageBaseY(mode, ext) + v;
+	const word = software.vram[gxGpuSoftwareVramIndex(software, x, y)];
+	if (format >= GX_GPU_TEXTURE_MODE_DIRECT16) return word;
+	const index = format === GX_GPU_TEXTURE_MODE_PALETTE4
+		? (word >>> ((u & 3) * 4)) & 15
+		: (word >>> ((u & 1) * 8)) & 255;
+	return software.vram[gxGpuSoftwareVramIndex(software, gxGpuTextureClutBaseX(texture) + index, gxGpuTextureClutBaseY(texture, ext))];
 }
 
 export function gxGpuSoftwareRgb888WordToRgb555(word: number): number {

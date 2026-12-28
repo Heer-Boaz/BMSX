@@ -1,7 +1,6 @@
 #include "render/backend/software/gx_gpu_blocks.h"
 
 #include "render/backend/software/gx_gpu_block_lanes.h"
-#include "render/backend/software/gx_gpu_sprite.h"
 #include "render/backend/software/gx_gpu_state.h"
 #include "render/backend/software/gx_gpu_vram.h"
 
@@ -337,19 +336,12 @@ constexpr auto blockHandler() {
 	if constexpr (textured && modulate) output.shade = shadeBlocks<shaded, dither, blend, !blend && check>;
 	if constexpr (blend || raw || (!textured && check)) output.blend = blendBlocks<textured, raw, blend, blendMode, check>;
 	if constexpr (Sprite) {
-		using namespace gx_gpu_block_detail;
-		GxGpuSpriteSetup setup;
-		if constexpr (!textured) setup = direct ? fillSprite : setupSolidSprite;
-		else if constexpr (mode == GX_GPU_TEXTURE_MODE_PALETTE4) setup = setupIndexedSprite<true>;
-		else if constexpr (mode == GX_GPU_TEXTURE_MODE_PALETTE8) {
-			setup = setupIndexedSprite<false>;
-			output.texture = textureSpriteBlocks8;
-		} else setup = setupDirectSprite;
-		return GxGpuBlockHandler<GxGpuSpriteSetup>{setup, output};
+		if constexpr (mode == GX_GPU_TEXTURE_MODE_PALETTE8) output.texture = textureSpriteBlocks8;
+		return output;
 	} else {
 		constexpr bool swizzle = textured && mode < GX_GPU_TEXTURE_MODE_DIRECT16;
 		if constexpr (textured) output.texture = swizzle ? textureIndexedBlocks<mode> : textureDirectBlocks;
-		return GxGpuBlockHandler<GxGpuBlockStage>{
+		return GxGpuTriangleHandler{
 			setupTriangleBlocks<textured, shaded && textured, dither, swizzle, direct && !textured>,
 			output,
 		};
@@ -363,9 +355,9 @@ constexpr auto blockHandlers(std::index_sequence<I...>) {
 
 } // namespace
 
-const std::array<GxGpuBlockHandler<GxGpuBlockStage>, GX_BLOCK_STATES> gxGpuTriangleHandlers =
+const std::array<GxGpuTriangleHandler, GX_BLOCK_STATES> gxGpuTriangleHandlers =
 	blockHandlers<false>(std::make_index_sequence<GX_BLOCK_STATES>{});
-const std::array<GxGpuBlockHandler<GxGpuSpriteSetup>, GX_SPRITE_BLOCK_STATES> gxGpuSpriteHandlers =
-	blockHandlers<true>(std::make_index_sequence<GX_SPRITE_BLOCK_STATES>{});
+const std::array<GxGpuBlockStages, GX_INDEXED_SPRITE_STATES> gxGpuIndexedSpriteStages =
+	blockHandlers<true>(std::make_index_sequence<GX_INDEXED_SPRITE_STATES>{});
 
 } // namespace bmsx

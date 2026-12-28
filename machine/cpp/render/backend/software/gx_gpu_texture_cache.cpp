@@ -100,6 +100,13 @@ u32 GxGpuSoftwareTextureCache::dirtySources(u32 band, u32 mask) {
 	return overlap;
 }
 
+void GxGpuSoftwareTextureCache::invalidateWord(u32 index) {
+	const u32 band = index >> 18u;
+	const u32 bit = 1u << ((index >> 6u) & 15u);
+	dirty4[band] |= bit;
+	dirtySources(band, bit);
+}
+
 u32 GxGpuSoftwareTextureCache::invalidate(u32 left, u32 top, u32 right, u32 bottom, u32 vramYAddressExtensionWord) {
 	const u32 mask = columns(left, right);
 	const u32 bandMask = (gxGpuVramYAddressMask(vramYAddressExtensionWord) & rowMask) >> 8u;

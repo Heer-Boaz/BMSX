@@ -230,6 +230,25 @@ check('lines and rectangles', [
 				.peek([13, 22], [14, 22], [13, 24], [17, 25]);
 		}
 	}, [0x25ab, 0x6b5a, 0x8000, 0x7795, 0x6f5b, 0x5d45, 0x9d67, 0x8d6a, 0x2f92, 0x096b, 0x0e4e, 0x558b, 0xa5ab, 0x6b5a, 0x8000, 0xf795]],
+	['a textured dot reads a preceding indexed sprite and replaces its source for the next sprite', s => s
+		.area(0, 0, 767, 63).poke(0, 0, 0x1111).poke(1, 0, 0x1111).poke(1, 300, 0x2222).poke(2, 300, 0x3333)
+		.gp0(0xe1000400, 0x65000000, at(512, 8), 0x4b000000, at(8, 1),
+			0xe1000508, 0x6d000000, at(0, 0), 0x0800,
+			0xe1000400, 0x65000000, at(640, 8), 0x4b000000, at(8, 1))
+		.peek([0, 0], ...row(8, 512, 640, 643, 644, 647)),
+		[0x2222, 0x2222, 0x3333, 0x3333, 0x2222, 0x2222]],
+	['clipping to a single texel still flips both axes and applies the window, wrapped palette and STP', s => s
+		.poke(187, 495, 0xa512).poke(133, 300, 0x8007).poke(13, 22, 9)
+		.area(13, 22, 13, 22).gp0(0xe1003491, 0xe2008061, 0x66000040, at(10, 20), 0x4b3e0102, at(8, 6),
+			0xe6000002, 0x68ffffff, at(13, 22)).peek([13, 22]),
+		[0x8006]],
+	['a mirrored direct sprite reads its original row through a wrap, a partial run and a repeated window', s => s
+		.lua('for x = 0, 10 do poke(x, 32, x + 1) end').lua('for x = 992, 1007 do poke(x, 32, x - 900) end')
+		.poke(33, 32, 0x55).area(0, 0, 1023, 63)
+		// With U bit 4 forced low, U=74..44 on page 15 reads X=10..0, 1007..992, 1007..1004.
+		.gp0(0xe100150f, 0xe2000002, 0x65000000, at(2, 32), 0x204a, at(31, 1))
+		.peek(...row(32, 1, 2, 9, 10, 12, 13, 28, 29, 32, 33)),
+		[2, 11, 4, 3, 1, 107, 92, 107, 104, 0x55]],
 	['a wide direct sprite repeats its texture through both VRAM edges without touching the next word', s => s
 		.fill(8, 0, 0, 1008, 511, 16, 1)
 		.poke(967, 200, 1).poke(968, 200, 2).poke(1023, 200, 3).poke(0, 200, 4)

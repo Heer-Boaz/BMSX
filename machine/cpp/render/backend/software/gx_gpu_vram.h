@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/primitives.h"
+#include "render/backend/gx_gpu_render_rules.h"
 #include "render/backend/software/gx_gpu_state.h"
 #include "spec/gx/vram.h"
 
@@ -23,6 +24,22 @@ inline size_t gxGpuSoftwareVramIndex(
 		static_cast<size_t>(static_cast<u32>(y)) * static_cast<size_t>(GX_GPU_VRAM_X_ADDRESS_PERIOD)
 		+ static_cast<size_t>(wrappedX);
 	return logicalIndex & software.vramWordMask;
+}
+
+// A point consumes its texel and any palette entry before the single store.
+inline u16 gxGpuSoftwareReadTexel(const GxGpuSoftwareState& software, u32 mode, u32 texture, u32 window,
+	u32 ext, u32 u, u32 v) {
+	u = (u & gxGpuTextureWindowAndX(window)) | gxGpuTextureWindowOrX(window);
+	v = (v & gxGpuTextureWindowAndY(window)) | gxGpuTextureWindowOrY(window);
+	const u32 format = gxGpuDrawModeTextureMode(mode);
+	const u32 x = gxGpuDrawModeTexturePageBaseX(mode) + (u >> gxGpuTextureWordShift(format));
+	const u32 y = gxGpuDrawModeTexturePageBaseY(mode, ext) + v;
+	const u16 word = software.vram[gxGpuSoftwareVramIndex(software, x, y)];
+	if (format >= GX_GPU_TEXTURE_MODE_DIRECT16) return word;
+	const u32 index = format == GX_GPU_TEXTURE_MODE_PALETTE4
+		? (word >> ((u & 3u) * 4u)) & 15u
+		: (word >> ((u & 1u) * 8u)) & 255u;
+	return software.vram[gxGpuSoftwareVramIndex(software, gxGpuTextureClutBaseX(texture) + index, gxGpuTextureClutBaseY(texture, ext))];
 }
 
 inline u16 gxGpuSoftwareRgb888WordToRgb555(u32 word) {

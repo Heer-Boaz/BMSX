@@ -38,9 +38,8 @@ struct GxGpuBlockStages {
 	GxGpuBlockStage blend;
 };
 
-template<typename Setup>
-struct GxGpuBlockHandler {
-	Setup setup;
+struct GxGpuTriangleHandler {
+	GxGpuBlockStage setup;
 	GxGpuBlockStages output;
 };
 
@@ -69,7 +68,7 @@ enum GxGpuBlockState : u32 {
 	GX_BLOCK_CHECK_MASK = 8u,
 	GX_BLOCK_BLEND_SHIFT = 4u,
 	GX_BLOCK_TEXTURE_SHIFT = 6u,
-	GX_SPRITE_BLOCK_STATES = 256u,
+	GX_INDEXED_SPRITE_STATES = 128u,
 	GX_BLOCK_DITHER = 256u,
 	GX_BLOCK_SHADE = 512u,
 	GX_BLOCK_STATES = 1024u,
@@ -95,6 +94,7 @@ inline u32 gxGpuBlockState(u32 opcode, u32 drawMode, u32 maskBitMode, bool polyg
 	return state;
 }
 
-extern const std::array<GxGpuBlockHandler<GxGpuBlockStage>, GX_BLOCK_STATES> gxGpuTriangleHandlers;
+extern const std::array<GxGpuTriangleHandler, GX_BLOCK_STATES> gxGpuTriangleHandlers;
+extern const std::array<GxGpuBlockStages, GX_INDEXED_SPRITE_STATES> gxGpuIndexedSpriteStages;
 
 } // namespace bmsx
