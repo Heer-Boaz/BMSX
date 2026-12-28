@@ -46,7 +46,7 @@ struct GxGpuBatchState {
 	GxGpuMaterial material;
 	GxGpuRenderMode renderMode;
 	u8 skippedLineParity, textureMode, blendMode;
-	bool dither, polygon, rawTexture;
+	bool dither, rawTexture;
 
 	bool operator==(const GxGpuBatchState&) const = default;
 };

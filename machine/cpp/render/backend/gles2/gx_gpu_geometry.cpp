@@ -56,7 +56,6 @@ GxGpuBatchState classifyDraw(const GxGpuCommandStorage& commands, u32 index) {
 	state.dither = polygon && gxGpuDitheredPolygon(mode, opcode);
 	if (!textured) return state;
 
-	state.polygon = polygon;
 	state.textureWindow = commands.commandTextureWindowWord[index];
 	state.textureMode = std::min(gxGpuDrawModeTextureMode(mode), 2u);
 	state.material = GxGpuMaterial::Textured;
@@ -215,16 +214,18 @@ struct Emitter {
 		auto* indices = admit(draw, 6u, textureRead(std::min(u, u + du - sx), std::min(v, v + dv - sy),
 			std::max(u, u + du - sx), std::max(v, v + dv - sy)));
 
-		// Keep half-texel centers representable through the largest sprite on
-		// mediump GLES2. The texture unit consumes coordinates modulo 256.
-		const i16 u0 = u + (sx < 0 ? 1 : -256), u1 = u0 + du;
-		const i16 v0 = v + (sy < 0 ? 1 : -256), v1 = v0 + dv;
+		// Put both sprites and polygons on the same pixel centres. The
+		// half-texel phase travels with the Q12 UV correction, so flipping
+		// changes the slope but not the origin of the first sample.
+		constexpr i16 half = GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE / 2;
+		const i16 u0 = u - (sx > 0 ? 256 : 0), u1 = u0 + du;
+		const i16 v0 = v - (sy > 0 ? 256 : 0), v1 = v0 + dv;
 		const i16 left = draw.left, top = draw.top, right = draw.right, bottom = draw.bottom;
 		auto* out = appendQuad<GxGpuTexturedVertex>(indices);
-		out[0] = {left, top, a.color, u0, v0, 0, 0, source};
-		out[1] = {right, top, a.color, u1, v0, 0, 0, source};
-		out[2] = {left, bottom, a.color, u0, v1, 0, 0, source};
-		out[3] = {right, bottom, a.color, u1, v1, 0, 0, source};
+		out[0] = {left, top, a.color, u0, v0, half, half, source};
+		out[1] = {right, top, a.color, u1, v0, half, half, source};
+		out[2] = {left, bottom, a.color, u0, v1, half, half, source};
+		out[3] = {right, bottom, a.color, u1, v1, half, half, source};
 	}
 
 	void line(DrawVertex a, DrawVertex b) {
@@ -298,13 +299,13 @@ struct Emitter {
 		auto* indices = admit(draw, 3u, textureRead(std::min({plane[0], plane[2], plane[4]}), std::min({plane[1], plane[3], plane[5]}),
 			std::max({plane[0], plane[2], plane[4]}), std::max({plane[1], plane[3], plane[5]})));
 		// Apply the GX derivative truncation at the three vertices. The
-		// correction from the integer UV is below (1024+512)/4096 texels,
-		// so signed 16-bit residuals preserve all twelve fractional bits.
+		// Q12 correction includes the centre bias and less than
+		// (1024+512)/4096 texel of derivative error.
 		gxGpuTriangleAttributePlane(plane, 0, 2, determinant, a.x, a.y, b.x, b.y, c.x, c.y);
 		const auto textured = [&](DrawVertex vertex) {
 			const u32 u = gxGpuTextureU(vertex.uv), v = gxGpuTextureV(vertex.uv);
-			const u32 du = plane[0] + plane[2] * vertex.x + plane[4] * vertex.y - (u << 12u) - 2048u;
-			const u32 dv = plane[1] + plane[3] * vertex.x + plane[5] * vertex.y - (v << 12u) - 2048u;
+			const u32 du = plane[0] + plane[2] * vertex.x + plane[4] * vertex.y - (u << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS);
+			const u32 dv = plane[1] + plane[3] * vertex.x + plane[5] * vertex.y - (v << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS);
 			return GxGpuTexturedVertex{
 				static_cast<i16>(vertex.x), static_cast<i16>(vertex.y), vertex.color,
 				static_cast<i16>(u), static_cast<i16>(v), static_cast<i16>(du), static_cast<i16>(dv), source};

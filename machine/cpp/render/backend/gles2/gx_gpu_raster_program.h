@@ -13,8 +13,7 @@ struct GxGpuRasterProgram {
 	GLint quarterForeground = -1;
 	GLint checkMaskBit = -1, setMaskBit = -1;
 	GLint ditherEnable = -1, skippedLineParity = -1;
-	GLint rasterPhase = -1;
-	GLint textureWindowAnd = -1, textureWindowOr = -1;
+	GLint textureWindow = -1, holesX = -1, holesY = -1;
 	GLint textureMode = -1, rawTexture = -1;
 	GxGpuBatchState previous{};
 

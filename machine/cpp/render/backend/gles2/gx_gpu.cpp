@@ -171,7 +171,8 @@ void OpenGLES2GxGpuStateDeleter::operator()(OpenGLES2GxGpuState* state) const no
 
 namespace {
 
-void initializeGxGpuTexture(OpenGLES2GxGpuState& gx, GLES2Texture& texture, i32 textureUnit, i32 width, i32 height, GLenum format, GLenum type) {
+void initializeGxGpuTexture(OpenGLES2GxGpuState& gx, GLES2Texture& texture, i32 textureUnit, i32 width, i32 height, GLenum format, GLenum type,
+	const TextureParams& params = RGBA8_LINEAR_TEXTURE_PARAMS) {
 	glGenTextures(1, &texture.id);
 	texture.generation = gx.generation;
 	texture.width = width;
@@ -179,7 +180,7 @@ void initializeGxGpuTexture(OpenGLES2GxGpuState& gx, GLES2Texture& texture, i32 
 	gx.backend->setActiveTextureUnit(textureUnit);
 	gx.backend->bindTexture2D(&texture);
 	glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format, type, nullptr);
-	applyGLES2TextureParams(RGBA8_LINEAR_TEXTURE_PARAMS);
+	applyGLES2TextureParams(params);
 }
 
 } // namespace
@@ -285,7 +286,10 @@ void initGxGpu(OpenGLES2Backend& backend) {
 	// A render target, texture source and upload page all carry the same
 	// sixteen bits. Only GP0 transfers and machine snapshots use GX bit order.
 	initializeGxGpuTexture(gx, gx.vramTexture, GLES2_TEXTURE_UNIT_GX_SCANOUT, kGxGpuVramXAddressPeriod, gx.vramTextureRows, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1);
-	initializeGxGpuTexture(gx, gx.vramSampleTexture, GLES2_TEXTURE_UNIT_GX_SAMPLE, kGxGpuVramXAddressPeriod, gx.vramTextureRows, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1);
+	// Both axes are power-of-two. Let the nearest sampler wrap the texture
+	// page and CLUT addresses, including upper Y aliases on 512-row devices.
+	initializeGxGpuTexture(gx, gx.vramSampleTexture, GLES2_TEXTURE_UNIT_GX_SAMPLE, kGxGpuVramXAddressPeriod,
+		gx.vramTextureRows, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, {.wrapS = GL_REPEAT, .wrapT = GL_REPEAT, .srgb = false});
 	for (u32 i = 0u; i < gx.cpuUploadTextures.size(); ++i)
 		initializeGxGpuTexture(gx, gx.cpuUploadTextures[i], GLES2_TEXTURE_UNIT_GX_TRANSFER,
 			kGxGpuVramXAddressPeriod, static_cast<i32>(GX_GPU_TRANSFER_MAX_HEIGHT), GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1);

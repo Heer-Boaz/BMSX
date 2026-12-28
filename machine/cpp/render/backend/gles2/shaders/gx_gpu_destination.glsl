@@ -20,29 +20,14 @@ ivec2 gxLogicalCoord(ivec2 storageCoord) {
 	return coord;
 }
 
-int capByte(int value) {
-	return value > 255 ? 255 : value;
-}
-
-int clampColor5(int value) {
-	return value < 0 ? 0 : (value > 31 ? 31 : value);
-}
-
-// The dither matrix: 0 to 7 in a 4 x 4 pattern, added to a colour before its low three bits are dropped.
-// Bit 2 is x XOR y, bit 1 is y, bit 0 is x / 2 XOR y / 2, each taken at its lowest bit.
-int ditherOffset(ivec2 coord) {
-	ivec2 upper = coord / 2;
-	ivec2 low = coord - upper * 2;
-	int sum = upper.x + upper.y;
-	return (low.x == low.y ? 0 : 4) + low.y * 2 + sum - (sum / 2) * 2;
-}
-
 ivec3 rgb8ToRgb5(ivec3 rgb8, ivec2 logicalCoord) {
 	if (u_ditherEnable != 0) {
-		int dither = ditherOffset(logicalCoord);
-		rgb8 = ivec3(capByte(rgb8.x + dither), capByte(rgb8.y + dither), capByte(rgb8.z + dither));
+		// The GX 4x4 matrix factors into the two low bits of X and Y.
+		vec4 bits = step(vec4(0.5), fract(vec2(logicalCoord).xyxy * vec4(0.5, 0.5, 0.25, 0.25)));
+		float offset = dot(abs(bits.xz - bits.yw), vec2(4.0, 1.0)) + 2.0 * bits.y;
+		rgb8 += ivec3(offset);
 	}
-	return ivec3(rgb8.x / 8, rgb8.y / 8, rgb8.z / 8);
+	return ivec3(min(vec3(rgb8) * (1.0 / 8.0), vec3(31.0)));
 }
 
 vec4 gxWritePixel(ivec3 src5, int mask, bool blendTexel, ivec2 storageCoord) {

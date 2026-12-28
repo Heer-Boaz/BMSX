@@ -5,6 +5,8 @@
 #include "render/backend/gles2/texture_units.h"
 #include "render/backend/gx_gpu_render_rules.h"
 
+#include <bit>
+
 namespace bmsx {
 namespace {
 constexpr GLuint kPosition = 0u, kColor = 1u, kUv = 2u, kSource = 3u;
@@ -29,13 +31,12 @@ void GxGpuRasterProgram::initialize(OpenGLES2Backend& backend, bool textured,
 	if (textured) {
 		glUniform1i(glGetUniformLocation(id, "u_vram"), GLES2_TEXTURE_UNIT_GX_SAMPLE);
 		blendClass = glGetUniformLocation(id, "u_blendClass");
-		rasterPhase = glGetUniformLocation(id, "u_rasterPhase");
 		textureMode = glGetUniformLocation(id, "u_textureMode");
 		rawTexture = glGetUniformLocation(id, "u_rawTexture");
-		textureWindowAnd = glGetUniformLocation(id, "u_textureWindowAnd");
-		textureWindowOr = glGetUniformLocation(id, "u_textureWindowOr");
-		// All other zero-valued state maps to the initial linked uniform value.
-		glUniform2i(textureWindowAnd, 255, 255);
+		textureWindow = glGetUniformLocation(id, "u_textureWindow");
+		holesX = glGetUniformLocation(id, "u_windowHolesX");
+		holesY = glGetUniformLocation(id, "u_windowHolesY");
+		glUniform4f(textureWindow, 256, 256, 0, 0);
 	}
 }
 
@@ -67,7 +68,6 @@ void GxGpuRasterProgram::bind(OpenGLES2Backend& backend, const GxGpuPrimitiveBat
 			reinterpret_cast<const void*>(offset + offsetof(Vertex, color)));
 	} else {
 		using Vertex = GxGpuTexturedVertex;
-		if (previous.polygon != state.polygon) glUniform1f(rasterPhase, state.polygon ? 0.5f : 0.0f);
 		draw.vertexAttribPointer(kPosition, 2, GL_SHORT, GL_FALSE, sizeof(Vertex), reinterpret_cast<const void*>(offset));
 		draw.enableVertexAttribArray(kUv);
 		draw.vertexAttribPointer(kUv, 4, GL_SHORT, GL_FALSE, sizeof(Vertex),
@@ -78,9 +78,15 @@ void GxGpuRasterProgram::bind(OpenGLES2Backend& backend, const GxGpuPrimitiveBat
 		if (state.material == GxGpuMaterial::Textured) {
 			if (previous.textureMode != state.textureMode) glUniform1i(textureMode, state.textureMode);
 			if (previous.rawTexture != state.rawTexture) glUniform1i(rawTexture, state.rawTexture);
-			if (previous.textureWindow != state.textureWindow) {
-				glUniform2i(textureWindowAnd, gxGpuTextureWindowAndX(state.textureWindow), gxGpuTextureWindowAndY(state.textureWindow));
-				glUniform2i(textureWindowOr, gxGpuTextureWindowOrX(state.textureWindow), gxGpuTextureWindowOrY(state.textureWindow));
+			if (previous.textureWindow != state.textureWindow || previous.textureMode != state.textureMode) {
+				const u32 window = state.textureWindow;
+				const u32 x = gxGpuTextureWindowAndX(window), y = gxGpuTextureWindowAndY(window);
+				const u32 width = std::bit_ceil(x + 1u), height = std::bit_ceil(y + 1u);
+				glUniform4f(textureWindow, width, height,
+					gxGpuTextureWindowOrX(window) >> gxGpuTextureWordShift(state.textureMode), gxGpuTextureWindowOrY(window));
+				const u32 mx = width - 1u - x, my = height - 1u - y;
+				glUniform4f(holesX, mx & 8u, mx & 16u, mx & 32u, mx & 64u);
+				glUniform4f(holesY, my & 8u, my & 16u, my & 32u, my & 64u);
 			}
 			draw.enableVertexAttribArray(kColor);
 			draw.vertexAttribPointer(kColor, 3, GL_UNSIGNED_BYTE, GL_FALSE, sizeof(Vertex),
