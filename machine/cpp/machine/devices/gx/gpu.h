@@ -262,7 +262,7 @@ public:
 	}
 	void completePublishedCommands();
 	bool backendSubmissionFencePending() const {
-		return m_backendSubmissionPending && (m_supervisorIngressQuiesceRequested
+		return m_backendSubmissionPending && (m_vramPowerOnPending || m_supervisorIngressQuiesceRequested
 			|| (m_commandBuffer.commandCount == 0u && commandBufferDrainRequired()));
 	}
 	bool backendCommandDrainPending() const {
@@ -305,6 +305,7 @@ public:
 private:
 	size_t m_backendSubmissionCommandLimit = GX_GPU_COMMAND_CAPACITY;
 	bool m_backendSubmissionPending = false;
+	bool m_vramPowerOnPending = false;
 	GxGpuOperationObserver m_operationObserver;
 	GxGpuPresentationObserver m_presentationObserver;
 	CPU& m_cpu;
@@ -379,6 +380,7 @@ private:
 	mutable GxGpuDeviceOutput m_deviceOutput;
 	inline static u64 nextVramSnapshotSerial = 0u;
 
+	void powerOnVram();
 	void publishVramSnapshotRevision();
 	void clearRegisterContext(GxGpuRegisterContextState& context);
 	void storeLiveRegisterContext(GxGpuRegisterContextState& context) const;

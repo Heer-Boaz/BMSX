@@ -64,8 +64,10 @@ void GxGpu::reset() {
 	m_vramYAddressExtensionWord = 0u;
 	m_gpuReadWord = 0u;
 	m_commandBuffer.reset(m_backendSubmissionPending);
-	initializeGxGpuVramPowerOn(m_vramSnapshotBytes);
-	publishVramSnapshotRevision();
+	// A system reset discards ingress now, but the renderer still owns
+	// previously submitted VRAM accesses until it acknowledges the fence.
+	m_vramPowerOnPending = m_backendSubmissionPending;
+	if (!m_vramPowerOnPending) powerOnVram();
 	clearGp0CommandState();
 	m_scanoutInterlacedField = 0u;
 	m_scanoutInterlacedDisplayField = 0u;
@@ -524,6 +526,12 @@ void GxGpu::leaveSupervisorContext() {
 	clearRegisterContext(m_userContext);
 	clearIngressContext(m_userIngressContext);
 	rescheduleDeviceService();
+}
+
+void GxGpu::powerOnVram() {
+	initializeGxGpuVramPowerOn(m_vramSnapshotBytes);
+	publishVramSnapshotRevision();
+	m_vramPowerOnPending = false;
 }
 
 void GxGpu::replaceVramSnapshotBytes(std::span<const u8> bytes) {
@@ -1023,6 +1031,7 @@ void GxGpu::completePublishedCommands() {
 	const bool restart = commandBufferDrainRequired() && m_commandBuffer.commandCount == 0u;
 	m_backendSubmissionPending = false;
 	m_commandBuffer.releaseConsumedSpace();
+	if (m_vramPowerOnPending) powerOnVram();
 	if (restart) {
 		drainGp0Pipeline(m_scheduler.currentNowCycles());
 		rescheduleDeviceService();
