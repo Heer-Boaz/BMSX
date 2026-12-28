@@ -40,7 +40,7 @@ MachineState captureMachineState(Machine& machine) {
 	// transition. APU capture likewise materializes transfer DREQ and
 	// sample-accurate END edges before the dependent DMA and IRQ state.
 	state.gxGpu = machine.gxGpu.captureState();
-	state.audio = machine.audioController.captureState();
+	machine.audioController.captureState(state.audio);
 	state.cartridge = machine.cartridgeController.captureState();
 	state.dma = machine.dmaController.captureState();
 	state.geometry = machine.geometryController.captureState();
@@ -62,10 +62,10 @@ void restoreMachineState(Machine& machine, const MachineState& state) {
 	finishDeviceRestore(machine, state.systemControl);
 }
 
-MachineSaveState captureMachineSaveState(Machine& machine, MachineSaveState storage) {
+void captureMachineSaveState(Machine& machine, MachineSaveState& storage) {
 	// See captureMachineState: GPU and APU command time own their request-line edges.
 	storage.gxGpu = machine.gxGpu.captureState();
-	storage.audio = machine.audioController.captureState(std::move(storage.audio.sampleRam));
+	machine.audioController.captureState(storage.audio);
 	storage.cartridge = machine.cartridgeController.captureState(std::move(storage.cartridge));
 	storage.memory = machine.memory.captureBusState();
 	storage.dma = machine.dmaController.captureState();
@@ -76,7 +76,6 @@ MachineSaveState captureMachineSaveState(Machine& machine, MachineSaveState stor
 	storage.imgDec = machine.imgDecController.captureState();
 	storage.systemDebugTransmit = machine.systemDebugTransmit.captureState();
 	storage.systemControl = machine.systemController.captureState();
-	return storage;
 }
 
 void restoreMachineSaveState(Machine& machine, const MachineSaveState& state) {

@@ -1,11 +1,10 @@
 #include "render/backend/software/gx_gpu_execution.h"
 
+#include "common/memory_image.h"
 #include "machine/devices/gx/gpu.h"
 #include "render/backend/gx_gpu_command_range.h"
 #include "render/backend/software/gx_gpu_commands.h"
 #include "render/backend/software/gx_gpu_state.h"
-
-#include <algorithm>
 
 namespace bmsx {
 
@@ -33,12 +32,11 @@ void prepareGxGpuSoftwareVramCapture(GxGpuSoftwareState& software, GxGpu& gxGpu,
 
 void captureGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, size_t slot) {
 	if (software.vramCheckpoints.size() <= slot) software.vramCheckpoints.resize(slot + 1u);
-	software.vramCheckpoints[slot].assign(software.vram.begin(), software.vram.end());
+	captureMemoryImage(software.vramCheckpoints[slot], software.vram.data(), software.vram.size());
 }
 
 void restoreGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, size_t slot) {
-	const auto& words = software.vramCheckpoints[slot];
-	std::copy(words.begin(), words.end(), software.vram.begin());
+	copyMemoryImage(software.vram.data(), software.vramCheckpoints[slot].data(), software.vram.size_bytes());
 	software.textureCache.clear();
 }
 

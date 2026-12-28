@@ -15,7 +15,7 @@ class AudioController {
 public:
 	AudioController(Memory&, CPU&, ApuOutputMixer&, DmaController&, IrqController&, DeviceScheduler&);
 	void reset();
-	AudioControllerState captureState(std::vector<u8> sampleRam = {});
+	void captureState(AudioControllerState& storage);
 	void restoreState(const AudioControllerState& saved, i64 now);
 	ApuOutputRing& synchronizeOutput();
 	void onService(i64 now);

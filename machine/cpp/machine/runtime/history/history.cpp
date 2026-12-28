@@ -1,7 +1,7 @@
 #include "machine/runtime/history/history.h"
+#include "common/memory_image.h"
 #include "machine/runtime/runtime.h"
 #include <algorithm>
-#include <cstring>
 #include <limits>
 
 namespace bmsx {
@@ -59,7 +59,7 @@ void RuntimeHistory::fillSlot(size_t index) {
 	auto& checkpoint = slot ? *slot : slot.emplace();
 	captureRuntimeCheckpointState(runtime, checkpoint.state);
 	const auto& memory = runtime.machine.memory;
-	checkpoint.ram.assign(memory.ramData(), memory.ramData() + memory.ramByteCount());
+	captureMemoryImage(checkpoint.ram, memory.ramData(), memory.ramByteCount());
 }
 
 void RuntimeHistory::captureCheckpoint() {
@@ -127,7 +127,7 @@ size_t RuntimeHistory::beginSeek(i64 cycles) {
 	const i64 endSequence = inputJournal.endAt(cycles);
 	targetCycles = endSequence == checkpoint.inputSequence ? checkpoint.cycles : inputJournal.cycleAt(endSequence - 1);
 	targetTick = checkpoint.state.machineState.frameScheduler.lastTickSequence + endSequence - checkpoint.inputSequence;
-	std::memcpy(runtime.machine.memory.ramData(), checkpoint.ram.data(), checkpoint.ram.size());
+	copyMemoryImage(runtime.machine.memory.ramData(), checkpoint.ram.data(), checkpoint.ram.size());
 	applyRuntimeCheckpointState(runtime, checkpoint.state, RuntimeRestoreOrigin::HistorySeek);
 	resetFrameAdmission();
 	inputJournal.replaySequence = checkpoint.inputSequence;

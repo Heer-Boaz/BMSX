@@ -66,7 +66,7 @@ struct ApuVoiceState {
 	u32 endTime{};
 };
 
-struct AudioControllerState {
+struct AudioDeviceState {
 	std::array<u32, 57> registers{};
 	ApuQueueState music{};
 	ApuQueueState live{};
@@ -86,10 +86,13 @@ struct AudioControllerState {
 	i64 sampleSequence{};
 	u32 apuFaultCode{};
 	u32 apuFaultDetail{};
-	std::vector<u8> sampleRam{};
 	u32 raised{};
 	u32 newEnd{};
 	u32 newMark{};
+};
+
+struct AudioControllerState : AudioDeviceState {
+	std::vector<u8> sampleRam;
 };
 
 } // namespace bmsx

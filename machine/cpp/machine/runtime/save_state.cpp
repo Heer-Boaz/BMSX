@@ -24,7 +24,7 @@ RuntimeSaveState captureRuntimeSaveState(Runtime& runtime, RuntimeSaveState stor
 
 void captureRuntimeCheckpointState(Runtime& runtime, RuntimeCheckpointState& storage) {
 	requirePublishedRuntimeState(runtime);
-	storage.machineState = captureRuntimeSaveMachineState(runtime, std::move(storage.machineState));
+	captureRuntimeSaveMachineState(runtime, storage.machineState);
 	storage.cpuState = runtime.machine.cpu.captureRuntimeState(std::move(storage.cpuState.completionValues));
 	storage.pendingEntryCall = runtime.m_pendingCall == Runtime::PendingCall::Entry;
 }

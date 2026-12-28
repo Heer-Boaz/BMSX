@@ -1,4 +1,5 @@
 #include "machine/devices/audio/controller.h"
+#include "common/memory_image.h"
 #include "machine/devices/audio/sample_transfer.h"
 #include "machine/cpu/cpu.h"
 #include "machine/devices/irq/controller.h"
@@ -35,25 +36,22 @@ bool AudioController::readyThunk(void* context, u32, MappedBusSignals signals) {
 
 void AudioController::reset() {
 	dispose();
-	auto ram = std::move(state.sampleRam);
-	std::fill(ram.begin(), ram.end(), 0);
-	state = {};
-	state.sampleRam = std::move(ram);
+	static_cast<AudioDeviceState&>(state) = {};
+	std::fill(state.sampleRam.begin(), state.sampleRam.end(), 0);
 	state.effects.registers[0] = 0x40004000;
 	lastCycle = scheduler.currentNowCycles();
 	held = false;
 }
 
-AudioControllerState AudioController::captureState(std::vector<u8> sampleRam) {
+void AudioController::captureState(AudioControllerState& storage) {
 	synchronize(scheduler.currentNowCycles());
-	AudioControllerState result;
-	result.sampleRam = std::move(sampleRam);
-	result = state;
-	return result;
+	static_cast<AudioDeviceState&>(storage) = state;
+	captureMemoryImage(storage.sampleRam, state.sampleRam.data(), state.sampleRam.size());
 }
 
 void AudioController::restoreState(const AudioControllerState& saved, i64 now) {
-	state = saved;
+	static_cast<AudioDeviceState&>(state) = saved;
+	copyMemoryImage(state.sampleRam.data(), saved.sampleRam.data(), state.sampleRam.size());
 	held = false;
 	lastCycle = now;
 	audioOutput.outputRing.clear();

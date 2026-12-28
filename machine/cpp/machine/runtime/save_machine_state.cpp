@@ -5,13 +5,12 @@
 
 namespace bmsx {
 
-RuntimeSaveMachineState captureRuntimeSaveMachineState(Runtime& runtime, RuntimeSaveMachineState storage) {
-	storage.machine = captureMachineSaveState(runtime.machine, std::move(storage.machine));
+void captureRuntimeSaveMachineState(Runtime& runtime, RuntimeSaveMachineState& storage) {
+	captureMachineSaveState(runtime.machine, storage.machine);
 	storage.frameScheduler = runtime.frameScheduler.captureState();
 	storage.frameLoop = runtime.frameLoop.captureState();
 	storage.schedulerNowCycles = runtime.machine.scheduler.currentNowCycles();
 	storage.acceptedCpuCycles = runtime.machine.scheduler.acceptedCpuCycles();
-	return storage;
 }
 
 void applyRuntimeSaveMachineState(Runtime& runtime, const RuntimeSaveMachineState& state) {

@@ -17,7 +17,7 @@ struct RuntimeSaveMachineState {
 	i64 acceptedCpuCycles = 0;
 };
 
-RuntimeSaveMachineState captureRuntimeSaveMachineState(Runtime& runtime, RuntimeSaveMachineState storage = {});
+void captureRuntimeSaveMachineState(Runtime& runtime, RuntimeSaveMachineState& storage);
 void applyRuntimeSaveMachineState(Runtime& runtime, const RuntimeSaveMachineState& state);
 
 } // namespace bmsx
