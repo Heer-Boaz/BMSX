@@ -84,7 +84,7 @@ export async function startStudio(t: TestContext, {
 	const display = new OffscreenVideoOutput(256, 212);
 	const driver = await createStudioDriver({
 		...await studioTestMedia(CARTS[cart].rom), clock, input, display,
-		backend: new (picture ? HeadlessGPUBackend : PictureFreeBackend)(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes),
+		backend: new (picture ? HeadlessGPUBackend : PictureFreeBackend)(PSX_MACHINE_SPEC.gxGpuVramBytes),
 		clipboard: new HeadlessClipboard(), storage, workspace: files, encodePngImage, decodeImage,
 		connectAssistant: assistant?.connect,
 		createGraphLayoutEngine: () => {

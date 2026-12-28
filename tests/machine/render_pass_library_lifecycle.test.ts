@@ -20,11 +20,7 @@ class LifecycleBackend extends HeadlessGPUBackend {
 }
 
 test('render pass disposal tears down in reverse order and destroys a shared pipeline once', () => {
-	const backend = new LifecycleBackend(
-		256,
-		212,
-		PSX_MACHINE_SPEC.gxGpuVramBytes,
-	);
+	const backend = new LifecycleBackend(PSX_MACHINE_SPEC.gxGpuVramBytes);
 	const presenter = {} as VideoPresenter;
 	const registry = new RenderPassLibrary(backend, presenter);
 	const teardownOrder: string[] = [];

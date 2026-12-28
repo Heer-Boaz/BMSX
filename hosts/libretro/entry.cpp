@@ -1045,10 +1045,7 @@ void retro_init(void) {
 #endif
 		}
 		case bmsx::BackendType::Software: {
-			auto softwareBackend = std::make_unique<bmsx::SoftwareBackend>(
-				viewportWidth,
-				viewportHeight,
-				bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
+			auto softwareBackend = std::make_unique<bmsx::SoftwareBackend>(bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
 			g_software_target = &softwareBackend->presentationTarget();
 			backend = std::move(softwareBackend);
 			break;

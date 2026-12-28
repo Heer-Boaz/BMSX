@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
 		};
 		LibretroVideoOutput video;
 		video.stageDisplaySize(256, 212, 256, 212);
-		auto backend = std::make_unique<SoftwareBackend>(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
+		auto backend = std::make_unique<SoftwareBackend>(PSX_MACHINE_SPEC.gxGpuVramBytes);
 		auto& software = *backend;
 		VideoPresenter presenter(video, std::move(backend), 256, 212);
 		Font font;

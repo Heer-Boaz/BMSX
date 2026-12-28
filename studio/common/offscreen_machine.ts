@@ -23,7 +23,7 @@ export class OffscreenMachine<TInput extends InputControllerInputSource> {
 		machineModel: MachineModelSpec,
 		public readonly input: TInput,
 	) {
-		this.backend = new HeadlessGPUBackend(256, 212, machineModel.gxGpuVramBytes);
+		this.backend = new HeadlessGPUBackend(machineModel.gxGpuVramBytes);
 		({ runtime: this.runtime, presenter: this.presenter, presentation: this.presentation }
 			= createPresentedMachine(systemRom, cartridgeRom, machineModel, input, new OffscreenVideoOutput(256, 212), this.backend, false));
 		this.runtime.boot();

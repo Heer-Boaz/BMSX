@@ -250,7 +250,7 @@ private:
 
 class SoftwareBackend : public GPUBackend {
 public:
-	SoftwareBackend(i32 width, i32 height, size_t gxGpuVramByteCount);
+	explicit SoftwareBackend(size_t gxGpuVramByteCount);
 	~SoftwareBackend() override;
 
 	BackendType type() const override { return BackendType::Software; }
@@ -324,12 +324,9 @@ private:
 		const GxGpuPresentation& output);
 
 	SoftwarePresentationTarget m_presentation_target;
-	u32* m_default_framebuffer;
-	i32 m_default_width;
-	i32 m_default_height;
-	u32* m_framebuffer;
-	i32 m_width;
-	i32 m_height;
+	u32* m_framebuffer = nullptr;
+	i32 m_width = 0;
+	i32 m_height = 0;
 
 	FrameStats m_stats;
 	GxGpuSoftwareState m_gx_gpu_software;

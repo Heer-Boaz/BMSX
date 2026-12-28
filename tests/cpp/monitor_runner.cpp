@@ -39,7 +39,7 @@ int main(int argc, char** argv) {
 		bmsx::Runtime runtime({{std::move(space), system.bytes, bmsx::cartridgeMediaFromPackage(cart)},
 			bmsx::PSX_MACHINE_SPEC}, input);
 		auto& gpu = runtime.machine.gxGpu;
-		bmsx::SoftwareBackend backend(256, 212, bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
+		bmsx::SoftwareBackend backend(bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
 		runtime.boot();
 		std::ifstream events(argv[3]);
 		require(events.is_open(), "script must open");

@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
 		bmsx::Runtime runtime({{std::move(space), system.bytes, bmsx::cartridgeMediaFromPackage(cart)},
 			bmsx::PSX_MACHINE_SPEC}, input);
 		auto& gpu = runtime.machine.gxGpu;
-		bmsx::SoftwareBackend backend(256, 212, bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
+		bmsx::SoftwareBackend backend(bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
 		constexpr double hostDeltas[] = {1.25, 8.5, 16.75};
 		const auto tick = [&](bool paced = false) {
 			input.tick = runtime.frameScheduler.lastTickSequence;

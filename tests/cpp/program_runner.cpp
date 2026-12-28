@@ -113,7 +113,7 @@ std::string outcome(std::string argument) {
 	// The machine hands the host its GP0 commands and waits for the pixels of a readback;
 	// the host answers between ticks, as hosts/libretro/host_frame.cpp does.
 	GxGpu& gxGpu = runtime.machine.gxGpu;
-	SoftwareBackend video(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
+	SoftwareBackend video(PSX_MACHINE_SPEC.gxGpuVramBytes);
 	// The host takes the output frames the APU has mixed after every tick, as hosts/libretro/audio_output.cpp does.
 	size_t heardFrames = 0;
 	u32 heardHash = 0x811c9dc5u;

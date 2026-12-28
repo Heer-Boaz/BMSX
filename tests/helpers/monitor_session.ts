@@ -73,7 +73,7 @@ function typescriptTranscript(cart: Uint8Array, script: ConsoleScript, inspectVr
 	};
 	const runtime = new Runtime({ systemRomBytes: parseSystemRomImage(readFileSync(BIOS)).bytes,
 		cartridge: cartridgeMediaFromImage(cart), machineModel: PSX_MACHINE_SPEC }, input);
-	const backend = new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes), gpu = runtime.machine.gxGpu;
+	const backend = new HeadlessGPUBackend(PSX_MACHINE_SPEC.gxGpuVramBytes), gpu = runtime.machine.gxGpu;
 	const output = runtime.machine.systemDebugTransmit;
 	runtime.boot();
 	let transcript = '';

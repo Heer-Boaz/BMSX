@@ -30,7 +30,7 @@ function present(backend: HeadlessGPUBackend) {
 }
 
 test('the presentation target has the host scale only while the CRT draws', () => {
-	const { presenter, presented } = present(new CrtBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes));
+	const { presenter, presented } = present(new CrtBackend(PSX_MACHINE_SPEC.gxGpuVramBytes));
 	assert.deepEqual(presented(), [512, 424, 256, 212]);
 	presenter.crt_postprocessing_enabled = false;
 	assert.deepEqual(presented(), [256, 212, 256, 212]);
@@ -53,7 +53,7 @@ test('a backend without a CRT presents at the scanout size', () => {
 	class CopyBackend extends HeadlessGPUBackend {
 		override registerBuiltinPasses(): void {}
 	}
-	const { presenter, presented } = present(new CopyBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes));
+	const { presenter, presented } = present(new CopyBackend(PSX_MACHINE_SPEC.gxGpuVramBytes));
 	assert.equal(presenter.crt_postprocessing_enabled, true);
 	assert.deepEqual(presented(), [256, 212, 256, 212]);
 });

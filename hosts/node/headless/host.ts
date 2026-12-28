@@ -53,7 +53,7 @@ export function createHeadlessMachine(systemRom: Uint8Array, cartridgeRom: Uint8
 	const inputHub = new HeadlessInputHub();
 	const input = new Input(clock, inputHub, -1);
 	const videoOutput = new OffscreenVideoOutput(256, 212);
-	const videoBackend = new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
+	const videoBackend = new HeadlessGPUBackend(PSX_MACHINE_SPEC.gxGpuVramBytes);
 	const logOutput = new ConsoleLogOutput();
 	const machine = createPresentedMachine(systemRom, cartridgeRom, PSX_MACHINE_SPEC, input, videoOutput, videoBackend, crtPostprocessing);
 	const services = createHostServices(machine, new HostAudioDevice(new DiscardingAudioSink()), logOutput);

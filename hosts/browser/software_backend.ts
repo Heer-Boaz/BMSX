@@ -6,7 +6,7 @@ export class CanvasSoftwareBackend extends HeadlessGPUBackend {
 	private readonly presentationContext: CanvasRenderingContext2D;
 
 	constructor(private readonly canvas: HTMLCanvasElement, gxGpuVramBytes: number) {
-		super(canvas.width, canvas.height, gxGpuVramBytes);
+		super(gxGpuVramBytes);
 		const context = canvas.getContext('2d', { alpha: true });
 		if (!context) {
 			throw new Error('Unable to create a software presentation context.');

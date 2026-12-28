@@ -138,18 +138,8 @@ std::vector<u8> SoftwareBackend::readColorTexture(TextureHandle handle, i32 widt
  * SoftwareBackend implementation
  * ============================================================================ */
 
-SoftwareBackend::SoftwareBackend(
-	i32 width,
-	i32 height,
-	size_t gxGpuVramByteCount)
-	: m_default_framebuffer(nullptr)
-	, m_default_width(width)
-	, m_default_height(height)
-	, m_framebuffer(nullptr)
-	, m_width(width)
-	, m_height(height)
-	, m_gx_gpu_software(gxGpuVramByteCount) {
-}
+SoftwareBackend::SoftwareBackend(size_t gxGpuVramByteCount)
+	: m_gx_gpu_software(gxGpuVramByteCount) {}
 
 SoftwareBackend::~SoftwareBackend() = default;
 
@@ -172,13 +162,7 @@ void SoftwareBackend::resizePresentationTarget(i32 width, i32 height) {
 		static_cast<size_t>(width) * static_cast<size_t>(height));
 	m_presentation_target.m_width = width;
 	m_presentation_target.m_height = height;
-	m_default_framebuffer = m_presentation_target.m_pixels.data();
-	m_default_width = width;
-	m_default_height = height;
-	applyFramebufferTarget(
-		m_default_framebuffer,
-		m_default_width,
-		m_default_height);
+	applyFramebufferTarget(m_presentation_target.m_pixels.data(), width, height);
 }
 
 TextureHandle SoftwareBackend::createTexture(const u8* data, i32 width, i32 height, const TextureParams& params) {
@@ -292,12 +276,9 @@ void SoftwareBackend::activateRenderTarget(void* target, i32 width, i32 height) 
 }
 
 void SoftwareBackend::activateDefaultRenderTarget() {
-	if (m_framebuffer == m_default_framebuffer
-		&& m_width == m_default_width
-		&& m_height == m_default_height) {
-		return;
-	}
-	applyFramebufferTarget(m_default_framebuffer, m_default_width, m_default_height);
+	auto& target = m_presentation_target;
+	if (m_framebuffer == target.m_pixels.data()) return;
+	applyFramebufferTarget(target.m_pixels.data(), target.width(), target.height());
 }
 
 

@@ -158,11 +158,7 @@ export class HeadlessGPUBackend implements GPUBackend {
 		meshScenes: new HostMeshSceneTargets(createHeadlessHostMeshTarget, renderHeadlessHostMeshScene, disposeHeadlessHostMeshTarget),
 	};
 
-	constructor(
-		width: number,
-		height: number,
-		gxGpuVramBytes: number,
-	) {
+	constructor(gxGpuVramBytes: number) {
 		this.gxGpuSoftware = new GxGpuSoftwareState(gxGpuVramBytes);
 	}
 

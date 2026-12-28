@@ -35,7 +35,7 @@ async function main(): Promise<void> {
 		machineModel: PSX_MACHINE_SPEC,
 	}, input);
 	const gpu = runtime.machine.gxGpu;
-	const backend = new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
+	const backend = new HeadlessGPUBackend(PSX_MACHINE_SPEC.gxGpuVramBytes);
 	const hostDeltas = [1.25, 8.5, 16.75];
 	const tick = (paced = false): void => {
 		inputTick = runtime.frameScheduler.lastTickSequence;

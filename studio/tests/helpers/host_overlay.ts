@@ -5,7 +5,7 @@ import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 
 export function createHostOverlayFixture(width: number, height: number) {
-	const backend = new HeadlessGPUBackend(width, height, PSX_MACHINE_SPEC.gxGpuVramBytes);
+	const backend = new HeadlessGPUBackend(PSX_MACHINE_SPEC.gxGpuVramBytes);
 	backend.resizePresentationTarget(width, height);
 	const output = new OffscreenVideoOutput(width, height);
 	const presenter = new VideoPresenter(output, backend, width, height);

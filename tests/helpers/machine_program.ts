@@ -156,7 +156,7 @@ export function runProgram(program: Program, frames = 200): { outcome: ProgramOu
 	// The machine hands the host its GP0 commands and waits for the pixels of a readback;
 	// the host answers between ticks, as hosts/common/machine_step.ts does.
 	const { gxGpu } = runtime.machine;
-	const video = new HeadlessGPUBackend(256, 212, runtime.model.gxGpuVramBytes);
+	const video = new HeadlessGPUBackend(runtime.model.gxGpuVramBytes);
 	// The host takes the output frames the APU has mixed after every tick, as hosts/common/audio_output.ts does.
 	const heard: number[] = [];
 	const listen = () => {
