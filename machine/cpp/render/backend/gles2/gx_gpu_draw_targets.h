@@ -23,7 +23,7 @@ public:
 	static constexpr i32 kViewportExtent = GX_GPU_VERTEX_COORD_PERIOD * 2;
 
 	void initialize(OpenGLES2Backend& backend,
-		GLES2Texture& base, GLuint baseFramebuffer, GLuint vertices);
+		GLES2Texture& base, GLuint baseFramebuffer);
 	void shutdown();
 	void bindOpaque(u32 maskBitMode);
 	void bindHardwareBlend(const GxGpuBatchState& state);
@@ -86,7 +86,7 @@ private:
 
 	OpenGLES2Backend* m_backend = nullptr;
 	GLES2Texture* m_base = nullptr;
-	GLuint m_baseFramebuffer = 0, m_vertices = 0;
+	GLuint m_baseFramebuffer = 0;
 	GxGpuVramCopyRect m_baseBounds{}, m_snapshotDirty{};
 	std::array<Entry, kRegionCount> m_entries{};
 	GLuint m_copyProgram = 0;

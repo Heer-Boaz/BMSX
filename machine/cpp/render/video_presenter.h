@@ -13,18 +13,15 @@
 #include "render/host_overlay/overlay_queue.h"
 #include "render/video_output.h"
 #include "common/rgba_image.h"
-#include "render/gx_gpu_presentation.h"
+#include "machine/devices/gx/gpu_pcrtc.h"
 #include <optional>
 #include <array>
 #include <memory>
-#include <unordered_map>
-#include <string>
 
 namespace bmsx {
 
 // Forward declarations
-class RenderPassLibrary;
-class RenderGraphRuntime;
+class PresentationChain;
 
 /* ============================================================================
  * VideoPresenter - Frontend video presentation
@@ -40,10 +37,6 @@ struct GameFrameObserver {
 
 class VideoPresenter {
 public:
-	enum class PresentationMode : i32 {
-		Partial = 0,
-		Completed = 1,
-	};
 	VideoPresenter(VideoOutput& output, std::unique_ptr<GPUBackend> backend, i32 viewportWidth, i32 viewportHeight);
 	~VideoPresenter();
 
@@ -73,25 +66,17 @@ public:
 	// ─────────────────────────────────────────────────────────────────────────
 	// Frame rendering
 	// ─────────────────────────────────────────────────────────────────────────
-	void clearTextures();
-	void initializeDefaultTextures();
-	void present(const GxGpuPresentation& output, f64 timeSeconds, f64 deltaSeconds);
+	void present(const GxGpuPcrtcScanout& scanout, bool commit);
 	RgbaImage captureGameFrame();
 	void setGameFrameObserver(GameFrameObserver observer) { m_gameFrameObserver = observer; }
 	std::optional<u32> gameFrameSequence() const { return m_committedSequence; }
-	void configurePresentation(PresentationMode mode, bool commitFrame);
-	u8 presentationHistoryDestinationIndex() const { return presentationHistorySourceIndex == 0 ? 1 : 0; }
 
-	// ─────────────────────────────────────────────────────────────────────────
-	// Textures map
-	// ─────────────────────────────────────────────────────────────────────────
-	std::unordered_map<std::string, TextureHandle> textures;
 	HostOverlayQueue hostOverlayQueue;
 
 	// ─────────────────────────────────────────────────────────────────────────
-	// Pipeline registry
+	// Presentation resources
 	// ─────────────────────────────────────────────────────────────────────────
-	void installRenderPipeline(std::unique_ptr<RenderPassLibrary> registry);
+	void installRenderPipeline();
 	void releaseRenderPipeline();
 
 	// ─────────────────────────────────────────────────────────────────────────
@@ -123,26 +108,10 @@ public:
 	f32 blurIntensity = 0.6f;
 	std::array<f32, 3> glowColor = {0.12f, 0.10f, 0.09f};
 
-	// ─────────────────────────────────────────────────────────────────────────
-	// Presentation history
-	// ─────────────────────────────────────────────────────────────────────────
-	PresentationMode presentationMode = PresentationMode::Completed;
-	bool commitPresentationFrame = false;
-	u8 presentationHistorySourceIndex = 0;
-
-	// ─────────────────────────────────────────────────────────────────────────
-	// Render graph
-	// ─────────────────────────────────────────────────────────────────────────
-	void rebuildGraph();
-
 private:
-	void finalizePresentation();
-	void resetPresentationHistory();
-
 	VideoOutput& m_output;
 	std::unique_ptr<GPUBackend> m_backend;
-	std::unique_ptr<RenderPassLibrary> m_pipelineRegistry;
-	std::unique_ptr<RenderGraphRuntime> m_renderGraph;
+	std::unique_ptr<PresentationChain> m_chain;
 	DeviceQuantizeMode m_deviceQuantizeMode = DeviceQuantizeMode::None;
 	u64 m_deviceQuantizeConfigurationRevision = 0u;
 	bool fixedRenderTargetSize = false;

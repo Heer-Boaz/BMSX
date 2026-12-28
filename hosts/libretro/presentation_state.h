@@ -10,9 +10,8 @@ namespace bmsx {
 class Runtime;
 
 struct RenderPresentation {
-	VideoPresenter::PresentationMode mode = VideoPresenter::PresentationMode::Completed;
 	bool commitFrame = false;
-	GxGpuPresentation gpu;
+	GxGpuPcrtcScanout scanout;
 };
 
 class RenderPresentationState {
@@ -26,24 +25,17 @@ public:
 	void syncAfterRuntimeUpdate(Runtime& runtime, i64 previousTickSequence);
 	// The producer uses this borrowed output only to submit the selected
 	// prefix. The frame itself owns every value consumed by presentation.
-	const GxGpuDeviceOutput* prepare(Runtime& runtime, bool pausedPresent, RenderPresentation& frame);
-	void present(VideoPresenter& presenter, const RenderPresentation& frame, f64 currentTime, f64 deltaTime);
-	bool render(
-		VideoPresenter& presenter,
-		Runtime& runtime,
-		f64 currentTime,
-		f64 deltaTime,
-		bool pausedPresent
-	);
+	const GxGpuDeviceOutput* prepare(Runtime& runtime, RenderPresentation& frame);
+	void present(VideoPresenter& presenter, const RenderPresentation& frame);
+	bool render(VideoPresenter& presenter, Runtime& runtime);
 
 private:
 	enum class PresentationIntent : u8 { None, Held, Partial, Commit };
 
 	void recordTickCompletion(bool visualCommitted);
-	void recordPresentation(VideoPresenter::PresentationMode mode, bool commitFrame, bool paused);
+	void recordPresentation(PresentationIntent intent);
 	void flushDebugReport(const Runtime& runtime);
 	void markPresentation(PresentationIntent intent);
-	bool consumePresentation(RenderPresentation& outPresentation);
 
 	PresentationIntent m_presentationIntent = PresentationIntent::None;
 	u32 m_pcrtcScanoutRevision = 0u;
@@ -56,7 +48,6 @@ private:
 	u64 m_debugPresentPartialPresents = 0;
 	u64 m_debugPresentCommitPresents = 0;
 	u64 m_debugPresentHoldPresents = 0;
-	u64 m_debugPresentPausedPresents = 0;
 	TickCompletion m_tickCompletionScratch;
 };
 

@@ -2,7 +2,6 @@
 #include "common/time.h"
 #include "machine/devices/gx/gpu_display.h"
 #include "machine/runtime/runtime.h"
-#include "render/backend/pass/library.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -43,19 +42,15 @@ void RenderPresentationState::recordTickCompletion(bool visualCommitted) {
 	}
 }
 
-void RenderPresentationState::recordPresentation(VideoPresenter::PresentationMode mode, bool commitFrame, bool paused) {
+void RenderPresentationState::recordPresentation(PresentationIntent intent) {
 	if (!isPresentRateDebugEnabled()) {
 		return;
 	}
-	if (paused) {
-		m_debugPresentPausedPresents += 1;
-		return;
-	}
-	if (mode == VideoPresenter::PresentationMode::Partial) {
+	if (intent == PresentationIntent::Partial) {
 		m_debugPresentPartialPresents += 1;
 		return;
 	}
-	if (commitFrame) {
+	if (intent == PresentationIntent::Commit) {
 		m_debugPresentCommitPresents += 1;
 		return;
 	}
@@ -80,7 +75,7 @@ void RenderPresentationState::flushDebugReport(const Runtime& runtime) {
 	const double hostFps = static_cast<double>(m_debugPresentHostFrames) * scale;
 	std::fprintf(
 		stderr,
-		"[BMSX] host_frames=%llu host_fps=%.2f ufps=%.2f tick_completed=%llu tick_committed=%llu tick_deferred=%llu present_partial=%llu present_commit=%llu present_hold=%llu present_paused=%llu draw_pending=%d active_tick=%d\n",
+		"[BMSX] host_frames=%llu host_fps=%.2f ufps=%.2f tick_completed=%llu tick_committed=%llu tick_deferred=%llu present_partial=%llu present_commit=%llu present_hold=%llu draw_pending=%d active_tick=%d\n",
 		static_cast<unsigned long long>(m_debugPresentHostFrames),
 		hostFps,
 		runtime.timing.ufps,
@@ -90,7 +85,6 @@ void RenderPresentationState::flushDebugReport(const Runtime& runtime) {
 		static_cast<unsigned long long>(m_debugPresentPartialPresents),
 		static_cast<unsigned long long>(m_debugPresentCommitPresents),
 		static_cast<unsigned long long>(m_debugPresentHoldPresents),
-		static_cast<unsigned long long>(m_debugPresentPausedPresents),
 		runtime.isDrawPending() ? 1 : 0,
 		runtime.frameLoop.frameActive ? 1 : 0
 	);
@@ -102,7 +96,6 @@ void RenderPresentationState::flushDebugReport(const Runtime& runtime) {
 	m_debugPresentPartialPresents = 0;
 	m_debugPresentCommitPresents = 0;
 	m_debugPresentHoldPresents = 0;
-	m_debugPresentPausedPresents = 0;
 }
 
 void RenderPresentationState::beginHostFrame() {
@@ -129,7 +122,6 @@ void RenderPresentationState::reset(VideoPresenter& presenter, Runtime& runtime)
 	m_debugPresentPartialPresents = 0;
 	m_debugPresentCommitPresents = 0;
 	m_debugPresentHoldPresents = 0;
-	m_debugPresentPausedPresents = 0;
 }
 
 void RenderPresentationState::markPresentation(PresentationIntent intent) {
@@ -143,18 +135,6 @@ void RenderPresentationState::requestHeldPresentation() {
 void RenderPresentationState::requestRestoredPresentation() {
 	m_pcrtcScanoutRevision = 0u;
 	markPresentation(PresentationIntent::Commit);
-}
-
-bool RenderPresentationState::consumePresentation(RenderPresentation& outPresentation) {
-	if (m_presentationIntent == PresentationIntent::None) {
-		return false;
-	}
-	outPresentation.mode = m_presentationIntent == PresentationIntent::Partial
-		? VideoPresenter::PresentationMode::Partial : VideoPresenter::PresentationMode::Completed;
-	outPresentation.commitFrame = m_presentationIntent == PresentationIntent::Commit;
-
-	clearPresentation();
-	return true;
 }
 
 void RenderPresentationState::syncAfterRuntimeUpdate(Runtime& runtime, i64 previousTickSequence) {
@@ -172,41 +152,37 @@ void RenderPresentationState::syncAfterRuntimeUpdate(Runtime& runtime, i64 previ
 	}
 }
 
-const GxGpuDeviceOutput* RenderPresentationState::prepare(Runtime& runtime, bool pausedPresent, RenderPresentation& frame) {
-	const bool pending = consumePresentation(frame);
-	if (!pending && !pausedPresent) return nullptr;
-	if (!pending) {
-		frame.mode = VideoPresenter::PresentationMode::Completed;
-		frame.commitFrame = false;
-	}
+const GxGpuDeviceOutput* RenderPresentationState::prepare(Runtime& runtime, RenderPresentation& frame) {
+	if (m_presentationIntent == PresentationIntent::None) return nullptr;
 	const auto& output = runtime.machine.gxGpu.readDeviceOutput();
-	frame.gpu = {output.pcrtcScanout, output.vramReplacementSerial};
-	recordPresentation(frame.mode, frame.commitFrame, pausedPresent);
+	frame.commitFrame = m_presentationIntent == PresentationIntent::Commit;
+	frame.scanout = output.pcrtcScanout;
+	recordPresentation(m_presentationIntent);
+	clearPresentation();
 	flushDebugReport(runtime);
 	return &output;
 }
 
 void RenderPresentationState::present(
-	VideoPresenter& presenter, const RenderPresentation& frame, f64 currentTime, f64 deltaTime
+	VideoPresenter& presenter, const RenderPresentation& frame
 ) {
-	const auto& scanout = frame.gpu.pcrtcScanout;
+	const auto& scanout = frame.scanout;
 	const bool displayConfigurationChanged = m_pcrtcScanoutRevision != scanout.revision;
 	m_pcrtcScanoutRevision = scanout.revision;
 	if (displayConfigurationChanged && scanout.outputActive) {
 		presenter.setScanoutSize(static_cast<i32>(scanout.outputWidth), static_cast<i32>(scanout.outputHeight));
 	}
-	presenter.configurePresentation(frame.mode, frame.commitFrame);
-	presenter.present(frame.gpu, currentTime, deltaTime);
+	presenter.present(scanout, frame.commitFrame);
 }
 
 bool RenderPresentationState::render(
-	VideoPresenter& presenter, Runtime& runtime, f64 currentTime, f64 deltaTime, bool pausedPresent
+	VideoPresenter& presenter, Runtime& runtime
 ) {
 	RenderPresentation frame;
-	const auto* output = prepare(runtime, pausedPresent, frame);
+	const auto* output = prepare(runtime, frame);
 	if (output == nullptr) return false;
 	presenter.backend().executeGxGpuPresentation(*output);
-	present(presenter, frame, currentTime, deltaTime);
+	present(presenter, frame);
 	if (frame.commitFrame) runtime.machine.gxGpu.retirePresentedCommands();
 	return true;
 }

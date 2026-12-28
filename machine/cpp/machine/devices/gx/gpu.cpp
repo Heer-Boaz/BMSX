@@ -66,7 +66,6 @@ void GxGpu::reset() {
 	m_commandBuffer.reset(m_backendSubmissionPending);
 	initializeGxGpuVramPowerOn(m_vramSnapshotBytes);
 	publishVramSnapshotRevision();
-	publishVramReplacementRevision();
 	clearGp0CommandState();
 	m_scanoutInterlacedField = 0u;
 	m_scanoutInterlacedDisplayField = 0u;
@@ -530,7 +529,6 @@ void GxGpu::leaveSupervisorContext() {
 void GxGpu::replaceVramSnapshotBytes(std::span<const u8> bytes) {
 	std::copy_n(bytes.begin(), m_vramSnapshotBytes.size(), m_vramSnapshotBytes.begin());
 	publishVramSnapshotRevision();
-	publishVramReplacementRevision();
 	m_vramPresentationPending = true;
 }
 
@@ -548,11 +546,6 @@ u64 GxGpu::commitRenderedVramSnapshotBytes(std::span<const u8> bytes, size_t ren
 void GxGpu::publishVramSnapshotRevision() {
 	nextVramSnapshotSerial += 1u;
 	m_vramSnapshotSerial = nextVramSnapshotSerial;
-}
-
-void GxGpu::publishVramReplacementRevision() {
-	nextVramReplacementSerial += 1u;
-	m_vramReplacementSerial = nextVramReplacementSerial;
 }
 
 u32 GxGpu::readGp0(MappedBusSignals busSignals) {
@@ -969,7 +962,6 @@ const GxGpuDeviceOutput& GxGpu::readDeviceOutput() {
 	m_deviceOutput.horizontalDisplayRangeWord = m_presentHorizontalDisplayRangeWord;
 	m_deviceOutput.verticalDisplayRangeWord = m_presentVerticalDisplayRangeWord;
 	m_deviceOutput.vramSnapshotSerial = m_vramSnapshotSerial;
-	m_deviceOutput.vramReplacementSerial = m_vramReplacementSerial;
 	return m_deviceOutput;
 }
 

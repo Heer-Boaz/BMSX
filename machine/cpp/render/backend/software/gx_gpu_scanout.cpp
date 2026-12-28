@@ -3,7 +3,7 @@
 #include "machine/devices/gx/gpu_pcrtc.h"
 #include "spec/gx/vram.h"
 #include "render/backend/software/gx_gpu_state.h"
-#include "render/backend/pass/library.h"
+#include "render/presentation_chain.h"
 #include "render/backend/software/gx_gpu_scanout_palette.h"
 
 #include <algorithm>

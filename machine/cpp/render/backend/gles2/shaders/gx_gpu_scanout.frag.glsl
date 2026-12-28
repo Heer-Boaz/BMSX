@@ -9,67 +9,39 @@ precision mediump int;
 #include "gx_gpu_words.glsl"
 #include "gx_gpu_vram_read.glsl"
 
-uniform ivec4 u_circuit[4];
-uniform ivec4 u_interlace;
-
-vec4 scanoutPixel(ivec2 coord) {
-	// Clamp circuit coordinates before selecting the physical owner.
-	coord = ivec2(coord.x < 0 ? 0 : (coord.x >= GX_GPU_VRAM_X_ADDRESS_PERIOD ? GX_GPU_VRAM_X_ADDRESS_PERIOD - 1 : coord.x),
-		coord.y < 0 ? 0 : (coord.y >= GX_GPU_VRAM_TEXTURE_ROWS ? GX_GPU_VRAM_TEXTURE_ROWS - 1 : coord.y));
-	vec4 pixel = gxVramPixel(coord);
-	vec3 color5 = gxColor5(pixel);
-	return vec4(color5 * 8.0 + floor(color5 * 0.25), pixel.a * 128.0);
-}
-
-vec4 circuitPixel(int outputX, int outputY) {
-#if defined(GX_GPU_SCANOUT_LINEAR)
-	int x = outputX - u_circuit[0].z;
-#if defined(GX_GPU_INTERLACED_FIELD)
-	int line = ((outputY - u_circuit[2].w) / 2) * u_circuit[3].y;
-#else
-	int line = outputY - u_circuit[2].w;
-#endif
-	int column = u_circuit[3].z + x;
-	int row = u_circuit[3].w + line + column / GX_GPU_VRAM_X_ADDRESS_PERIOD;
-	column -= (column / GX_GPU_VRAM_X_ADDRESS_PERIOD) * GX_GPU_VRAM_X_ADDRESS_PERIOD;
-	row -= (row / GX_GPU_VRAM_TEXTURE_ROWS) * GX_GPU_VRAM_TEXTURE_ROWS;
-	return scanoutPixel(ivec2(column, row));
-
-#else
-	int sourceXNumerator = u_circuit[1].y + (outputX - u_circuit[0].z) * u_circuit[1].w;
-	int sourceX = u_circuit[0].x + (sourceXNumerator * u_circuit[2].y) / 262144;
-	int sourceY = u_circuit[0].y
-		+ (((outputY - u_circuit[0].w) * u_circuit[1].x) / 262144) * u_circuit[2].x
-		+ u_circuit[1].z;
-	int row = sourceY + sourceX / GX_GPU_VRAM_X_ADDRESS_PERIOD;
-	return scanoutPixel(ivec2(
-		sourceX - (sourceX / GX_GPU_VRAM_X_ADDRESS_PERIOD) * GX_GPU_VRAM_X_ADDRESS_PERIOD,
-		row - (row / GX_GPU_VRAM_TEXTURE_ROWS) * GX_GPU_VRAM_TEXTURE_ROWS));
-#endif
-}
-
-vec4 outputPixel(int outputX, int outputY) {
-	vec4 pixel = circuitPixel(outputX, outputY);
-#if defined(GX_GPU_SCANOUT_DOUBLE_ALPHA)
-	pixel.a = min(pixel.a * 2.0, 255.0);
-#endif
-	return pixel / 255.0;
-}
+uniform ivec4 u_circuit[3];
 
 void main() {
-#if defined(GX_GPU_INTERLACED_FIELD_SHOW)
-	// u_interlace: stored row of the first field line, output height, width, field.
-	int outputY = u_interlace.y - 1 - int(gl_FragCoord.y);
-	int fieldLine = outputY < u_interlace.w ? 0 : (outputY - u_interlace.w) / 2;
-	gl_FragColor = texture2D(u_vram, vec2(gl_FragCoord.x / float(u_interlace.z), (float(u_interlace.x - fieldLine) + 0.5) / float(u_interlace.y)));
-#elif defined(GX_GPU_INTERLACED_FIELD)
-	int storageY = int(gl_FragCoord.y);
-	int localStorageY = storageY - u_interlace.w;
-	int fieldLine = u_interlace.x - 1 - localStorageY;
-	int outputY = u_interlace.z + fieldLine * 2;
-	gl_FragColor = outputPixel(int(gl_FragCoord.x), outputY);
-#else
-	int outputY = u_circuit[2].z - 1 - int(gl_FragCoord.y);
-	gl_FragColor = outputPixel(int(gl_FragCoord.x), outputY);
+	int x = int(gl_FragCoord.x) - u_circuit[0].z;
+	int line = u_circuit[2].z - 1 - int(gl_FragCoord.y) - u_circuit[0].w;
+#if GX_GPU_INTERLACED_FIELD
+	line = line < 0 ? 0 : line / 2;
 #endif
+#if GX_GPU_SCANOUT_LINEAR
+	int column = u_circuit[0].x + x;
+	int carry = column / GX_GPU_VRAM_X_ADDRESS_PERIOD;
+	column -= carry * GX_GPU_VRAM_X_ADDRESS_PERIOD;
+#else
+	// Separate whole signal periods before dividing. Only the small
+	// residue needs a non-power-of-two division; sample its centre
+	// so rounding a reciprocal never moves a pixel across a boundary.
+	int period = u_circuit[1].z * u_circuit[2].w;
+	int groups = x / period;
+	int origin = u_circuit[0].x + (groups * u_circuit[1].y) * u_circuit[2].w;
+	int carry = origin / GX_GPU_VRAM_X_ADDRESS_PERIOD;
+	int residue = u_circuit[1].x + (x - groups * period) * u_circuit[1].y;
+	int fine = int(floor((float(residue) + 0.5) / float(u_circuit[1].z)));
+	int column = (origin - carry * GX_GPU_VRAM_X_ADDRESS_PERIOD) + fine;
+	int wrap = column / GX_GPU_VRAM_X_ADDRESS_PERIOD;
+	column -= wrap * GX_GPU_VRAM_X_ADDRESS_PERIOD;
+	carry += wrap;
+	line = int((float(line) + 0.5) / float(u_circuit[1].w));
+#endif
+	int row = u_circuit[0].y + line * u_circuit[2].x + carry;
+	row -= (row / GX_GPU_VRAM_TEXTURE_ROWS) * GX_GPU_VRAM_TEXTURE_ROWS;
+
+	vec4 pixel = gxVramPixel(ivec2(column, row));
+	vec3 color5 = gxColor5(pixel);
+	vec3 rgb = (color5 * 8.0 + floor(color5 * 0.25)) * (1.0 / 255.0);
+	gl_FragColor = vec4(rgb, max(pixel.a, float(u_circuit[2].y)));
 }

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "machine/devices/gx/gpu_pcrtc.h"
-#include "render/backend/pass/library.h"
+#include "render/presentation_chain.h"
 #include "render/backend/software/gx_gpu_scanout.h"
 #include "render/backend/software/gx_gpu_vram.h"
 #include "render/shared/solid_pixels.h"

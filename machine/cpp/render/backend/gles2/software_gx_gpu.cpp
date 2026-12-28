@@ -5,12 +5,12 @@
 #include "render/backend/gles2/snesmini/mali_upload.h"
 #endif
 #include "render/backend/gles2/texture_units.h"
-#include "render/backend/pass/library.h"
+#include "render/presentation_chain.h"
 #include "render/backend/software/gx_gpu_execution.h"
 #include "render/backend/software/gx_gpu_scanout.h"
 #include "render/backend/software/gx_gpu_state.h"
 #include "render/video_presenter.h"
-#include "render/gx_gpu_presentation.h"
+#include "machine/devices/gx/gpu_pcrtc.h"
 #include "machine/devices/gx/gpu.h"
 
 #include <algorithm>
@@ -44,14 +44,6 @@ void packLinearRows(const GxGpuSoftwareState& software, const GxGpuPcrtcCircuit&
 	}
 }
 
-void writeScanoutUploadState(const RenderGraphPassContext& ctx, RenderPassStateStorage& state) {
-	state.gxGpu.width = static_cast<i32>(ctx.presenter->offscreenCanvasSize.x);
-	state.gxGpu.height = static_cast<i32>(ctx.presenter->offscreenCanvasSize.y);
-	state.gxGpu.history = presentedHistoryTexture(ctx);
-	state.gxGpu.upload = ctx.presenter->deviceQuantizeMode() == DeviceQuantizeMode::None
-		? state.gxGpu.history : ctx.getTexture(RenderGraphSlot::FrameColor);
-}
-
 } // namespace
 
 struct OpenGLES2GxGpuState {
@@ -76,51 +68,28 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 	backend.m_gx_gpu.reset();
 }
 
-void executeGxGpuPass(GPUBackend* backend, VideoPresenter*, void*,
-	RenderPassStateStorage& stateStorage, void*, const GxGpuPresentation& output) {
-	auto& gles = *static_cast<OpenGLES2Backend*>(backend);
-	auto& gx = *gles.m_gx_gpu;
-	const auto& state = stateStorage.gxGpu;
-	auto* profile = gles.gxUploadProfile();
+void OpenGLES2Backend::renderGxGpuScanout(const GxGpuPipelineState& state,
+	const GxGpuPcrtcScanout& scanout, TextureHandle target, bool quantize) {
+	auto& gx = *m_gx_gpu;
+	auto* profile = gxUploadProfile();
 	using Clock = std::chrono::steady_clock;
 	Clock::time_point start;
 	if (profile != nullptr) start = Clock::now();
-	const auto& scanout = output.pcrtcScanout;
 	// A LUT consumes the expanded byte, not the normalized fraction in a
 	// 16-bit texel. A one-byte difference can cross a dither threshold.
-	const bool packed = state.upload == state.history
+	const bool packed = !quantize
 		&& scanout.compositionPath == GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1
 		&& static_cast<u32>(state.width) == scanout.outputWidth && static_cast<u32>(state.height) == scanout.outputHeight;
 	const i32 field = scanout.interlaced ? static_cast<i32>(scanout.field) : 0;
 	const i32 rows = scanout.interlaced ? (state.height + 1 - field) / 2 : state.height;
 	const size_t pixels = static_cast<size_t>(state.width) * rows;
-	// Only quantization needs a separate input texture and a full-size
-	// render target. Otherwise the two retained textures rotate as uploads.
-	auto& history = *gles.asTexture(state.history);
-	auto& texture = *gles.asTexture(state.upload);
-#if BMSX_GLES2_MALI_SCANOUT
-	const bool needsTarget = history.upload != nullptr;
-#else
-	const bool needsTarget = history.height != state.height || history.pixelType != GL_UNSIGNED_BYTE;
-#endif
-	if (state.upload != state.history && needsTarget) {
-#if BMSX_GLES2_MALI_SCANOUT
-		history.upload.reset();
-#endif
-		gles.setActiveTextureUnit(GLES2_TEXTURE_UNIT_UPLOAD);
-		gles.bindTexture2D(&history);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, state.width, state.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-		history.height = state.height;
-		history.field = 0;
-		history.sourceTransform = {1.0f, 1.0f, 0.0f};
-		history.pixelType = GL_UNSIGNED_BYTE;
-	}
+	auto& texture = *asTexture(target);
 #if BMSX_GLES2_MALI_SCANOUT
 	const GLenum pixelType = packed ? GL_UNSIGNED_SHORT_5_6_5 : GL_UNSIGNED_BYTE;
 	if (!texture.upload || texture.height != rows || texture.pixelType != pixelType) {
 		texture.upload = std::make_unique<MaliUpload>();
-		gles.setActiveTextureUnit(GLES2_TEXTURE_UNIT_UPLOAD);
-		gles.bindTexture2D(&texture);
+		setActiveTextureUnit(GLES2_TEXTURE_UNIT_UPLOAD);
+		bindTexture2D(&texture);
 		texture.upload->import(state.width, rows, packed ? MALI_RGB565 : MALI_ARGB8888);
 		texture.height = rows;
 		texture.pixelType = pixelType;
@@ -164,10 +133,10 @@ void executeGxGpuPass(GPUBackend* backend, VideoPresenter*, void*,
 		start = written;
 	}
 #if !BMSX_GLES2_MALI_SCANOUT
-	gles.setActiveTextureUnit(GLES2_TEXTURE_UNIT_UPLOAD);
+	setActiveTextureUnit(GLES2_TEXTURE_UNIT_UPLOAD);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 	const GLenum pixelType = packed ? GL_UNSIGNED_SHORT_5_5_5_1 : GL_UNSIGNED_BYTE;
-	gles.bindTexture2D(&texture);
+	bindTexture2D(&texture);
 	if (texture.height != rows || texture.pixelType != pixelType) {
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, state.width, rows, 0, GL_RGBA, pixelType, source);
 		texture.height = rows;
@@ -239,21 +208,6 @@ void OpenGLES2Backend::restoreGxGpuVramCheckpoint(size_t slot) {
 
 void OpenGLES2Backend::releaseGxGpuVramCheckpoints() {
 	m_gx_gpu->software.vramCheckpoints = {};
-}
-
-void registerGxGpuPass(RenderPassLibrary& registry) {
-	RenderPassDef desc;
-	desc.id = "gx_gpu";
-	desc.name = "GXGPU";
-	desc.graph.emplace();
-	desc.graph->textureUpload = true;
-	desc.graph->writes = {RenderGraphSlot::FrameColor, RenderGraphSlot::FrameHistoryA, RenderGraphSlot::FrameHistoryB};
-	desc.graph->writeState = writeScanoutUploadState;
-	desc.shouldExecute = [](VideoPresenter* presenter, void*) { return presenter->commitPresentationFrame; };
-	desc.bootstrap = bootstrapBackendRenderPass<OpenGLES2Backend, initGxGpu>;
-	desc.teardown = teardownBackendRenderPass<OpenGLES2Backend, shutdownGxGpu>;
-	desc.exec = executeGxGpuPass;
-	registry.registerPass(desc);
 }
 
 } // namespace bmsx

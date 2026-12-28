@@ -1,7 +1,7 @@
 #pragma once
 
 #include "render/backend/backend.h"
-#include "render/host_overlay/pipeline.h"
+#include "render/presentation_chain.h"
 #include "render/host_overlay/commands.h"
 
 namespace bmsx {

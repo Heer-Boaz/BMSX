@@ -138,7 +138,7 @@ void GlesFrameWorker::publishPresentation(i64 previousTickSequence) {
 	m_presentation.syncAfterRuntimeUpdate(m_runtime, previousTickSequence);
 	if (m_overlayPresent) m_presentation.requestHeldPresentation();
 	auto& job = reserve(Operation::Present);
-	const auto* output = m_presentation.prepare(m_runtime, false, job.presentation);
+	const auto* output = m_presentation.prepare(m_runtime, job.presentation);
 	if (output == nullptr) return;
 	if (m_captureUsage) job.usage = HostResourceUsage::capture(m_runtime);
 	const size_t count = output->commandBuffer.presentCommandCount;
@@ -184,7 +184,7 @@ void GlesFrameWorker::workerMain() {
 	}
 }
 
-bool GlesFrameWorker::run(f64 currentTime, f64 deltaTime) {
+bool GlesFrameWorker::run(f64 deltaTime) {
 	if (m_submissionError) std::rethrow_exception(m_submissionError);
 	m_hostDeltaMs = deltaTime * 1000.0;
 	m_overlayPresent = m_overlayMenu.livePresentationRequired(m_presenter);
@@ -210,7 +210,7 @@ bool GlesFrameWorker::run(f64 currentTime, f64 deltaTime) {
 				case Operation::Present:
 					m_backend.executeGxGpuCommands(job.commands);
 					m_overlayMenu.queueLiveOverlayCommands(m_presenter, 1.0 / deltaTime, job.usage);
-					m_presentation.present(m_presenter, job.presentation, currentTime, deltaTime);
+					m_presentation.present(m_presenter, job.presentation);
 					presented = true;
 					break;
 				case Operation::Commands:

@@ -19,7 +19,6 @@ LibretroFrameResult runLibretroFrame(
 	HostRewind& rewind,
 	RenderPresentationState& presentation,
 	VideoPresenter& presenter,
-	f64& totalTime,
 	f64 deltaTime,
 	bool singleGuestTick,
 	[[maybe_unused]] GlesFrameWorker* worker
@@ -27,7 +26,6 @@ LibretroFrameResult runLibretroFrame(
 	presentation.recordHostFrame();
 
 	const f64 hostDeltaMs = deltaTime * 1000.0;
-	totalTime += deltaTime;
 	const f64 hostFps = 1.0 / deltaTime;
 
 	const HostMenuInput hostMenuInput =
@@ -59,7 +57,7 @@ LibretroFrameResult runLibretroFrame(
 		const i64 previousTickSequence = runtime.frameScheduler.lastTickSequence;
 #if BMSX_ENABLE_GLES2
 		if (worker != nullptr) {
-			presented = worker->run(totalTime, deltaTime);
+			presented = worker->run(deltaTime);
 			workerConsumedFrame = true;
 		} else
 #endif
@@ -94,13 +92,7 @@ LibretroFrameResult runLibretroFrame(
 			presentation.requestHeldPresentation();
 		}
 		if (rewind.active) presentation.requestHeldPresentation();
-		presented = presentation.render(
-			presenter,
-			runtime,
-			totalTime,
-			deltaTime,
-			false
-		);
+		presented = presentation.render(presenter, runtime);
 	}
 	if (!menuPaused && runtime.history.checkpointPending) rewind.service(true);
 	return presented ? LibretroFrameResult::Presented : LibretroFrameResult::NotPresented;

@@ -43,7 +43,6 @@
 #include "machine/devices/gx/gpu_display.h"
 #include "machine/devices/gx/gpu_pcrtc.h"
 #include "machine/runtime/runtime.h"
-#include "render/backend/pass/library.h"
 #include "render/shared/bmsx_font.h"
 #include "render/video_presenter.h"
 #if BMSX_ENABLE_GLES2
@@ -138,7 +137,6 @@ static std::unique_ptr<bmsx::GlesFrameWorker> g_gles_frame_worker;
 static double g_frame_time_sec =
 	static_cast<double>(bmsx::HZ_SCALE)
 	/ static_cast<double>(bmsx::GX_GPU_PCRTC_RESET_REFRESH_UFPS_SCALED);
-static double g_total_time = 0.0;
 static int64_t g_runtime_ufps_scaled = 0;
 static bool g_single_guest_tick = false;
 
@@ -907,11 +905,8 @@ static void reset_hardware_context() {
 		static_cast<bmsx::i32>(presenter.canvasSize.x),
 		static_cast<bmsx::i32>(presenter.canvasSize.y));
 	backend.onContextReset();
-	logging.log(RETRO_LOG_INFO, "[BMSX] onContextReset: rebuild render graph\n");
-	presenter.installRenderPipeline(
-		std::make_unique<bmsx::RenderPassLibrary>(&backend, &presenter));
-	logging.log(RETRO_LOG_INFO, "[BMSX] onContextReset: refresh render surfaces\n");
-	presenter.initializeDefaultTextures();
+	logging.log(RETRO_LOG_INFO, "[BMSX] onContextReset: initialize presentation\n");
+	presenter.installRenderPipeline();
 	logging.log(RETRO_LOG_INFO, "[BMSX] onContextReset: done\n");
 #else
 	throw BMSX_RUNTIME_ERROR("OpenGLES2 backend disabled at compile time.");
@@ -927,7 +922,6 @@ static void destroy_hardware_context() {
 	// The backend's checkpoint VRAM goes with the context; rewind records anew.
 	g_content->runtime.history.stop();
 	presenter.releaseRenderPipeline();
-	presenter.clearTextures();
 	backend.onContextDestroy();
 #else
 	throw BMSX_RUNTIME_ERROR("OpenGLES2 backend disabled at compile time.");
@@ -940,7 +934,6 @@ static void lose_hardware_context() {
 	auto& backend = static_cast<bmsx::OpenGLES2Backend&>(presenter.backend());
 	backend.onContextLost();
 	presenter.releaseRenderPipeline();
-	presenter.clearTextures();
 #else
 	throw BMSX_RUNTIME_ERROR("OpenGLES2 backend disabled at compile time.");
 #endif
@@ -1067,10 +1060,7 @@ void retro_init(void) {
 	// backend installs its pipeline when the frontend hands over the context.
 	if (g_active_backend == bmsx::BackendType::Software) {
 		auto* presenter = g_video_presenter.get();
-		auto* activeBackend = &presenter->backend();
-		presenter->installRenderPipeline(
-			std::make_unique<bmsx::RenderPassLibrary>(activeBackend, presenter));
-		presenter->initializeDefaultTextures();
+		presenter->installRenderPipeline();
 	}
 
 	g_keyboard_model.emplace(*g_input, bmsx::NATIVE_KEYBOARD_PAGES);
@@ -1078,7 +1068,6 @@ void retro_init(void) {
 	g_keyboard_interaction.emplace(*g_keyboard_model, *g_keyboard_view);
 	g_overlay_menu.emplace(*g_input, *g_keyboard_interaction);
 	g_presentation.emplace();
-	g_total_time = 0.0;
 	g_runtime_ufps_scaled = 0;
 	if (isHardwareBackendActive()) {
 		try {
@@ -1370,7 +1359,6 @@ void retro_run(void) {
 			*g_rewind,
 			*g_presentation,
 			*g_video_presenter,
-			g_total_time,
 			deltaTime,
 			g_single_guest_tick
 #if BMSX_ENABLE_GLES2

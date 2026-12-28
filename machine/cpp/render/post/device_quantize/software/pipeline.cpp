@@ -2,30 +2,24 @@
  * pipeline.cpp - Software device quantize post pass
  */
 
-#include "pipeline.h"
-
 #include "render/backend/backend.h"
-#include "render/backend/pass/library.h"
+#include "render/presentation_chain.h"
 #include "render/post/device_quantize/lut.h"
 
 namespace bmsx {
-namespace DeviceQuantizePipeline {
-namespace Software {
-namespace {
 
-void renderDeviceQuantizeSoftware(SoftwareBackend& backend, const DeviceQuantizePipelineState& state) {
+void SoftwareBackend::renderDeviceQuantize(const DeviceQuantizePipelineState& state) {
 	auto* colorTex = static_cast<SoftwareTexture*>(state.colorTex);
 	const u32* src = colorTex->data.data();
-	u32* dst = backend.framebuffer();
+	u32* dst = static_cast<SoftwareTexture*>(state.targetColorTex)->data.data();
 	const i32 width = state.width;
 	const i32 height = state.height;
-	const i32 dstPixelsPerRow = backend.pitch() / static_cast<i32>(sizeof(u32));
 	const DeviceQuantizeChannelLut& redBlueLut = state.luts->redBlue;
 	const DeviceQuantizeChannelLut& greenLut = state.luts->green;
 
 	for (i32 y = 0; y < height; y += 1) {
 		const u32* srcRow = src + static_cast<size_t>(y) * static_cast<size_t>(width);
-		u32* dstRow = dst + static_cast<size_t>(y) * static_cast<size_t>(dstPixelsPerRow);
+		u32* dstRow = dst + static_cast<size_t>(y) * static_cast<size_t>(width);
 		const u32 bayerRowOffset = static_cast<u32>(y & 3) << 2u;
 		for (i32 x = 0; x < width; x += 1) {
 			const u32 pixel = srcRow[x];
@@ -42,22 +36,4 @@ void renderDeviceQuantizeSoftware(SoftwareBackend& backend, const DeviceQuantize
 	}
 }
 
-} // namespace
-
-void registerPass(RenderPassLibrary& registry) {
-	RenderPassDef desc;
-	desc.id = "device_quantize";
-	desc.name = "DeviceQuantize";
-	setDeviceQuantizeGraph(desc, RenderGraphSlot::DeviceColor);
-	desc.shouldExecute = shouldExecuteDeviceQuantizePass;
-	desc.exec = executeStateRenderPass<
-		SoftwareBackend,
-		DeviceQuantizePipelineState,
-		&RenderPassStateStorage::deviceQuantize,
-		renderDeviceQuantizeSoftware>;
-	registry.registerPass(desc);
-}
-
-} // namespace Software
-} // namespace DeviceQuantizePipeline
 } // namespace bmsx

@@ -8,16 +8,14 @@
 namespace bmsx {
 
 void GxGpuDrawTargets::initialize(OpenGLES2Backend& backend,
-	GLES2Texture& base, GLuint baseFramebuffer, GLuint vertices) {
+	GLES2Texture& base, GLuint baseFramebuffer) {
 	m_backend = &backend; m_base = &base; m_baseFramebuffer = baseFramebuffer;
 	m_baseBounds = {0, 0, base.width, base.height};
-	const GLES2AttributeBinding bindings[]{{0, "a_position"}};
 	m_copyProgram = backend.buildProgram(kGxGpuCacheCopyVertexShader, kGxGpuCacheCopyFragmentShader,
-		"gx_vram_copy", nullptr, bindings);
+		"gx_vram_copy", nullptr, GLES2_FULLSCREEN_ATTRIBUTES);
 	m_region = glGetUniformLocation(m_copyProgram, "u_region");
 	backend.drawState.useProgram(m_copyProgram);
 	glUniform1i(glGetUniformLocation(m_copyProgram, "u_source"), 0);
-	m_vertices = vertices;
 	for (auto& entry : m_entries) {
 		glGenTextures(1, &entry.color.id);
 		glGenFramebuffers(1, &entry.framebuffer);
@@ -53,8 +51,7 @@ void GxGpuDrawTargets::copy(GLES2Texture& source, GLuint framebuffer,
 	m_backend->drawState.useProgram(m_copyProgram);
 	glUniform4f(m_region, static_cast<f32>(sourceX) / source.width, static_cast<f32>(sourceY) / source.height,
 		static_cast<f32>(width) / source.width, static_cast<f32>(height) / source.height);
-	m_backend->drawState.bindBuffer(GL_ARRAY_BUFFER, m_vertices); m_backend->drawState.enableVertexAttribArray(0);
-	m_backend->drawState.vertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+	m_backend->bindFullscreenTriangle();
 	glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 

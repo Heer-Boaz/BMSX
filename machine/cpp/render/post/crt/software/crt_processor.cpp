@@ -2,18 +2,18 @@
  * crt_processor.cpp - Software CRT post processor
  */
 
-#include "crt_processor.h"
 #include "render/post/crt/noise.h"
 
 #include "common/clamp.h"
 #include "render/backend/backend.h"
-#include "render/backend/pass/library.h"
+#include "render/presentation_chain.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 
-namespace bmsx::CRTPipeline::Software {
+namespace bmsx {
+namespace CRTPipeline::Software {
 namespace {
 
 inline f32 smoothstep(f32 edge0, f32 edge1, f32 x) {
@@ -146,13 +146,15 @@ void renderBeam(SoftwareBackend& backend, const SoftwareTexture& frame, const CR
 
 } // namespace
 
-void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
+} // namespace CRTPipeline::Software
+
+void SoftwareBackend::renderCRT(const CRTPipelineState& state) {
 	const auto& frame = *static_cast<const SoftwareTexture*>(state.colorTex);
-	if (backend.width() == frame.width * 2 && backend.height() == frame.height * 2) {
-		renderBeam<2>(backend, frame, state);
+	if (width() == frame.width * 2 && height() == frame.height * 2) {
+		CRTPipeline::Software::renderBeam<2>(*this, frame, state);
 	} else {
-		renderBeam<1>(backend, frame, state);
+		CRTPipeline::Software::renderBeam<1>(*this, frame, state);
 	}
 }
 
-} // namespace bmsx::CRTPipeline::Software
+} // namespace bmsx

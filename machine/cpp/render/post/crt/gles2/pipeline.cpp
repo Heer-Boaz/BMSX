@@ -7,7 +7,7 @@
 #include "render/backend/texture_params.h"
 
 #include "render/backend/gles2/backend.h"
-#include "render/backend/pass/library.h"
+#include "render/presentation_chain.h"
 #include "render/video_presenter.h"
 #include "render/backend/gles2/texture_units.h"
 #include "render/post/crt/gles2/shaders/crt_post_shaders.h"
@@ -25,9 +25,9 @@ void initPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline) {
 #if BMSX_GLES2_SOFTWARE_GX
 	pipeline.uniform_source_transform = glGetUniformLocation(pipeline.program, "u_sourceTransform");
 #endif
-	pipeline.uniform_row_direction = glGetUniformLocation(pipeline.program, "u_rowDirection");
 
 	backend.drawState.useProgram(pipeline.program);
+	glUniform1f(glGetUniformLocation(pipeline.program, "u_rowDirection"), 1.0f);
 	glUniform1i(glGetUniformLocation(pipeline.program, "u_texture"), GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 }
 
@@ -79,7 +79,7 @@ static GLES2Texture* crtNoiseTexture(OpenGLES2Backend& backend, CRTGLES2State& p
 	if (pipeline.noiseTexture == nullptr) {
 		pipeline.noiseTexture.reset(OpenGLES2Backend::asTexture(
 			backend.createTexture(noiseTextureBytes().data(), NOISE_WIDTH, NOISE_HEIGHT,
-				TextureParams{.wrapS = GL_REPEAT, .wrapT = GL_REPEAT, .srgb = false})));
+				TextureParams{.wrapS = GL_REPEAT, .wrapT = GL_REPEAT})));
 	}
 	return pipeline.noiseTexture.get();
 }
@@ -112,36 +112,9 @@ void shutdownPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline
 	pipeline = PresentGLES2State{};
 }
 
-void renderPresentTextureGLES2State(OpenGLES2Backend& backend, PresentGLES2State& pipeline, GLuint targetFbo, const PresentPipelineState& state) {
-	backend.drawState.useProgram(pipeline.program);
-	backend.setRenderTarget(targetFbo, state.width, state.height);
-	glUniform1f(pipeline.uniform_row_direction, targetFbo == backend.backbuffer() ? 1.0f : -1.0f);
-
-	backend.drawFullscreenTexture(state.colorTex, pipeline.uniform_source_transform);
-}
-
-void executePresentationHistoryGLES2Pass(
-	GPUBackend* backend,
-	VideoPresenter*,
-	void* fbo,
-	RenderPassStateStorage& state,
-	void* context,
-	const GxGpuPresentation&
-) {
-	auto& typedBackend = *static_cast<OpenGLES2Backend*>(backend);
-	auto& typedPipeline = *static_cast<PresentGLES2State*>(context);
-	renderPresentTextureGLES2State(typedBackend, typedPipeline, typedBackend.framebufferName(fbo), state.present);
-}
-
-void renderPresentGLES2State(OpenGLES2Backend& backend, PresentGLES2State& pipeline, const PresentPipelineState& state) {
-	const GLuint targetFbo = backend.backbuffer();
-	renderPresentTextureGLES2State(backend, pipeline, targetFbo, state);
-}
-
 void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, const CRTPipelineState& state) {
 	auto& program = crtProgram(backend, pipeline, state);
 	backend.drawState.useProgram(program.program);
-	backend.setRenderTarget(backend.backbuffer(), state.width, state.height);
 	glUniform2f(program.uniform_resolution, static_cast<float>(state.width), static_cast<float>(state.height));
 	if (program.source_width != state.srcWidth) {
 		program.source_width = state.srcWidth;
@@ -167,72 +140,6 @@ void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, con
 	}
 
 	backend.drawFullscreenTexture(state.colorTex, program.uniform_source_transform);
-}
-
-void registerPresentationHistoryGLES2Pass(
-	RenderPassLibrary& registry,
-	PresentGLES2State& pipeline,
-	const char* id,
-	const char* name,
-	RenderPassDef::RenderGraphSlot historySlot,
-	bool (*shouldExecute)(VideoPresenter*, void*)) {
-	RenderPassDef desc;
-	desc.id = id;
-	desc.name = name;
-	setPresentationHistoryGraph(desc, historySlot);
-	desc.context = &pipeline;
-	desc.exec = executePresentationHistoryGLES2Pass;
-	desc.shouldExecute = shouldExecute;
-	registry.registerPass(desc);
-}
-
-void registerPresentationHistoryGLES2Passes(RenderPassLibrary& registry, PresentGLES2State& pipeline) {
-	registerPresentationHistoryGLES2Pass(
-		registry,
-		pipeline,
-		"presentation_history_a",
-		"PresentationHistoryA",
-		RenderPassDef::RenderGraphSlot::FrameHistoryA,
-		shouldUpdatePresentationHistoryA);
-	registerPresentationHistoryGLES2Pass(
-		registry,
-		pipeline,
-		"presentation_history_b",
-		"PresentationHistoryB",
-		RenderPassDef::RenderGraphSlot::FrameHistoryB,
-		shouldUpdatePresentationHistoryB);
-}
-
-void registerPresentGLES2Pass(RenderPassLibrary& registry, PresentGLES2State& pipeline) {
-	RenderPassDef desc;
-	desc.id = "present";
-	desc.name = "Present";
-	setAutoPresentGraph(desc);
-	desc.context = &pipeline;
-	desc.exec = executePipelineRenderPass<
-		OpenGLES2Backend,
-		PresentGLES2State,
-		PresentPipelineState,
-		&RenderPassStateStorage::present,
-		renderPresentGLES2State>;
-	desc.shouldExecute = shouldExecuteAutoPresentPass;
-	registry.registerPass(desc);
-}
-
-void registerCRTGLES2Pass(RenderPassLibrary& registry, CRTGLES2State& pipeline) {
-	RenderPassDef desc;
-	desc.id = "crt";
-	desc.name = "Present/CRT";
-	setAutoCRTGraph(desc);
-	desc.context = &pipeline;
-	desc.exec = executePipelineRenderPass<
-		OpenGLES2Backend,
-		CRTGLES2State,
-		CRTPipelineState,
-		&RenderPassStateStorage::crt,
-		renderCRTGLES2State>;
-	desc.shouldExecute = shouldExecuteAutoCRTPass;
-	registry.registerPass(desc);
 }
 
 } // namespace CRTPipeline

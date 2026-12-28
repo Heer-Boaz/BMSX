@@ -231,7 +231,6 @@ void beginHostOverlayGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pip
 	pipeline.drawList.reset();
 	pipeline.frameTexture = state.frameTexture;
 	pipeline.transform = IDENTITY_HOST_OVERLAY_TRANSFORM;
-	backend.setRenderTarget(backend.backbuffer(), state.width, state.height);
 	pipeline.pixelScale = 0.5F * (static_cast<f32>(state.width) / state.overlayWidth + static_cast<f32>(state.height) / state.overlayHeight);
 	pipeline.clip.reset(state.overlayWidth, state.overlayHeight, state.width, state.height);
 	backend.drawState.enable(GLES2Capability::ScissorTest);

@@ -234,7 +234,6 @@ public:
 	u64 commitRenderedVramSnapshotBytes(std::span<const u8> bytes, size_t renderedCommandCount);
 	std::span<const u8> readVramSnapshotBytes() const { return m_vramSnapshotBytes; }
 	u64 readVramSnapshotSerial() const { return m_vramSnapshotSerial; }
-	u64 readVramReplacementSerial() const { return m_vramReplacementSerial; }
 	u32 readGp0(MappedBusSignals busSignals = MAPPED_BUS_MASTER_CPU);
 	void writeGp0(u32 word, MappedBusSignals busSignals = MAPPED_BUS_MASTER_CPU);
 	u32 readStatus();
@@ -377,13 +376,10 @@ private:
 	bool m_pcrtcPresentationPending = false;
 	std::vector<u8> m_vramSnapshotBytes;
 	u64 m_vramSnapshotSerial = 0u;
-	u64 m_vramReplacementSerial = 0u;
 	mutable GxGpuDeviceOutput m_deviceOutput;
 	inline static u64 nextVramSnapshotSerial = 0u;
-	inline static u64 nextVramReplacementSerial = 0u;
 
 	void publishVramSnapshotRevision();
-	void publishVramReplacementRevision();
 	void clearRegisterContext(GxGpuRegisterContextState& context);
 	void storeLiveRegisterContext(GxGpuRegisterContextState& context) const;
 	void loadLiveRegisterContext(const GxGpuRegisterContextState& context);

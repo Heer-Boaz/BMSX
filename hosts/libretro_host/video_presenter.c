@@ -491,9 +491,7 @@ static uintptr_t RETRO_CALLCONV hw_get_current_framebuffer(void) {
 		presenter->render_target_dirty = false;
 	}
 	if (presenter->scanout_buffer == SNESMINI_SCANOUT_BUFFERS) presenter->scanout_buffer = snesmini_scanout_acquire();
-	const GLuint framebuffer = presenter->scanout_framebuffers[presenter->scanout_buffer];
-	glBindFramebuffer_ptr(GL_FRAMEBUFFER, framebuffer);
-	return (uintptr_t)framebuffer;
+	return (uintptr_t)presenter->scanout_framebuffers[presenter->scanout_buffer];
 }
 #else
 static uintptr_t RETRO_CALLCONV hw_get_current_framebuffer(void) {
@@ -509,7 +507,6 @@ static uintptr_t RETRO_CALLCONV hw_get_current_framebuffer(void) {
 		}
 		presenter->render_target_dirty = false;
 	}
-	glBindFramebuffer_ptr(GL_FRAMEBUFFER, presenter->hw_framebuffer);
 	return (uintptr_t)presenter->hw_framebuffer;
 }
 #endif

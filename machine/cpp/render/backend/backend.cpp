@@ -4,133 +4,27 @@
 
 #include "backend.h"
 #include "render/shared/software_pixels.h"
-#include "render/backend/pass/library.h"
-#include "render/backend/software/gx_gpu.h"
-#include "render/host_overlay/pass_registration.h"
+#include "render/presentation_chain.h"
 #include "render/host_overlay/software/renderer.h"
-#include "render/post/crt/software/pipeline.h"
-#include "render/post/device_quantize/software/pipeline.h"
-#include <array>
+#include "render/video_presenter.h"
+#include "render/post/crt/noise.h"
 #include <algorithm>
 #include <cmath>
 
 namespace bmsx {
 
-std::array<u8, 256> buildSrgbToLinearLut() {
-	std::array<u8, 256> lut{};
-	for (i32 i = 0; i < 256; ++i) {
-		const f32 c = static_cast<f32>(i) / 255.0f;
-		const f32 linear = c <= 0.04045f
-			? c / 12.92f
-			: std::pow((c + 0.055f) / 1.055f, 2.4f);
-		lut[static_cast<size_t>(i)] = static_cast<u8>(std::round(linear * 255.0f));
-	}
-	return lut;
-}
-
-const std::array<u8, 256>& srgbToLinearLut() {
-	static const std::array<u8, 256> lut = buildSrgbToLinearLut();
-	return lut;
-}
-
-std::array<u8, 256> buildLinearToSrgbLut() {
-	std::array<u8, 256> lut{};
-	for (i32 i = 0; i < 256; ++i) {
-		const f32 c = static_cast<f32>(i) / 255.0f;
-		const f32 encoded = c <= 0.0031308f
-			? c * 12.92f
-			: 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
-		lut[static_cast<size_t>(i)] = static_cast<u8>(std::round(encoded * 255.0f));
-	}
-	return lut;
-}
-
-const std::array<u8, 256>& linearToSrgbLut() {
-	static const std::array<u8, 256> lut = buildLinearToSrgbLut();
-	return lut;
-}
-
-static void convertRgbWithLut(const u8* src, size_t pixels, std::vector<u8>& out, const std::array<u8, 256>& lut) {
-	out.resize(pixels * 4);
-	for (size_t i = 0; i < pixels; ++i) {
-		const size_t idx = i * 4;
-		out[idx + 0] = lut[src[idx + 0]];
-		out[idx + 1] = lut[src[idx + 1]];
-		out[idx + 2] = lut[src[idx + 2]];
-		out[idx + 3] = src[idx + 3];
-	}
-}
-
-void convertSrgbToLinear(const u8* src, size_t pixels, std::vector<u8>& out) {
-	const auto& lut = srgbToLinearLut();
-	convertRgbWithLut(src, pixels, out, lut);
-}
-
-void convertLinearToSrgb(const u8* src, size_t pixels, std::vector<u8>& out) {
-	const auto& lut = linearToSrgbLut();
-	convertRgbWithLut(src, pixels, out, lut);
-}
-
-static const u8* prepareUploadData(const u8* data, i32 width, i32 height, const TextureParams& params, std::vector<u8>& linearized) {
-	if (data && params.srgb) {
-		const size_t pixels = static_cast<size_t>(width) * static_cast<size_t>(height);
-		convertSrgbToLinear(data, pixels, linearized);
-		return linearized.data();
-	}
-	return data;
-}
-
-static u32 packRgba8AsArgb32(const u8* pixel) {
-	const u32 r = pixel[0];
-	const u32 g = pixel[1];
-	const u32 b = pixel[2];
-	const u32 a = pixel[3];
-	return (a << 24) | (r << 16) | (g << 8) | b;
-}
-
-static u32 packLinearColorAsArgb32(const std::array<f32, 4>& color) {
-	return (static_cast<u32>(color[3] * 255.0f) << 24u)
-		| (static_cast<u32>(color[0] * 255.0f) << 16u)
-		| (static_cast<u32>(color[1] * 255.0f) << 8u)
-		| static_cast<u32>(color[2] * 255.0f);
-}
-
-static void uploadRgba8ToSoftwareTexture(SoftwareTexture& texture, const u8* data, i32 width, i32 height) {
-	for (i32 i = 0; i < width * height; ++i) {
-		texture.data[static_cast<size_t>(i)] = packRgba8AsArgb32(data + static_cast<size_t>(i) * 4u);
-	}
-}
-
-template<bool EncodeSrgb>
-static void readSoftwareTextureRegionPixels(const SoftwareTexture& texture, u8* out, i32 width, i32 height, i32 x, i32 y, const std::array<u8, 256>* lut) {
-	const size_t rowStride = static_cast<size_t>(width) * 4u;
-	for (i32 row = 0; row < height; ++row) {
-		const size_t dstOffset = static_cast<size_t>(row) * rowStride;
-		const size_t srcBase = static_cast<size_t>(y + row) * static_cast<size_t>(texture.width) + static_cast<size_t>(x);
-		for (i32 col = 0; col < width; ++col) {
-			const u32 pixel = texture.data[srcBase + static_cast<size_t>(col)];
-			const u8 a = static_cast<u8>((pixel >> 24) & 0xffu);
-			const u8 r = static_cast<u8>((pixel >> 16) & 0xffu);
-			const u8 g = static_cast<u8>((pixel >> 8) & 0xffu);
-			const u8 b = static_cast<u8>(pixel & 0xffu);
-			const size_t outIndex = dstOffset + static_cast<size_t>(col) * 4u;
-			if constexpr (EncodeSrgb) {
-				out[outIndex + 0] = (*lut)[r];
-				out[outIndex + 1] = (*lut)[g];
-				out[outIndex + 2] = (*lut)[b];
-			} else {
-				out[outIndex + 0] = r;
-				out[outIndex + 1] = g;
-				out[outIndex + 2] = b;
-			}
-			out[outIndex + 3] = a;
-		}
-	}
-}
-
 std::vector<u8> SoftwareBackend::readColorTexture(TextureHandle handle, i32 width, i32 height) {
-	std::vector<u8> pixels(static_cast<size_t>(width) * height * 4u);
-	readSoftwareTextureRegionPixels<false>(*static_cast<SoftwareTexture*>(handle), pixels.data(), width, height, 0, 0, nullptr);
+	// PCRTC alpha selects circuits, not opacity on the host's screen.
+	const auto* src = static_cast<SoftwareTexture*>(handle)->data.data();
+	const size_t count = static_cast<size_t>(width) * height;
+	std::vector<u8> pixels(count * 4u);
+	for (size_t i = 0; i < count; ++i) {
+		const u32 pixel = src[i];
+		pixels[i * 4] = static_cast<u8>(pixel >> 16);
+		pixels[i * 4 + 1] = static_cast<u8>(pixel >> 8);
+		pixels[i * 4 + 2] = static_cast<u8>(pixel);
+		pixels[i * 4 + 3] = 255;
+	}
 	return pixels;
 }
 
@@ -141,20 +35,21 @@ std::vector<u8> SoftwareBackend::readColorTexture(TextureHandle handle, i32 widt
 SoftwareBackend::SoftwareBackend(size_t gxGpuVramByteCount)
 	: m_gx_gpu_software(gxGpuVramByteCount) {}
 
-SoftwareBackend::~SoftwareBackend() = default;
-
-void SoftwareBackend::registerBuiltinPasses(RenderPassLibrary& registry) {
-	registerGxGpuPassSoftware(registry);
-	DeviceQuantizePipeline::Software::registerPass(registry);
-	CRTPipeline::registerCRTPostSoftwarePass(registry);
-	registerHostOverlayBackendPasses<SoftwareBackend, beginHostOverlaySoftware, renderHost2DEntrySoftware, endHostOverlaySoftware>(registry);
+void SoftwareBackend::initializePresentation(VideoPresenter& presenter) {
+	if (presenter.crtActive() && presenter.applyNoise) CRTPipeline::noiseTextureBytes();
 }
 
-void SoftwareBackend::applyFramebufferTarget(u32* fb, i32 width, i32 height) {
-	m_framebuffer = fb;
-	m_width = width;
-	m_height = height;
-	hostOverlayClip.reset(width, height, width, height);
+void SoftwareBackend::releasePresentation() {}
+
+void SoftwareBackend::activateDefaultRenderTarget() {
+	// The presentation buffer is the only host target.
+}
+
+void SoftwareBackend::renderHost2D(const Host2DPipelineState& state, const HostOverlayFrame& frame) {
+	beginHostOverlaySoftware(*this, state);
+	for (size_t i = 0; i < frame.commandCount; ++i)
+		renderHost2DEntrySoftware(*this, frame.commandKinds[i], frame.commandRefs[i]);
+	endHostOverlaySoftware(*this);
 }
 
 void SoftwareBackend::resizePresentationTarget(i32 width, i32 height) {
@@ -162,226 +57,37 @@ void SoftwareBackend::resizePresentationTarget(i32 width, i32 height) {
 		static_cast<size_t>(width) * static_cast<size_t>(height));
 	m_presentation_target.m_width = width;
 	m_presentation_target.m_height = height;
-	applyFramebufferTarget(m_presentation_target.m_pixels.data(), width, height);
+	hostOverlayClip.reset(width, height, width, height);
 }
 
-TextureHandle SoftwareBackend::createTexture(const u8* data, i32 width, i32 height, const TextureParams& params) {
-	auto tex = std::make_unique<SoftwareTexture>();
+TextureHandle SoftwareBackend::createColorTexture(i32 width, i32 height, bool clear) {
+	auto* tex = new SoftwareTexture;
 	tex->width = width;
 	tex->height = height;
-	tex->data.resize(width * height);
-
-	std::vector<u8> linearized;
-	const u8* uploadData = prepareUploadData(data, width, height, params, linearized);
-
-	uploadRgba8ToSoftwareTexture(*tex, uploadData, width, height);
-
-	SoftwareTexture* ptr = tex.get();
-	m_textures.push_back(std::move(tex));
-	return static_cast<TextureHandle>(ptr);
+	tex->data.resize(static_cast<size_t>(width) * height, clear ? 0xff000000u : 0u);
+	return tex;
 }
-
-void SoftwareBackend::updateTexture(TextureHandle handle, const u8* data, i32 width, i32 height, const TextureParams& params) {
-	auto* tex = static_cast<SoftwareTexture*>(handle);
-	if (tex->width != width || tex->height != height) {
-		tex->width = width;
-		tex->height = height;
-		tex->data.resize(static_cast<size_t>(width) * height);
-	}
-	std::vector<u8> linearized;
-	const u8* uploadData = prepareUploadData(data, width, height, params, linearized);
-	uploadRgba8ToSoftwareTexture(*tex, uploadData, width, height);
-}
-
-TextureHandle SoftwareBackend::resizeTexture(TextureHandle handle, i32 width, i32 height, const TextureParams& params) {
-	(void)params;
-	auto* tex = static_cast<SoftwareTexture*>(handle);
-	if (tex->width != width || tex->height != height) {
-		tex->width = width;
-		tex->height = height;
-		tex->data.resize(static_cast<size_t>(width) * height);
-	}
-	return handle;
-}
-
-void SoftwareBackend::updateTextureRegion(TextureHandle handle, const u8* data, i32 width, i32 height, i32 x, i32 y, const TextureParams& params) {
-	auto* tex = static_cast<SoftwareTexture*>(handle);
-	std::vector<u8> linearized;
-	const u8* uploadData = prepareUploadData(data, width, height, params, linearized);
-	for (i32 row = 0; row < height; ++row) {
-		const size_t srcOffset = static_cast<size_t>(row) * static_cast<size_t>(width) * 4u;
-		const size_t dstOffset = static_cast<size_t>(y + row) * static_cast<size_t>(tex->width) + static_cast<size_t>(x);
-		for (i32 col = 0; col < width; ++col) {
-			const size_t srcIndex = srcOffset + static_cast<size_t>(col) * 4u;
-			tex->data[dstOffset + static_cast<size_t>(col)] = packRgba8AsArgb32(uploadData + srcIndex);
-		}
-	}
-}
-
-
-TextureHandle SoftwareBackend::createSolidTexture2D(i32 width, i32 height, u32 color, const TextureParams& params) {
-	(void)params;
-	auto tex = std::make_unique<SoftwareTexture>();
-	tex->width = width;
-	tex->height = height;
-	tex->data.resize(width * height, color);
-
-	SoftwareTexture* ptr = tex.get();
-	m_textures.push_back(std::move(tex));
-	return static_cast<TextureHandle>(ptr);
-}
-
-TextureHandle SoftwareBackend::createColorTexture(i32 width, i32 height, const std::array<f32, 4>* initialClearColor) {
-	auto tex = std::make_unique<SoftwareTexture>();
-	tex->width = width;
-	tex->height = height;
-	tex->data.resize(static_cast<size_t>(width) * static_cast<size_t>(height));
-	if (initialClearColor != nullptr) {
-		std::fill(tex->data.begin(), tex->data.end(), packLinearColorAsArgb32(*initialClearColor));
-	}
-
-	SoftwareTexture* ptr = tex.get();
-	m_textures.push_back(std::move(tex));
-	return static_cast<TextureHandle>(ptr);
-}
-
-struct SoftwareDepthTexture {
-	i32 width = 0;
-	i32 height = 0;
-};
-
-TextureHandle SoftwareBackend::createDepthTexture(i32 width, i32 height) {
-	auto* depth = new SoftwareDepthTexture{};
-	depth->width = width;
-	depth->height = height;
-	return static_cast<TextureHandle>(depth);
-}
-
-void SoftwareBackend::destroyDepthTexture(TextureHandle handle) {
-	delete static_cast<SoftwareDepthTexture*>(handle);
-}
-
-void* SoftwareBackend::createRenderTarget(TextureHandle color, TextureHandle depth) {
-	(void)depth;
-	return color;
-}
-
-void SoftwareBackend::destroyRenderTarget(void* target) {
-	(void)target;
-}
-
-void SoftwareBackend::activateRenderTarget(void* target, i32 width, i32 height) {
-	auto* texture = static_cast<SoftwareTexture*>(target);
-	applyFramebufferTarget(texture->data.data(), width, height);
-}
-
-void SoftwareBackend::activateDefaultRenderTarget() {
-	auto& target = m_presentation_target;
-	if (m_framebuffer == target.m_pixels.data()) return;
-	applyFramebufferTarget(target.m_pixels.data(), target.width(), target.height());
-}
-
 
 void SoftwareBackend::destroyTexture(TextureHandle handle) {
-	auto* tex = static_cast<SoftwareTexture*>(handle);
-	for (auto it = m_textures.begin(); it != m_textures.end(); ++it) {
-		if (it->get() == tex) {
-			m_textures.erase(it);
-			break;
-		}
-	}
+	delete static_cast<SoftwareTexture*>(handle);
 }
 
-void SoftwareBackend::clear(const std::array<f32, 4>* color, const f32* depth) {
-	if (color && m_framebuffer) {
-		const u32 packed = packLinearColorAsArgb32(*color);
-		// Both owned targets are packed ARGB32 surfaces.
-		std::fill_n(m_framebuffer, static_cast<size_t>(m_width) * m_height, packed);
-	}
-
-	(void)depth;
-}
-
-PassEncoder SoftwareBackend::beginRenderPass(const RenderPassDesc& desc) {
-	const ColorAttachmentSpec* colorSpec = nullptr;
-	if (desc.color) {
-		colorSpec = &*desc.color;
-	} else if (!desc.colors.empty()) {
-		colorSpec = &desc.colors.front();
-	}
-
-	const std::array<f32, 4>* clearColor = nullptr;
-	if (colorSpec && colorSpec->clear) {
-		clearColor = &*colorSpec->clear;
-	}
-
-	const f32* clearDepth = nullptr;
-	f32 depthValue = 1.0f;
-	if (desc.depth && desc.depth->clearDepth) {
-		depthValue = *desc.depth->clearDepth;
-		clearDepth = &depthValue;
-	}
-
-	clear(clearColor, clearDepth);
-
-	PassEncoder encoder;
-	encoder.desc = desc;
-	encoder.fbo = nullptr;  // Main framebuffer
-	return encoder;
-}
-
-void SoftwareBackend::endRenderPass(PassEncoder& pass) {
-	(void)pass;
-	// No-op for software backend
-}
-
-void SoftwareBackend::draw(PassEncoder& pass, i32 first, i32 count) {
-	(void)pass;
-	(void)first;
-	(void)count;
-	m_stats.draws++;
-	// Software drawing is done through the primitive methods
-}
-
-void SoftwareBackend::drawIndexed(PassEncoder& pass, i32 indexCount, i32 firstIndex) {
-	(void)pass;
-	(void)indexCount;
-	(void)firstIndex;
-	m_stats.drawIndexed++;
-}
-
-void SoftwareBackend::beginFrame() {
-	m_stats = {};
-}
-
-void SoftwareBackend::endFrame() {
-	// Frame complete - data is already in framebuffer
-}
-
-BackendCaps SoftwareBackend::getCaps() const {
-	BackendCaps caps;
-	caps.maxColorAttachments = 1;
-	caps.maxTextureSize = 4096;
-	caps.supportsInstancing = false;
-	caps.supportsDepthTexture = true;
-	return caps;
-}
+void SoftwareBackend::beginFrame() {}
+void SoftwareBackend::endFrame() {}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Software-specific drawing primitives
 // ─────────────────────────────────────────────────────────────────────────────
 
 void SoftwareBackend::setPixel(i32 x, i32 y, u32 color) {
-	if (x < 0 || x >= m_width || y < 0 || y >= m_height) return;
-	if (!m_framebuffer) return;
+	if (x < 0 || x >= width() || y < 0 || y >= height()) return;
 
-	i32 pixelsPerRow = m_width;
-	m_framebuffer[y * pixelsPerRow + x] = color;
+	i32 pixelsPerRow = width();
+	framebuffer()[y * pixelsPerRow + x] = color;
 }
 
 void SoftwareBackend::blendPixel(i32 x, i32 y, u32 color) {
-	if (x < 0 || x >= m_width || y < 0 || y >= m_height) return;
-	if (!m_framebuffer) return;
+	if (x < 0 || x >= width() || y < 0 || y >= height()) return;
 	const SoftwareColorBytes bytes{
 		static_cast<u8>((color >> 16u) & 0xffu),
 		static_cast<u8>((color >> 8u) & 0xffu),
@@ -390,15 +96,15 @@ void SoftwareBackend::blendPixel(i32 x, i32 y, u32 color) {
 	};
 	if (bytes.a == 0u) return;
 
-	i32 pixelsPerRow = m_width;
+	i32 pixelsPerRow = width();
 	i32 idx = y * pixelsPerRow + x;
 
 	if (bytes.a == 255u) {
-		m_framebuffer[idx] = color;
+		framebuffer()[idx] = color;
 		return;
 	}
 
-	blendSoftwareArgb(m_framebuffer[idx], bytes.r, bytes.g, bytes.b, bytes.a);
+	blendSoftwareArgb(framebuffer()[idx], bytes.r, bytes.g, bytes.b, bytes.a);
 }
 
 void SoftwareBackend::drawLine(i32 x0, i32 y0, i32 x1, i32 y1, u32 color) {
@@ -435,11 +141,11 @@ void SoftwareBackend::fillRect(i32 x, i32 y, i32 w, i32 h, u32 color) {
 
 	if (x0 >= x1 || y0 >= y1) return;
 
-	i32 pixelsPerRow = m_width;
+	i32 pixelsPerRow = width();
 
 	if (((color >> 24u) & 0xffu) == 255u) {
 		for (i32 py = y0; py < y1; ++py) {
-			u32* row = m_framebuffer + py * pixelsPerRow;
+			u32* row = framebuffer() + py * pixelsPerRow;
 			for (i32 px = x0; px < x1; ++px) {
 				row[px] = color;
 			}
@@ -466,8 +172,8 @@ void SoftwareBackend::drawRect(i32 x, i32 y, i32 w, i32 h, u32 color) {
 void SoftwareBackend::presentTexture(TextureHandle texture) {
 	const auto& source = *static_cast<SoftwareTexture*>(texture);
 	const u32* const sourcePixels = source.data.data();
-	blitOpaquePixels(sourcePixels, source.width, source.height, m_framebuffer, m_width,
-		0, 0, m_width, m_height, 0, 0, m_width, m_height);
+	blitOpaquePixels(sourcePixels, source.width, source.height, framebuffer(), width(),
+		0, 0, width(), height(), 0, 0, width(), height());
 }
 
 } // namespace bmsx

@@ -2,8 +2,9 @@
 
 namespace bmsx {
 
-class RenderPassLibrary;
+class OpenGLES2Backend;
 
-void registerGxGpuPass(RenderPassLibrary& registry);
+void initGxGpu(OpenGLES2Backend& backend);
+void shutdownGxGpu(OpenGLES2Backend& backend);
 
 } // namespace bmsx

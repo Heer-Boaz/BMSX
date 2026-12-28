@@ -426,19 +426,15 @@ add_library(bmsx_host_support STATIC
 	render/backend/software/gx_gpu_scanout.cpp
 	render/backend/software/gx_gpu_scanout_palette.cpp
 	render/backend/software/gx_gpu_vram.cpp
-	render/backend/frame_uniforms.cpp
-	render/backend/pass/library.cpp
-	render/graph/graph.cpp
+	render/presentation_chain.cpp
 	render/host_overlay/atlas.cpp
 	render/host_overlay/atlas.generated.cpp
 	render/host_overlay/scalable_font.cpp
 	render/host_overlay/scalable_font.generated.cpp
-	render/host_overlay/pipeline.cpp
 	render/host_overlay/overlay_queue.cpp
 	render/host_overlay/software/renderer.cpp
 	render/host_overlay/software/glyph.cpp
 	render/host_overlay/gles2/pipeline.cpp
-	render/post/crt/software/pipeline.cpp
 	render/post/crt/noise.cpp
 	render/post/crt/software/crt_processor.cpp
 	render/post/device_quantize/lut.cpp
@@ -474,9 +470,6 @@ if(BMSX_ENABLE_GLES2)
 	target_sources(bmsx_host_support PRIVATE
 		render/backend/gles2/backend.cpp
 		render/backend/gles2/draw_state.cpp
-		render/backend/gles2/gx_gpu_geometry.cpp
-		render/backend/gles2/gx_gpu_raster_program.cpp
-		render/backend/gles2/gx_gpu_draw_targets.cpp
 		render/post/crt/gles2/pipeline.cpp
 		render/post/device_quantize/gles2/pipeline.cpp
 	)
@@ -495,6 +488,10 @@ if(BMSX_ENABLE_GLES2)
 	else()
 		target_sources(bmsx_host_support PRIVATE
 			render/backend/gles2/gx_gpu.cpp
+			render/backend/gles2/gx_gpu_geometry.cpp
+			render/backend/gles2/gx_gpu_raster_program.cpp
+			render/backend/gles2/gx_gpu_draw_targets.cpp
+			render/backend/gles2/gx_gpu_scanout.cpp
 			render/backend/gles2/gx_gpu_transfer.cpp
 		)
 	endif()

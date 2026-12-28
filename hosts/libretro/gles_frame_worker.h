@@ -27,7 +27,7 @@ public:
 	GlesFrameWorker(Runtime& runtime, VideoPresenter& presenter, LibretroInput& input,
 		RenderPresentationState& presentation, HostOverlayMenu& overlayMenu, bool singleGuestTick);
 	~GlesFrameWorker();
-	bool run(f64 currentTime, f64 deltaTime);
+	bool run(f64 deltaTime);
 
 private:
 	enum class Operation { Commands, Readback, ReplaceVram, Rumble, Present, FrameEnd };

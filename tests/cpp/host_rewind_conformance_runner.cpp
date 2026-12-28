@@ -7,7 +7,6 @@
 #include "rewind.h"
 #include "video_output.h"
 #include "machine/runtime/cpu_executor.h"
-#include "render/backend/pass/library.h"
 #include "spec/bmsx/io.h"
 #include "spec/bmsx/model.h"
 
@@ -84,8 +83,7 @@ int main(int argc, char** argv) {
 		VideoPresenter presenter(video, std::move(backend), 256, 212);
 		Font font;
 		presenter.default_font = &font;
-		presenter.installRenderPipeline(std::make_unique<RenderPassLibrary>(&presenter.backend(), &presenter));
-		presenter.initializeDefaultTextures();
+		presenter.installRenderPipeline();
 		presenter.crt_postprocessing_enabled = false;
 		RenderPresentationState presentation;
 		presentation.reset(presenter, runtime);
@@ -102,9 +100,10 @@ int main(int argc, char** argv) {
 			const auto publishedSequence = presenter.gameFrameSequence();
 			const f64 delta = runtime.timing.frameDurationMs / 1000.0;
 			input.setFrameDurationMs(runtime.timing.frameDurationMs);
-			input.poll(static_cast<i32>(presenter.viewportSize.x), static_cast<i32>(presenter.viewportSize.y), (totalTime + delta) * 1000.0);
+			totalTime += delta;
+			input.poll(static_cast<i32>(presenter.viewportSize.x), static_cast<i32>(presenter.viewportSize.y), totalTime * 1000.0);
 			mouseDeltaX = 0;
-			runLibretroFrame(runtime, input, menu, rewind, presentation, presenter, totalTime, delta);
+			runLibretroFrame(runtime, input, menu, rewind, presentation, presenter, delta);
 			if (rewind.seeking() && !rewind.playing()) require(presenter.gameFrameSequence() == publishedSequence, "seek reconstruction must retain the published game image");
 			audio.setEmulationFrameTimeSec(delta);
 			const auto menuExecution = menu.executionMode();

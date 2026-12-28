@@ -5,7 +5,7 @@
 #include "pipeline.h"
 
 #include "render/backend/gles2/backend.h"
-#include "render/backend/pass/library.h"
+#include "render/presentation_chain.h"
 #include "render/backend/gles2/texture_units.h"
 #include "render/backend/texture_params.h"
 #include "render/post/device_quantize/lut.h"
@@ -58,41 +58,6 @@ void releaseLostTextureHandles(OpenGLES2Backend& backend, State& pipeline) {
 			texture = nullptr;
 		}
 	}
-}
-
-void renderDeviceQuantizeGLES2(OpenGLES2Backend& backend, State& pipeline, const DeviceQuantizePipelineState& state);
-
-void registerPass(RenderPassLibrary& registry, State& pipeline) {
-	RenderPassDef desc;
-	desc.context = &pipeline;
-	desc.exec = executePipelineRenderPass<
-		OpenGLES2Backend,
-		State,
-		DeviceQuantizePipelineState,
-		&RenderPassStateStorage::deviceQuantize,
-		renderDeviceQuantizeGLES2>;
-#if BMSX_GLES2_SOFTWARE_GX
-	// Quantization is the only hybrid pass that writes history by drawing.
-	desc.id = "device_quantize_a";
-	desc.name = "DeviceQuantizeA";
-	setDeviceQuantizeGraph(desc, RenderGraphSlot::FrameHistoryA);
-	desc.shouldExecute = [](VideoPresenter* presenter, void* context) {
-		return shouldUpdatePresentationHistoryA(presenter, context) && shouldExecuteDeviceQuantizePass(presenter, context);
-	};
-	registry.registerPass(desc);
-	desc.id = "device_quantize_b";
-	desc.name = "DeviceQuantizeB";
-	setDeviceQuantizeGraph(desc, RenderGraphSlot::FrameHistoryB);
-	desc.shouldExecute = [](VideoPresenter* presenter, void* context) {
-		return shouldUpdatePresentationHistoryB(presenter, context) && shouldExecuteDeviceQuantizePass(presenter, context);
-	};
-#else
-	desc.id = "device_quantize";
-	desc.name = "DeviceQuantize";
-	setDeviceQuantizeGraph(desc, RenderGraphSlot::DeviceColor);
-	desc.shouldExecute = shouldExecuteDeviceQuantizePass;
-#endif
-	registry.registerPass(desc);
 }
 
 void renderDeviceQuantizeGLES2(OpenGLES2Backend& backend, State& pipeline, const DeviceQuantizePipelineState& state) {

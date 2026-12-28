@@ -10,9 +10,7 @@
 #include <vector>
 #include "machine/runtime/runtime.h"
 #include "render/backend/backend.h"
-#include "render/backend/pass/library.h"
-#include "render/backend/software/gx_gpu.h"
-#include "render/gx_gpu_presentation.h"
+#include "render/presentation_chain.h"
 #include "spec/bmsx/model.h"
 
 // Runs each program named on the command line to its end and prints how it ended: one
@@ -169,14 +167,12 @@ std::string outcome(std::string argument) {
 		// What the libretro host's video pass does with the output the PCRTC latched at VBlank.
 		const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
 		const i32 width = static_cast<i32>(output.pcrtcScanout.outputWidth), height = static_cast<i32>(output.pcrtcScanout.outputHeight);
-		video.resizePresentationTarget(width, height);
 		video.executeGxGpuPresentation(output);
-		GxGpuPipelineState state;
-		state.width = width; state.height = height;
-		renderGxGpuSoftwareFrame(video, state, GxGpuPresentation{output.pcrtcScanout, output.vramReplacementSerial});
+		TextureHandle texture = video.createColorTexture(width, height, false);
+		video.renderGxGpuScanout({width, height}, output.pcrtcScanout, texture, false);
 		// FNV-1a over the pixel words, low byte first.
 		u32 hash = 0x811c9dc5u;
-		const u32* pixels = video.presentationTarget().data();
+		const u32* pixels = static_cast<SoftwareTexture*>(texture)->data.data();
 		for (i32 index = 0; index < width * height; ++index) {
 			// The libretro target holds blue in the low byte; the line states red first.
 			const u32 argb = pixels[index], pixel = (argb & 0xff00ff00u) | ((argb & 0xffu) << 16u) | ((argb >> 16u) & 0xffu);

@@ -39,7 +39,6 @@ struct GxGpuDeviceOutput {
 	const GxGpuPcrtcScanout& pcrtcScanout;
 	std::span<const u8> vramSnapshotBytes;
 	u64 vramSnapshotSerial = 0u;
-	u64 vramReplacementSerial = 0u;
 };
 
 } // namespace bmsx

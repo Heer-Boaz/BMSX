@@ -14,7 +14,6 @@
 namespace bmsx {
 
 class OpenGLES2Backend;
-class RenderPassLibrary;
 
 namespace DeviceQuantizePipeline {
 namespace GLES2 {
@@ -31,7 +30,7 @@ struct State {
 void init(OpenGLES2Backend& backend, State& pipeline);
 void shutdown(OpenGLES2Backend& backend, State& pipeline);
 void releaseLostTextureHandles(OpenGLES2Backend& backend, State& pipeline);
-void registerPass(RenderPassLibrary& registry, State& pipeline);
+void renderDeviceQuantizeGLES2(OpenGLES2Backend& backend, State& pipeline, const DeviceQuantizePipelineState& state);
 
 } // namespace GLES2
 } // namespace DeviceQuantizePipeline

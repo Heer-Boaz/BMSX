@@ -14,7 +14,7 @@
 namespace bmsx {
 
 class OpenGLES2Backend;
-class RenderPassLibrary;
+struct CRTPipelineState;
 class VideoPresenter;
 struct GLES2Texture;
 
@@ -41,16 +41,13 @@ struct CRTGLES2State {
 struct PresentGLES2State {
 	GLuint program = 0;
 	GLint uniform_source_transform = -1;
-	GLint uniform_row_direction = -1;
 };
 
 void initPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline);
 void shutdownPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline);
 void prepareCRTGLES2(OpenGLES2Backend& backend, CRTGLES2State& pipeline, VideoPresenter& presenter);
 void shutdownCRTGLES2(OpenGLES2Backend& backend, CRTGLES2State& pipeline);
-void registerPresentationHistoryGLES2Passes(RenderPassLibrary& registry, PresentGLES2State& pipeline);
-void registerPresentGLES2Pass(RenderPassLibrary& registry, PresentGLES2State& pipeline);
-void registerCRTGLES2Pass(RenderPassLibrary& registry, CRTGLES2State& pipeline);
+void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, const CRTPipelineState& state);
 
 } // namespace CRTPipeline
 } // namespace bmsx
