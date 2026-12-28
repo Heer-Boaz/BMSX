@@ -82,7 +82,7 @@ private:
 	template<u8 Kind, class Emit>
 	void prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 width, u32 rows,
 		u32 tail, u32 yAddressWord, Emit emit);
-	void copy(GLES2Texture& source, GLuint framebuffer,
+	void copy(GLuint framebuffer, GLES2Texture& target,
 		i32 sourceX, i32 sourceY, i32 targetX, i32 targetY, i32 width, i32 height);
 
 	OpenGLES2Backend* m_backend = nullptr;
@@ -90,8 +90,6 @@ private:
 	GLuint m_baseFramebuffer = 0;
 	GxGpuVramCopyRect m_baseBounds{}, m_snapshotDirty{};
 	std::array<Entry, kRegionCount> m_entries{};
-	GLuint m_copyProgram = 0;
-	GLint m_region = -1;
 	size_t m_current = 0;
 	u64 m_clock = 0, m_revision = 1;
 	u64 m_selections = 0, m_resizes = 0, m_resolves = 0;

@@ -1,6 +1,5 @@
 #include "render/backend/gles2/gx_gpu_draw_targets.h"
 #include "render/backend/gles2/gx_gpu_geometry.h"
-#include "render/backend/gles2/shaders/gx_gpu_shaders.h"
 #include "render/backend/gles2/texture_units.h"
 #include "render/backend/texture_params.h"
 #include <cstdio>
@@ -11,11 +10,6 @@ void GxGpuDrawTargets::initialize(OpenGLES2Backend& backend,
 	GLES2Texture& base, GLuint baseFramebuffer) {
 	m_backend = &backend; m_base = &base; m_baseFramebuffer = baseFramebuffer;
 	m_baseBounds = {0, 0, base.width, base.height};
-	m_copyProgram = backend.buildProgram(kGxGpuCacheCopyVertexShader, kGxGpuCacheCopyFragmentShader,
-		"gx_vram_copy", nullptr, GLES2_FULLSCREEN_ATTRIBUTES);
-	m_region = glGetUniformLocation(m_copyProgram, "u_region");
-	backend.drawState.useProgram(m_copyProgram);
-	glUniform1i(glGetUniformLocation(m_copyProgram, "u_source"), 0);
 	for (auto& entry : m_entries) {
 		glGenTextures(1, &entry.color.id);
 		glGenFramebuffers(1, &entry.framebuffer);
@@ -37,28 +31,20 @@ void GxGpuDrawTargets::allocate(Entry& entry, i32 width, i32 height) {
 	++m_resizes;
 }
 
-void GxGpuDrawTargets::copy(GLES2Texture& source, GLuint framebuffer,
+// Copy from the framebuffer that owns the source. Reading the old
+// attachment with a draw and clearing it on reuse can race on Mali-400.
+void GxGpuDrawTargets::copy(GLuint framebuffer, GLES2Texture& target,
 	i32 sourceX, i32 sourceY, i32 targetX, i32 targetY, i32 width, i32 height) {
 	m_backend->drawState.bindFramebuffer(framebuffer);
-	m_backend->setActiveTextureUnit(0); m_backend->bindTexture2D(&source);
-	m_backend->drawState.viewport(targetX, targetY, width, height);
-	m_backend->drawState.disable(GLES2Capability::ScissorTest);
-	m_backend->drawState.disable(GLES2Capability::DepthTest);
-	m_backend->drawState.disable(GLES2Capability::CullFace);
-	m_backend->drawState.disable(GLES2Capability::Blend);
-	m_backend->drawState.disable(GLES2Capability::Dither);
-	m_backend->drawState.colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-	m_backend->drawState.useProgram(m_copyProgram);
-	glUniform4f(m_region, static_cast<f32>(sourceX) / source.width, static_cast<f32>(sourceY) / source.height,
-		static_cast<f32>(width) / source.width, static_cast<f32>(height) / source.height);
-	m_backend->bindFullscreenTriangle();
-	glDrawArrays(GL_TRIANGLES, 0, 3);
+	m_backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_UPLOAD);
+	m_backend->bindTexture2D(&target);
+	glCopyTexSubImage2D(GL_TEXTURE_2D, 0, targetX, targetY, sourceX, sourceY, width, height);
 }
 
 void GxGpuDrawTargets::materialize(Entry& entry, const GxGpuDirtyRegions* demand) {
 	entry.dirty.consume(demand,
 		[&](i32 left, i32 top, i32 right, i32 bottom) {
-			copy(entry.color, m_baseFramebuffer,
+			copy(entry.framebuffer, *m_base,
 				left - entry.bounds.left, top - entry.bounds.top, left, top,
 				right - left, bottom - top);
 			++m_resolves;
@@ -97,7 +83,7 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 	if (entry.color.width < width || entry.color.height < height)
 		allocate(entry, std::max((width + 63) & ~63, entry.color.width), std::max((height + 63) & ~63, entry.color.height));
 	entry.bounds = region; entry.valid = true; entry.used = ++m_clock;
-	if (!overwrite) copy(*m_base, entry.framebuffer, region.left, region.top, 0, 0, width, height);
+	if (!overwrite) copy(m_baseFramebuffer, entry.color, region.left, region.top, 0, 0, width, height);
 	++m_revision;
 	return overwrite;
 }
@@ -257,7 +243,6 @@ void GxGpuDrawTargets::bindHardwareBlend(const GxGpuBatchState& state) {
 }
 
 void GxGpuDrawTargets::shutdown() {
-	glDeleteProgram(m_copyProgram);
 	m_backend->drawState.invalidate();
 	m_backend->invalidateTextureBindingCache();
 	if (m_backend->profilesGxUploads()) std::fprintf(stderr,
