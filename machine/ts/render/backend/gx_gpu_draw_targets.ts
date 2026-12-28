@@ -1,0 +1,292 @@
+import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
+import { GxGpuDirtyRegions } from './gx_gpu_dirty_regions';
+import type { GxGpuGeometry, GxGpuPrimitiveBatch } from './gx_gpu_geometry';
+import type { GxGpuTransfer } from './gx_gpu_transfer';
+import {
+	GxGpuVramCopyRect, gxGpuPhysicalVramRectContains, gxGpuPhysicalVramIntersection, gxGpuPhysicalVramRectsOverlap,
+	includeGxGpuVramCopyRect, visitGxGpuVramRects,
+} from './gx_gpu_vram_rect';
+
+// Slots 0 and 1 own disjoint physical rectangles. The base follows them
+// in the backend's attachment table and is the only texture sampled by draws.
+export const GX_GPU_DRAW_TARGET_COUNT = 2;
+
+type Copy = (source: number, target: number, sourceX: number, sourceY: number,
+	targetX: number, targetY: number, width: number, height: number) => void;
+
+class Entry {
+	readonly bounds = new GxGpuVramCopyRect();
+	readonly dirty = new GxGpuDirtyRegions();
+	width = 0;
+	height = 0;
+	used = 0;
+	valid = false;
+
+	constructor(private readonly index: number, private readonly copy: Copy) {}
+
+	readonly materialize = (left: number, top: number, right: number, bottom: number): void => {
+		this.copy(this.index, GX_GPU_DRAW_TARGET_COUNT, left - this.bounds.left, top - this.bounds.top,
+			left, top, right - left, bottom - top);
+	};
+}
+
+export class GxGpuDrawTargets {
+	readonly entries: Entry[];
+	current = 0;
+	revision = 1;
+	private clock = 0;
+	private readonly snapshotDirty = new GxGpuVramCopyRect();
+	private readonly region = new GxGpuVramCopyRect();
+	private readonly physical = new GxGpuVramCopyRect();
+	private readonly damage = new GxGpuVramCopyRect();
+	// Two horizontal and two vertical spans, plus a partial upload row.
+	private readonly pieces = Array.from({ length: 6 }, () => new GxGpuVramCopyRect());
+	private pieceCount = 0;
+
+	constructor(private readonly physicalRows: number,
+		private readonly allocate: (index: number, width: number, height: number) => void,
+		private readonly copy: Copy) {
+		this.entries = [new Entry(0, copy), new Entry(1, copy)];
+	}
+
+	select(bounds: GxGpuVramCopyRect): void {
+		const entries = this.entries;
+		for (let i = 0; i < entries.length; ++i) {
+			const entry = entries[i];
+			if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, bounds)) {
+				this.current = i;
+				entry.used = ++this.clock;
+				return;
+			}
+		}
+
+		// 64-pixel allocation granularity keeps whole dirty cells on one owner.
+		const region = this.region;
+		region.left = bounds.left & ~63;
+		region.top = bounds.top & ~63;
+		region.right = (bounds.right + 63) & ~63;
+		region.bottom = (bounds.bottom + 63) & ~63;
+		for (let i = 0; i < entries.length; ++i) {
+			const entry = entries[i];
+			if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(entry.bounds, region)) continue;
+			entry.dirty.consume(null, entry.materialize);
+			entry.valid = false;
+			++this.revision;
+		}
+		this.current = !entries[0].valid ? 0 : !entries[1].valid ? 1 : entries[0].used <= entries[1].used ? 0 : 1;
+		const entry = entries[this.current];
+		if (entry.valid) entry.dirty.consume(null, entry.materialize);
+		const width = region.right - region.left, height = region.bottom - region.top;
+		// Only the active rectangle participates in scanout/GPUREAD; keep
+		// the largest storage along each axis when ownership changes.
+		if (entry.width < width || entry.height < height) {
+			entry.width = Math.max(width, entry.width);
+			entry.height = Math.max(height, entry.height);
+			this.allocate(this.current, entry.width, entry.height);
+		}
+		entry.bounds.left = region.left;
+		entry.bounds.top = region.top;
+		entry.bounds.right = region.right;
+		entry.bounds.bottom = region.bottom;
+		entry.valid = true;
+		entry.used = ++this.clock;
+		this.copy(GX_GPU_DRAW_TARGET_COUNT, this.current, region.left, region.top, 0, 0, width, height);
+		++this.revision;
+	}
+
+	private readonly collectPiece = (left: number, top: number, right: number, bottom: number): void => {
+		const piece = this.pieces[this.pieceCount++];
+		piece.left = left;
+		piece.top = top;
+		piece.right = right;
+		piece.bottom = bottom;
+	};
+
+	selectCopy(x: number, y: number, width: number, height: number, yAddressWord: number): void {
+		// Both owners must be resident before latching a source. If both
+		// axes wrap, cover the four corners without allocating the larger gap.
+		this.pieceCount = 0;
+		visitGxGpuVramRects(x, y, width, height, yAddressWord, this.physicalRows, this.collectPiece);
+		const first = this.pieces[0], last = this.pieces[this.pieceCount - 1];
+		const gapX = (first.left & ~63) - ((last.right + 63) & ~63);
+		const gapY = (first.top & ~63) - ((last.bottom + 63) & ~63);
+		let a = this.physical, b = this.damage;
+		a.left = Math.min(first.left, last.left);
+		a.top = Math.min(first.top, last.top);
+		a.right = Math.max(first.right, last.right);
+		a.bottom = Math.max(first.bottom, last.bottom);
+		if (gapX <= 0 && gapY <= 0) {
+			this.select(a);
+			return;
+		}
+		b.left = a.left;
+		b.top = a.top;
+		b.right = a.right;
+		b.bottom = a.bottom;
+		if (gapX * (a.bottom - a.top) > gapY * (a.right - a.left)) {
+			a.left = first.left;
+			b.right = last.right;
+		} else {
+			a.top = first.top;
+			b.bottom = last.bottom;
+		}
+		// A larger resident covering a but only part of b would be evicted
+		// while selecting b. Replace it before either strip is written.
+		for (let i = 0; i < this.entries.length; ++i) {
+			const entry = this.entries[i];
+			if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, a)
+				&& gxGpuPhysicalVramRectsOverlap(entry.bounds, b)) {
+				const swap = a; a = b; b = swap;
+				break;
+			}
+		}
+		this.select(a);
+		if (!gxGpuPhysicalVramRectContains(this.entries[this.current].bounds, b)) this.select(b);
+	}
+
+	markDrawn(bounds: GxGpuVramCopyRect): void {
+		includeGxGpuVramCopyRect(this.snapshotDirty, bounds);
+		this.entries[this.current].dirty.markRectangle(bounds.left, bounds.top, bounds.right, bounds.bottom, this.physicalRows - 1);
+	}
+
+	drawBatch(geometry: GxGpuGeometry, batch: GxGpuPrimitiveBatch,
+		draw: (batch: GxGpuPrimitiveBatch, target: number, band: number, physical: GxGpuVramCopyRect) => void): void {
+		const rect = batch.bounds, rows = this.physicalRows;
+		const firstBand = rect.top & ~(rows - 1);
+		// Keep one attachment for both bands. Selecting between them could
+		// publish the first half to the base before the second has sampled it.
+		const wrapped = rect.bottom > firstBand + rows;
+		const physical = this.physical;
+		physical.left = rect.left;
+		physical.top = wrapped ? 0 : rect.top - firstBand;
+		physical.right = rect.right;
+		physical.bottom = wrapped ? rows : rect.bottom - firstBand;
+		this.select(physical);
+		const end = batch.firstPrimitive + batch.primitiveCount;
+		for (let band = firstBand; band < rect.bottom; band += rows) {
+			physical.top = Math.max(rect.top, band) - band;
+			physical.bottom = Math.min(rect.bottom, band + rows) - band;
+			draw(batch, this.current, band, physical);
+			const damage = this.damage;
+			for (let i = batch.firstPrimitive; i < end; ++i) {
+				const b = geometry.bounds[i];
+				damage.left = b.left;
+				damage.top = Math.max(b.top, band) - band;
+				damage.right = b.right;
+				damage.bottom = Math.min(b.bottom, band + rows) - band;
+				if (damage.top < damage.bottom) this.markDrawn(damage);
+			}
+		}
+	}
+
+	hasDirtyTargets(): boolean {
+		return !this.entries[0].dirty.empty() || !this.entries[1].dirty.empty();
+	}
+
+	synchronizeSource(demand: GxGpuDirtyRegions): void {
+		for (let i = 0; i < this.entries.length; ++i) {
+			const entry = this.entries[i];
+			if (entry.valid) entry.dirty.consume(demand, entry.materialize);
+		}
+		demand.clear();
+	}
+
+	resolveAll(): void {
+		for (let i = 0; i < this.entries.length; ++i) {
+			const entry = this.entries[i];
+			if (entry.valid) entry.dirty.consume(null, entry.materialize);
+		}
+	}
+
+	replace(fromSnapshot: boolean): void {
+		for (let i = 0; i < this.entries.length; ++i) {
+			const entry = this.entries[i];
+			entry.valid = false;
+			entry.dirty.clear();
+		}
+		const dirty = this.snapshotDirty;
+		dirty.left = dirty.top = 0;
+		dirty.right = fromSnapshot ? 0 : GX_GPU_VRAM_X_ADDRESS_PERIOD;
+		dirty.bottom = fromSnapshot ? 0 : this.physicalRows;
+		++this.revision;
+	}
+
+	takeSnapshotDamage(out: GxGpuVramCopyRect): GxGpuVramCopyRect {
+		const dirty = this.snapshotDirty;
+		out.left = dirty.left;
+		out.top = dirty.top;
+		out.right = dirty.right;
+		out.bottom = dirty.bottom;
+		dirty.left = dirty.top = dirty.right = dirty.bottom = 0;
+		return out;
+	}
+
+	prepareUpload(transfer: GxGpuTransfer, sourceOffset: number, x: number, y: number,
+		width: number, rows: number, tail: number, yAddressWord: number): void {
+		transfer.begin(x, y, width, yAddressWord, this.physicalRows);
+		this.prepareTransfer(transfer, rows, tail, sourceOffset);
+	}
+
+	prepareCopy(transfer: GxGpuTransfer, demand: GxGpuDirtyRegions, sourceX: number, sourceY: number,
+		x: number, y: number, width: number, height: number, yAddressWord: number, feedbackX: number): void {
+		transfer.begin(x, y, width, yAddressWord, this.physicalRows);
+		const dirty = this.hasDirtyTargets();
+		transfer.projectCopy(sourceX, sourceY, height, feedbackX, dirty ? demand : null);
+		if (dirty) this.synchronizeSource(demand);
+		this.prepareTransfer(transfer, height, 0, null);
+	}
+
+	// Split physical writes once. Each attachment receives a single draw,
+	// with no quad replayed through another owner's scissor.
+	private prepareTransfer(transfer: GxGpuTransfer, rows: number, tail: number, sourceOffset: number | null): void {
+		this.pieceCount = 0;
+		const x = transfer.x, y = transfer.y, ext = transfer.yAddressWord;
+		visitGxGpuVramRects(x, y, transfer.width, rows, ext, this.physicalRows, this.collectPiece);
+		if (tail) visitGxGpuVramRects(x, y + rows, tail, 1, ext, this.physicalRows, this.collectPiece);
+		// Only uploads can write the base. VRAM copies already own every
+		// destination and sample the base throughout the transfer.
+		for (let i = 0; i < this.pieceCount; ++i) {
+			const b = this.pieces[i];
+			includeGxGpuVramCopyRect(this.snapshotDirty, b);
+			if (sourceOffset !== null) this.appendBase(transfer, sourceOffset, b.left, b.top, b.right, b.bottom, 0);
+		}
+		if (sourceOffset !== null) transfer.endDraw(GX_GPU_DRAW_TARGET_COUNT, 0, 0, 0);
+		for (let i = 0; i < this.entries.length; ++i) {
+			const entry = this.entries[i];
+			if (!entry.valid) continue;
+			const first = transfer.quadCount;
+			for (let j = 0; j < this.pieceCount; ++j) {
+				const b = this.pieces[j];
+				if (!gxGpuPhysicalVramRectsOverlap(entry.bounds, b)) continue;
+				const damage = gxGpuPhysicalVramIntersection(this.damage, entry.bounds, b);
+				entry.dirty.markRectangle(damage.left, damage.top, damage.right, damage.bottom, this.physicalRows - 1);
+				if (sourceOffset === null) transfer.emitCopy(damage);
+				else transfer.emitUpload(damage, sourceOffset);
+			}
+			transfer.endDraw(i, entry.bounds.left, entry.bounds.top, first);
+		}
+	}
+
+	private appendBase(transfer: GxGpuTransfer, offset: number, left: number, top: number, right: number, bottom: number,
+		index: number): void {
+		while (index < this.entries.length) {
+			const entry = this.entries[index++];
+			if (!entry.valid) continue;
+			const b = entry.bounds;
+			const cutLeft = Math.max(b.left, left), cutTop = Math.max(b.top, top);
+			const cutRight = Math.min(b.right, right), cutBottom = Math.min(b.bottom, bottom);
+			if (cutLeft >= cutRight || cutTop >= cutBottom) continue;
+			if (top < cutTop) this.appendBase(transfer, offset, left, top, right, cutTop, index);
+			if (bottom > cutBottom) this.appendBase(transfer, offset, left, cutBottom, right, bottom, index);
+			if (left < cutLeft) this.appendBase(transfer, offset, left, cutTop, cutLeft, cutBottom, index);
+			if (right > cutRight) this.appendBase(transfer, offset, cutRight, cutTop, right, cutBottom, index);
+			return;
+		}
+		const area = this.damage;
+		area.left = left;
+		area.top = top;
+		area.right = right;
+		area.bottom = bottom;
+		transfer.emitUpload(area, offset);
+	}
+}

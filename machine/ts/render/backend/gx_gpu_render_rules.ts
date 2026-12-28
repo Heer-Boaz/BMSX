@@ -210,10 +210,39 @@ export function gxGpuVramCopyRunWidth(width: number, distanceX: number, sameRow:
 	return sameRow && distanceX !== 0 ? Math.min(width, Math.max(distanceX, GX_GPU_VRAM_COPY_LATCH_WIDTH)) : width;
 }
 
+// A latch without destination protection has a deterministic source.
+// For a short shift D, the first D words of each piece point back into
+// the previous piece. Each hop advances by (128-D) within a piece until
+// the original word, or the first piece, is reached. Emit the whole run
+// with that same displacement. Long shifts repeat the first D words.
+export function visitGxGpuVramCopyStrips(width: number, feedbackX: number,
+	visit: (target: number, source: number, columns: number) => void): void {
+	const latch = GX_GPU_VRAM_COPY_LATCH_WIDTH;
+	if (!feedbackX) {
+		visit(0, 0, width);
+		return;
+	}
+	for (let offset = 0; offset < width;) {
+		let source: number, columns: number;
+		if (feedbackX >= latch) {
+			source = offset % feedbackX;
+			columns = Math.min(width - offset, feedbackX - source);
+		} else {
+			const remaining = latch - offset % latch;
+			const stride = latch - feedbackX;
+			const hops = Math.min((offset / latch) | 0, ((remaining - 1) / stride) | 0);
+			source = offset - hops * feedbackX;
+			columns = Math.min(width - offset, remaining - hops * stride);
+		}
+		visit(offset, source, columns);
+		offset += columns;
+	}
+}
+
 export function submitGxGpuVramCopy<State>(gx: State, commandBuffer: GxGpuCommandBufferView, commandIndex: number,
 	textureRowMask: number, selectTarget: (gx: State, targetX: number, targetY: number, width: number, height: number, ext: number) => void,
 	copyArea: (gx: State, sourceX: number, sourceY: number, targetX: number, targetY: number,
-		width: number, height: number, maskBitModeWord: number, vramYAddressExtensionWord: number) => void): void {
+		width: number, height: number, maskBitModeWord: number, vramYAddressExtensionWord: number, feedbackX: number) => void): void {
 	const wordStart = commandBuffer.commandWordStart[commandIndex];
 	const sourceWord = commandBuffer.words[wordStart + 1];
 	const targetWord = commandBuffer.words[wordStart + 2];
@@ -234,13 +263,17 @@ export function submitGxGpuVramCopy<State>(gx: State, commandBuffer: GxGpuComman
 	const xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1;
 	const distanceX = (targetX - sourceX) & xMask;
 	const distanceY = (targetY - sourceY) & gxGpuVramYAddressMask(ext) & textureRowMask;
-	const runWidth = gxGpuVramCopyRunWidth(width, distanceX, distanceY === 0);
+	const orderedWidth = gxGpuVramCopyRunWidth(width, distanceX, distanceY === 0);
+	// A protected word can keep its previous contents. Only these copies
+	// need the GPU to publish the result between horizontal latches.
+	const feedbackX = orderedWidth !== width && !gxGpuMaskBitCheckBeforeDraw(mask) ? distanceX : 0;
+	const runWidth = feedbackX ? width : orderedWidth;
 	const overlapX = distanceX < width || GX_GPU_VRAM_X_ADDRESS_PERIOD - distanceX < width;
 	const runHeight = distanceY !== 0 && overlapX ? distanceY : height;
 	for (let y = 0; y < height; y += runHeight) {
 		for (let x = 0; x < width; x += runWidth) {
 			copyArea(gx, (sourceX + x) & xMask, sourceY + y, (targetX + x) & xMask, targetY + y,
-				Math.min(runWidth, width - x), Math.min(runHeight, height - y), mask, ext);
+				Math.min(runWidth, width - x), Math.min(runHeight, height - y), mask, ext, feedbackX);
 		}
 	}
 }
