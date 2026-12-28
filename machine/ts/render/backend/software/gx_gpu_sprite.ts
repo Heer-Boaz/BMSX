@@ -4,8 +4,6 @@ import {
 	gxGpuDrawingAreaLeft,
 	gxGpuDrawingAreaRightExclusive,
 	gxGpuDrawingAreaTop,
-	gxGpuRectangleX,
-	gxGpuRectangleY,
 } from 'bmsx-spec/gx/gp0';
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import { GX_GPU_SKIPPED_LINE_NONE, type GxGpuCommandBufferView } from '../../../machine/devices/gx/gpu_command_buffer';
@@ -13,7 +11,6 @@ import {
 	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE,
 	gxGpuCommandRawTextureEnabled,
 	gxGpuCommandSemiTransparencyEnabled,
-	gxGpuCommandTextureEnabled,
 	gxGpuDrawModeTextureMode,
 	gxGpuDrawModeTextureRectangleXFlip,
 	gxGpuDrawModeTextureRectangleYFlip,
@@ -134,14 +131,10 @@ function drawIndexedSprite(software: GxGpuSoftwareState, modulate: boolean, blen
 	}
 }
 
-export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: GxGpuCommandBufferView, index: number): void {
+export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: GxGpuCommandBufferView, index: number,
+	x: number, y: number, size: number, textured: boolean, texture: number, mode: number): void {
 	const start = commands.commandWordStart[index];
 	const opcode = commands.commandOpcode[index];
-	const xy = commands.words[start + 1];
-	const size = commands.commandRectangleSize[index];
-	const offset = commands.commandDrawingOffsetWord[index];
-	const x = gxGpuRectangleX(xy, offset);
-	const y = gxGpuRectangleY(xy, offset);
 	const ext = commands.commandVramYAddressExtensionWord[index];
 	const tl = commands.commandDrawingAreaTopLeftWord[index];
 	const br = commands.commandDrawingAreaBottomRightWord[index];
@@ -154,10 +147,8 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 	if (left >= right || top >= bottom) return;
 
 	const lineShift = skipped === GX_GPU_SKIPPED_LINE_NONE ? 0 : 1;
-	const mode = commands.commandDrawModeWord[index];
 	const mask = commands.commandMaskBitModeWord[index];
 	const color = commands.words[start] & 0xffffff;
-	const textured = gxGpuCommandTextureEnabled(opcode);
 	const blend = gxGpuCommandSemiTransparencyEnabled(opcode);
 	const blendMode = gxGpuDrawModeTransparencyMode(mode);
 	const width = right - left;
@@ -170,7 +161,6 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 	let modulate = false;
 	if (textured) {
 		modulate = !gxGpuCommandRawTextureEnabled(opcode) && color !== 0x808080;
-		const texture = commands.words[start + 2];
 		const du = gxGpuDrawModeTextureRectangleXFlip(mode) ? -1 : 1;
 		const dv = gxGpuDrawModeTextureRectangleYFlip(mode) ? -1 : 1;
 		const u = gxGpuTextureU(texture) + (left - x) * du;

@@ -2,6 +2,7 @@
 
 #include "machine/devices/gx/gpu_command_storage.h"
 #include "render/backend/software/gx_gpu_blocks.h"
+#include "render/backend/software/gx_gpu_sprite.h"
 #include "render/backend/software/gx_gpu_state.h"
 #include "render/backend/software/gx_gpu_vram.h"
 
@@ -139,6 +140,44 @@ void setupSpans(GxGpuTriangleSpans& spans, const TrianglePlanes& planes,
 #endif
 }
 
+// PCSX-ReARMed prim_try_simplify_quad_t/gt (STRICT): both triangles
+// must sample the same integer texel grid. A reversed vertex order is
+// valid when XY and UV both run right to left. E1 flips are sprite-only.
+bool tryQuadSprite(GxGpuSoftwareState& software, const GxGpuCommandStorage& commands, size_t index,
+	u32 state, const Vertex& a, const Vertex& b, const Vertex& c, const Vertex& d) {
+	const i32 dx = b.x - a.x, height = c.y - a.y;
+	if (dx != static_cast<i32>(gxGpuTextureU(b.texture)) - static_cast<i32>(gxGpuTextureU(a.texture))
+		|| height != static_cast<i32>(gxGpuTextureV(c.texture)) - static_cast<i32>(gxGpuTextureV(a.texture))
+		|| !dx || height <= 0) return false;
+	if (a.y != b.y || a.x != c.x || c.y != d.y || b.x != d.x) return false;
+	if (gxGpuTextureV(a.texture) != gxGpuTextureV(b.texture) || gxGpuTextureU(a.texture) != gxGpuTextureU(c.texture)
+		|| gxGpuTextureV(c.texture) != gxGpuTextureV(d.texture) || gxGpuTextureU(b.texture) != gxGpuTextureU(d.texture)) return false;
+	// All eight gain bits affect GX modulation, not only the top five.
+	if ((state & GX_BLOCK_SHADE) && (((a.color ^ b.color) | (a.color ^ c.color) | (a.color ^ d.color)) & 0xffffffu)) return false;
+
+	const auto& origin = dx < 0 ? b : a;
+	const i32 x = origin.x + gxGpuTriangleRasterShift(a.x, b.x, c.x);
+	const i32 y = origin.y + gxGpuTriangleRasterShift(a.y, b.y, c.y);
+	const u32 width = dx < 0 ? -dx : dx;
+	const u32 mode = commands.commandDrawModeWord[index];
+	const u32 ext = commands.commandVramYAddressExtensionWord[index];
+	const u32 format = gxGpuDrawModeTextureMode(mode);
+	// A second triangle can sample the first one's writes. Keep separate
+	// latches when the destination intersects the page or the palette.
+	constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
+	const u32 yMask = gxGpuVramYAddressMask(ext) & (software.vramWordMask >> 10u);
+	if (gxGpuVramRunsOverlap(y, height, gxGpuDrawModeTexturePageBaseY(mode, ext), 256u, yMask)
+		&& gxGpuVramRunsOverlap(x, width, gxGpuDrawModeTexturePageBaseX(mode), 256u >> gxGpuTextureWordShift(format), xMask)) return false;
+	if (format < GX_GPU_TEXTURE_MODE_DIRECT16
+		&& gxGpuVramRunsOverlap(y, height, gxGpuTextureClutBaseY(a.texture, ext), 1u, yMask)
+		&& gxGpuVramRunsOverlap(x, width, gxGpuTextureClutBaseX(a.texture), format == GX_GPU_TEXTURE_MODE_PALETTE4 ? 16u : 256u, xMask)) return false;
+
+	const u32 texture = gxGpuPair16(origin.texture, gxGpuTextureAttribute(a.texture));
+	drawGxGpuSoftwareSprite<true>(software, commands, index, x, y, gxGpuPair16(width, height), texture,
+		mode & ~(GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_X_FLIP | GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_Y_FLIP));
+	return true;
+}
+
 void drawTriangle(GxGpuSoftwareState& software, const GxGpuCommandStorage& commands, size_t index,
 	u32 state, Vertex a, Vertex b, Vertex c) {
 	if (gxGpuTriangleExceedsPrimitiveSize(a.x, a.y, b.x, b.y, c.x, c.y)) return;
@@ -225,8 +264,15 @@ void drawGxGpuSoftwarePolygon(GxGpuSoftwareState& software, const GxGpuCommandSt
 			(state & GX_BLOCK_TEXTURE) ? commands.words[position + 2] : 0u};
 	};
 	const Vertex a = vertex(0), b = vertex(1), c = vertex(2);
+	if (command.vertexCount == 3u) {
+		drawTriangle(software, commands, index, state, a, b, c);
+		return;
+	}
+	const Vertex d = vertex(3);
+	if ((state & GX_BLOCK_TEXTURE) && !gxGpuDrawModeDitherEnabled(commands.commandDrawModeWord[index])
+		&& tryQuadSprite(software, commands, index, state, a, b, c, d)) return;
 	drawTriangle(software, commands, index, state, a, b, c);
-	if (command.vertexCount == 4u) drawTriangle(software, commands, index, state, c, b, vertex(3));
+	drawTriangle(software, commands, index, state, c, b, d);
 }
 
 } // namespace bmsx

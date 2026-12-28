@@ -100,6 +100,29 @@ check('polygons', [
 			0x2c808080, at(1015, 42), 0x4b010000, at(1023, 42), 0, at(1015, 43), 0, at(1023, 43), 0)
 		.peek(...row(40, 1016, 1017, 1021, 1022), ...row(41, 1017, 1021), ...row(42, 1017, 1021, 1022, 1023)),
 		[0, 0x001f, 0x001f, 0, 0x7fff, 0x7fff, 0x03e0, 0x03e0, 0, 0]],
+	['a right-to-left 1:1 quad keeps its first CLUT, ignores E1 flips and clips before applying E2', s => s
+		.fill(0, 0, 0, 16, 20, 16, 4).poke(23, 21, 0x8002)
+		.poke(64, 5, 0x0321).poke(64, 6, 0x0123).poke(1, 300, 31).poke(2, 300, 0x3e0).poke(3, 300, 0x7c00)
+		// After E5 the left vertex is X=21, U=7. X=22 samples U=8 with bit 3 cleared.
+		.area(22, 21, 24, 22).gp0(0xe1003400, 0xe2000001, 0xe5000001, 0xe6000002,
+			0x2d000000, at(24, 20), 0x4b00040b, at(20, 20), 0x00010407, at(24, 23), 0x070b, at(20, 23), 0x0707)
+		.peek(...row(21, 21, 22, 23, 24, 25), ...row(22, 22, 23, 24), [22, 20]),
+		[0, 31, 0x8002, 0x7c00, 0, 0x7c00, 0x3e0, 31, 0]],
+	['1:1 textured quads keep full Gouraud gain precision and polygon dither', s => s
+		.fill(255, 0, 0, 512, 0, 16, 2).area(0, 0, 7, 7).gp0(0xe1000400,
+			0x3c000040, at(0, 0), 0, 0x47, at(4, 0), 0x01080004, 0x40, at(0, 2), 0x0200, 0x47, at(4, 2), 0x0204,
+			0x3c000040, at(0, 2), 0, 0x40, at(4, 2), 0x01080004, 0x40, at(0, 4), 0x0200, 0x40, at(4, 4), 0x0204,
+			0xe1000600, 0x2c000040, at(0, 4), 0, at(4, 4), 0x01080004, at(0, 6), 0x0200, at(4, 6), 0x0204)
+		.peek(...row(1, 0, 1, 2, 3), ...row(3, 0, 1, 2, 3), ...row(4, 0, 1, 2, 3)),
+		[15, 15, 16, 16, 15, 15, 15, 15, 15, 16, 15, 16]],
+	['the second triangle of a 1:1 quad reads the first triangle’s texture and palette writes', s => s
+		.lua('for y = 32, 33 do for x = 0, 3 do poke(x, y, x + 1) end end')
+		.poke(64, 0, 0x3212).poke(64, 1, 0x1111).poke(1, 80, 0x1111).poke(2, 80, 0x2222).poke(3, 80, 0x3333)
+		.area(0, 0, 31, 95).gp0(0xe1000400,
+			0x2d000000, at(1, 32), 0x2000, at(5, 32), 0x01002004, at(1, 34), 0x2200, at(5, 34), 0x2204,
+			0x2d000000, at(1, 80), 0x14000000, at(5, 80), 0x00010004, at(1, 82), 0x0200, at(5, 82), 0x0204)
+		.peek(...row(32, 1, 2, 3, 4), ...row(33, 1, 2, 3, 4), ...row(81, 1, 2, 3, 4)),
+		[1, 2, 3, 4, 1, 2, 2, 4, 0x1111, 0x1111, 0x2222, 0x2222]],
 	['a quadrilateral of one colour covers its pixels without the right and bottom edge', s => s
 		.fill(16, 32, 48, 32, 16, 16, 16).gp0(0xe1000420).area(0, 0, 63, 31).gp0(0xe5000000, 0xe6000000, 0x28a0647c, ...QUAD)
 		.peek([40, 24], [45, 25], [46, 24], [40, 26], [39, 25])

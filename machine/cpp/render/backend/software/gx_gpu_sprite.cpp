@@ -446,14 +446,11 @@ void drawIndexedSprite(GxGpuSoftwareState& software, const GxGpuSprite& sprite, 
 
 } // namespace
 
-void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandStorage& commands, size_t index) {
+template<bool Textured>
+void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandStorage& commands, size_t index,
+	i32 x, i32 y, u32 size, u32 texture, u32 mode) {
 	const u32 start = commands.commandWordStart[index];
 	const u32 opcode = commands.commandOpcode[index];
-	const u32 xy = commands.words[start + 1u];
-	const u32 size = commands.commandRectangleSize[index];
-	const u32 offset = commands.commandDrawingOffsetWord[index];
-	const i32 x = gxGpuRectangleX(xy, offset);
-	const i32 y = gxGpuRectangleY(xy, offset);
 	const u32 ext = commands.commandVramYAddressExtensionWord[index];
 	const u32 tl = commands.commandDrawingAreaTopLeftWord[index];
 	const u32 br = commands.commandDrawingAreaBottomRightWord[index];
@@ -466,10 +463,8 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 	if (left >= right || top >= bottom) return;
 
 	const u32 lineShift = skipped == GX_GPU_SKIPPED_LINE_NONE ? 0u : 1u;
-	const u32 mode = commands.commandDrawModeWord[index];
 	const u32 mask = commands.commandMaskBitModeWord[index];
 	const u32 color = commands.words[start] & 0xffffffu;
-	const bool textured = gxGpuCommandTextureEnabled(opcode);
 	const bool blend = gxGpuCommandSemiTransparencyEnabled(opcode);
 	const u32 blendMode = gxGpuDrawModeTransparencyMode(mode);
 	const u32 width = right - left;
@@ -480,9 +475,8 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 	GxGpuSprite sprite;
 	auto& cache = software.textureCache;
 	bool modulate = false;
-	if (textured) {
+	if constexpr (Textured) {
 		modulate = !gxGpuCommandRawTextureEnabled(opcode) && color != 0x808080u;
-		const u32 texture = commands.words[start + 2u];
 		const i32 du = gxGpuDrawModeTextureRectangleXFlip(mode) ? -1 : 1;
 		const i32 dv = gxGpuDrawModeTextureRectangleYFlip(mode) ? -1 : 1;
 		const u32 u = gxGpuTextureU(texture) + (left - x) * du;
@@ -512,7 +506,7 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 	if (dot) {
 		const u32 target = gxGpuSoftwareVramIndex(software, left, top);
 		const u16 pixel = sprite.solid;
-		const bool translucent = blend && (!textured || (pixel & 0x8000u));
+		const bool translucent = blend && (!Textured || (pixel & 0x8000u));
 		if (gxGpuSoftwareWriteRgb555(software.vram[target], pixel, translucent, blendMode, check, set)) cache.invalidateWord(target);
 		return;
 	}
@@ -523,7 +517,7 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 	sprite.lineShift = lineShift;
 	sprite.check = check;
 	sprite.mask = set;
-	if (!textured) {
+	if constexpr (!Textured) {
 		cache.invalidate(left, top, right, bottom, ext);
 		drawLinearSprite(software, sprite, false, false, blend, blendMode);
 		return;
@@ -560,5 +554,8 @@ void drawGxGpuSoftwareSprite(GxGpuSoftwareState& software, const GxGpuCommandSto
 	}
 	drawLinearSprite(software, sprite, true, modulate, blend, blendMode);
 }
+
+template void drawGxGpuSoftwareSprite<true>(GxGpuSoftwareState&, const GxGpuCommandStorage&, size_t, i32, i32, u32, u32, u32);
+template void drawGxGpuSoftwareSprite<false>(GxGpuSoftwareState&, const GxGpuCommandStorage&, size_t, i32, i32, u32, u32, u32);
 
 } // namespace bmsx

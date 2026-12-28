@@ -137,9 +137,17 @@ size_t executeCommands(
 			case GX_GPU_COMMAND_DRAW_POLYLINE:
 				drawGxGpuSoftwareLine(software, commandBuffer, commandIndex);
 				break;
-			case GX_GPU_COMMAND_DRAW_RECTANGLE:
-				drawGxGpuSoftwareSprite(software, commandBuffer, commandIndex);
+			case GX_GPU_COMMAND_DRAW_RECTANGLE: {
+				const u32 start = commandBuffer.commandWordStart[commandIndex];
+				const u32 xy = commandBuffer.words[start + 1u];
+				const u32 offset = commandBuffer.commandDrawingOffsetWord[commandIndex];
+				const i32 x = gxGpuRectangleX(xy, offset), y = gxGpuRectangleY(xy, offset);
+				const u32 mode = commandBuffer.commandDrawModeWord[commandIndex], size = commandBuffer.commandRectangleSize[commandIndex];
+				if (gxGpuCommandTextureEnabled(commandBuffer.commandOpcode[commandIndex]))
+					drawGxGpuSoftwareSprite<true>(software, commandBuffer, commandIndex, x, y, size, commandBuffer.words[start + 2u], mode);
+				else drawGxGpuSoftwareSprite<false>(software, commandBuffer, commandIndex, x, y, size, 0u, mode);
 				break;
+			}
 			case GX_GPU_COMMAND_FILL_RECTANGLE:
 				executeFillRectangle(software, commandBuffer, commandIndex);
 				break;

@@ -1,4 +1,6 @@
 import {
+	gxGpuRectangleX,
+	gxGpuRectangleY,
 	gxGpuTransferHeight,
 	gxGpuTransferWidth,
 } from 'bmsx-spec/gx/gp0';
@@ -13,6 +15,7 @@ import {
 	type GxGpuCommandBufferView,
 } from '../../../machine/devices/gx/gpu_command_buffer';
 import {
+	gxGpuCommandTextureEnabled,
 	gxGpuFillHeight,
 	gxGpuFillWidth,
 	gxGpuFillX,
@@ -144,9 +147,16 @@ export function executeGxGpuSoftwareCommands(software: GxGpuSoftwareState, comma
 			case GX_GPU_COMMAND_DRAW_POLYLINE:
 				drawGxGpuSoftwareLine(software, commandBuffer, commandIndex);
 				break;
-			case GX_GPU_COMMAND_DRAW_RECTANGLE:
-				drawGxGpuSoftwareSprite(software, commandBuffer, commandIndex);
+			case GX_GPU_COMMAND_DRAW_RECTANGLE: {
+				const start = commandBuffer.commandWordStart[commandIndex];
+				const xy = commandBuffer.words[start + 1];
+				const offset = commandBuffer.commandDrawingOffsetWord[commandIndex];
+				const x = gxGpuRectangleX(xy, offset), y = gxGpuRectangleY(xy, offset);
+				const mode = commandBuffer.commandDrawModeWord[commandIndex], size = commandBuffer.commandRectangleSize[commandIndex];
+				const textured = gxGpuCommandTextureEnabled(commandBuffer.commandOpcode[commandIndex]);
+				drawGxGpuSoftwareSprite(software, commandBuffer, commandIndex, x, y, size, textured, textured ? commandBuffer.words[start + 2] : 0, mode);
 				break;
+			}
 			case GX_GPU_COMMAND_FILL_RECTANGLE:
 				executeFillRectangle(software, commandBuffer, commandIndex);
 				break;
