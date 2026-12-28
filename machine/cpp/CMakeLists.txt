@@ -178,6 +178,9 @@ file(READ
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_readback.frag.glsl"
 	BMSX_GX_GPU_READBACK_FRAGMENT_SHADER
 )
+if(BMSX_SNESMINI_TARGET)
+	string(PREPEND BMSX_GX_GPU_READBACK_FRAGMENT_SHADER "#define GX_GPU_READBACK_BGRA 1\n")
+endif()
 file(READ
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_checkpoint.frag.glsl"
 	BMSX_GX_GPU_CHECKPOINT_FRAGMENT_SHADER
@@ -492,7 +495,11 @@ if(BMSX_ENABLE_GLES2)
 		render/post/device_quantize/gles2/pipeline.cpp
 	)
 	if(BMSX_SNESMINI_TARGET)
-		target_sources(bmsx_host_support PRIVATE render/backend/gles2/snesmini/mali_fence.cpp)
+		target_sources(bmsx_host_support PRIVATE
+			render/backend/gles2/snesmini/mali_fence.cpp
+			render/backend/gles2/snesmini/mali_mapped_image.cpp
+			render/backend/gles2/snesmini/mali_pixmap.c
+		)
 		target_compile_definitions(bmsx_host_support PRIVATE MESA_EGL_NO_X11_HEADERS)
 		find_library(EGL_LIBRARY EGL REQUIRED)
 		target_link_libraries(bmsx_host_support PUBLIC ${EGL_LIBRARY})
@@ -501,10 +508,6 @@ if(BMSX_ENABLE_GLES2)
 		target_sources(bmsx_host_support PRIVATE render/backend/gles2/software_gx_gpu.cpp)
 		target_compile_definitions(bmsx_host_support PUBLIC BMSX_GLES2_SOFTWARE_GX=1)
 		if(BMSX_SNESMINI_TARGET)
-			target_sources(bmsx_host_support PRIVATE
-				render/backend/gles2/snesmini/mali_pixmap.c
-				render/backend/gles2/snesmini/mali_upload.cpp
-			)
 			target_compile_definitions(bmsx_host_support PUBLIC BMSX_GLES2_MALI_SCANOUT=1)
 		endif()
 	else()
@@ -513,6 +516,7 @@ if(BMSX_ENABLE_GLES2)
 			render/backend/gles2/gx_gpu_geometry.cpp
 			render/backend/gles2/gx_gpu_raster_program.cpp
 			render/backend/gles2/gx_gpu_draw_targets.cpp
+			render/backend/gles2/gx_gpu_readback.cpp
 			render/backend/gles2/gx_gpu_scanout.cpp
 			render/backend/gles2/gx_gpu_transfer.cpp
 		)

@@ -4,7 +4,7 @@
 
 #include "backend.h"
 #if BMSX_GLES2_MALI_SCANOUT
-#include "render/backend/gles2/snesmini/mali_upload.h"
+#include "render/backend/gles2/snesmini/mali_mapped_image.h"
 #endif
 #include "render/post/crt/gles2/pipeline.h"
 #include "render/post/device_quantize/gles2/pipeline.h"
@@ -400,7 +400,7 @@ void OpenGLES2Backend::endFrame() {
 	// One field feeds the frame: either the quantizer input, or history
 	// sampled by present/CRT and the host overlay. Fence its last reader.
 	if (m_sampled_upload) {
-		m_sampled_upload->readers.submitted();
+		m_sampled_upload->access.submitted();
 		m_sampled_upload = nullptr;
 	}
 #endif

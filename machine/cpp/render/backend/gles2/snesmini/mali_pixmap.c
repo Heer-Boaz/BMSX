@@ -10,6 +10,9 @@
 enum {
 	ION_HEAP_SYSTEM_MASK = 1u,
 	ION_HEAP_CMA_MASK = 1u << 4,
+	ION_FLAG_CACHED = 1u,
+	ION_FLAG_CACHED_NEEDS_SYNC = 2u,
+	SUNXI_ION_FLUSH_RANGE = 5,
 	SUNXI_ION_PHYS_ADDR = 7,
 	FBDEV_PIXMAP_DMA_BUF = 1u << 4,
 };
@@ -22,7 +25,7 @@ struct sunxi_phys_data { unsigned handle, phys_addr, size; };
 #define ION_IOC_CUSTOM _IOWR('I', 6, struct ion_custom_data)
 
 int mali_create_pixmap(MaliPixmap* pixmap, unsigned width, unsigned height,
-	MaliPixelSize pixel_size, unsigned* display_address) {
+	MaliPixelSize pixel_size, unsigned* display_address, int* readback_ion) {
 	const int ion = open("/dev/ion", O_RDWR | O_CLOEXEC);
 	if (ion < 0) return -1;
 
@@ -32,6 +35,7 @@ int mali_create_pixmap(MaliPixmap* pixmap, unsigned width, unsigned height,
 		.len = (size_t)pitch * height,
 		.align = 4096u,
 		.heap_mask = display_address ? ION_HEAP_CMA_MASK : ION_HEAP_SYSTEM_MASK,
+		.flags = readback_ion ? ION_FLAG_CACHED | ION_FLAG_CACHED_NEEDS_SYNC : 0u,
 	};
 	if (ioctl(ion, ION_IOC_ALLOC, &allocation) != 0) goto fail;
 	if (display_address) {
@@ -42,7 +46,8 @@ int mali_create_pixmap(MaliPixmap* pixmap, unsigned width, unsigned height,
 	}
 	struct ion_fd_data share = {allocation.handle, -1};
 	if (ioctl(ion, ION_IOC_SHARE, &share) != 0) goto fail;
-	close(ion); // Releases the allocation handle. The dma-buf now owns the pages.
+	if (readback_ion) *readback_ion = ion;
+	else close(ion); // The dma-buf now owns the pages.
 	*pixmap = (MaliPixmap){
 		height, pitch / pixel_size, pixel_size, pixel_size * 8u,
 		pixel_size == MALI_RGB565 ? 5 : 8, pixel_size == MALI_RGB565 ? 6 : 8,
@@ -54,4 +59,12 @@ int mali_create_pixmap(MaliPixmap* pixmap, unsigned width, unsigned height,
 fail:
 	close(ion);
 	return -1;
+}
+
+// The Mini kernel predates DMA_BUF_IOCTL_SYNC. Its range operation
+// cleans and invalidates CPU lines between these two virtual addresses.
+int mali_invalidate_mapping(int ion, void* pixels, unsigned bytes) {
+	const unsigned long range[2] = {(unsigned long)pixels, (unsigned long)pixels + bytes};
+	struct ion_custom_data custom = {SUNXI_ION_FLUSH_RANGE, (unsigned long)range};
+	return ioctl(ion, ION_IOC_CUSTOM, &custom);
 }

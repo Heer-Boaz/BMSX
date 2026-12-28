@@ -11,6 +11,7 @@
 #include "render/backend/gles2/gx_gpu_pixels.h"
 #include "render/backend/gles2/gx_gpu_raster_program.h"
 #include "render/backend/gles2/gx_gpu_draw_targets.h"
+#include "render/backend/gles2/gx_gpu_readback.h"
 #include "render/backend/gles2/gx_gpu_scanout.h"
 #include "render/backend/texture_params.h"
 #include "render/backend/gles2/shaders/gx_gpu_shaders.h"
@@ -33,7 +34,6 @@ namespace bmsx {
 namespace {
 constexpr i32 kGxGpuVramXAddressPeriod = static_cast<i32>(GX_GPU_VRAM_X_ADDRESS_PERIOD);
 constexpr size_t kGxGpuCpuUploadBytesPerPixel = 2u;
-constexpr i32 kGxGpuReadbackPackWidth = kGxGpuVramXAddressPeriod / 2;
 struct GxCpuToVramUploadProfile {
 	u64 hostCalls = 0u;
 	u64 hostBytes = 0u;
@@ -77,15 +77,12 @@ struct OpenGLES2GxGpuState {
 	MaliFence checkpointReaders;
 #endif
 	GxGpuScanout scanout;
-	GLuint readbackProgram = 0;
+	GxGpuReadback readback;
 	GLES2Texture vramTexture{};
 	GxGpuDrawTargets drawTargets;
 	std::array<GLES2Texture, kGxGpuCpuUploadPageCount> cpuUploadTextures{};
 	GxGpuCpuUploadGeneration cpuUploadGeneration{};
 	u32 nextCpuUploadTexture = 0u;
-	GLES2Texture readbackTexture{};
-	GLint readbackParamsUniform = -1;
-	GxGpuDrawTargets::ReadUniforms readbackVram;
 	u32 processedCommandCount = 0;
 	u32 processedCommandSerial = 0;
 	u64 vramSerial = 0u;
@@ -97,7 +94,7 @@ void OpenGLES2GxGpuStateDeleter::operator()(OpenGLES2GxGpuState* state) const no
 
 namespace {
 
-void initializeGxGpuTexture(OpenGLES2GxGpuState& gx, GLES2Texture& texture, i32 textureUnit, i32 width, i32 height, GLenum format, GLenum type,
+void initializeGxGpuTexture(OpenGLES2GxGpuState& gx, GLES2Texture& texture, i32 textureUnit, i32 width, i32 height,
 	const TextureParams& params = RGBA8_LINEAR_TEXTURE_PARAMS) {
 	glGenTextures(1, &texture.id);
 	texture.generation = gx.generation;
@@ -105,7 +102,7 @@ void initializeGxGpuTexture(OpenGLES2GxGpuState& gx, GLES2Texture& texture, i32 
 	texture.height = height;
 	gx.backend->setActiveTextureUnit(textureUnit);
 	gx.backend->bindTexture2D(&texture);
-	glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format, type, nullptr);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, nullptr);
 	applyGLES2TextureParams(params);
 }
 
@@ -135,12 +132,7 @@ void initGxGpu(OpenGLES2Backend& backend) {
 		GL_VERTEX_SHADER, kGxGpuScanoutVertexShader, "gx_gpu_scanout_shared", "vertex");
 	try {
 		gx.scanout.initialize(backend, scanoutVertexShader, vramShaderDefines);
-		gx.readbackProgram = gx.backend->buildProgramWithVertexShader(
-			scanoutVertexShader,
-			kGxGpuReadbackFragmentShader,
-			"gx_gpu_readback",
-			vramShaderDefines,
-			GLES2_FULLSCREEN_ATTRIBUTES);
+		gx.readback.initialize(backend, scanoutVertexShader, vramShaderDefines);
 		glDeleteShader(scanoutVertexShader);
 	} catch (...) {
 		glDeleteShader(scanoutVertexShader);
@@ -152,23 +144,18 @@ void initGxGpu(OpenGLES2Backend& backend) {
 	// Both axes are power-of-two. Let the nearest sampler wrap the texture
 	// page and CLUT addresses, including upper Y aliases on 512-row devices.
 	initializeGxGpuTexture(gx, gx.vramTexture, GLES2_TEXTURE_UNIT_GX_SAMPLE, kGxGpuVramXAddressPeriod,
-		gx.vramTextureRows, GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1, {.wrapS = GL_REPEAT, .wrapT = GL_REPEAT});
+		gx.vramTextureRows, {.wrapS = GL_REPEAT, .wrapT = GL_REPEAT});
 	for (u32 i = 0u; i < gx.cpuUploadTextures.size(); ++i)
 		initializeGxGpuTexture(gx, gx.cpuUploadTextures[i], GLES2_TEXTURE_UNIT_GX_TRANSFER,
-			kGxGpuVramXAddressPeriod, static_cast<i32>(GX_GPU_TRANSFER_MAX_HEIGHT), GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1);
-	initializeGxGpuTexture(gx, gx.readbackTexture, GLES2_TEXTURE_UNIT_GX_SCANOUT, kGxGpuReadbackPackWidth, gx.vramTextureRows, GL_RGBA, GL_UNSIGNED_BYTE);
+			kGxGpuVramXAddressPeriod, static_cast<i32>(GX_GPU_TRANSFER_MAX_HEIGHT));
 
 	backend.setRenderTarget(backend.framebufferName(&gx.vramTexture), gx.vramTexture.width, gx.vramTextureRows);
 	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 	glClear(GL_COLOR_BUFFER_BIT);
-	backend.framebufferName(&gx.readbackTexture);
 
 	glGenBuffers(1, &gx.vertexBuffer);
 	glGenBuffers(1, &gx.indexBuffer);
 	gx.drawTargets.initialize(backend, gx.vramTexture, vramShaderDefines, gx.geometry.indices);
-	gx.readbackParamsUniform = glGetUniformLocation(gx.readbackProgram, "u_readback");
-	gx.backend->drawState.useProgram(gx.readbackProgram);
-	gx.readbackVram.initialize(gx.readbackProgram);
 	gx.backend->drawState.bindFramebuffer(0);
 }
 
@@ -176,20 +163,15 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 	backend.drawState.invalidate();
 	OpenGLES2GxGpuState& gx = *backend.m_gx_gpu;
 	if (gx.generation == backend.contextGeneration()) {
-		const std::array<GLuint, 5> textures{
+		const std::array<GLuint, 4> textures{
 			gx.vramTexture.id,
 			gx.cpuUploadTextures[0].id,
 			gx.cpuUploadTextures[1].id,
 			gx.cpuUploadTextures[2].id,
-			gx.readbackTexture.id,
 		};
 		glDeleteTextures(static_cast<GLsizei>(textures.size()), textures.data());
 
-		const std::array<GLuint, 2> framebuffers{
-			gx.vramTexture.framebuffer,
-			gx.readbackTexture.framebuffer,
-		};
-		glDeleteFramebuffers(static_cast<GLsizei>(framebuffers.size()), framebuffers.data());
+		glDeleteFramebuffers(1, &gx.vramTexture.framebuffer);
 
 		const std::array<GLuint, 2> buffers{
 			gx.vertexBuffer,
@@ -199,7 +181,7 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 
 		gx.drawTargets.shutdown();
 		gx.rasterPrograms.shutdown();
-		glDeleteProgram(gx.readbackProgram);
+		gx.readback.shutdown();
 		gx.scanout.shutdown();
 	}
 
@@ -217,44 +199,6 @@ void uploadGxGpuVram(OpenGLES2GxGpuState& gx, std::span<const u16> vram) {
 	gx.backend->bindTexture2D(&gx.vramTexture);
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kGxGpuVramXAddressPeriod, gx.vramTextureRows, GL_RGBA,
 		GL_UNSIGNED_SHORT_5_5_5_1, gx.pixelTransferScratch.data());
-}
-
-void readGxGpuVram(OpenGLES2GxGpuState& gx, const GxGpuReadbackRequest& request, std::span<u16> vram) {
-	// Two GX words per RGBA8 pixel. Keep rows independent: no large linear
-	// indices or divisions in a mediump fragment shader, even for full VRAM.
-	const u32 packedWidth = (request.width + 1u) >> 1u;
-	const u32 yMask = gxGpuVramYAddressMask(request.vramYAddressExtensionWord) & gx.vramTextureRowMask;
-	gx.backend->setRenderTarget(gx.readbackTexture.framebuffer, static_cast<i32>(packedWidth), static_cast<i32>(request.height));
-	gx.backend->drawState.disable(GLES2Capability::ScissorTest);
-	gx.backend->drawState.disable(GLES2Capability::DepthTest);
-	gx.backend->drawState.depthMask(GL_FALSE);
-	gx.backend->drawState.disable(GLES2Capability::CullFace);
-	gx.backend->drawState.disable(GLES2Capability::Blend);
-	gx.backend->drawState.disable(GLES2Capability::Dither);
-	gx.backend->drawState.colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-	gx.backend->drawState.useProgram(gx.readbackProgram);
-	glUniform4i(gx.readbackParamsUniform, static_cast<GLint>(request.x), static_cast<GLint>(request.y & yMask),
-		kGxGpuVramXAddressPeriod, static_cast<GLint>(yMask + 1u));
-	gx.drawTargets.publishReadUniforms(gx.readbackVram);
-	gx.drawTargets.bindReadTextures();
-	gx.backend->bindFullscreenTriangle();
-	glDrawArrays(GL_TRIANGLES, 0, 3);
-	const u32 y = request.y & yMask;
-	const bool direct = request.x == 0u && request.width == GX_GPU_VRAM_X_ADDRESS_PERIOD
-		&& y + request.height <= yMask + 1u;
-	u16* const pixels = direct ? vram.data() + y * GX_GPU_VRAM_X_ADDRESS_PERIOD : gx.pixelTransferScratch.data();
-	glPixelStorei(GL_PACK_ALIGNMENT, 4);
-	glReadPixels(0, 0, static_cast<GLsizei>(packedWidth), static_cast<GLsizei>(request.height), GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-	if (direct) return;
-	// ES2 lacks PACK_ROW_LENGTH. Scatter the row pairs into physical VRAM,
-	// splitting at most once at the right edge.
-	const u32 first = std::min(request.width, GX_GPU_VRAM_X_ADDRESS_PERIOD - request.x);
-	for (u32 row = 0u; row < request.height; ++row) {
-		const u16* source = pixels + row * packedWidth * 2u;
-		u16* target = vram.data() + ((y + row) & yMask) * GX_GPU_VRAM_X_ADDRESS_PERIOD;
-		std::memcpy(target + request.x, source, first * sizeof(u16));
-		if (first < request.width) std::memcpy(target, source + first, (request.width - first) * sizeof(u16));
-	}
 }
 
 template <bool Profile>
@@ -592,7 +536,8 @@ void OpenGLES2Backend::executeGxGpuPresentation(const GxGpuDeviceOutput& output)
 
 void OpenGLES2Backend::executeGxGpuReadback(const GxGpuCommandRange& commands, const GxGpuReadbackRequest& readback) {
 	executeGxGpuCommands(commands);
-	readGxGpuVram(*m_gx_gpu, readback, commands.vram);
+	auto& gx = *m_gx_gpu;
+	gx.readback.download(*this, gx.drawTargets, readback, commands.vram, gx.pixelTransferScratch);
 }
 
 void OpenGLES2Backend::executeGxGpuReadback(GxGpu& gxGpu) {
@@ -617,7 +562,7 @@ void OpenGLES2Backend::prepareGxGpuVramCapture(GxGpu& gxGpu, GxGpuVramCapture de
 		if (dirty.right > dirty.left && dirty.bottom > dirty.top) {
 			const GxGpuReadbackRequest request{static_cast<u32>(dirty.left), static_cast<u32>(dirty.top),
 				static_cast<u32>(dirty.right - dirty.left), static_cast<u32>(dirty.bottom - dirty.top), 1u};
-			readGxGpuVram(gx, request, output.vram);
+			gx.readback.download(*this, gx.drawTargets, request, output.vram, gx.pixelTransferScratch);
 		}
 	}
 	if (output.commandBuffer.commandCount != 0u) gxGpu.retireExecutedCommands();

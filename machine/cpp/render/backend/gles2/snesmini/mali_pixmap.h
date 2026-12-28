@@ -16,10 +16,12 @@ typedef struct MaliPixmap {
 
 typedef enum MaliPixelSize { MALI_RGB565 = 2, MALI_ARGB8888 = 4 } MaliPixelSize;
 
-// Returns the owning dma-buf fd. Pass a physical address output only for
-// disp2; texture-only pixmaps are page-mapped by Mali's MMU.
+// Returns the owning dma-buf fd. disp2 requests a physical address;
+// CPU readback requests a cached mapping and retains the ION descriptor
+// for cache maintenance. Upload textures need neither.
 int mali_create_pixmap(MaliPixmap* pixmap, unsigned width, unsigned height,
-	MaliPixelSize pixel_size, unsigned* display_address);
+	MaliPixelSize pixel_size, unsigned* display_address, int* readback_ion);
+int mali_invalidate_mapping(int ion, void* pixels, unsigned bytes);
 
 #ifdef __cplusplus
 }

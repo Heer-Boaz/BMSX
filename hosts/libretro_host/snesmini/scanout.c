@@ -201,7 +201,7 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 	}
 	for (unsigned index = 0; index < SNESMINI_SCANOUT_BUFFERS; ++index) {
 		ScanoutBuffer* buffer = &scanout->buffers[index];
-		buffer->fd = mali_create_pixmap(&buffer->pixmap, width, height, MALI_ARGB8888, &buffer->address);
+		buffer->fd = mali_create_pixmap(&buffer->pixmap, width, height, MALI_ARGB8888, &buffer->address, NULL);
 		if (buffer->fd < 0) host_fatal("ION scanout %ux%u failed: %s", width, height, strerror(errno));
 		buffer->image = scanout->create_image(scanout->egl, EGL_NO_CONTEXT, EGL_NATIVE_PIXMAP_KHR,
 			(EGLClientBuffer)&buffer->pixmap, NULL);

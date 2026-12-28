@@ -2,7 +2,7 @@
 #include "render/backend/gles2/backend.h"
 #include "render/backend/gles2/gx_gpu_pixels.h"
 #if BMSX_GLES2_MALI_SCANOUT
-#include "render/backend/gles2/snesmini/mali_upload.h"
+#include "render/backend/gles2/snesmini/mali_mapped_image.h"
 #endif
 #include "render/backend/gles2/texture_units.h"
 #include "render/presentation_chain.h"
@@ -88,14 +88,14 @@ void OpenGLES2Backend::renderGxGpuScanout(const GxGpuPipelineState& state,
 #if BMSX_GLES2_MALI_SCANOUT
 	const GLenum pixelType = packed ? GL_UNSIGNED_SHORT_5_6_5 : GL_UNSIGNED_BYTE;
 	if (!texture.upload || texture.height != rows || texture.pixelType != pixelType) {
-		texture.upload = std::make_unique<MaliUpload>();
+		texture.upload = std::make_unique<MaliMappedImage>();
 		setActiveTextureUnit(GLES2_TEXTURE_UNIT_UPLOAD);
 		bindTexture2D(&texture);
-		texture.upload->import(state.width, rows, packed ? MALI_RGB565 : MALI_ARGB8888);
+		texture.upload->import(state.width, rows, packed ? MALI_RGB565 : MALI_ARGB8888, MaliMappedImage::Direction::Upload);
 		texture.height = rows;
 		texture.pixelType = pixelType;
 	} else {
-		texture.upload->readers.acquire();
+		texture.upload->access.acquire();
 	}
 	const i32 stride = texture.upload->pixmap.width;
 	void* source = texture.upload->pixels;

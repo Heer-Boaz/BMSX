@@ -21,7 +21,7 @@ namespace bmsx {
 void applyGLES2TextureParams(const TextureParams& params);
 
 #if BMSX_GLES2_MALI_SCANOUT
-struct MaliUpload;
+struct MaliMappedImage;
 #endif
 
 struct GLES2Texture {
@@ -37,7 +37,7 @@ struct GLES2Texture {
 	// Logical UV to the stored crop: uv * xy + (0, z).
 	Vec3 sourceTransform{1.0f, 1.0f, 0.0f};
 #if BMSX_GLES2_MALI_SCANOUT
-	std::unique_ptr<MaliUpload> upload;
+	std::unique_ptr<MaliMappedImage> upload;
 	~GLES2Texture();
 #endif
 #endif
@@ -173,7 +173,7 @@ private:
 	std::unique_ptr<OpenGLES2Pipelines> m_pipelines;
 	GLuint m_fullscreen_triangle = 0;
 #if BMSX_GLES2_MALI_SCANOUT
-	MaliUpload* m_sampled_upload = nullptr;
+	MaliMappedImage* m_sampled_upload = nullptr;
 #endif
 	u32 m_context_generation = 0;
 	bool m_context_ready = false;

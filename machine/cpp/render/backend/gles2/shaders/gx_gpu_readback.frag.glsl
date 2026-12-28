@@ -14,5 +14,10 @@ void main() {
 	vec2 first = gxRgb5WordBytes(gxVramPixel(coord));
 	coord.x = coord.x + 1 == u_readback.z ? 0 : coord.x + 1;
 	vec2 second = gxRgb5WordBytes(gxVramPixel(coord));
+#ifdef GX_GPU_READBACK_BGRA
+	// The native ARGB pixmap stores bytes in BGRA order.
+	gl_FragColor = vec4(first, second).bgra / 255.0;
+#else
 	gl_FragColor = vec4(first, second) / 255.0;
+#endif
 }
