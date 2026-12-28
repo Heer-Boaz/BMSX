@@ -160,6 +160,8 @@ export class Input implements InputControllerInputSource, InputEventSink {
 	private readonly pendingVibrationDevices: GamepadDevice[] = [];
 	/** The primary player by default; null means host UI, not another machine. */
 	public guestInputRecipient: InputRecipient | null = this;
+	/** The physical input plays the primary game, rather than a host UI or another session. */
+	public get playsGame(): boolean { return this.guestInputRecipient === this; }
 	public readonly pointerContribution = new PointerInputContribution();
 	private readonly inputRecipients: InputRecipient[] = [this];
 	private pointerAdmissionMode: 'physical' | 'routed' = 'physical';

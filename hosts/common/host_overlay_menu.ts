@@ -424,7 +424,15 @@ export class HostOverlayMenu {
 		this.menuPage = this.rootPage;
 		const shortcuts = input.getGlobalShortcutRegistry();
 		execution.onWillExecute(() => this.dismiss(HostOverlayOutcome.Discard));
+		const menuShortcut = {
+			kind: 'short-hold' as const,
+			holdDurationMs: HOST_MENU_HOLD_MS,
+			onShortPress: this.requestToggleMenu,
+			onLongPress: this.requestOpenRewind,
+		};
+		shortcuts.registerHostKey(HOST_MENU_KEY_CODE, this.requestToggleMenu);
 		for (let playerIndex = 1; playerIndex <= Input.PLAYERS_MAX; playerIndex += 1) {
+			shortcuts.registerControlShortcut(playerIndex, HOST_MENU_BUTTON, menuShortcut);
 			shortcuts.registerControlShortcut(playerIndex, HOST_ON_SCREEN_KEYBOARD_BUTTON,
 				{ kind: 'press', onPressed: this.requestToggleKeyboard }, ControlSource.Gamepad);
 		}
@@ -455,25 +463,11 @@ export class HostOverlayMenu {
 		return this.page !== HostOverlayPage.Closed && this.page !== HostOverlayPage.Keyboard;
 	}
 
-	/** Host frontends and physical shortcuts enter the same frame-boundary transition. */
-	public readonly requestToggleMenu = (): void => { this.pendingRequest |= HostOverlayRequest.ToggleMenu; };
+	/** Host frontends and physical shortcuts enter the same frame-boundary transition. The menu and rewind
+	 * belong to whoever plays the game; Studio's own controls have the input at other times. */
+	public readonly requestToggleMenu = (): void => { if (this.input.playsGame) this.pendingRequest |= HostOverlayRequest.ToggleMenu; };
 	public readonly requestToggleKeyboard = (): void => { this.pendingRequest |= HostOverlayRequest.ToggleKeyboard; };
-	public readonly requestOpenRewind = (): void => { this.pendingRequest |= HostOverlayRequest.OpenRewind; };
-
-	/** For hosts that play games. Studio has its own controls, and only shares the on-screen keyboard. */
-	public bindMenuShortcuts(): void {
-		const shortcuts = this.input.getGlobalShortcutRegistry();
-		const menuShortcut = {
-			kind: 'short-hold' as const,
-			holdDurationMs: HOST_MENU_HOLD_MS,
-			onShortPress: this.requestToggleMenu,
-			onLongPress: this.requestOpenRewind,
-		};
-		for (let playerIndex = 1; playerIndex <= Input.PLAYERS_MAX; playerIndex += 1) {
-			shortcuts.registerControlShortcut(playerIndex, HOST_MENU_BUTTON, menuShortcut);
-		}
-		shortcuts.registerHostKey(HOST_MENU_KEY_CODE, this.requestToggleMenu);
-	}
+	public readonly requestOpenRewind = (): void => { if (this.input.playsGame) this.pendingRequest |= HostOverlayRequest.OpenRewind; };
 
 	public tickInput(): HostMenuInput {
 		const request = this.pendingRequest;

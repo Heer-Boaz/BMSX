@@ -65,7 +65,6 @@ async function main(): Promise<void> {
 	const keyboardView = new HostOnScreenKeyboard(presenter, keyboardModel);
 	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, keyboardView);
 	const menu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction);
-	menu.bindMenuShortcuts();
 	const history = runtime.history;
 	const frame = async () => {
 		const publishedSequence = presenter.gameFrameSequence;

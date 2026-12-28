@@ -154,7 +154,7 @@ export class GlobalShortcutRegistry {
 		};
 	}
 
-	/** A key of the physical keyboard that belongs to the host: the guest never sees it. */
+	/** A key of the physical keyboard that belongs to the host while it plays the game: the guest never sees it. */
 	public registerHostKey(code: string, onPressed: () => void): void {
 		this.input.setKeyboardCapture(code, true);
 		this.hostKeys.push({ code, onPressed });
@@ -207,7 +207,7 @@ export class GlobalShortcutRegistry {
 		if (shortcuts) this.pollControlShortcut(player, shortcuts);
 		const keyboardEntries = this.keyboardShortcuts.get(player.playerIndex);
 		const keyboard = player.inputHandlers['keyboard'];
-		if (keyboard) {
+		if (keyboard && this.input.playsGame) {
 			for (const hostKey of this.hostKeys) {
 				if (keyboard.physicalKeyJustPressed(hostKey.code)) hostKey.onPressed();
 				keyboard.consumePhysicalKey(hostKey.code);
