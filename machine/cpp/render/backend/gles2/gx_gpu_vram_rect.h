@@ -37,6 +37,15 @@ inline bool gxGpuPhysicalVramRectsOverlap(const GxGpuVramCopyRect& a, const GxGp
 		&& a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
+// Partition the area outside a contained cut without repeating corners.
+template<class Visit>
+void visitGxGpuVramMargins(const GxGpuVramCopyRect& bounds, const GxGpuVramCopyRect& cut, Visit visit) {
+	if (bounds.top < cut.top) visit({bounds.left, bounds.top, bounds.right, cut.top});
+	if (bounds.bottom > cut.bottom) visit({bounds.left, cut.bottom, bounds.right, bounds.bottom});
+	if (bounds.left < cut.left) visit({bounds.left, cut.top, cut.left, cut.bottom});
+	if (bounds.right > cut.right) visit({cut.right, cut.top, bounds.right, cut.bottom});
+}
+
 // Transfer rectangles wrap in X, through the guest Y gate and through the
 // physical rows. Every participant must see exactly the same fragments.
 template<class Visit>

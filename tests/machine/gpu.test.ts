@@ -507,6 +507,12 @@ check('fill, upload, readback and copy', [
 		.poke(1007, 0, 0x1111).poke(16, 0, 0x2222).poke(0, 3, 0x3333).poke(1008, 510, 0x4444).poke(5, 1, 0xffff)
 		.gp0(0xe6000002, 0x024964f1, 0x03ff03ff, 0x00040011).peek([1008, 511], [1023, 0], [5, 1], [15, 2], [1007, 0], [16, 0], [0, 3], [1008, 510]),
 		[0x259e, 0x259e, 0x259e, 0x259e, 0x1111, 0x2222, 0x3333, 0x4444]],
+	['a copy across two fills preserves the uploaded rows between and after them', s => s
+		.fill(248, 0, 0, 16, 417, 16, 5).poke(19, 422, 0x9234)
+		.fill(0, 248, 0, 16, 423, 16, 2).poke(19, 425, 0x4567)
+		.gp0(0x80000000, at(19, 421), at(130, 20), at(1, 5))
+		.peek([130, 20], [130, 21], [130, 22], [130, 23], [130, 24]),
+		[0x001f, 0x9234, 0x03e0, 0x03e0, 0x4567]],
 	['an upload wraps at both edges and follows the mask bits', s => {
 		const before = [0x001f, 0x03e0, 0x8001, 0x1111, 0x2222, 0x8333, 0x4444, 0x8555, 0x6666];
 		const points = [...row(511, 1022, 1023, 0), ...row(0, 1022, 1023, 0), ...row(1, 1022, 1023, 0)];

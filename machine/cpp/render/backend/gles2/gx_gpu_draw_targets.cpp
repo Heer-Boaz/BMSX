@@ -139,8 +139,8 @@ void GxGpuDrawTargets::loadBacking(GLES2Texture& target, GLES2Texture& source, i
 void GxGpuDrawTargets::detachDisplay(Entry& entry, bool overwrite) {
 	const auto& bounds = entry.bounds;
 	replaceBacking(entry, bounds.right - bounds.left, bounds.bottom - bounds.top);
-	// A full overwrite (normally the next frame's clear) needs no copy.
-	// Partial draws preserve the rest of the VFB, not just its visible crop.
+	// A clear initializes the replacement before we restore any margins.
+	// Other draws need the previous words, not just the visible crop.
 	if (!overwrite) {
 		loadBacking(entry.color, m_front, bounds.right - bounds.left, bounds.bottom - bounds.top, 0, 0, 1);
 #if BMSX_PLATFORM_SNESMINI
@@ -178,21 +178,26 @@ void GxGpuDrawTargets::replaceBacking(Entry& entry, i32 width, i32 height) {
 	++m_revision;
 }
 
-bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
+bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, u32 clearWord) {
 	++m_selections;
+	const bool overwrite = clearWord != 0u;
 	for (size_t i = 0; i < m_entries.size(); ++i) {
 		auto& entry = m_entries[i];
 		if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, bounds)) {
-			overwrite = overwrite && gxGpuPhysicalVramRectContains(bounds, entry.bounds);
-			if (m_displayOwner == &entry) detachDisplay(entry, overwrite);
+			const bool full = overwrite && gxGpuPhysicalVramRectContains(bounds, entry.bounds);
+			const bool pinned = m_displayOwner == &entry;
+			if (pinned) detachDisplay(entry, overwrite);
 #if BMSX_PLATFORM_SNESMINI
 			if (entry.readers.sync != EGL_NO_SYNC_KHR) {
-				if (overwrite) replaceBacking(entry, bounds.right - bounds.left, bounds.bottom - bounds.top);
+				if (full) replaceBacking(entry, bounds.right - bounds.left, bounds.bottom - bounds.top);
 				else entry.readers.acquire();
 			}
 #endif
 			m_current = i; entry.used = ++m_clock;
-			return overwrite;
+			if (!overwrite || (!full && !pinned)) return false;
+			clear(clearWord);
+			if (!full) restoreDisplayMargins(entry, bounds);
+			return true;
 		}
 	}
 	// A proven clear owns exactly the written rectangle. The padding
@@ -205,7 +210,8 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 	const i32 width = region.right - region.left, height = region.bottom - region.top;
 	replaceBacking(entry, width, height);
 	entry.bounds = region; entry.valid = true; entry.used = ++m_clock;
-	if (!overwrite) loadBacking(entry.color, *m_base, width, height, region.left, region.top, 1);
+	if (overwrite) clear(clearWord);
+	else loadBacking(entry.color, *m_base, width, height, region.left, region.top, 1);
 	return overwrite;
 }
 
@@ -215,6 +221,23 @@ void GxGpuDrawTargets::clear(u32 word) {
 	draw.disable(GLES2Capability::ScissorTest);
 	glClearColor(((word >> 3u) & 31u) / 31.0f, ((word >> 11u) & 31u) / 31.0f, ((word >> 19u) & 31u) / 31.0f, 0.0f);
 	glClear(GL_COLOR_BUFFER_BIT);
+}
+
+// Keep the owner's extent when a smaller clear starts the next frame.
+// One indexed draw imports only the words outside the proven fill.
+void GxGpuDrawTargets::restoreDisplayMargins(const Entry& entry, const GxGpuVramCopyRect& cut) {
+	auto& transfer = m_transfer;
+	transfer.quadCount = 0;
+	visitGxGpuVramMargins(entry.bounds, cut, [&](const GxGpuVramCopyRect& rect) {
+		const i32 x = rect.left - entry.bounds.left, y = rect.top - entry.bounds.top;
+		transfer.append(x, y, rect.right - rect.left, rect.bottom - rect.top, x, y);
+	});
+	transfer.drawCount = 1u;
+	transfer.draws[0] = {entry.color.framebuffer, 0, 0, 0, transfer.quadCount};
+	blit(m_front, 0);
+#if BMSX_PLATFORM_SNESMINI
+	m_frontReaders.submitted();
+#endif
 }
 
 void GxGpuDrawTargets::selectCopy(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord) {

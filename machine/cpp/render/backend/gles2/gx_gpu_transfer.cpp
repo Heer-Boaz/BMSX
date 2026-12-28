@@ -147,14 +147,9 @@ void GxGpuDrawTargets::prepareTransfer(u32 x, u32 y, u32 width,
 				const auto& entry = m_entries[index++];
 				if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(bounds, entry.bounds)) continue;
 				const auto cut = gxGpuPhysicalVramIntersection(bounds, entry.bounds);
-				if (bounds.top < cut.top)
-					self(self, {bounds.left, bounds.top, bounds.right, cut.top}, index);
-				if (bounds.bottom > cut.bottom)
-					self(self, {bounds.left, cut.bottom, bounds.right, bounds.bottom}, index);
-				if (bounds.left < cut.left)
-					self(self, {bounds.left, cut.top, cut.left, cut.bottom}, index);
-				if (bounds.right > cut.right)
-					self(self, {cut.right, cut.top, bounds.right, cut.bottom}, index);
+				visitGxGpuVramMargins(bounds, cut, [&](const GxGpuVramCopyRect& margin) {
+					self(self, margin, index);
+				});
 				return;
 			}
 			emit(bounds);

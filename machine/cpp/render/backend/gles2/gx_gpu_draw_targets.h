@@ -33,8 +33,7 @@ public:
 	void shutdown();
 	void bindOpaque(u32 maskBitMode);
 	void bindHardwareBlend(const GxGpuBatchState& state);
-	bool select(const GxGpuVramCopyRect& bounds, bool overwrite = false);
-	void clear(u32 word);
+	bool select(const GxGpuVramCopyRect& bounds, u32 clearWord = 0u);
 	void selectCopy(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
 	void markDrawn(const GxGpuVramCopyRect& bounds);
 
@@ -105,6 +104,8 @@ private:
 	void allocate(GLES2Texture& color, i32 width, i32 height);
 	void replaceBacking(Entry& entry, i32 width, i32 height);
 	void detachDisplay(Entry& entry, bool overwrite);
+	void clear(u32 word);
+	void restoreDisplayMargins(const Entry& entry, const GxGpuVramCopyRect& cut);
 	void loadBacking(GLES2Texture& target, GLES2Texture& source, i32 width, i32 rows, i32 x, i32 y, i32 rowStep);
 	void publishDamage();
 	void materialize(Entry& entry, const GxGpuDirtyRegions* demand = nullptr);

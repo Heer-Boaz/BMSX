@@ -365,10 +365,9 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 	const bool wrapped = rect.bottom > firstBand + gx.vramTextureRows;
 	const GxGpuVramCopyRect region{rect.left, wrapped ? 0 : rect.top - firstBand,
 		rect.right, wrapped ? gx.vramTextureRows : rect.bottom - firstBand};
-	const bool clear = gx.drawTargets.select(region, !wrapped && batch.clearIndices);
+	const bool clear = gx.drawTargets.select(region, !wrapped && batch.clearIndices ? batch.clearWord : 0u);
 	const u32 skip = clear ? batch.clearIndices : 0u;
 	if (clear) {
-		gx.drawTargets.clear(batch.clearWord);
 		gx.drawTargets.markDrawn(region);
 		if (skip == batch.indexCount) return;
 	}

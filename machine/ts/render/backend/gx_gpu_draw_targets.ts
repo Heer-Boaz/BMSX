@@ -129,19 +129,24 @@ export class GxGpuDrawTargets {
 		if (preserve) this.copy(GX_GPU_DISPLAY_TARGET, index, 0, 0, 0, 0, width, height);
 	}
 
-	select(bounds: GxGpuVramCopyRect, overwrite = false): boolean {
+	select(bounds: GxGpuVramCopyRect, clearWord = 0): boolean {
 		const entries = this.entries;
+		const overwrite = clearWord !== 0;
 		for (let i = 0; i < entries.length; ++i) {
 			const entry = entries[i];
 			if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, bounds)) {
 				this.current = i;
 				entry.used = ++this.clock;
-				const clear = overwrite && gxGpuPhysicalVramRectContains(bounds, entry.bounds);
-				if (this.pinnedDisplay === i) {
+				const full = overwrite && gxGpuPhysicalVramRectContains(bounds, entry.bounds);
+				const pinned = this.pinnedDisplay === i;
+				if (pinned) {
 					const b = entry.bounds;
-					this.acquire(i, b.right - b.left, b.bottom - b.top, !clear);
+					this.acquire(i, b.right - b.left, b.bottom - b.top, !overwrite);
 				}
-				return clear;
+				if (!overwrite || (!full && !pinned)) return false;
+				this.clear(i, clearWord);
+				if (!full) this.restoreDisplayMargins(entry.bounds, bounds);
+				return true;
 			}
 		}
 
@@ -167,9 +172,22 @@ export class GxGpuDrawTargets {
 		entry.bounds.bottom = region.bottom;
 		entry.valid = true;
 		entry.used = ++this.clock;
-		if (!overwrite) this.copy(GX_GPU_DRAW_TARGET_COUNT, this.current, region.left, region.top, 0, 0, width, height);
+		if (overwrite) this.clear(this.current, clearWord);
+		else this.copy(GX_GPU_DRAW_TARGET_COUNT, this.current, region.left, region.top, 0, 0, width, height);
 		++this.revision;
 		return overwrite;
+	}
+
+	// Keep the owner's extent when a smaller clear starts the next frame.
+	// Both textures use the same local coordinates. Copy each corner once.
+	private restoreDisplayMargins(bounds: GxGpuVramCopyRect, cut: GxGpuVramCopyRect): void {
+		const w = bounds.right - bounds.left, h = bounds.bottom - bounds.top;
+		const x = cut.left - bounds.left, y = cut.top - bounds.top;
+		const right = cut.right - bounds.left, bottom = cut.bottom - bounds.top;
+		if (y) this.copy(GX_GPU_DISPLAY_TARGET, this.current, 0, 0, 0, 0, w, y);
+		if (bottom < h) this.copy(GX_GPU_DISPLAY_TARGET, this.current, 0, bottom, 0, bottom, w, h - bottom);
+		if (x) this.copy(GX_GPU_DISPLAY_TARGET, this.current, 0, y, 0, y, x, bottom - y);
+		if (right < w) this.copy(GX_GPU_DISPLAY_TARGET, this.current, right, y, right, y, w - right, bottom - y);
 	}
 
 	private readonly collectPiece = (left: number, top: number, right: number, bottom: number): void => {
@@ -240,8 +258,7 @@ export class GxGpuDrawTargets {
 		physical.top = wrapped ? 0 : rect.top - firstBand;
 		physical.right = rect.right;
 		physical.bottom = wrapped ? rows : rect.bottom - firstBand;
-		if (this.select(physical, !wrapped && batch.clearIndices !== 0)) {
-			this.clear(this.current, batch.clearWord);
+		if (this.select(physical, !wrapped && batch.clearIndices ? batch.clearWord : 0)) {
 			if (batch.clearIndices < batch.indexCount) draw(batch, this.current, firstBand, physical, batch.clearIndices);
 			this.markDrawn(physical);
 			return;
