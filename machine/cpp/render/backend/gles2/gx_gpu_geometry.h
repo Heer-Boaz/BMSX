@@ -93,6 +93,17 @@ struct GxGpuBatchState {
 	u8 skippedLineParity, textureMode, blendMode, planes;
 	bool dither, rawTexture;
 
+	GxGpuVramCopyRect drawingArea() const {
+		return {static_cast<i32>(gxGpuDrawingAreaLeft(topLeft, bottomRight)),
+			static_cast<i32>(gxGpuDrawingAreaTop(topLeft, bottomRight, yAddressWord)),
+			static_cast<i32>(gxGpuDrawingAreaRightExclusive(topLeft, bottomRight)),
+			static_cast<i32>(gxGpuDrawingAreaBottomExclusive(topLeft, bottomRight, yAddressWord))};
+	}
+
+	bool sameDrawingArea(const GxGpuBatchState& other) const {
+		return topLeft == other.topLeft && bottomRight == other.bottomRight && yAddressWord == other.yAddressWord;
+	}
+
 	bool operator==(const GxGpuBatchState&) const = default;
 };
 
@@ -138,6 +149,11 @@ struct GxGpuGeometry {
 	u32 vertexBytes, indexCount, primitiveCount, batchCount;
 	u32 commandIndex;
 
+	struct DrawArea { u32 first, columns, rows; };
+	DrawArea primaryArea, secondaryArea;
+	u32 projectedEnd;
+
+	GxGpuVramCopyRect projectDrawRegion(u32 index, const GxGpuVramCopyRect& draw, i32 rows);
 	void build(const GxGpuCommandStorage& commands, size_t limit, u32 rowMask, bool coherentFetch);
 };
 

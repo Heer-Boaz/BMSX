@@ -8,6 +8,18 @@ export class GxGpuVramCopyRect {
 	bottom = 0;
 }
 
+// Both bands of a draw crossing the installed seam must stay on one
+// attachment: a switch could publish the first band to the second.
+export function gxGpuPhysicalDrawBounds(out: GxGpuVramCopyRect, draw: GxGpuVramCopyRect, rows: number): boolean {
+	const band = draw.top & ~(rows - 1);
+	const wrapped = draw.bottom > band + rows;
+	out.left = draw.left;
+	out.top = wrapped ? 0 : draw.top - band;
+	out.right = draw.right;
+	out.bottom = wrapped ? rows : draw.bottom - band;
+	return wrapped;
+}
+
 // Both web readback shaders exchange adjacent GX words in one 32-bit lane.
 // Align at both ends so the lanes can be placed straight into physical VRAM.
 export class GxGpuVramReadLayout {

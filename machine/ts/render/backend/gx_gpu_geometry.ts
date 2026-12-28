@@ -16,7 +16,10 @@ import {
 	gxGpuSegmentExceedsPrimitiveSize, gxGpuTriangleExceedsPrimitiveSize,
 } from '../../machine/devices/gx/gpu_packet';
 import { GxGpuDirtyRegions, GxGpuVramCells } from './gx_gpu_dirty_regions';
-import { GxGpuVramCopyRect, gxGpuPhysicalVramRectsOverlap, includeGxGpuVramCopyRect } from './gx_gpu_vram_rect';
+import {
+	GxGpuVramCopyRect, gxGpuPhysicalDrawBounds, gxGpuPhysicalVramIntersection,
+	gxGpuPhysicalVramRectsOverlap, includeGxGpuVramCopyRect,
+} from './gx_gpu_vram_rect';
 import {
 	GX_GPU_TRIANGLE_COLOR_COMPONENTS,
 	GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES, GX_GPU_TRIANGLE_UV_COMPONENTS,
@@ -87,13 +90,23 @@ export class GxGpuBatchState {
 		return 6 + this.textureMode * 8 + format + (this.rawTexture ? 2 : +this.dither);
 	}
 
+	drawingArea(clip: GxGpuVramCopyRect): void {
+		clip.left = gxGpuDrawingAreaLeft(this.topLeft, this.bottomRight);
+		clip.top = gxGpuDrawingAreaTop(this.topLeft, this.bottomRight, this.yAddressWord);
+		clip.right = gxGpuDrawingAreaRightExclusive(this.topLeft, this.bottomRight);
+		clip.bottom = gxGpuDrawingAreaBottomExclusive(this.topLeft, this.bottomRight, this.yAddressWord);
+	}
+
+	sameDrawingArea(other: GxGpuBatchState): boolean {
+		return this.topLeft === other.topLeft && this.bottomRight === other.bottomRight && this.yAddressWord === other.yAddressWord;
+	}
+
 	matches(other: GxGpuBatchState): boolean {
 		return this.material === other.material && this.planes === other.planes && this.renderMode === other.renderMode
 			&& this.blendMode === other.blendMode && this.textureMode === other.textureMode
 			&& this.dither === other.dither && this.rawTexture === other.rawTexture
 			&& this.textureWindow === other.textureWindow && this.maskBitMode === other.maskBitMode
-			&& this.topLeft === other.topLeft && this.bottomRight === other.bottomRight
-			&& this.yAddressWord === other.yAddressWord && this.skippedLineParity === other.skippedLineParity;
+			&& this.sameDrawingArea(other) && this.skippedLineParity === other.skippedLineParity;
 	}
 }
 
@@ -225,6 +238,23 @@ class TextureReads {
 	}
 }
 
+class DrawArea {
+	first = 0;
+	columns = 0;
+	rows = 0;
+}
+
+// Each bit covers one 64-word allocation unit. Stop at the first
+// untouched column or row on either side, leaving sparse islands apart.
+function allocationStart(mask: number, coord: number): number {
+	return (32 - Math.clz32(~mask & ((1 << (coord >> 6)) - 1))) << 6;
+}
+
+function allocationEnd(mask: number, coord: number): number {
+	const gap = ~mask & (-1 << (coord >> 6));
+	return (31 - Math.clz32(gap & -gap)) << 6;
+}
+
 // One stream across all batches. Arrays and packet scratch live for the lifetime of the GPU.
 export class GxGpuGeometry {
 	readonly vertices = new Uint8Array(CAPACITY * 4 * GX_GPU_WIDE_VERTEX_BYTES);
@@ -253,6 +283,47 @@ export class GxGpuGeometry {
 	private rowMask = 0;
 	private coherentFetch = false;
 	private primitiveLimit = CAPACITY;
+	private readonly primaryArea = new DrawArea();
+	private readonly secondaryArea = new DrawArea();
+	private projectedEnd = 0;
+
+	// Project the actual destinations of this draw run, not the entire scissor.
+	// The two E3/E4 areas can alternate. Only a miss requests a projection;
+	// even on repeated evictions each batch contributes to the masks once.
+	projectDrawRegion(region: GxGpuVramCopyRect, index: number, draw: GxGpuVramCopyRect): void {
+		const state = this.batches[index].state, rows = this.rowMask + 1;
+		const primary = this.primaryArea, secondary = this.secondaryArea;
+		if (index >= this.projectedEnd) {
+			primary.first = index;
+			primary.columns = primary.rows = secondary.columns = secondary.rows = 0;
+			for (this.projectedEnd = index; this.projectedEnd < this.batchCount; ++this.projectedEnd) {
+				const batch = this.batches[this.projectedEnd];
+				if (batch.state.material === GxGpuMaterial.Transfer || batch.clearWord) break;
+				let area = primary;
+				if (!batch.state.sameDrawingArea(state)) {
+					area = secondary;
+					if (!area.columns) area.first = this.projectedEnd;
+					else if (!batch.state.sameDrawingArea(this.batches[area.first].state)) break;
+				}
+				gxGpuPhysicalDrawBounds(region, batch.bounds, rows);
+				area.columns |= (1 << ((region.right + 63) >> 6)) - (1 << (region.left >> 6));
+				area.rows |= (1 << ((region.bottom + 63) >> 6)) - (1 << (region.top >> 6));
+			}
+		}
+		const area = state.sameDrawingArea(this.batches[primary.first].state) ? primary : secondary;
+		region.left = allocationStart(area.columns, draw.left);
+		region.top = allocationStart(area.rows, draw.top);
+		region.right = allocationEnd(area.columns, draw.left);
+		region.bottom = allocationEnd(area.rows, draw.top);
+		const clip = this.clip;
+		state.drawingArea(clip);
+		gxGpuPhysicalDrawBounds(clip, clip, rows);
+		// Dirty columns are published whole; adjacent Y owners can share a cell.
+		const cellMask = (1 << GxGpuVramCells.shift) - 1;
+		clip.left &= ~cellMask;
+		clip.right = (clip.right + cellMask) & ~cellMask;
+		gxGpuPhysicalVramIntersection(region, region, clip);
+	}
 
 	private admit(count: number, fillWord = 0): number {
 		const draw = this.bounds[this.primitiveCount], state = this.state;
@@ -579,7 +650,7 @@ export class GxGpuGeometry {
 	}
 
 	build(commands: GxGpuCommandBufferView, limit: number, rowMask: number, coherentFetch: boolean): void {
-		this.vertexBytes = this.indexCount = this.primitiveCount = this.batchCount = 0;
+		this.vertexBytes = this.indexCount = this.primitiveCount = this.batchCount = this.projectedEnd = 0;
 		this.writes.clear();
 		this.destination.clear(0);
 		this.rowMask = rowMask;
@@ -606,11 +677,8 @@ export class GxGpuGeometry {
 				this.fill(words[start], words[start + 1], words[start + 2]);
 				continue;
 			}
-			const tl = state.topLeft, br = state.bottomRight, ext = state.yAddressWord;
-			this.clip.left = gxGpuDrawingAreaLeft(tl, br);
-			this.clip.top = gxGpuDrawingAreaTop(tl, br, ext);
-			this.clip.right = gxGpuDrawingAreaRightExclusive(tl, br);
-			this.clip.bottom = gxGpuDrawingAreaBottomExclusive(tl, br, ext);
+			const ext = state.yAddressWord;
+			state.drawingArea(this.clip);
 			const mode = commands.commandDrawModeWord[index];
 			const textured = state.material === GxGpuMaterial.Textured;
 			if (textured) {

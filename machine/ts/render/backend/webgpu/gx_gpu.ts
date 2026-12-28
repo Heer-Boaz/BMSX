@@ -88,7 +88,7 @@ function executeNewGxGpuCommands(gx: WebGpuGxGpuState, commands: GxGpuCommandBuf
 				const demand = regions.hasDirtyTargets() ? gx.inputReads : null;
 				const end = geometry.collectReads(demand, i);
 				if (demand && !demand.empty()) regions.synchronizeSource(demand);
-				while (i < end) regions.drawBatch(geometry, geometry.batches[i++], gx.raster.draw);
+				while (i < end) regions.drawBatch(geometry, i++, gx.raster.draw);
 			}
 		}
 		// Submit before reusing the packed vertex and index ranges.

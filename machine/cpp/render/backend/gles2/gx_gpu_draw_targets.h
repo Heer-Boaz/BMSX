@@ -13,6 +13,7 @@
 namespace bmsx {
 
 struct GxGpuBatchState;
+struct GxGpuGeometry;
 struct GxGpuPcrtcScanout;
 
 // All targets store native RGB5_A1. Each disjoint region owns its words
@@ -33,7 +34,7 @@ public:
 	void shutdown();
 	void bindOpaque(u32 maskBitMode);
 	void bindHardwareBlend(const GxGpuBatchState& state);
-	bool select(const GxGpuVramCopyRect& bounds, u32 clearWord = 0u);
+	bool select(const GxGpuVramCopyRect& bounds, u32 clearWord = 0u, GxGpuGeometry* geometry = nullptr, u32 index = 0u);
 	void selectCopy(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
 	void markDrawn(const GxGpuVramCopyRect& bounds);
 

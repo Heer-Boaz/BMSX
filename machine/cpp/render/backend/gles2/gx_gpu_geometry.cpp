@@ -444,8 +444,50 @@ struct Emitter {
 
 } // namespace
 
+// Project the actual destinations of this draw run, not the entire scissor.
+// The two E3/E4 areas can alternate. Only a miss requests a projection;
+// even on repeated evictions each batch contributes to the masks once.
+GxGpuVramCopyRect GxGpuGeometry::projectDrawRegion(u32 index, const GxGpuVramCopyRect& draw, i32 rows) {
+	const auto& state = batches[index].state;
+	if (index >= projectedEnd) {
+		primaryArea = {index, 0, 0};
+		secondaryArea = {};
+		for (projectedEnd = index; projectedEnd < batchCount; ++projectedEnd) {
+			const auto& batch = batches[projectedEnd];
+			if (batch.state.material == GxGpuMaterial::Transfer || batch.clearWord) break;
+			auto* area = &primaryArea;
+			if (!batch.state.sameDrawingArea(state)) {
+				area = &secondaryArea;
+				if (!area->columns) area->first = projectedEnd;
+				else if (!batch.state.sameDrawingArea(batches[area->first].state)) break;
+			}
+			GxGpuVramCopyRect b;
+			gxGpuPhysicalDrawBounds(b, batch.bounds, rows);
+			area->columns |= (1u << ((b.right + 63) >> 6)) - (1u << (b.left >> 6));
+			area->rows |= (1u << ((b.bottom + 63) >> 6)) - (1u << (b.top >> 6));
+		}
+	}
+	const auto& area = state.sameDrawingArea(batches[primaryArea.first].state) ? primaryArea : secondaryArea;
+	// Each bit covers one 64-word allocation unit. Stop at the first
+	// untouched column or row on either side, leaving sparse islands apart.
+	const auto start = [](u32 mask, i32 coord) {
+		return static_cast<i32>(std::bit_width(~mask & ((1u << (coord >> 6)) - 1u))) << 6;
+	};
+	const auto end = [](u32 mask, i32 coord) {
+		return std::countr_zero(~mask & (~0u << (coord >> 6))) << 6;
+	};
+	GxGpuVramCopyRect clip;
+	gxGpuPhysicalDrawBounds(clip, state.drawingArea(), rows);
+	// Dirty columns are published whole; adjacent Y owners can share a cell.
+	constexpr i32 cellMask = (1 << GxGpuVramCells::kShift) - 1;
+	clip.left &= ~cellMask;
+	clip.right = (clip.right + cellMask) & ~cellMask;
+	return gxGpuPhysicalVramIntersection(clip, {start(area.columns, draw.left), start(area.rows, draw.top),
+		end(area.columns, draw.left), end(area.rows, draw.top)});
+}
+
 void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32 rowMask, bool coherentFetch) {
-	vertexBytes = indexCount = primitiveCount = batchCount = 0u;
+	vertexBytes = indexCount = primitiveCount = batchCount = projectedEnd = 0u;
 	Emitter emitter{*this, rowMask, coherentFetch};
 	// A 1023x511 sprite can touch five by three pages, but takes only one
 	// batch. A wrapped fill can take four.
@@ -468,10 +510,7 @@ void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32
 			continue;
 		}
 		const auto& state = emitter.state;
-		emitter.clip = {static_cast<i32>(gxGpuDrawingAreaLeft(state.topLeft, state.bottomRight)),
-			static_cast<i32>(gxGpuDrawingAreaTop(state.topLeft, state.bottomRight, state.yAddressWord)),
-			static_cast<i32>(gxGpuDrawingAreaRightExclusive(state.topLeft, state.bottomRight)),
-			static_cast<i32>(gxGpuDrawingAreaBottomExclusive(state.topLeft, state.bottomRight, state.yAddressWord))};
+		emitter.clip = state.drawingArea();
 		const u32 mode = commands.commandDrawModeWord[commandIndex];
 		const bool texture = state.material == GxGpuMaterial::Textured;
 		if (texture) {

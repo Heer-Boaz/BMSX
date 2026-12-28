@@ -356,16 +356,13 @@ void copyVramToVram(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage& commands
 		});
 }
 
-void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batch) {
+void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, u32 index) {
+	const auto& batch = gx.geometry.batches[index];
 	const auto& rect = batch.bounds;
 	const i32 firstBand = rect.top & ~gx.vramTextureRowMask;
-	// A primitive crossing the installed Y seam still samples one image.
-	// Selecting another attachment between bands could publish its first
-	// half to the base before the second half has read its source.
-	const bool wrapped = rect.bottom > firstBand + gx.vramTextureRows;
-	const GxGpuVramCopyRect region{rect.left, wrapped ? 0 : rect.top - firstBand,
-		rect.right, wrapped ? gx.vramTextureRows : rect.bottom - firstBand};
-	const bool clear = gx.drawTargets.select(region, !wrapped && batch.clearIndices ? batch.clearWord : 0u);
+	GxGpuVramCopyRect region;
+	const bool wrapped = gxGpuPhysicalDrawBounds(region, rect, gx.vramTextureRows);
+	const bool clear = gx.drawTargets.select(region, !wrapped && batch.clearIndices ? batch.clearWord : 0u, &gx.geometry, index);
 	const u32 skip = clear ? batch.clearIndices : 0u;
 	if (clear) {
 		gx.drawTargets.markDrawn(region);
@@ -488,7 +485,7 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 				++i;
 			} else {
 				const u32 end = synchronizePrimitiveInputs(gx, i);
-				while (i < end) drawPrimitiveBatch(gx, geometry.batches[i++]);
+				while (i < end) drawPrimitiveBatch(gx, i++);
 			}
 		}
 	}

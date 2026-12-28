@@ -6,9 +6,7 @@ precision highp int;
 
 uniform ivec2 u_control; // E6 mask bits, skipped line parity
 uniform highp sampler2D u_vram;
-#if GX_GPU_SHADER_BLEND || GX_GPU_LINE || GX_GPU_PLANES
 uniform ivec2 u_origin;
-#endif
 #if GX_GPU_SPLIT
 uniform int u_blendClass;
 #endif
@@ -60,15 +58,16 @@ ivec3 rgb8ToRgb5(ivec3 color, ivec2 coord) {
 }
 
 void main() {
-	// VFB origins and the installed row period are 4-pixel aligned.
-	ivec2 coord = ivec2(gl_FragCoord.xy);
+	// Field selection and dither use the logical row, even when the
+	// resident target starts partway through a cell.
+	ivec2 coord = ivec2(gl_FragCoord.xy) + u_origin;
 #if GX_GPU_INTERLACED
 	if ((coord.y & 1) == u_control.y) discard;
 #endif
 	float mask = float(u_control.x & 1);
 #if GX_GPU_PLANES
 	// Same anchor, Q12 centre and 20-bit wrapped steps as the GX datapath.
-	ivec2 delta = coord + u_origin - v_anchor;
+	ivec2 delta = coord - v_anchor;
 #endif
 #if GX_GPU_PLANES == 1 || GX_GPU_PLANES == 3
 	ivec3 color = (v_color + ((delta.x * v_colorDx + delta.y * v_colorDy + 2048) >> 12)) & 255;
@@ -101,7 +100,7 @@ void main() {
 #if GX_GPU_LINE
 	// A signed edge comparison is the DDA minor-axis division inverted:
 	// accept the positive half-pixel tie (Y advances; X holds).
-	ivec2 p = coord + u_origin - v_line.xy;
+	ivec2 p = coord - v_line.xy;
 	ivec2 extent = abs(v_line.zw);
 	if (v_line.w < 0) p.y = -p.y;
 	if (extent.x + extent.y == 0) extent.y = 1;
@@ -121,7 +120,7 @@ void main() {
 	// these destination cells in the immutable base for the half sum.
 	bool checkMask = (u_control.x & 2) != 0;
 	if (checkMask || blendTexel) {
-		vec4 dst = texelFetch(u_vram, (coord + u_origin) & ivec2(GX_GPU_VRAM_X_ADDRESS_PERIOD - 1, GX_GPU_VRAM_TEXTURE_ROWS - 1), 0);
+		vec4 dst = texelFetch(u_vram, coord & ivec2(GX_GPU_VRAM_X_ADDRESS_PERIOD - 1, GX_GPU_VRAM_TEXTURE_ROWS - 1), 0);
 		if (checkMask && dst.a != 0.0) discard;
 		if (blendTexel) src = (src + gxColor5(dst)) >> 1;
 	}

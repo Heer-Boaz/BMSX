@@ -13,6 +13,15 @@ struct GxGpuVramCopyRect {
 	i32 bottom = 0;
 };
 
+// Both bands of a draw crossing the installed seam must stay on one
+// attachment: a switch could publish the first band to the second.
+inline bool gxGpuPhysicalDrawBounds(GxGpuVramCopyRect& out, const GxGpuVramCopyRect& draw, i32 rows) {
+	const i32 band = draw.top & ~(rows - 1);
+	const bool wrapped = draw.bottom > band + rows;
+	out = {draw.left, wrapped ? 0 : draw.top - band, draw.right, wrapped ? rows : draw.bottom - band};
+	return wrapped;
+}
+
 inline void includeGxGpuVramCopyRect(GxGpuVramCopyRect& target, const GxGpuVramCopyRect& source) {
 	if (target.right <= target.left || target.bottom <= target.top) { target = source; return; }
 	if (source.right <= source.left || source.bottom <= source.top) return;

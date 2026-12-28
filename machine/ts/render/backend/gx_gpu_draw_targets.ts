@@ -4,7 +4,7 @@ import { GxGpuDirtyRegions, GxGpuVramCells } from './gx_gpu_dirty_regions';
 import type { GxGpuGeometry, GxGpuPrimitiveBatch } from './gx_gpu_geometry';
 import type { GxGpuTransfer } from './gx_gpu_transfer';
 import {
-	GxGpuVramCopyRect, gxGpuPhysicalVramRectContains, gxGpuPhysicalVramIntersection, gxGpuPhysicalVramRectsOverlap,
+	GxGpuVramCopyRect, gxGpuPhysicalDrawBounds, gxGpuPhysicalVramRectContains, gxGpuPhysicalVramIntersection, gxGpuPhysicalVramRectsOverlap,
 	includeGxGpuVramCopyRect, visitGxGpuVramRects,
 } from './gx_gpu_vram_rect';
 
@@ -135,7 +135,7 @@ export class GxGpuDrawTargets {
 		if (preserve) this.copy(GX_GPU_DISPLAY_TARGET, index, 0, 0, 0, 0, width, height);
 	}
 
-	select(bounds: GxGpuVramCopyRect, clearWord = 0): boolean {
+	select(bounds: GxGpuVramCopyRect, clearWord = 0, geometry: GxGpuGeometry = null, index = 0): boolean {
 		const entries = this.entries;
 		const overwrite = clearWord !== 0;
 		for (let i = 0; i < entries.length; ++i) {
@@ -158,7 +158,26 @@ export class GxGpuDrawTargets {
 
 		// A proven clear owns exactly the written rectangle. The padding
 		// of its backing is neither imported nor part of the VRAM mapping.
-		const region = overwrite ? bounds : allocationRegion(this.region, bounds);
+		let region = bounds;
+		if (geometry && !geometry.batches[index].clearWord) {
+			region = this.region;
+			geometry.projectDrawRegion(region, index, bounds);
+			// Keep the extent already in use when a later run grows the same
+			// target. Neither growth nor rounding can take a neighbour's words.
+			for (let i = 0; i < entries.length; ++i) {
+				const entry = entries[i];
+				if (entry.valid && gxGpuPhysicalVramRectsOverlap(bounds, entry.bounds))
+					includeGxGpuVramCopyRect(region, entry.bounds);
+			}
+			for (let i = 0; i < entries.length; ++i) {
+				const entry = entries[i], b = entry.bounds;
+				if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(region, b)) continue;
+				if (bounds.right <= b.left) region.right = b.left;
+				else if (bounds.left >= b.right) region.left = b.right;
+				else if (bounds.bottom <= b.top) region.bottom = b.top;
+				else if (bounds.top >= b.bottom) region.top = b.bottom;
+			}
+		} else if (!overwrite) region = allocationRegion(this.region, bounds);
 		for (let i = 0; i < entries.length; ++i) {
 			const entry = entries[i];
 			if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(entry.bounds, region)) continue;
@@ -252,19 +271,14 @@ export class GxGpuDrawTargets {
 		this.entries[this.current].dirty.markRectangle(bounds.left, bounds.top, bounds.right, bounds.bottom, this.physicalRows - 1);
 	}
 
-	drawBatch(geometry: GxGpuGeometry, batch: GxGpuPrimitiveBatch,
+	drawBatch(geometry: GxGpuGeometry, index: number,
 		draw: (batch: GxGpuPrimitiveBatch, target: number, band: number, physical: GxGpuVramCopyRect, skip: number) => void): void {
+		const batch = geometry.batches[index];
 		const rect = batch.bounds, rows = this.physicalRows;
 		const firstBand = rect.top & ~(rows - 1);
-		// Keep one attachment for both bands. Selecting between them could
-		// publish the first half to the base before the second has sampled it.
-		const wrapped = rect.bottom > firstBand + rows;
 		const physical = this.physical;
-		physical.left = rect.left;
-		physical.top = wrapped ? 0 : rect.top - firstBand;
-		physical.right = rect.right;
-		physical.bottom = wrapped ? rows : rect.bottom - firstBand;
-		if (this.select(physical, !wrapped && batch.clearIndices ? batch.clearWord : 0)) {
+		const wrapped = gxGpuPhysicalDrawBounds(physical, rect, rows);
+		if (this.select(physical, !wrapped && batch.clearIndices ? batch.clearWord : 0, geometry, index)) {
 			if (batch.clearIndices < batch.indexCount) draw(batch, this.current, firstBand, physical, batch.clearIndices);
 			this.markDrawn(physical);
 			return;

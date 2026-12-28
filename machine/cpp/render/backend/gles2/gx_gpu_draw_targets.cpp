@@ -172,7 +172,7 @@ void GxGpuDrawTargets::replaceBacking(Entry& entry, i32 width, i32 height) {
 	++m_revision;
 }
 
-bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, u32 clearWord) {
+bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, u32 clearWord, GxGpuGeometry* geometry, u32 index) {
 	++m_selections;
 	const bool overwrite = clearWord != 0u;
 	for (size_t i = 0; i < m_entries.size(); ++i) {
@@ -193,7 +193,23 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, u32 clearWord) {
 	}
 	// A proven clear owns exactly the written rectangle. The padding
 	// of its backing is neither imported nor part of the VRAM mapping.
-	const auto region = overwrite ? bounds : allocationRegion(bounds);
+	auto region = bounds;
+	if (geometry && !geometry->batches[index].clearWord) {
+		region = geometry->projectDrawRegion(index, bounds, m_base->height);
+		// Keep the extent already in use when a later run grows the same
+		// target. Neither growth nor rounding can take a neighbour's words.
+		for (const auto& entry : m_entries)
+			if (entry.valid && gxGpuPhysicalVramRectsOverlap(bounds, entry.bounds))
+				includeGxGpuVramCopyRect(region, entry.bounds);
+		for (const auto& entry : m_entries) {
+			const auto& b = entry.bounds;
+			if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(region, b)) continue;
+			if (bounds.right <= b.left) region.right = b.left;
+			else if (bounds.left >= b.right) region.left = b.right;
+			else if (bounds.bottom <= b.top) region.bottom = b.top;
+			else if (bounds.top >= b.bottom) region.top = b.bottom;
+		}
+	} else if (!overwrite) region = allocationRegion(bounds);
 	invalidate(region, overwrite);
 	m_current = !m_entries[0].valid ? 0 : (!m_entries[1].valid ? 1 : (m_entries[0].used <= m_entries[1].used ? 0 : 1));
 	auto& entry = m_entries[m_current];

@@ -68,7 +68,7 @@ function executeNewGxGpuCommands(gx: WebGLGxGpuState, commands: GxGpuCommandBuff
 				const demand = regions.hasDirtyTargets() ? gx.inputReads : null;
 				const end = geometry.collectReads(demand, i);
 				if (demand) regions.synchronizeSource(demand);
-				while (i < end) regions.drawBatch(geometry, geometry.batches[i++], gx.raster.draw);
+				while (i < end) regions.drawBatch(geometry, i++, gx.raster.draw);
 			}
 		}
 	}
