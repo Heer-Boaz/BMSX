@@ -2,23 +2,22 @@
 precision highp float;
 precision highp int;
 
-uniform sampler2D u_source;
-uniform sampler2D u_vram;
-uniform uvec4 u_transfer[8];
+#if GX_GPU_CPU_UPLOAD
+uniform highp usampler2D u_source;
+#else
+uniform highp sampler2D u_source;
+#endif
+uniform float u_setMaskBit;
+in vec2 v_source;
 out vec4 outputColor;
 
 void main() {
-	uvec2 destination = uvec2(gl_FragCoord.xy);
-	uvec4 origins = u_transfer[0];
-	uvec4 params = u_transfer[1];
-	if ((params.w & 2u) != 0u && texelFetch(u_vram, ivec2(destination), 0).g >= 0.5) discard;
-
-	uvec2 source = (destination - origins.zw + origins.xy) & params.xy;
-#ifdef GX_GPU_CPU_UPLOAD_SOURCE
-	uint pixel = source.y * params.z + source.x;
-	source = uvec2(pixel & params.x, pixel / (params.x + 1u));
+#if GX_GPU_CPU_UPLOAD
+	uint word = texelFetch(u_source, ivec2(v_source), 0).r;
+	vec3 rgb = vec3(uvec3(word, word >> 5u, word >> 10u) & 31u) * (1.0 / 31.0);
+	outputColor = vec4(rgb, max(float(word >> 15u), u_setMaskBit));
+#else
+	vec4 pixel = texelFetch(u_source, ivec2(v_source), 0);
+	outputColor = vec4(pixel.rgb, max(pixel.a, u_setMaskBit));
 #endif
-	uvec2 bytes = uvec2(texelFetch(u_source, ivec2(source), 0).rg * 255.0 + 0.5);
-	bytes.y |= (params.w & 1u) << 7u;
-	outputColor = vec4(vec2(bytes) / 255.0, 0.0, 1.0);
 }

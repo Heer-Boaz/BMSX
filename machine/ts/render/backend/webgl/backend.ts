@@ -12,7 +12,7 @@ import { registerCRT } from '../../post/crt/webgl/pipeline';
 import { registerDeviceQuantize } from '../../post/device_quantize/webgl/pipeline';
 import { createFrameUniformState, FRAME_UNIFORM_BINDING, updateAndBindFrameUniforms } from '../frame_uniforms';
 import type { RenderPassLibrary } from '../pass/library';
-import { captureGxGpuVramCheckpoint, captureRenderedVramSnapshot, executeGxGpuVramCommands, registerGxGpuPass, releaseGxGpuVramCheckpoints, restoreGxGpuVramCheckpoint, type WebGLGxGpuState } from './gx_gpu';
+import { captureGxGpuVramCheckpoint, captureRenderedVramSnapshot, executeGxGpuVramCommands, registerGxGpuPass, type WebGLGxGpuState } from './gx_gpu';
 import type { GxGpu } from '../../../machine/devices/gx/gpu';
 import { GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT } from 'bmsx-spec/gx/vram';
 
@@ -45,6 +45,8 @@ export class WebGLBackend implements GPUBackend {
 	private cachedDepthMask: boolean = null;
 	private cachedDepthTestEnabled: boolean = null;
 	private cachedDepthFunc: number = null;
+	private cachedBlendEquationRgb = -1;
+	private cachedBlendEquationAlpha = -1;
 	private cachedBlendSrcRgb = -1;
 	private cachedBlendDstRgb = -1;
 	private cachedBlendSrcAlpha = -1;
@@ -833,10 +835,10 @@ export class WebGLBackend implements GPUBackend {
 		captureGxGpuVramCheckpoint(this.gxGpuState, gxGpu, gxGpu.readVramCaptureOutput(), slot);
 	}
 	restoreGxGpuVramCheckpoint(slot: number): void {
-		restoreGxGpuVramCheckpoint(this.gxGpuState, slot);
+		this.gxGpuState.readback.restoreCheckpoint(slot);
 	}
 	releaseGxGpuVramCheckpoints(): void {
-		releaseGxGpuVramCheckpoints(this.gxGpuState);
+		this.gxGpuState.readback.releaseCheckpoints();
 	}
 	accountUpload(kind: 'vertex' | 'index' | 'uniform' | 'texture', bytes: number): void {
 		this.frameStats.bytesUploaded += bytes;
@@ -923,6 +925,12 @@ export class WebGLBackend implements GPUBackend {
 		if (this.cachedBlendEnabled === enabled) return;
 		if (enabled) this.gl.enable(this.gl.BLEND); else this.gl.disable(this.gl.BLEND);
 		this.cachedBlendEnabled = enabled;
+	}
+	setBlendEquationSeparate(rgb: number, alpha: number): void {
+		if (this.cachedBlendEquationRgb === rgb && this.cachedBlendEquationAlpha === alpha) return;
+		this.gl.blendEquationSeparate(rgb, alpha);
+		this.cachedBlendEquationRgb = rgb;
+		this.cachedBlendEquationAlpha = alpha;
 	}
 	setBlendFunc(src: number, dst: number): void {
 		if (this.cachedBlendSrcRgb === src
