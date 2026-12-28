@@ -117,7 +117,8 @@ struct GxGpuScanoutProgram {
 
 struct OpenGLES2GxGpuState {
 	GxGpuGeometry geometry{};
-	GLuint solidBuffer = 0, texturedBuffer = 0, transferBuffer = 0;
+	GLuint vertexBuffer = 0, indexBuffer = 0;
+	GLuint transferBuffer = 0, transferIndexBuffer = 0;
 	GxGpuDirtyRegions inputReads;
 	GxGpuDrawTargets::Transfer transfer;
 	// CPU upload preparation and synchronous VRAM readback never overlap.
@@ -330,9 +331,19 @@ void initGxGpu(OpenGLES2Backend& backend) {
 	gx.backend->drawState.bindFramebuffer(gx.scanoutFieldsFramebuffer);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, gx.scanoutFieldsTexture.id, 0);
 
+	glGenBuffers(1, &gx.vertexBuffer);
+	glGenBuffers(1, &gx.indexBuffer);
 	glGenBuffers(1, &gx.transferBuffer);
-	glGenBuffers(1, &gx.solidBuffer);
-	glGenBuffers(1, &gx.texturedBuffer);
+	glGenBuffers(1, &gx.transferIndexBuffer);
+
+	// Transfer strips always expand the same way. Build their immutable
+	// indices once, in the stream storage before its first draw.
+	constexpr u32 transferQuads = GxGpuDrawTargets::Transfer::kQuadCapacity;
+	static_assert(transferQuads <= GxGpuGeometry::kCapacity);
+	for (u32 i = 0; i < transferQuads; ++i)
+		gxGpuWriteQuadIndices(gx.geometry.indices.data() + i * 6u, i * 4u);
+	gx.backend->drawState.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, gx.transferIndexBuffer);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, transferQuads * 6u * sizeof(u16), gx.geometry.indices.data(), GL_STATIC_DRAW);
 
 	glGenBuffers(1, &gx.scanoutVertexBuffer);
 	gx.backend->drawState.bindBuffer(GL_ARRAY_BUFFER, gx.scanoutVertexBuffer);
@@ -393,10 +404,11 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 		};
 		glDeleteFramebuffers(static_cast<GLsizei>(framebuffers.size()), framebuffers.data());
 
-		const std::array<GLuint, 4> buffers{
+		const std::array<GLuint, 5> buffers{
+			gx.vertexBuffer,
+			gx.indexBuffer,
 			gx.transferBuffer,
-			gx.solidBuffer,
-			gx.texturedBuffer,
+			gx.transferIndexBuffer,
 			gx.scanoutVertexBuffer,
 		};
 		glDeleteBuffers(static_cast<GLsizei>(buffers.size()), buffers.data());
@@ -592,7 +604,7 @@ u32 executeCpuToVramUpload(OpenGLES2GxGpuState& gx,
 	}
 	gx.drawTargets.prepareUpload(gx.transfer, sourcePixelOffset, x, y, width, fullRows,
 		lastRowWidth, vramYAddressExtensionWord);
-	if (gx.transfer.vertexCount != 0)
+	if (gx.transfer.quadCount != 0)
 		renderTransferCommands(gx, *preparedTexture, GLES2_TEXTURE_UNIT_GX_TRANSFER, maskBitModeWord);
 	return uploadedPixels;
 }
@@ -717,9 +729,10 @@ void renderTransferCommands(OpenGLES2GxGpuState& gx, GLES2Texture& sourceTexture
 	i32 sourceTextureUnit, u32 maskBitModeWord) {
 	using Vertex = GxGpuDrawTargets::Transfer::Vertex;
 	const auto& transfer = gx.transfer;
-	const GLsizeiptr vertexByteCount = static_cast<GLsizeiptr>(transfer.vertexCount * sizeof(Vertex));
+	const GLsizeiptr vertexByteCount = static_cast<GLsizeiptr>(transfer.quadCount * 4u * sizeof(Vertex));
 	auto& state = gx.backend->drawState;
 	state.bindBuffer(GL_ARRAY_BUFFER, gx.transferBuffer);
+	state.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, gx.transferIndexBuffer);
 	glBufferData(GL_ARRAY_BUFFER, vertexByteCount, transfer.vertices.data(), GL_STREAM_DRAW);
 	auto& program = gx.transferProgram;
 	state.useProgram(program.id);
@@ -747,7 +760,8 @@ void renderTransferCommands(OpenGLES2GxGpuState& gx, GLES2Texture& sourceTexture
 		state.viewport(-draw.left, -draw.top, kGxGpuVramXAddressPeriod, gx.vramTextureRows);
 		if (gx.drawTargets.enabled())
 			glUniform2f(program.targetOrigin, static_cast<f32>(draw.left), static_cast<f32>(draw.top));
-		glDrawArrays(GL_TRIANGLES, draw.first, draw.count);
+		glDrawElements(GL_TRIANGLES, draw.quadCount * 6u, GL_UNSIGNED_SHORT,
+			reinterpret_cast<const void*>(draw.firstQuad * 6u * sizeof(u16)));
 	}
 }
 
@@ -762,6 +776,8 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 	const auto bounds = std::span{gx.geometry.bounds}.subspan(batch.firstPrimitive, batch.primitiveCount);
 	const i32 firstBand = rect.top & ~gx.vramTextureRowMask;
 	auto& draw = gx.backend->drawState;
+	const auto* indices = reinterpret_cast<const void*>(batch.firstIndex * sizeof(u16));
+	draw.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, gx.indexBuffer);
 	for (i32 band = firstBand; band < rect.bottom; band += gx.vramTextureRows) {
 		const GxGpuVramCopyRect physical{rect.left, std::max(rect.top, band) - band,
 			rect.right, std::min(rect.bottom, band + gx.vramTextureRows) - band};
@@ -772,7 +788,7 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 		draw.disable(GLES2Capability::CullFace);
 		draw.disable(GLES2Capability::Blend);
 		const auto& target = gx.drawTargets.bounds();
-		program.bind(*gx.backend, state, target, textured ? gx.texturedBuffer : gx.solidBuffer);
+		program.bind(*gx.backend, batch, target, gx.vertexBuffer);
 		if (textured || (!gx.framebufferFetch && !gx.textureBarrier)) {
 			gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SAMPLE);
 			gx.backend->bindTexture2D(&gx.vramSampleTexture);
@@ -789,12 +805,12 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 		if (state.hardwareBlend) {
 			if (textured) {
 				glUniform1i(program.blendClass, 0);
-				glDrawArrays(GL_TRIANGLES, batch.firstVertex, batch.vertexCount);
+				glDrawElements(GL_TRIANGLES, batch.indexCount, GL_UNSIGNED_SHORT, indices);
 				glUniform1i(program.blendClass, 1);
 			}
 			gx.drawTargets.bindHardwareBlend(state.blendMode);
 		}
-		glDrawArrays(GL_TRIANGLES, batch.firstVertex, batch.vertexCount);
+		glDrawElements(GL_TRIANGLES, batch.indexCount, GL_UNSIGNED_SHORT, indices);
 		for (const auto& primitive : bounds) {
 			const GxGpuVramCopyRect damage{primitive.left, std::max(primitive.top, band) - band,
 				primitive.right, std::min(primitive.bottom, band + gx.vramTextureRows) - band};
@@ -846,13 +862,14 @@ void executeNewGxGpuCommands(OpenGLES2GxGpuState& gx, const GxGpuCommandStorage&
 	geometry.segment = 1u;
 	while (geometry.commandIndex < commandLimit) {
 		geometry.build(commandBuffer, commandLimit, gx.vramTextureRowMask, gx.drawTargets.hardwareBlending());
-		if (geometry.solidCount) {
-			gx.backend->drawState.bindBuffer(GL_ARRAY_BUFFER, gx.solidBuffer);
-			glBufferData(GL_ARRAY_BUFFER, sizeof(GxGpuSolidVertex) * geometry.solidCount, geometry.solid.data(), GL_STREAM_DRAW);
-		}
-		if (geometry.texturedCount) {
-			gx.backend->drawState.bindBuffer(GL_ARRAY_BUFFER, gx.texturedBuffer);
-			glBufferData(GL_ARRAY_BUFFER, sizeof(GxGpuTexturedVertex) * geometry.texturedCount, geometry.textured.data(), GL_STREAM_DRAW);
+		if (geometry.indexCount) {
+			// Orphan both streams together. Partial updates synchronize with
+			// outstanding tile jobs on Mali; only upload the emitted ranges.
+			auto& draw = gx.backend->drawState;
+			draw.bindBuffer(GL_ARRAY_BUFFER, gx.vertexBuffer);
+			glBufferData(GL_ARRAY_BUFFER, geometry.vertexBytes, geometry.vertices.data(), GL_STREAM_DRAW);
+			draw.bindBuffer(GL_ELEMENT_ARRAY_BUFFER, gx.indexBuffer);
+			glBufferData(GL_ELEMENT_ARRAY_BUFFER, geometry.indexCount * sizeof(u16), geometry.indices.data(), GL_STREAM_DRAW);
 		}
 		for (u32 i = 0u; i < geometry.batchCount;) {
 			const auto& batch = geometry.batches[i];

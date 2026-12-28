@@ -8,14 +8,11 @@ void GxGpuDrawTargets::Transfer::append(u32 x, u32 y, u32 width, u32 height, u32
 	const u16 y0 = static_cast<u16>(y), y1 = static_cast<u16>(y + height);
 	const u16 u0 = static_cast<u16>(u), u1 = static_cast<u16>(u + width);
 	const u16 v0 = static_cast<u16>(v), v1 = static_cast<u16>(v + height);
-	auto* out = vertices.data() + vertexCount;
+	auto* out = vertices.data() + quadCount++ * 4u;
 	out[0] = {x0, y0, u0, v0};
 	out[1] = {x1, y0, u1, v0};
 	out[2] = {x0, y1, u0, v1};
-	out[3] = out[2];
-	out[4] = out[1];
-	out[5] = {x1, y1, u1, v1};
-	vertexCount += 6;
+	out[3] = {x1, y1, u1, v1};
 }
 
 // One source view is latched for this transfer. Split its physical writes
@@ -24,7 +21,7 @@ void GxGpuDrawTargets::Transfer::append(u32 x, u32 y, u32 width, u32 height, u32
 template<class Emit>
 void GxGpuDrawTargets::prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 width,
 	u32 rows, u32 tail, u32 yAddressWord, Emit emit) {
-	transfer.vertexCount = 0;
+	transfer.quadCount = 0;
 	transfer.drawCount = 0;
 	// Up to two horizontal and two vertical spans, plus a partial final row.
 	std::array<GxGpuVramCopyRect, 6> pieces;
@@ -59,21 +56,21 @@ void GxGpuDrawTargets::prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 wid
 		if (enabled()) appendBase(appendBase, bounds, 0);
 		else emit(bounds);
 	}
-	if (transfer.vertexCount != 0)
-		transfer.draws[transfer.drawCount++] = {m_baseFramebuffer, 0, 0, 0, transfer.vertexCount};
+	if (transfer.quadCount != 0)
+		transfer.draws[transfer.drawCount++] = {m_baseFramebuffer, 0, 0, 0, transfer.quadCount};
 	if (!enabled()) return;
 	for (auto& entry : m_entries) {
 		if (!entry.valid) continue;
-		const GLint first = transfer.vertexCount;
+		const u32 first = transfer.quadCount;
 		for (const auto& bounds : area) {
 			if (!gxGpuPhysicalVramRectsOverlap(entry.bounds, bounds)) continue;
 			const auto damage = gxGpuPhysicalVramIntersection(entry.bounds, bounds);
 			entry.dirty.mark(damage.left, damage.top, damage.right, damage.bottom);
 			emit(damage);
 		}
-		if (transfer.vertexCount != first)
+		if (transfer.quadCount != first)
 			transfer.draws[transfer.drawCount++] = {entry.framebuffer, entry.bounds.left, entry.bounds.top,
-				first, transfer.vertexCount - first};
+				first, transfer.quadCount - first};
 	}
 }
 

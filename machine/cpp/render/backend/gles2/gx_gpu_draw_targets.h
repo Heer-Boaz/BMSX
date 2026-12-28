@@ -32,13 +32,14 @@ public:
 
 	struct Transfer {
 		struct Vertex { u16 x, y, u, v; };
-		struct Draw { GLuint framebuffer; i32 left, top; GLint first; GLsizei count; };
+		struct Draw { GLuint framebuffer; i32 left, top; u32 firstQuad, quadCount; };
 		// A row can cross a source wrap, a destination wrap and both edges
 		// of every resident region. Each resulting strip emits one quad.
 		static constexpr size_t kRowSegments = 3u + 2u * kRegionCount;
-		std::array<Vertex, GX_GPU_TRANSFER_MAX_HEIGHT * kRowSegments * 6u> vertices;
+		static constexpr size_t kQuadCapacity = GX_GPU_TRANSFER_MAX_HEIGHT * kRowSegments;
+		std::array<Vertex, kQuadCapacity * 4u> vertices;
 		std::array<Draw, kRegionCount + 1u> draws;
-		GLsizei vertexCount;
+		u32 quadCount;
 		size_t drawCount;
 		void append(u32 x, u32 y, u32 width, u32 height, u32 u, u32 v);
 	};

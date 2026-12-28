@@ -21,7 +21,7 @@ struct GxGpuRasterProgram {
 
 	void initialize(OpenGLES2Backend& backend, bool textured, bool textureBarrier,
 		const char* label, const char* defines);
-	void bind(OpenGLES2Backend& backend, const GxGpuBatchState& state,
+	void bind(OpenGLES2Backend& backend, const GxGpuPrimitiveBatch& batch,
 		const GxGpuVramCopyRect& bounds, GLuint vertexBuffer);
 };
 

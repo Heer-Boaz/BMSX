@@ -41,8 +41,10 @@ void GxGpuRasterProgram::initialize(OpenGLES2Backend& backend, bool textured, bo
 	}
 }
 
-void GxGpuRasterProgram::bind(OpenGLES2Backend& backend, const GxGpuBatchState& state,
+void GxGpuRasterProgram::bind(OpenGLES2Backend& backend, const GxGpuPrimitiveBatch& batch,
 	const GxGpuVramCopyRect& bounds, GLuint vertexBuffer) {
+	const auto& state = batch.state;
+	const u32 offset = batch.vertexOffset;
 	auto& draw = backend.drawState;
 	draw.useProgram(id);
 	target.write(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
@@ -58,20 +60,20 @@ void GxGpuRasterProgram::bind(OpenGLES2Backend& backend, const GxGpuBatchState& 
 	draw.enableVertexAttribArray(kPosition);
 	if (state.material == GxGpuMaterial::Solid) {
 		using Vertex = GxGpuSolidVertex;
-		draw.vertexAttribPointer(kPosition, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), nullptr);
+		draw.vertexAttribPointer(kPosition, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<const void*>(offset));
 		draw.enableVertexAttribArray(kColor);
 		draw.vertexAttribPointer(kColor, 3, GL_UNSIGNED_BYTE, GL_FALSE, sizeof(Vertex),
-			reinterpret_cast<const void*>(offsetof(Vertex, color)));
+			reinterpret_cast<const void*>(offset + offsetof(Vertex, color)));
 	} else {
 		using Vertex = GxGpuTexturedVertex;
 		if (previous.polygon != state.polygon) glUniform1f(rasterPhase, state.polygon ? 0.5f : 0.0f);
-		draw.vertexAttribPointer(kPosition, 2, GL_SHORT, GL_FALSE, sizeof(Vertex), nullptr);
+		draw.vertexAttribPointer(kPosition, 2, GL_SHORT, GL_FALSE, sizeof(Vertex), reinterpret_cast<const void*>(offset));
 		draw.enableVertexAttribArray(kUv);
 		draw.vertexAttribPointer(kUv, 4, GL_SHORT, GL_FALSE, sizeof(Vertex),
-			reinterpret_cast<const void*>(offsetof(Vertex, u)));
+			reinterpret_cast<const void*>(offset + offsetof(Vertex, u)));
 		draw.enableVertexAttribArray(kSource);
 		draw.vertexAttribPointer(kSource, 4, GL_UNSIGNED_SHORT, GL_FALSE, sizeof(Vertex),
-			reinterpret_cast<const void*>(offsetof(Vertex, source)));
+			reinterpret_cast<const void*>(offset + offsetof(Vertex, source)));
 		if (state.material == GxGpuMaterial::Textured) {
 			if (previous.textureMode != state.textureMode) glUniform1i(textureMode, state.textureMode);
 			if (previous.rawTexture != state.rawTexture) glUniform1i(rawTexture, state.rawTexture);
@@ -81,7 +83,7 @@ void GxGpuRasterProgram::bind(OpenGLES2Backend& backend, const GxGpuBatchState& 
 			}
 			draw.enableVertexAttribArray(kColor);
 			draw.vertexAttribPointer(kColor, 3, GL_UNSIGNED_BYTE, GL_FALSE, sizeof(Vertex),
-				reinterpret_cast<const void*>(offsetof(Vertex, color)));
+				reinterpret_cast<const void*>(offset + offsetof(Vertex, color)));
 		}
 	}
 	previous = state;

@@ -124,6 +124,16 @@ check('polygons', [
 		.area(0, 0, 63, 31).gp0(0x2d000000, at(40, 24), 0x7d300aff, at(48, 24), 0x008e0afb, at(40, 28), 0x0aff, at(48, 28), 0x0afb)
 		.peek(...row(26, 40, 41, 42, 43, 44, 45, 46, 47)),
 		[0x7fff, 0x7fff, 0x7c00, 0x7c00, 0x03e0, 0x03e0, 0x001f, 0x001f]],
+	['the two halves of a quad interpolate their shared texture edge independently', s => s
+		.poke(0, 0, 0x4210).poke(1, 0, 0x001f).poke(2, 0, 0x7c00)
+		.area(0, 0, 160, 80).gp0(0x200000ff, at(8, 8), at(12, 8), at(8, 12))
+		// The first triangle steps U by 71/4096 in X. The other steps
+		// by -167/4096 in Y: sharing the first slope would miss texel 2.
+		.gp0(0x2d000000, at(16, 20), 0, at(130, 20), 0x01000002, at(16, 69), 0, at(130, 69), 0)
+		// A degenerate first triangle does not take the second one with it.
+		.gp0(0x2800ff00, at(140, 20), at(140, 20), at(148, 20), at(140, 28))
+		.peek([9, 9], ...row(32, 101, 103, 116), [116, 33], [141, 21]),
+		[0x001f, 0x001f, 0x7c00, 0x7c00, 0x001f, 0x03e0]],
 	['the texture window fixes U and V bits before a slanted row wraps at the VRAM edge', s => s
 		// U = 56..71 with bit 3 set, V = 0..15 with bit 4 set. Page (960, 256).
 		.poke(1016, 272, 0x1111).poke(1023, 279, 0x2222).poke(8, 280, 0x3333).poke(15, 287, 0x4444)
