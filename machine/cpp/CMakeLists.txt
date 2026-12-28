@@ -418,7 +418,8 @@ add_library(bmsx_host_support STATIC
 	render/backend/software/gx_gpu.cpp
 	render/backend/software/gx_gpu_execution.cpp
 	render/backend/software/gx_gpu_commands.cpp
-	render/backend/software/gx_gpu_rasterizer.cpp
+	render/backend/software/gx_gpu_line.cpp
+	render/backend/software/gx_gpu_sprite.cpp
 	render/backend/software/gx_gpu_blocks.cpp
 	render/backend/software/gx_gpu_triangle.cpp
 	render/backend/software/gx_gpu_texture_cache.cpp

@@ -158,7 +158,7 @@ void drawTriangle(GxGpuSoftwareState& software, const GxGpuCommandStorage& comma
 
 	auto& blocks = software.blocks;
 	const auto& handler = gxGpuTriangleHandlers[state];
-	blocks.select(software, handler, flatColor, commands.commandMaskBitModeWord[index]);
+	blocks.select(software, handler.output, flatColor, commands.commandMaskBitModeWord[index]);
 	auto& cache = software.textureCache;
 	if (state & GX_BLOCK_TEXTURE) {
 		const u32 texture = commands.words[commands.commandWordStart[index] + 2u];

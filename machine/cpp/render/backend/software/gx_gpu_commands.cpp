@@ -3,7 +3,8 @@
 #include "machine/devices/gx/gpu_command_storage.h"
 #include "render/backend/gx_gpu_render_rules.h"
 #include "render/backend/gx_gpu_upload_profile.h"
-#include "render/backend/software/gx_gpu_rasterizer.h"
+#include "render/backend/software/gx_gpu_line.h"
+#include "render/backend/software/gx_gpu_sprite.h"
 #include "render/backend/software/gx_gpu_triangle.h"
 #include "render/backend/software/gx_gpu_vram.h"
 
@@ -145,27 +146,6 @@ void executeVramToVram(
 	software.textureCache.update(software.vram.data(), targetX, targetY, width, height, ext);
 }
 
-void executeDrawRectangle(
-	GxGpuSoftwareState& software,
-	const GxGpuCommandStorage& commandBuffer,
-	size_t commandIndex) {
-	const u32 opcode = commandBuffer.commandOpcode[commandIndex];
-	const u32 wordStart = commandBuffer.commandWordStart[commandIndex];
-	const u32 colorWord = commandBuffer.words[wordStart];
-	const u32 xyWord = commandBuffer.words[wordStart + 1u];
-	const u32 sizeWord = commandBuffer.words[wordStart + commandBuffer.drawSizeOffset[commandBuffer.commandDrawIndex[commandIndex]]];
-	const u32 width = gxGpuCommandRectangleWidth(opcode, sizeWord);
-	const u32 height = gxGpuCommandRectangleHeight(opcode, sizeWord);
-	const u32 drawingOffsetWord = commandBuffer.commandDrawingOffsetWord[commandIndex];
-	const i32 x = gxGpuSigned11(static_cast<u32>(gxGpuSigned11(drawingOffsetWord) + gxGpuSigned11(xyWord)));
-	const i32 y = gxGpuSigned11(static_cast<u32>(gxGpuDrawingOffsetY(drawingOffsetWord) + gxGpuVertexY(xyWord)));
-	if (gxGpuCommandTextureEnabled(opcode)) {
-		drawGxGpuSoftwareTexturedRectangle(software, commandBuffer, commandIndex, x, y, width, height, colorWord, commandBuffer.words[wordStart + 2u]);
-		return;
-	}
-	drawGxGpuSoftwareRectangle(software, commandBuffer, commandIndex, x, y, width, height, colorWord);
-}
-
 void executeDrawLine(
 	GxGpuSoftwareState& software,
 	const GxGpuCommandStorage& commandBuffer,
@@ -215,7 +195,7 @@ size_t executeCommands(
 	GxUploadProfileFrame* profile) {
 	for (size_t commandIndex = processedCommandCount; commandIndex < commandLimit; commandIndex += 1u) {
 		const u32 kind = commandBuffer.commandKind[commandIndex];
-		if (kind != GX_GPU_COMMAND_DRAW_POLYGON) software.blocks.flush(software);
+		if (kind != GX_GPU_COMMAND_DRAW_POLYGON && kind != GX_GPU_COMMAND_DRAW_RECTANGLE) software.blocks.flush(software);
 		switch (kind) {
 			case GX_GPU_COMMAND_DRAW_POLYGON:
 				drawGxGpuSoftwarePolygon(software, commandBuffer, commandIndex);
@@ -227,7 +207,7 @@ size_t executeCommands(
 				executeDrawPolyline(software, commandBuffer, commandIndex);
 				break;
 			case GX_GPU_COMMAND_DRAW_RECTANGLE:
-				executeDrawRectangle(software, commandBuffer, commandIndex);
+				drawGxGpuSoftwareSprite(software, commandBuffer, commandIndex);
 				break;
 			case GX_GPU_COMMAND_FILL_RECTANGLE:
 				executeFillRectangle(software, commandBuffer, commandIndex);

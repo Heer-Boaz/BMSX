@@ -1,4 +1,4 @@
-import { GX_GPU_TEXTURE_MODE_DIRECT16 } from 'bmsx-spec/gx/gp0';
+import { GX_GPU_TEXTURE_MODE_DIRECT16, GX_GPU_TEXTURE_MODE_PALETTE8 } from 'bmsx-spec/gx/gp0';
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import {
 	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
@@ -30,11 +30,12 @@ export const enum GxGpuBlockState {
 	Modulate = 1,
 	Blend = 2,
 	Texture = 4,
-	Dither = 8,
-	Shade = 16,
-	CheckMask = 32,
-	BlendShift = 6,
-	TextureShift = 8,
+	CheckMask = 8,
+	BlendShift = 4,
+	TextureShift = 6,
+	Dither = 256,
+	Shade = 512,
+	Sprite = 1024,
 }
 
 export function gxGpuBlockState(opcode: number, drawMode: number, maskBitMode: number, polygon: boolean): number {
@@ -51,6 +52,8 @@ export function gxGpuBlockState(opcode: number, drawMode: number, maskBitMode: n
 	if (polygon) {
 		if (!raw && gxGpuCommandGouraud(opcode)) state |= GxGpuBlockState.Shade;
 		if (gxGpuDitheredPolygon(drawMode, opcode)) state |= GxGpuBlockState.Dither;
+	} else {
+		state |= GxGpuBlockState.Sprite;
 	}
 	return state;
 }
@@ -82,11 +85,24 @@ export class GxGpuBlockBuffer {
 		}
 	}
 
+	public reserve(software: GxGpuSoftwareState, size: number): number {
+		if (this.count + size > GX_GPU_BLOCK_BATCH) this.flush(software);
+		const first = this.count;
+		this.count += size;
+		return first;
+	}
+
 	public flush(software: GxGpuSoftwareState): void {
 		if (this.count === 0) return;
 		const direct = (this.state & (GxGpuBlockState.Blend | GxGpuBlockState.CheckMask)) === 0;
 		if (this.state & GxGpuBlockState.Texture) {
-			textureTriangleBlocks(software);
+			if (!(this.state & GxGpuBlockState.Sprite)) {
+				textureTriangleBlocks(software);
+			} else if (((this.state >>> GxGpuBlockState.TextureShift) & 3) === GX_GPU_TEXTURE_MODE_PALETTE8) {
+				const cache = software.textureCache;
+				const count = this.count * GX_GPU_BLOCK_PIXELS;
+				for (let i = 0; i < count; ++i) this.samples[i] = cache.clut[cache.clutBase + this.red[i]];
+			}
 			shadeBlocks(software, direct);
 		}
 		if (!direct) blendBlocks(software);
@@ -102,7 +118,7 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 	const textured = (state & GxGpuBlockState.Texture) !== 0;
 	const shaded = (state & GxGpuBlockState.Shade) !== 0;
 	const dithered = (state & GxGpuBlockState.Dither) !== 0;
-	const swizzled = (state >>> GxGpuBlockState.TextureShift) < GX_GPU_TEXTURE_MODE_DIRECT16;
+	const swizzled = (state >>> GxGpuBlockState.TextureShift & 3) < GX_GPU_TEXTURE_MODE_DIRECT16;
 	const direct = !textured && (state & (GxGpuBlockState.Blend | GxGpuBlockState.CheckMask)) === 0;
 	const dx = spans.dx;
 	for (let row = 0; row < spans.count; ++row) {
@@ -110,10 +126,8 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 		const y = spans.y[row];
 		const target = gxGpuSoftwareVramIndex(software, x, y);
 		const count = spans.blocks[row];
-		if (!direct && queue.count + count > GX_GPU_BLOCK_BATCH) queue.flush(software);
 		const attr = row * 4;
-		const firstBlock = queue.count;
-		if (!direct) queue.count += count;
+		const firstBlock = direct ? 0 : queue.reserve(software, count);
 		let drawMask = (1 << (spans.left[row] & 7)) - 1;
 		for (let i = 0; i < count; ++i) {
 			if (i + 1 === count) drawMask |= spans.rightMask[row];
@@ -161,7 +175,7 @@ function textureTriangleBlocks(software: GxGpuSoftwareState): void {
 	const queue = software.blocks;
 	const samples = queue.samples;
 	const count = queue.count * GX_GPU_BLOCK_PIXELS;
-	if ((queue.state >>> GxGpuBlockState.TextureShift) < GX_GPU_TEXTURE_MODE_DIRECT16) {
+	if ((queue.state >>> GxGpuBlockState.TextureShift & 3) < GX_GPU_TEXTURE_MODE_DIRECT16) {
 		for (let i = 0; i < count; ++i) {
 			samples[i] = cache.clut[cache.clutBase + cache.indices[cache.indicesBase + samples[i]]];
 		}

@@ -32,34 +32,46 @@ static_assert(sizeof(GxGpuRenderBlock) == 64);
 
 using GxGpuBlockStage = void (*)(GxGpuSoftwareState&);
 
-struct GxGpuBlockHandler {
-	GxGpuBlockStage setup;
+struct GxGpuBlockStages {
 	GxGpuBlockStage texture;
 	GxGpuBlockStage shade;
 	GxGpuBlockStage blend;
 };
 
+template<typename Setup>
+struct GxGpuBlockHandler {
+	Setup setup;
+	GxGpuBlockStages output;
+};
+
 struct GxGpuBlockBuffer {
 	// Keep a whole row together even when it exceeds the normal batch size.
 	std::array<GxGpuRenderBlock, GX_GPU_BLOCK_ROW> data;
-	const GxGpuBlockHandler* handler = nullptr;
+	const GxGpuBlockStages* handler = nullptr;
 	u32 count = 0;
 	u32 color = 0;
 	u16 mask = 0;
 
 	void flush(GxGpuSoftwareState& software);
-	void select(GxGpuSoftwareState& software, const GxGpuBlockHandler& next, u32 flatColor, u32 maskBitMode);
+	GxGpuRenderBlock* reserve(GxGpuSoftwareState& software, u32 size) {
+		if (count + size > GX_GPU_BLOCK_BATCH) flush(software);
+		auto* first = data.data() + count;
+		count += size;
+		return first;
+	}
+	void select(GxGpuSoftwareState& software, const GxGpuBlockStages& next, u32 flatColor, u32 maskBitMode);
 };
 
 enum GxGpuBlockState : u32 {
 	GX_BLOCK_MODULATE = 1u,
 	GX_BLOCK_BLEND = 2u,
 	GX_BLOCK_TEXTURE = 4u,
-	GX_BLOCK_DITHER = 8u,
-	GX_BLOCK_SHADE = 16u,
-	GX_BLOCK_CHECK_MASK = 32u,
-	GX_BLOCK_BLEND_SHIFT = 6u,
-	GX_BLOCK_TEXTURE_SHIFT = 8u,
+	GX_BLOCK_CHECK_MASK = 8u,
+	GX_BLOCK_BLEND_SHIFT = 4u,
+	GX_BLOCK_TEXTURE_SHIFT = 6u,
+	GX_SPRITE_BLOCK_STATES = 256u,
+	GX_BLOCK_DITHER = 256u,
+	GX_BLOCK_SHADE = 512u,
 	GX_BLOCK_STATES = 1024u,
 };
 
@@ -83,6 +95,6 @@ inline u32 gxGpuBlockState(u32 opcode, u32 drawMode, u32 maskBitMode, bool polyg
 	return state;
 }
 
-extern const std::array<GxGpuBlockHandler, GX_BLOCK_STATES> gxGpuTriangleHandlers;
+extern const std::array<GxGpuBlockHandler<GxGpuBlockStage>, GX_BLOCK_STATES> gxGpuTriangleHandlers;
 
 } // namespace bmsx

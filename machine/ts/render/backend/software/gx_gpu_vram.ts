@@ -20,12 +20,8 @@ export function gxGpuSoftwareRgb555ChannelTo8(channel: number): number {
 	return (channel << 3) | (channel >>> 2);
 }
 
-export function gxGpuSoftwareTextureModulationPreDither(texture5: number, vertex8: number): number {
-	return (texture5 * vertex8) >>> 4;
-}
-
 export function gxGpuSoftwareTextureModulationChannel5(texture5: number, vertex8: number, ditherOffset: number): number {
-	const channel5 = (gxGpuSoftwareTextureModulationPreDither(texture5, vertex8) + ditherOffset) >> 3;
+	const channel5 = (((texture5 * vertex8) >>> 4) + ditherOffset) >> 3;
 	return channel5 < 31 ? channel5 : 31;
 }
 
@@ -86,20 +82,6 @@ function ditheredByte(byte: number, offset: number): number {
 	return value > 255 ? 255 : value;
 }
 
-export function gxGpuSoftwareWriteRenderVramPixel5(software: GxGpuSoftwareState, x: number, y: number, r5: number, g5: number, b5: number, blendEnabled: boolean, blendMode: number, checkMaskBit: boolean, setMaskBit: boolean, outputMaskBit: number): void {
-	const index = gxGpuSoftwareVramIndex(software, x, y);
-	const dstWord = software.vram[index];
-	if (checkMaskBit && (dstWord & 0x8000) !== 0) {
-		return;
-	}
-	let color = r5 | (g5 << 5) | (b5 << 10);
-	if (blendEnabled) {
-		color = gxGpuSoftwareBlendRgb555(color, dstWord, blendMode);
-	}
-	const maskBit = setMaskBit ? 0x8000 : outputMaskBit & 0x8000;
-	software.vram[index] = color | maskBit;
-}
-
 export function gxGpuSoftwareWriteRenderVramPixel(software: GxGpuSoftwareState, x: number, y: number, r8: number, g8: number, b8: number, ditherEnabled: boolean, blendEnabled: boolean, blendMode: number, checkMaskBit: boolean, setMaskBit: boolean): void {
 	let r = r8;
 	let g = g8;
@@ -110,5 +92,10 @@ export function gxGpuSoftwareWriteRenderVramPixel(software: GxGpuSoftwareState, 
 		g = ditheredByte(g, offset);
 		b = ditheredByte(b, offset);
 	}
-	gxGpuSoftwareWriteRenderVramPixel5(software, x, y, r >>> 3, g >>> 3, b >>> 3, blendEnabled, blendMode, checkMaskBit, setMaskBit, 0);
+	const index = gxGpuSoftwareVramIndex(software, x, y);
+	const dst = software.vram[index];
+	if (checkMaskBit && (dst & 0x8000)) return;
+	let color = (r >>> 3) | ((g >>> 3) << 5) | ((b >>> 3) << 10);
+	if (blendEnabled) color = gxGpuSoftwareBlendRgb555(color, dst, blendMode);
+	software.vram[index] = color | (setMaskBit ? 0x8000 : 0);
 }

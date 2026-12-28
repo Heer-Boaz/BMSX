@@ -1,10 +1,138 @@
 #pragma once
 
 #include "render/backend/software/gx_gpu_blocks.h"
-#include "render/backend/software/gx_gpu_span_lanes.h"
+#include "render/backend/software/gx_gpu_vram.h"
+
+#if defined(__ARM_NEON)
+#include <arm_neon.h>
+#elif defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 #if defined(__ARM_NEON) || defined(__SSE2__)
-namespace bmsx::gx_gpu_span_detail {
+namespace bmsx::gx_gpu_block_detail {
+
+// Each dither matrix row repeated to twelve offsets, so every X phase reads
+// eight consecutive ones.
+struct DitherRows {
+	alignas(16) u16 offsets[4][12];
+};
+
+inline constexpr DitherRows DITHER_ROWS = [] {
+	DitherRows rows{};
+	for (i32 y = 0; y < 4; y += 1) {
+		for (i32 x = 0; x < 12; x += 1) {
+			rows.offsets[y][x] = static_cast<u16>(gxGpuSoftwareDitherOffset(x, y));
+		}
+	}
+	return rows;
+}();
+
+#if defined(__ARM_NEON)
+using PixelLanes = uint16x8_t;
+// The dither offset has period four in X, so one vector serves a whole run.
+inline uint16x8_t ditherLanes(i32 x, i32 y) {
+	return vld1q_u16(DITHER_ROWS.offsets[y & 3] + (x & 3));
+}
+
+// Untextured: byte plus dither, >> 3, at most 31.
+template<bool DitherEnabled>
+inline uint16x8_t colorChannel5(uint16x8_t bytes, uint16x8_t dither) {
+	if constexpr (DitherEnabled) {
+		bytes = vreinterpretq_u16_u8(vqaddq_u8(vreinterpretq_u8_u16(bytes), vreinterpretq_u8_u16(dither)));
+	}
+	return vshrq_n_u16(bytes, 3);
+}
+
+// Apply the dither at product precision so modulation needs only one shift.
+template<bool DitherEnabled>
+inline uint16x8_t modulatedChannel5(uint16x8_t texture5, uint16x8_t vertex8, uint16x8_t dither) {
+	const auto product = DitherEnabled ? vmlaq_u16(vshlq_n_u16(dither, 4), texture5, vertex8) : vmulq_u16(texture5, vertex8);
+	return vminq_u16(vshrq_n_u16(product, 7), vdupq_n_u16(31u));
+}
+
+// Keep each RGB555 word packed while blending. Red and blue occupy separate
+// bytes; green straddles the byte boundary and needs a halfword operation.
+template<u32 BlendMode>
+inline PixelLanes blendRgb555(PixelLanes source, PixelLanes destination) {
+	if constexpr (BlendMode == 0u) {
+		// Subtract each channel's odd bit before halving the sum. Including
+		// bit 15 cancels the mask bit in the wrapping halfword addition.
+		const auto odd = vandq_u16(veorq_u16(source, destination), vdupq_n_u16(0x8421u));
+		return vshrq_n_u16(vsubq_u16(vaddq_u16(source, destination), odd), 1);
+	}
+	const auto rb = vdupq_n_u16(0x7c1fu);
+	const auto g = vdupq_n_u16(0x03e0u);
+	const auto dstRB = vandq_u16(destination, rb);
+	const auto dstG = vandq_u16(destination, g);
+	if constexpr (BlendMode == 3u) source = vshrq_n_u16(source, 2);
+	const auto srcRB = vandq_u16(source, BlendMode == 3u ? vdupq_n_u16(0x1c07u) : rb);
+	const auto srcG = vandq_u16(source, BlendMode == 3u ? vdupq_n_u16(0x00e0u) : g);
+	if constexpr (BlendMode == 2u) {
+		const auto diffRB = vqsubq_u8(vreinterpretq_u8_u16(dstRB), vreinterpretq_u8_u16(srcRB));
+		return vorrq_u16(vreinterpretq_u16_u8(diffRB), vqsubq_u16(dstG, srcG));
+	}
+	const auto sumRB = vminq_u8(vreinterpretq_u8_u16(vaddq_u16(dstRB, srcRB)), vreinterpretq_u8_u16(rb));
+	return vorrq_u16(vreinterpretq_u16_u8(sumRB), vminq_u16(vaddq_u16(dstG, srcG), g));
+}
+
+inline uint16x8_t channelOf(uint16x8_t word, int channel) {
+	const uint16x8_t mask = vdupq_n_u16(0x1fu);
+	return channel == 0 ? vandq_u16(word, mask)
+		: channel == 1 ? vandq_u16(vshrq_n_u16(word, 5), mask)
+		: vandq_u16(vshrq_n_u16(word, 10), mask);
+}
+
+inline uint16x8_t packChannels(uint16x8_t r5, uint16x8_t g5, uint16x8_t b5) {
+	return vsliq_n_u16(vsliq_n_u16(r5, g5, 5), b5, 10);
+}
+
+#else
+using PixelLanes = __m128i;
+inline __m128i ditherLanes(i32 x, i32 y) {
+	return _mm_loadu_si128(reinterpret_cast<const __m128i*>(DITHER_ROWS.offsets[y & 3] + (x & 3)));
+}
+
+template<bool DitherEnabled>
+inline __m128i colorChannel5(__m128i bytes, __m128i dither) {
+	if constexpr (DitherEnabled) bytes = _mm_adds_epu8(bytes, dither);
+	return _mm_srli_epi16(bytes, 3);
+}
+
+template<bool DitherEnabled>
+inline __m128i modulatedChannel5(__m128i texel, __m128i vertex, __m128i dither) {
+	auto product = _mm_mullo_epi16(texel, vertex);
+	if constexpr (DitherEnabled) product = _mm_add_epi16(product, _mm_slli_epi16(dither, 4));
+	return _mm_min_epi16(_mm_srli_epi16(product, 7), _mm_set1_epi16(31));
+}
+
+template<u32 BlendMode>
+inline PixelLanes blendRgb555(PixelLanes source, PixelLanes destination) {
+	if constexpr (BlendMode == 0u) {
+		const auto odd = _mm_and_si128(_mm_xor_si128(source, destination), _mm_set1_epi16(static_cast<i16>(0x8421u)));
+		return _mm_srli_epi16(_mm_sub_epi16(_mm_add_epi16(source, destination), odd), 1);
+	}
+	const auto rb = _mm_set1_epi16(0x7c1f);
+	const auto g = _mm_set1_epi16(0x03e0);
+	const auto dstRB = _mm_and_si128(destination, rb);
+	const auto dstG = _mm_and_si128(destination, g);
+	if constexpr (BlendMode == 3u) source = _mm_srli_epi16(source, 2);
+	const auto srcRB = _mm_and_si128(source, BlendMode == 3u ? _mm_set1_epi16(0x1c07) : rb);
+	const auto srcG = _mm_and_si128(source, BlendMode == 3u ? _mm_set1_epi16(0x00e0) : g);
+	if constexpr (BlendMode == 2u) {
+		return _mm_or_si128(_mm_subs_epu8(dstRB, srcRB), _mm_subs_epu16(dstG, srcG));
+	}
+	return _mm_or_si128(_mm_min_epu8(_mm_add_epi16(dstRB, srcRB), rb), _mm_min_epi16(_mm_add_epi16(dstG, srcG), g));
+}
+
+inline __m128i channelOf(__m128i word, int channel) {
+	return _mm_and_si128(channel == 0 ? word : channel == 1 ? _mm_srli_epi16(word, 5) : _mm_srli_epi16(word, 10), _mm_set1_epi16(31));
+}
+
+inline __m128i packChannels(__m128i r, __m128i g, __m128i b) {
+	return _mm_or_si128(r, _mm_or_si128(_mm_slli_epi16(g, 5), _mm_slli_epi16(b, 10)));
+}
+#endif
 
 // Generate the two halves of one 8-pixel attribute from four accumulators.
 // Step size, phase and window mask are constant for an entire span.
@@ -104,5 +232,5 @@ inline void writeBlock(u16* target, PixelLanes pixels, PixelLanes keep, u16 mask
 #endif
 }
 
-} // namespace bmsx::gx_gpu_span_detail
+} // namespace bmsx::gx_gpu_block_detail
 #endif

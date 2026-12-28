@@ -197,6 +197,29 @@ check('lines and rectangles', [
 				.peek([13, 22], [14, 22], [13, 24], [17, 25]);
 		}
 	}, [0x25ab, 0x6b5a, 0x8000, 0x7795, 0x6f5b, 0x5d45, 0x9d67, 0x8d6a, 0x2f92, 0x096b, 0x0e4e, 0x558b, 0xa5ab, 0x6b5a, 0x8000, 0xf795]],
+	['a wide direct sprite repeats its texture through both VRAM edges without touching the next word', s => s
+		.fill(8, 0, 0, 1008, 511, 16, 1)
+		.poke(967, 200, 1).poke(968, 200, 2).poke(1023, 200, 3).poke(0, 200, 4)
+		.poke(191, 200, 5).poke(960, 200, 6).poke(965, 200, 7)
+		.area(0, 0, 1023, 511).gp0(0xe100050f,
+			0x65000000, at(0, 0), 0xc807, at(1023, 1), 0x65000000, at(0, 511), 0xc807, at(1023, 1))
+		.peek(...row(0, 0, 1, 56, 57, 248, 249), ...row(511, 0, 256, 512, 768, 1022, 1023)),
+		[1, 2, 3, 4, 5, 6, 1, 1, 1, 1, 7, 1]],
+	['a mirrored 8-bit sprite follows both axes of a non-contiguous texture window across tiles', s => s
+		.lua('for i = 1, 10 do poke(i, 300, i) end')
+		.poke(268, 17, 0x0102).poke(263, 17, 0x0304).poke(260, 17, 0x0405).poke(367, 17, 0x0607)
+		.poke(268, 7, 0x0808).poke(268, 0, 0x0909).poke(268, 247, 0x0a0a)
+		// U counts down from 17 with bit 3 set and bit 5 clear. V counts down with bit 3 clear.
+		.area(0, 0, 63, 31).gp0(0xe1003484, 0xe2000425, 0x64808080, at(0, 0), 0x4b001111, at(26, 19))
+		.peek(...row(0, 0, 1, 2, 3, 9, 10, 17, 18, 19), [0, 2], [0, 10], [0, 17], [0, 18]),
+		[1, 2, 3, 4, 5, 3, 5, 6, 7, 8, 8, 9, 10]],
+	['a 4-bit sprite blends partial and full tiles up to the last VRAM word and respects both masks', s => s
+		.fill(8, 0, 0, 992, 511, 32, 1).poke(1003, 511, 0x8010)
+		.poke(67, 120, 0x1000).poke(68, 120, 0x4321).poke(71, 120, 0x5000).poke(72, 120, 0x4321).poke(73, 120, 0x0600)
+		.poke(1, 300, 0x8002).poke(2, 300, 0).poke(3, 300, 0x8003).poke(4, 300, 4).poke(5, 300, 5).poke(6, 300, 0x8006)
+		.area(0, 0, 1023, 511).gp0(0xe1000421, 0xe6000002, 0x67808080, at(1000, 511), 0x4b00780f, at(24, 1))
+		.peek(...row(511, 999, 1000, 1001, 1002, 1003, 1004, 1016, 1017, 1023)),
+		[1, 0x8003, 0x8003, 1, 0x8010, 4, 5, 0x8003, 0x8007]],
 	['the drawing offset moves a position; the settings read back through the status query', s => s
 		.fill(0, 0, 0, 0, 16, 32, 16).gp0(0xe1000400, 0xe2f08061, 0xe3f8580d, 0xe4f86411, 0xe5ffeffe, 0xe6ffff03, 0x68ffffff, at(16, 27)).peek([14, 24]).status(0x1800)
 		.gp1(0x10000002).read('*gp0').gp1(0x10000003).read('*gp0').gp1(0x10000004).read('*gp0').gp1(0x10000005).read('*gp0')

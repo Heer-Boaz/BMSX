@@ -34,12 +34,8 @@ inline u8 gxGpuSoftwareRgb555ChannelTo8(u32 channel) {
 	return static_cast<u8>((channel << 3u) | (channel >> 2u));
 }
 
-inline u32 gxGpuSoftwareTextureModulationPreDither(u32 texture5, u32 vertex8) {
-	return (texture5 * vertex8) >> 4u;
-}
-
 inline u32 gxGpuSoftwareTextureModulationChannel5(u32 texture5, u32 vertex8, u32 ditherOffset) {
-	const u32 channel5 = (gxGpuSoftwareTextureModulationPreDither(texture5, vertex8) + ditherOffset) >> 3u;
+	const u32 channel5 = (((texture5 * vertex8) >> 4u) + ditherOffset) >> 3u;
 	return channel5 < 31u ? channel5 : 31u;
 }
 
@@ -93,31 +89,6 @@ inline u32 gxGpuSoftwareBlendRgb555(u32 sourceWord, u32 destinationWord, u32 ble
 	return color & 0x7fffu;
 }
 
-inline void gxGpuSoftwareWriteRenderVramPixel5(
-	GxGpuSoftwareState& software,
-	i32 x,
-	i32 y,
-	u32 r5,
-	u32 g5,
-	u32 b5,
-	bool blendEnabled,
-	u32 blendMode,
-	bool checkMaskBit,
-	bool setMaskBit,
-	u32 outputMaskBit) {
-	const size_t index = gxGpuSoftwareVramIndex(software, x, y);
-	const u32 dstWord = software.vram[index];
-	if (checkMaskBit && (dstWord & 0x8000u) != 0u) {
-		return;
-	}
-	u32 color = r5 | (g5 << 5u) | (b5 << 10u);
-	if (blendEnabled) {
-		color = gxGpuSoftwareBlendRgb555(color, dstWord, blendMode);
-	}
-	const u32 maskBit = setMaskBit ? 0x8000u : outputMaskBit & 0x8000u;
-	software.vram[index] = static_cast<u16>(color | maskBit);
-}
-
 // The dither matrix: 0 to 7 in a 4 x 4 pattern, added to a colour before its low three bits are dropped.
 // A colour whose low three bits are 0 keeps its level at every position.
 constexpr u32 gxGpuSoftwareDitherOffset(i32 x, i32 y) {
@@ -149,48 +120,12 @@ inline void gxGpuSoftwareWriteRenderVramPixel(
 		g = g > 255u ? 255u : g;
 		b = b > 255u ? 255u : b;
 	}
-	gxGpuSoftwareWriteRenderVramPixel5(
-		software,
-		x,
-		y,
-		r >> 3u,
-		g >> 3u,
-		b >> 3u,
-		blendEnabled,
-		blendMode,
-		checkMaskBit,
-		setMaskBit,
-		0u);
-}
-
-template<bool RawTextureEnabled, bool SemiTransparencyEnabled>
-inline void gxGpuSoftwareWriteTexturedVramPixel(
-	GxGpuSoftwareState& software,
-	i32 x,
-	i32 y,
-	u32 colorR,
-	u32 colorG,
-	u32 colorB,
-	u32 sampleWord,
-	bool ditherEnabled,
-	u32 blendMode,
-	bool checkMaskBit,
-	bool setMaskBit) {
-	if (sampleWord == 0u) {
-		return;
-	}
-	u32 r5 = sampleWord & 0x1fu;
-	u32 g5 = (sampleWord >> 5u) & 0x1fu;
-	u32 b5 = (sampleWord >> 10u) & 0x1fu;
-	if constexpr (!RawTextureEnabled) {
-		const u32 ditherOffset = ditherEnabled ? gxGpuSoftwareDitherOffset(x, y) : 0u;
-		r5 = gxGpuSoftwareTextureModulationChannel5(r5, colorR, ditherOffset);
-		g5 = gxGpuSoftwareTextureModulationChannel5(g5, colorG, ditherOffset);
-		b5 = gxGpuSoftwareTextureModulationChannel5(b5, colorB, ditherOffset);
-	}
-	const u32 sampleMaskBit = sampleWord & 0x8000u;
-	const bool blendEnabled = SemiTransparencyEnabled && sampleMaskBit != 0u;
-	gxGpuSoftwareWriteRenderVramPixel5(software, x, y, r5, g5, b5, blendEnabled, blendMode, checkMaskBit, setMaskBit, sampleMaskBit);
+	const size_t index = gxGpuSoftwareVramIndex(software, x, y);
+	const u32 dst = software.vram[index];
+	if (checkMaskBit && (dst & 0x8000u)) return;
+	u32 color = (r >> 3u) | ((g >> 3u) << 5u) | ((b >> 3u) << 10u);
+	if (blendEnabled) color = gxGpuSoftwareBlendRgb555(color, dst, blendMode);
+	software.vram[index] = static_cast<u16>(color | (setMaskBit ? 0x8000u : 0u));
 }
 
 } // namespace bmsx
