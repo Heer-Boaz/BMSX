@@ -1,5 +1,4 @@
 #include "machine/runtime/history/history.h"
-#include "common/memory_image.h"
 #include "machine/runtime/runtime.h"
 #include <algorithm>
 #include <limits>
@@ -8,11 +7,11 @@ namespace bmsx {
 
 bool RuntimeHistory::canSeekFrom(i64 checkpoint, i64 cycles) const {
 	if (cycles < earliestCycles() || cycles > endCycles) return false;
-	size_t first = 0, end = count;
-	while (first < end) {
-		const size_t middle = first + (end - first) / 2;
-		const auto& candidate = *checkpoints[(firstCheckpoint + middle) % checkpoints.size()];
-		if (candidate.id < checkpoint) first = middle + 1;
+	u64 lower = first, end = next;
+	while (lower < end) {
+		const u64 middle = lower + (end - lower) / 2;
+		const auto& candidate = checkpoints[middle % checkpoints.size()];
+		if (candidate.id < checkpoint) lower = middle + 1;
 		else if (candidate.id > checkpoint) end = middle;
 		else return cycles >= candidate.cycles && cycles < candidate.seekUntilCycles;
 	}
@@ -20,9 +19,9 @@ bool RuntimeHistory::canSeekFrom(i64 checkpoint, i64 cycles) const {
 }
 
 void RuntimeHistory::start(const HistoryOptions& options) {
-	checkpoints = std::vector<std::optional<Checkpoint>>(options.checkpointCapacity);
-	firstCheckpoint = 0;
-	count = 0;
+	archive.emplace(runtime, options);
+	checkpoints.resize(archive->capacity);
+	first = next = 0;
 	intervalCycles = options.checkpointIntervalCycles;
 	inputJournal.reset(options.inputCapacity);
 	targetCycles = 0;
@@ -45,47 +44,38 @@ void RuntimeHistory::stop() {
 	}
 	mode = HistoryMode::Disabled;
 	checkpointPending = false;
-	checkpoints.clear();
-	count = 0;
-	firstCheckpoint = 0;
+	archive.reset();
+	checkpoints = {};
+	first = next = 0;
 	endCycles = 0;
 	targetCycles = 0;
 	inputJournal.reset(0);
 }
 
-// A slot's storage holds the machine as it is now.
-void RuntimeHistory::fillSlot(size_t index) {
-	auto& slot = checkpoints[index];
-	auto& checkpoint = slot ? *slot : slot.emplace();
-	captureRuntimeCheckpointState(runtime, checkpoint.state);
-	const auto& memory = runtime.machine.memory;
-	captureMemoryImage(checkpoint.ram, memory.ramData(), memory.ramByteCount());
+VideoMemoryImage& RuntimeHistory::beginCapture() {
+	requirePublishedRuntimeState(runtime);
+	first = next - archive->reserve(next % checkpoints.size(), checkpointCount());
+	return archive->video;
 }
 
-void RuntimeHistory::captureCheckpoint() {
-	requirePublishedRuntimeState(runtime);
-	const i64 cycles = runtime.machine.scheduler.currentNowCycles();
-	const size_t index = captureSlot();
-	// The first checkpoint goes into every slot, so that no later one waits for fresh memory.
-	if (count == 0) {
-		for (size_t other = 0; other < checkpoints.size(); ++other) fillSlot(other);
-	} else {
-		fillSlot(index);
-	}
-	auto& checkpoint = *checkpoints[index];
+void RuntimeHistory::captureCpu() {
+	auto& checkpoint = checkpoints[next % checkpoints.size()];
+	archive->captureCpu(runtime, checkpoint.state);
 	checkpoint.id = nextCheckpointId++;
-	checkpoint.cycles = cycles;
+	checkpoint.cycles = runtime.machine.scheduler.currentNowCycles();
 	checkpoint.seekUntilCycles = std::numeric_limits<i64>::max();
 	checkpoint.inputSequence = inputJournal.endSequence;
-	if (count == checkpoints.size()) {
-		firstCheckpoint = (firstCheckpoint + 1) % checkpoints.size();
-	} else {
-		++count;
-	}
-	latestCheckpointInputSequence = inputJournal.endSequence;
-	nextCheckpointCycles = cycles + intervalCycles;
-	inputJournal.firstSequence = checkpoints[firstCheckpoint]->inputSequence;
+	latestCheckpointInputSequence = checkpoint.inputSequence;
+	nextCheckpointCycles = checkpoint.cycles + intervalCycles;
 	checkpointPending = false;
+}
+
+// The renderer has now retired its copy. It can trail the CPU because
+// every subsequent draw or guest read is ordered behind that copy.
+void RuntimeHistory::finishCapture() {
+	archive->submit();
+	++next;
+	inputJournal.firstSequence = checkpoints[first % checkpoints.size()].inputSequence;
 }
 
 void RuntimeHistory::recordInputBoundary(bool high) {
@@ -93,16 +83,14 @@ void RuntimeHistory::recordInputBoundary(bool high) {
 	inputJournal.recordLine(cycles, high);
 	endCycles = cycles;
 	// Recycle expired snapshot storage at capture, not inside the ICU poll.
-	while (checkpoints[firstCheckpoint]->inputSequence < inputJournal.firstSequence) {
-		firstCheckpoint = (firstCheckpoint + 1) % checkpoints.size();
-		--count;
-	}
+	while (checkpoints[first % checkpoints.size()].inputSequence < inputJournal.firstSequence) ++first;
+	// The capture boundary belongs to guest time, even in an unpaced run.
 	checkpointPending = cycles >= nextCheckpointCycles
 		|| inputJournal.endSequence - latestCheckpointInputSequence == static_cast<i64>(inputJournal.capacity());
 }
 
 void RuntimeHistory::storeRecordedInput(std::span<u32> stored) const {
-	i64 sequence = checkpoints[firstCheckpoint]->inputSequence;
+	i64 sequence = checkpoints[first % checkpoints.size()].inputSequence;
 	for (size_t offset = 0; offset < stored.size(); offset += InputJournal::STORED_RECORD_WORD_COUNT) {
 		inputJournal.storeRecord(sequence++, stored, offset);
 	}
@@ -114,26 +102,22 @@ void RuntimeHistory::restoreRecordedInput(std::span<const u32> stored) {
 	}
 }
 
-size_t RuntimeHistory::beginSeek(i64 cycles) {
+const VideoMemoryImage* RuntimeHistory::beginSeek(i64 cycles, HistoryRead read) {
 	requirePublishedRuntimeState(runtime);
 	cycles = std::clamp(cycles, earliestCycles(), endCycles);
-	size_t slot = firstCheckpoint;
-	for (size_t index = 1; index < count; ++index) {
-		const size_t candidate = (firstCheckpoint + index) % checkpoints.size();
-		if (checkpoints[candidate]->cycles > cycles) break;
-		slot = candidate;
-	}
-	const auto& checkpoint = *checkpoints[slot];
+	u64 number = next - 1;
+	while (checkpoints[number % checkpoints.size()].cycles > cycles) --number;
+	auto& checkpoint = checkpoints[number % checkpoints.size()];
+	const auto* video = archive->restore(runtime, checkpoint.state, number % checkpoints.size(), read);
+	if (!video) return nullptr;
 	const i64 endSequence = inputJournal.endAt(cycles);
 	targetCycles = endSequence == checkpoint.inputSequence ? checkpoint.cycles : inputJournal.cycleAt(endSequence - 1);
 	targetTick = checkpoint.state.machineState.frameScheduler.lastTickSequence + endSequence - checkpoint.inputSequence;
-	copyMemoryImage(runtime.machine.memory.ramData(), checkpoint.ram.data(), checkpoint.ram.size());
-	applyRuntimeCheckpointState(runtime, checkpoint.state, RuntimeRestoreOrigin::HistorySeek);
 	resetFrameAdmission();
 	inputJournal.replaySequence = checkpoint.inputSequence;
 	checkpointPending = false;
 	mode = runtime.frameScheduler.lastTickSequence == targetTick ? HistoryMode::Reviewing : HistoryMode::Replaying;
-	return slot;
+	return video;
 }
 
 HistorySeekResult RuntimeHistory::advanceSeek(i64 cycleGrant) {
@@ -153,7 +137,7 @@ HistorySeekResult RuntimeHistory::advanceSeek(i64 cycleGrant) {
 }
 
 void RuntimeHistory::beginPlayback() {
-	const auto& checkpoint = *checkpoints[firstCheckpoint];
+	const auto& checkpoint = checkpoints[first % checkpoints.size()];
 	targetCycles = endCycles;
 	targetTick = checkpoint.state.machineState.frameScheduler.lastTickSequence
 		+ inputJournal.endSequence - checkpoint.inputSequence;
@@ -175,14 +159,9 @@ void RuntimeHistory::resumeRecording() {
 	const bool rejoiningLatest = cycles == endCycles;
 	if (onWillEndReview) onWillEndReview();
 	if (onWillResumeRecording) onWillResumeRecording(!rejoiningLatest);
-	while (count > 0) {
-		const size_t index = (firstCheckpoint + count - 1) % checkpoints.size();
-		if (checkpoints[index]->cycles <= cycles) break;
-		// Discard the future logically; retain slot storage for the new branch.
-		--count;
-	}
-	if (!rejoiningLatest) for (size_t index = 0; index < count; ++index) {
-		auto& checkpoint = *checkpoints[(firstCheckpoint + index) % checkpoints.size()];
+	while (next > first && checkpoints[(next - 1) % checkpoints.size()].cycles > cycles) --next;
+	if (!rejoiningLatest) for (u64 number = first; number < next; ++number) {
+		auto& checkpoint = checkpoints[number % checkpoints.size()];
 		checkpoint.seekUntilCycles = std::min(checkpoint.seekUntilCycles, cycles);
 	}
 	inputJournal.branch();

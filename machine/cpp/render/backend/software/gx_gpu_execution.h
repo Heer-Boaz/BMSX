@@ -6,6 +6,7 @@
 namespace bmsx {
 
 class GxGpu;
+struct VideoMemoryImage;
 struct GxGpuSoftwareState;
 struct GxGpuCommandRange;
 struct GxUploadProfileFrame;
@@ -14,7 +15,7 @@ void executeGxGpuSoftwareCommandRange(GxGpuSoftwareState& software, const GxGpuC
 	GxUploadProfileFrame* profile = nullptr);
 void prepareGxGpuSoftwareVramCapture(GxGpuSoftwareState& software, GxGpu& gxGpu,
 	GxUploadProfileFrame* profile = nullptr);
-void captureGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, size_t slot);
-void restoreGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, size_t slot);
+void captureGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, VideoMemoryImage& video);
+void restoreGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, const VideoMemoryImage& video);
 
 } // namespace bmsx

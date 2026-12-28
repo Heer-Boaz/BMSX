@@ -10,7 +10,8 @@ import { linkLuaRom, luaSource, writeLuaRom } from '../../helpers/lua_rom';
 // The rewind cart: one bare-metal source, compiled, linked and packaged.
 async function main() {
 	const [directory, bios, source] = process.argv.slice(2);
-	const prefix = layoutRomPrefix({ hardware: [{ type: 'rom' }] });
+	// Leave a five-byte final page in the card's independent memory bank.
+	const prefix = layoutRomPrefix({ hardware: [{ type: 'rom' }, { type: 'ram', bytes: 17 * 1024 + 5 }] });
 	const built = linkLuaRom([luaSource('entry.lua', await readFile(source, 'utf8'))], {
 		dataObjects: [], traceStatements: 'erase', preloadModules: [], domain: 'cart', optLevel: 3, prefix,
 		ramByteCount: PSX_MACHINE_SPEC.ramBytes, biosImports: readBlua32BiosImports(await readFile(bios)),

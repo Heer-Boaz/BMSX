@@ -274,7 +274,10 @@ endforeach()
 
 # ======================================================================# Machine library (static)
 # ======================================================================
+find_package(Threads REQUIRED)
+
 add_library(bmsx_core STATIC
+	../common/history/pages.c
 	common/scratchbuffer.cpp
 
 	machine/devices/audio/output_ring.cpp
@@ -338,6 +341,7 @@ add_library(bmsx_core STATIC
 	machine/save_state.cpp
 	machine/scheduler/device.cpp
 	machine/runtime/runtime.cpp
+	machine/runtime/history/archive.cpp
 	machine/runtime/history/history.cpp
 	machine/runtime/history/input_journal.cpp
 	machine/runtime/history/input_source.cpp
@@ -387,7 +391,7 @@ target_include_directories(bmsx_core PUBLIC
 )
 
 target_include_directories(bmsx_core SYSTEM PRIVATE ../../third_party/fast_float/include)
-target_link_libraries(bmsx_core PUBLIC bmsx_binary_codec bmsx_number_format bmsx_blua32_spec)
+target_link_libraries(bmsx_core PUBLIC Threads::Threads bmsx_binary_codec bmsx_number_format bmsx_blua32_spec)
 if(WIN32)
 	target_link_libraries(bmsx_core PUBLIC mincore)
 endif()
@@ -599,8 +603,6 @@ set(BMSX_LIBRETRO_CORE_SOURCES
 
 if(BMSX_ENABLE_GLES2)
 	list(APPEND BMSX_LIBRETRO_CORE_SOURCES ${BMSX_LIBRETRO_DIR}/gles_frame_worker.cpp)
-	find_package(Threads REQUIRED)
-	target_link_libraries(bmsx_host_support PUBLIC Threads::Threads)
 endif()
 
 if(BMSX_BUILD_LIBRETRO)

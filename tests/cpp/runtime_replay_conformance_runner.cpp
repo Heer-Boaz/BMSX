@@ -6,6 +6,7 @@
 #include "spec/rompack/image.h"
 #include "spec/bmsx/io.h"
 #include "spec/bmsx/model.h"
+#include "spec/bmsx/memory_map.h"
 
 #include "support/runtime_replay_observation.h"
 
@@ -67,8 +68,9 @@ int main(int argc, char** argv) {
 		constexpr double hostDeltas[] = {1.25, 8.5, 16.75};
 		const auto checkpoint = [&]() {
 			backend.prepareGxGpuVramCapture(gpu, bmsx::GxGpuVramCapture::Checkpoint);
-			backend.captureGxGpuVramCheckpoint(runtime.history.captureSlot());
-			runtime.history.captureCheckpoint();
+			backend.captureGxGpuVramCheckpoint(runtime.history.beginCapture());
+			runtime.history.captureCpu();
+			runtime.history.finishCapture();
 		};
 		const auto tick = [&](bool paced = false) {
 			input.tick = runtime.frameScheduler.lastTickSequence;
@@ -118,7 +120,7 @@ int main(int argc, char** argv) {
 		require(observeReplay(runtime) == forward, "serialized restore repeats the same behavior");
 
 		auto& history = runtime.history;
-		history.start({3, 12, runtime.timing.cycleBudgetPerFrame * 4});
+		history.start({3, 12, runtime.timing.cycleBudgetPerFrame * 4, 80u << 20, false});
 		checkpoint();
 		const auto initialCycles = history.earliestCycles();
 		std::map<int, ReplayObservation> references;
@@ -136,7 +138,7 @@ int main(int argc, char** argv) {
 			const auto [index, playback] = seeks[sample];
 			const auto& expected = references.at(index);
 			if (playback) history.beginPlayback();
-			else backend.restoreGxGpuVramCheckpoint(history.beginSeek(expected.cycles));
+			else backend.restoreGxGpuVramCheckpoint(*history.beginSeek(expected.cycles, bmsx::HistoryRead::Wait));
 			for (int step = 0; history.mode == bmsx::HistoryMode::Replaying && step < 1000; ++step) {
 				if (playback) history.advancePlayback(1000.0 / 60);
 				else require(history.advanceSeek(16384) != bmsx::HistorySeekResult::Stopped, "recorded replay must progress");
@@ -179,14 +181,83 @@ int main(int argc, char** argv) {
 		bmsx::applyRuntimeSaveState(runtime, capture());
 		require(history.mode == bmsx::HistoryMode::Disabled, "external load ends history");
 
+		// Wrap the ring twice. Seek in both directions across shared pages
+		// and then branch into slots formerly owned by the abandoned future.
+		history.start({32, 128, runtime.timing.cpuHz * 4, 80u << 20, false});
+		checkpoint();
+		std::map<int, bmsx::RuntimeSaveState> retained;
+		for (int index = 1; index <= 69; ++index) {
+			tick();
+			runtime.machine.memory.writeU8(bmsx::CART_RAM_BASE + runtime.machine.cartridgeController.ramByteCount() - 1, index);
+			checkpoint();
+			if (index == 38 || index == 48 || index == 55 || index == 64 || index == 69) retained.emplace(index, capture());
+		}
+		require(history.checkpointCount() == 32, "page sharing keeps all 32 checkpoints");
+		require(history.earliestCycles() == retained.at(38).machineState.schedulerNowCycles, "input and archive wrap together");
+		const auto abandoned = history.recordingCheckpoint();
+		const auto verify = [&](const bmsx::RuntimeSaveState& expected) {
+			backend.restoreGxGpuVramCheckpoint(*history.beginSeek(expected.machineState.schedulerNowCycles, bmsx::HistoryRead::Wait));
+			const auto actual = capture();
+			require(actual.machineState.schedulerNowCycles == expected.machineState.schedulerNowCycles, "seek hits exact recorded boundary");
+			require(actual.ram == expected.ram, "main RAM matches the archived checkpoint");
+			require(actual.vram == expected.vram, "VRAM belongs to the same checkpoint");
+			require(actual.machineState.machine.audio.sampleRam == expected.machineState.machine.audio.sampleRam,
+				"sample RAM belongs to the same checkpoint");
+			require(actual.machineState.machine.cartridge.card->ram == expected.machineState.machine.cartridge.card->ram,
+				"cartridge RAM includes the final partial page");
+		};
+		// The first request needs a different bank. Do not publish a partial
+		// machine while it loads; another seek may immediately supersede it.
+		const auto* pending = history.beginSeek(history.earliestCycles(), bmsx::HistoryRead::Poll);
+		require(!pending && history.mode == bmsx::HistoryMode::Recording
+			&& runtime.machine.scheduler.currentNowCycles() == retained.at(69).machineState.schedulerNowCycles,
+			"pending load leaves live execution untouched");
+		for (int index : {55, 38, 69, 48, 64, 55}) verify(retained.at(index));
+		history.resumeRecording();
+		checkpoint();
+		require(!history.canSeekFrom(abandoned, retained.at(69).machineState.schedulerNowCycles), "branch discards the old future");
+		for (int index = 0; index < 17; ++index) { tick(); checkpoint(); }
+		const auto newEnd = capture();
+		verify(retained.at(48));
+		verify(newEnd);
+
+		// Keep changing every byte in both device banks. They fill the
+		// page pool before the checkpoint slots run out.
+		history.stop();
+		history.start({32, 128, runtime.timing.cpuHz * 4, 54u << 20, false});
+		checkpoint();
+		retained.clear();
+		bmsx::u32 random = 17;
+		const auto noise = [&](std::vector<bmsx::u8>& bank) {
+			for (auto& byte : bank) {
+				random = random * 1664525u + 1013904223u;
+				byte = static_cast<bmsx::u8>(random >> 24);
+			}
+		};
+		for (int index = 0; index < 15; ++index) {
+			tick();
+			auto& expected = retained[index];
+			expected = capture();
+			noise(expected.vram);
+			auto& audio = expected.machineState.machine.audio;
+			noise(audio.sampleRam);
+			gpu.replaceVramSnapshotBytes(expected.vram);
+			runtime.machine.audioController.restoreState(audio, runtime.machine.scheduler.currentNowCycles());
+			checkpoint();
+		}
+		require(history.checkpointCount() >= 2 && history.checkpointCount() < 16, "byte pressure expires old checkpoints");
+		for (size_t i = 0; i < history.checkpointCount(); ++i)
+			verify(retained.at(static_cast<int>(15 - history.checkpointCount() + i)));
+		history.stop();
+
 		// The cart leaves most sample RAM untouched. Exercise every byte of
 		// both device banks through multiple wraps of the same three slots.
 		std::array<bmsx::RuntimeSaveState, 3> banks;
-		history.start({banks.size(), 64, runtime.timing.cycleBudgetPerFrame * 16});
+		history.start({banks.size(), 64, runtime.timing.cycleBudgetPerFrame * 16, 80u << 20, false});
 		checkpoint();
 		for (size_t round = 1; round <= 8; ++round) {
 			tick();
-			auto& expected = banks[history.captureSlot()];
+			auto& expected = banks[round % banks.size()];
 			expected = capture(std::move(expected));
 			auto& audio = expected.machineState.machine.audio;
 			for (size_t i = 0; i < audio.sampleRam.size(); ++i)
@@ -201,7 +272,7 @@ int main(int argc, char** argv) {
 		bmsx::RuntimeSaveState restored;
 		for (size_t slot : {2u, 0u, 1u, 2u}) {
 			const auto& expected = banks[slot];
-			backend.restoreGxGpuVramCheckpoint(history.beginSeek(expected.machineState.schedulerNowCycles));
+			backend.restoreGxGpuVramCheckpoint(*history.beginSeek(expected.machineState.schedulerNowCycles, bmsx::HistoryRead::Wait));
 			restored = capture(std::move(restored));
 			require(restored.ram == expected.ram, "checkpoint restores all main RAM");
 			require(restored.vram == expected.vram, "checkpoint restores all VRAM");

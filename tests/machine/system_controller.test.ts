@@ -180,7 +180,7 @@ test('a read-only GP0(C0) waits at the current rendering cursor without committi
 	assert.equal(commandBuffer.commandCount, 0);
 	assert.equal(commandBuffer.wordCount, 0);
 	assert.equal(gpu.captureState().pendingCommandCycles, 1);
-	video.captureGxGpuVramCheckpoint(gpu, 0);
+	video.captureGxGpuVramCheckpoint(gpu, { slot: 0, bytes: new Uint8Array(runtime.model.gxGpuVramBytes) });
 	gpu.presentReadyFrameOnVblankEdge();
 	assert.equal(gpu.lastFrameCommitted(), false);
 	assert.equal(gpu.backendServicePending(), true);

@@ -22,7 +22,10 @@ export function requirePublishedRuntimeState(runtime: Runtime): void {
 
 /** Storage, when supplied, is consumed from an exclusive capture of this runtime/media. */
 export function captureRuntimeSaveState(runtime: Runtime, storage?: RuntimeSaveState): RuntimeSaveState {
-	const state = captureRuntimeCheckpointState(runtime, storage);
+	requirePublishedRuntimeState(runtime);
+	const machine = storage?.machineState.machine;
+	const state = captureRuntimeCheckpointState(runtime, storage?.cpuState.completionValues,
+		machine?.audio.sampleRam, machine?.cartridge.card?.ram);
 	const ram = storage === undefined ? new Uint8Array(runtime.machine.memory.ramByteCount()) : storage.ram;
 	ram.set(runtime.machine.memory.ramData());
 	const source = runtime.machine.gxGpu.readVramSnapshotBytes();
@@ -31,11 +34,12 @@ export function captureRuntimeSaveState(runtime: Runtime, storage?: RuntimeSaveS
 	return { ...state, ram, vram };
 }
 
-export function captureRuntimeCheckpointState(runtime: Runtime, storage?: RuntimeCheckpointState): RuntimeCheckpointState {
-	requirePublishedRuntimeState(runtime);
+export function captureRuntimeCheckpointState(
+	runtime: Runtime, completionValues?: CpuRuntimeState['completionValues'], samples?: Uint8Array, cartridgeRam?: Uint8Array | null,
+): RuntimeCheckpointState {
 	return {
-		machineState: captureRuntimeSaveMachineState(runtime, storage?.machineState),
-		cpuState: runtime.machine.cpu.captureRuntimeState(storage?.cpuState.completionValues),
+		machineState: captureRuntimeSaveMachineState(runtime, samples, cartridgeRam),
+		cpuState: runtime.machine.cpu.captureRuntimeState(completionValues),
 		pendingEntryCall: runtime.pendingCall === 'entry',
 	};
 }
@@ -50,7 +54,6 @@ export function applyRuntimeSaveState(runtime: Runtime, state: RuntimeSaveState)
 
 /** The caller installs main RAM and VRAM and owns any retained history. */
 export function applyRuntimeCheckpointState(runtime: Runtime, state: RuntimeCheckpointState, origin: RuntimeRestoreOrigin): void {
-	requirePublishedRuntimeState(runtime);
 	applyRuntimeSaveMachineState(runtime, state.machineState);
 	runtime.machine.cpu.restoreRuntimeState(state.cpuState);
 	// The CPU's restored GP0 write wait is observable only after CPU restore.

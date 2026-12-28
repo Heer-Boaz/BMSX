@@ -1,4 +1,5 @@
 /// <reference types="@webgpu/types" />
+import type { VideoMemoryImage } from 'bmsx-common/memory_image';
 import { GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT } from 'bmsx-spec/gx/vram';
 import type { GxGpu } from '../../../machine/devices/gx/gpu';
 import type { GxGpuDeviceOutput } from '../../../machine/devices/gx/device_output';
@@ -198,12 +199,12 @@ export class WebGPUBackend implements GPUBackend {
 		return captureRenderedVramSnapshot(this.gxGpuState, gxGpu, gxGpu.readVramCaptureOutput());
 	}
 
-	captureGxGpuVramCheckpoint(gxGpu: GxGpu, slot: number): void {
-		captureGxGpuVramCheckpoint(this.gxGpuState, gxGpu, gxGpu.readVramCaptureOutput(), slot);
+	captureGxGpuVramCheckpoint(gxGpu: GxGpu, video: VideoMemoryImage): void {
+		captureGxGpuVramCheckpoint(this.gxGpuState, gxGpu, gxGpu.readVramCaptureOutput(), video.slot);
 	}
 
-	restoreGxGpuVramCheckpoint(slot: number): void {
-		this.gxGpuState.readback.restoreCheckpoint(slot);
+	restoreGxGpuVramCheckpoint(video: VideoMemoryImage): void {
+		this.gxGpuState.readback.restoreCheckpoint(video.slot);
 	}
 
 	releaseGxGpuVramCheckpoints(): void {

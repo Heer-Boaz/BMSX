@@ -6,6 +6,7 @@ import { parseSystemRomImage, parseCartridgePackage } from 'bmsx-spec/rompack/im
 import { cartridgeMediaFromPackage } from 'bmsx-hosts/common/cartridge_media';
 import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
+import { CART_RAM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from 'bmsx-spec/bmsx/io';
 import { captureRuntimeSaveState, applyRuntimeSaveState } from 'bmsx-machine/machine/runtime/save_state';
 import { encodeRuntimeSaveState, decodeRuntimeSaveState } from 'bmsx-machine/machine/runtime/save_state/codec';
@@ -36,6 +37,12 @@ async function main(): Promise<void> {
 	}, input);
 	const gpu = runtime.machine.gxGpu;
 	const backend = new HeadlessGPUBackend(PSX_MACHINE_SPEC.gxGpuVramBytes);
+	const history = runtime.history;
+	const checkpoint = () => {
+		backend.captureGxGpuVramCheckpoint(gpu, history.beginCapture());
+		history.captureCpu();
+		history.finishCapture();
+	};
 	const hostDeltas = [1.25, 8.5, 16.75];
 	const tick = (paced = false): void => {
 		inputTick = runtime.frameScheduler.lastTickSequence;
@@ -56,10 +63,7 @@ async function main(): Promise<void> {
 		gpu.retirePresentedCommands();
 		runtime.machine.audioController.synchronizeOutput().clear();
 		assert.equal(runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE), 0, 'guest fault');
-		if (runtime.history.checkpointPending) {
-			backend.captureGxGpuVramCheckpoint(gpu, runtime.history.captureSlot);
-			runtime.history.captureCheckpoint();
-		}
+		if (runtime.history.checkpointPending) checkpoint();
 	};
 	const capture = () => {
 		backend.captureGxGpuVramSnapshot(gpu);
@@ -88,10 +92,8 @@ async function main(): Promise<void> {
 	for (let frame = 0; frame < 6; frame += 1) tick();
 	assert.deepEqual(observe(), forward, 'the serialized restore repeats the same behavior');
 
-	const history = runtime.history;
-	history.start({ checkpointCapacity: 3, inputCapacity: 12, checkpointIntervalCycles: runtime.timing.cycleBudgetPerFrame * 4 });
-	backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot);
-	history.captureCheckpoint();
+	history.start({ checkpointCapacity: 3, inputCapacity: 12, checkpointIntervalCycles: runtime.timing.cycleBudgetPerFrame * 4, bankBudget: 80 << 20, residentVideo: false, background: false });
+	checkpoint();
 	const initialCycles = history.earliestCycles;
 	const references = new Map<number, ReturnType<typeof observe>>();
 	for (let index = 1; index <= 22; index += 1) {
@@ -132,8 +134,7 @@ async function main(): Promise<void> {
 	history.resumeRecording();
 	assert.equal(history.inputJournal.endSequence, 19);
 	assert.equal(history.latestCycles, reviewCycles);
-	backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot);
-	history.captureCheckpoint();
+	checkpoint();
 	rejectLiveInput = false;
 	branched = true;
 	for (let index = 0; index < 3; index += 1) tick();
@@ -144,6 +145,65 @@ async function main(): Promise<void> {
 	writeFileSync(outputPrefix, JSON.stringify({ booted, forward, replay, branch }));
 	applyRuntimeSaveState(runtime, capture());
 	assert.equal(history.mode, HistoryMode.Disabled, 'external load ends history');
+	const recording = { checkpointCapacity: 32, inputCapacity: 128, checkpointIntervalCycles: runtime.timing.cpuHz * 4,
+		bankBudget: 80 << 20, residentVideo: false, background: false };
+	history.start(recording);
+	checkpoint();
+	const retained = new Map<number, ReturnType<typeof capture>>();
+	for (let index = 1; index <= 69; ++index) {
+		tick();
+		runtime.machine.memory.writeU8(CART_RAM_BASE + runtime.machine.cartridgeController.ramByteCount() - 1, index);
+		checkpoint();
+		if ([38, 48, 55, 64, 69].includes(index)) retained.set(index, capture());
+	}
+	assert.equal(history.checkpointCount, 32);
+	assert.equal(history.earliestCycles, retained.get(38)!.machineState.schedulerNowCycles, 'input and archive wrap together');
+	const abandoned = history.recordingCheckpoint;
+	const verify = (expected: ReturnType<typeof capture>) => {
+		backend.restoreGxGpuVramCheckpoint(history.beginSeek(expected.machineState.schedulerNowCycles));
+		const actual = capture();
+		assert.equal(actual.machineState.schedulerNowCycles, expected.machineState.schedulerNowCycles);
+		assert.equal(Buffer.compare(actual.ram, expected.ram), 0, 'main RAM matches the archived checkpoint');
+		assert.equal(Buffer.compare(actual.vram, expected.vram), 0, 'VRAM belongs to the same checkpoint');
+		assert.equal(Buffer.compare(actual.machineState.machine.audio.sampleRam, expected.machineState.machine.audio.sampleRam), 0,
+			'sample RAM belongs to the same checkpoint');
+		assert.equal(Buffer.compare(actual.machineState.machine.cartridge.card.ram, expected.machineState.machine.cartridge.card.ram), 0,
+			'cartridge RAM includes the final partial page');
+	};
+	for (const index of [38, 69, 48, 64, 55]) verify(retained.get(index)!);
+	history.resumeRecording();
+	checkpoint();
+	assert.equal(history.canSeekFrom(abandoned, retained.get(69)!.machineState.schedulerNowCycles), false);
+	for (let index = 0; index < 17; ++index) { tick(); checkpoint(); }
+	const newEnd = capture();
+	verify(retained.get(48)!);
+	verify(newEnd);
+
+	history.stop();
+	history.start({ ...recording, bankBudget: 54 << 20 });
+	checkpoint();
+	retained.clear();
+	let random = 17;
+	const noise = (bank: Uint8Array) => {
+		for (let i = 0; i < bank.length; i++) {
+			random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+			bank[i] = random >>> 24;
+		}
+	};
+	for (let index = 0; index < 15; index++) {
+		tick();
+		const expected = capture();
+		noise(expected.vram);
+		const audio = expected.machineState.machine.audio;
+		noise(audio.sampleRam);
+		gpu.replaceVramSnapshotBytes(expected.vram);
+		runtime.machine.audioController.restoreState(audio, runtime.machine.scheduler.currentNowCycles());
+		retained.set(index, expected);
+		checkpoint();
+	}
+	assert.ok(history.checkpointCount >= 2 && history.checkpointCount < 16, 'byte pressure expires old checkpoints');
+	for (let i = 15 - history.checkpointCount; i < 15; ++i) verify(retained.get(i)!);
+	history.stop();
 	console.log('RUNTIME-REPLAY:PASS');
 }
 

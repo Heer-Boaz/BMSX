@@ -77,9 +77,9 @@ export class CartridgeController {
 		this.publishDreqLines();
 	}
 
-	public captureState(storage?: CartridgeControllerState): CartridgeControllerState {
+	public captureState(storage?: Uint8Array | null): CartridgeControllerState {
 		return {
-			card: this.card === null ? null : this.card.captureState(storage === undefined ? undefined : storage.card!),
+			card: this.card === null ? null : this.card.captureState(storage),
 			imageFault: this.imageFault,
 			imageFaultAddress: this.imageFaultAddress,
 		};

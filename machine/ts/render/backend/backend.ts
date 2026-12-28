@@ -1,3 +1,4 @@
+import type { VideoMemoryImage } from 'bmsx-common/memory_image';
 import type { GxGpu } from '../../machine/devices/gx/gpu';
 import type { GxGpuDeviceOutput } from '../../machine/devices/gx/device_output';
 import type { HostOverlayFrame } from '../host_overlay/overlay_queue';
@@ -37,7 +38,7 @@ export interface GPUBackend {
 	/** Download rendered VRAM into the machine's snapshot bytes, for a save state. */
 	captureGxGpuVramSnapshot(gxGpu: GxGpu): void | Promise<void>;
 	/** Keep rendered VRAM in a history slot, where the backend holds VRAM. Nothing is downloaded. */
-	captureGxGpuVramCheckpoint(gxGpu: GxGpu, slot: number): void;
-	restoreGxGpuVramCheckpoint(slot: number): void;
+	captureGxGpuVramCheckpoint(gxGpu: GxGpu, video: VideoMemoryImage): void;
+	restoreGxGpuVramCheckpoint(video: VideoMemoryImage): void;
 	releaseGxGpuVramCheckpoints(): void;
 }

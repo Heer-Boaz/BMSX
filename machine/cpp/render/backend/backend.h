@@ -1,6 +1,7 @@
 #ifndef BMSX_BACKEND_H
 #define BMSX_BACKEND_H
 
+#include "common/memory_image.h"
 #include "render/host_overlay/clip.h"
 #include "render/host_overlay/transform.h"
 #include "render/backend/software/gx_gpu_state.h"
@@ -70,9 +71,10 @@ public:
 	// Execute through the current image-load line. Only a snapshot downloads VRAM.
 	virtual void prepareGxGpuVramCapture(GxGpu& gxGpu, GxGpuVramCapture destination) = 0;
 	// Store rendered VRAM without touching the machine or its command buffer.
-	virtual void captureGxGpuVramCheckpoint(size_t slot) = 0;
-	virtual void restoreGxGpuVramCheckpoint(size_t slot) = 0;
-	virtual void releaseGxGpuVramCheckpoints() = 0;
+	virtual bool residentVramCheckpoints() const = 0;
+	virtual void captureGxGpuVramCheckpoint(VideoMemoryImage& video) = 0;
+	virtual void restoreGxGpuVramCheckpoint(const VideoMemoryImage& video) = 0;
+	virtual void releaseGxGpuVramCheckpoints() {}
 };
 
 /* ============================================================================
@@ -122,9 +124,9 @@ public:
 	void executeGxGpuCommandDrain(GxGpu& gxGpu) override;
 	void executeGxGpuReadback(GxGpu& gxGpu) override;
 	void prepareGxGpuVramCapture(GxGpu& gxGpu, GxGpuVramCapture destination) override;
-	void captureGxGpuVramCheckpoint(size_t slot) override;
-	void restoreGxGpuVramCheckpoint(size_t slot) override;
-	void releaseGxGpuVramCheckpoints() override;
+	bool residentVramCheckpoints() const override { return false; }
+	void captureGxGpuVramCheckpoint(VideoMemoryImage& video) override;
+	void restoreGxGpuVramCheckpoint(const VideoMemoryImage& video) override;
 
 	// ─────────────────────────────────────────────────────────────────────────
 	// Software-specific drawing primitives

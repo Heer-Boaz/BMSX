@@ -4,9 +4,6 @@
 #include "platform_profile.h"
 #include "presentation_state.h"
 #include "render/video_presenter.h"
-#if BMSX_ENABLE_GLES2
-#include "gles_frame_worker.h"
-#endif
 #include <algorithm>
 #include <chrono>
 
@@ -17,9 +14,12 @@ constexpr i64 REPLAY_WORK_MS = 8;
 }
 
 HostRewind::HostRewind(Runtime& runtime, VideoPresenter& presenter, RenderPresentationState& presentation)
-	: runtime(runtime), presenter(presenter), presentation(presentation),
-		options{PLATFORM_REWIND_CHECKPOINT_CAPACITY, PLATFORM_REWIND_INPUT_JOURNAL_CAPACITY,
-			runtime.timing.cpuHz * PLATFORM_REWIND_CHECKPOINT_INTERVAL_MS / 1000} {}
+	: runtime(runtime), presenter(presenter), presentation(presentation) {
+	const bool resident = presenter.backend().residentVramCheckpoints();
+	const auto storage = resident ? PLATFORM_REWIND_RESIDENT : PLATFORM_REWIND_SOFTWARE;
+	options = {storage.checkpoints, PLATFORM_REWIND_INPUT_JOURNAL_CAPACITY, runtime.timing.cpuHz,
+		storage.bankBudget, resident};
+}
 
 bool HostRewind::available() const { return runtime.history.checkpointCount() != 0; }
 bool HostRewind::seeking() const { return request == RewindRequest::Seek || request == RewindRequest::Step || (request != RewindRequest::Pause && !playbackActive && runtime.history.mode == HistoryMode::Replaying); }
@@ -106,15 +106,7 @@ void HostRewind::setRecordingEnabled(bool enabled) {
 	if (!enabled) service(false);
 }
 
-void HostRewind::restore() {
-	if (request == RewindRequest::Seek) {
-		request = RewindRequest::None;
-		presenter.backend().restoreGxGpuVramCheckpoint(runtime.history.beginSeek(requestedCycles));
-		presentationPending = runtime.history.mode == HistoryMode::Reviewing;
-	}
-}
-
-void HostRewind::service(bool collect, [[maybe_unused]] GlesFrameWorker* worker) {
+void HostRewind::service(bool collect, HistoryRead read) {
 	auto& history = runtime.history;
 	auto& gpu = runtime.machine.gxGpu;
 	auto& backend = presenter.backend();
@@ -148,9 +140,14 @@ void HostRewind::service(bool collect, [[maybe_unused]] GlesFrameWorker* worker)
 		runtime.frameScheduler.synchronizeBackendService(runtime);
 	}
 	switch (request) {
-		case RewindRequest::Seek:
-			restore();
+		case RewindRequest::Seek: {
+			const auto* video = history.beginSeek(requestedCycles, read);
+			if (!video) return;
+			backend.restoreGxGpuVramCheckpoint(*video);
+			request = RewindRequest::None;
+			presentationPending = history.mode == HistoryMode::Reviewing;
 			return;
+		}
 		case RewindRequest::Resume:
 			request = RewindRequest::None;
 			stepTargetTick = 0;
@@ -190,22 +187,11 @@ void HostRewind::service(bool collect, [[maybe_unused]] GlesFrameWorker* worker)
 			break;
 	}
 	if (history.checkpointPending) {
-		// Retire GP0, including received image-load lines, before either half
-		// of the checkpoint. The first capture populates the entire ring.
+		// Both halves see the retired GP0 prefix, including received image-load lines.
 		backend.prepareGxGpuVramCapture(gpu, GxGpuVramCapture::Checkpoint);
-		if (history.checkpointCount() == 0) {
-			for (size_t slot = 0; slot < options.checkpointCapacity; ++slot) backend.captureGxGpuVramCheckpoint(slot);
-		} else {
-			const size_t slot = history.captureSlot();
-#if BMSX_ENABLE_GLES2
-			if (worker) {
-				worker->captureCheckpoint(slot);
-				return;
-			}
-#endif
-			backend.captureGxGpuVramCheckpoint(slot);
-		}
-		history.captureCheckpoint();
+		backend.captureGxGpuVramCheckpoint(history.beginCapture());
+		history.captureCpu();
+		history.finishCapture();
 		return;
 	}
 	if (!active || playbackActive) return;
@@ -252,7 +238,8 @@ bool HostRewind::reviewEarliest() {
 	auto& history = runtime.history;
 	if (history.mode != HistoryMode::Recording || history.checkpointCount() == 0) return false;
 	seekTo(history.earliestCycles());
-	service(true);
+	// The libretro recording callback serializes the result before returning.
+	service(true, HistoryRead::Wait);
 	return history.mode == HistoryMode::Reviewing;
 }
 

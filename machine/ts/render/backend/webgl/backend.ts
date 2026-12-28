@@ -1,3 +1,4 @@
+import type { VideoMemoryImage } from 'bmsx-common/memory_image';
 import type { GPUBackend } from '../backend';
 import type { VideoPresenter } from '../../video_presenter';
 import type { HostOverlayFrame } from '../../host_overlay/overlay_queue';
@@ -368,11 +369,11 @@ export class WebGLBackend implements GPUBackend {
 		const output = gxGpu.readVramCaptureOutput();
 		captureRenderedVramSnapshot(this.gxGpuState, gxGpu, output);
 	}
-	captureGxGpuVramCheckpoint(gxGpu: GxGpu, slot: number): void {
-		captureGxGpuVramCheckpoint(this.gxGpuState, gxGpu, gxGpu.readVramCaptureOutput(), slot);
+	captureGxGpuVramCheckpoint(gxGpu: GxGpu, video: VideoMemoryImage): void {
+		captureGxGpuVramCheckpoint(this.gxGpuState, gxGpu, gxGpu.readVramCaptureOutput(), video.slot);
 	}
-	restoreGxGpuVramCheckpoint(slot: number): void {
-		this.gxGpuState.targets.restoreCheckpoint(slot);
+	restoreGxGpuVramCheckpoint(video: VideoMemoryImage): void {
+		this.gxGpuState.targets.restoreCheckpoint(video.slot);
 	}
 	releaseGxGpuVramCheckpoints(): void {
 		this.gxGpuState.targets.releaseCheckpoints();

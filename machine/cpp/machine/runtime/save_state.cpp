@@ -14,6 +14,7 @@ void requirePublishedRuntimeState(const Runtime& runtime) {
 }
 
 RuntimeSaveState captureRuntimeSaveState(Runtime& runtime, RuntimeSaveState storage) {
+	requirePublishedRuntimeState(runtime);
 	captureRuntimeCheckpointState(runtime, storage);
 	auto& memory = runtime.machine.memory;
 	storage.ram.assign(memory.ramData(), memory.ramData() + memory.ramByteCount());
@@ -23,7 +24,6 @@ RuntimeSaveState captureRuntimeSaveState(Runtime& runtime, RuntimeSaveState stor
 }
 
 void captureRuntimeCheckpointState(Runtime& runtime, RuntimeCheckpointState& storage) {
-	requirePublishedRuntimeState(runtime);
 	captureRuntimeSaveMachineState(runtime, storage.machineState);
 	storage.cpuState = runtime.machine.cpu.captureRuntimeState(std::move(storage.cpuState.completionValues));
 	storage.pendingEntryCall = runtime.m_pendingCall == Runtime::PendingCall::Entry;
@@ -38,7 +38,6 @@ void applyRuntimeSaveState(Runtime& runtime, const RuntimeSaveState& state) {
 }
 
 void applyRuntimeCheckpointState(Runtime& runtime, const RuntimeCheckpointState& state, RuntimeRestoreOrigin origin) {
-	requirePublishedRuntimeState(runtime);
 	applyRuntimeSaveMachineState(runtime, state.machineState);
 	runtime.machine.cpu.restoreRuntimeState(state.cpuState);
 	// The CPU's restored GP0 write wait is observable only after CPU restore.

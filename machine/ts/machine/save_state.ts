@@ -73,11 +73,11 @@ export function restoreMachineState(machine: Machine, state: MachineState): void
 	finishDeviceRestore(machine, state.systemControl);
 }
 
-export function captureMachineSaveState(machine: Machine, storage?: MachineSaveState): MachineSaveState {
+export function captureMachineSaveState(machine: Machine, samples?: Uint8Array, cartridgeRam?: Uint8Array | null): MachineSaveState {
 	// See captureMachineState: GPU and APU command time own their request-line edges.
 	const gxGpu = machine.gxGpu.captureState();
-	const audio = machine.audioController.captureState(storage?.audio.sampleRam);
-	const cartridge = machine.cartridgeController.captureState(storage?.cartridge);
+	const audio = machine.audioController.captureState(samples);
+	const cartridge = machine.cartridgeController.captureState(cartridgeRam);
 	return {
 		memory: machine.memory.captureBusState(),
 		cartridge,

@@ -32,7 +32,7 @@ async function main(): Promise<void> {
 	let vramCaptures = 0;
 	let restores = 0;
 	const captureVram = backend.captureGxGpuVramCheckpoint.bind(backend);
-	backend.captureGxGpuVramCheckpoint = (gpu, slot) => { vramCaptures += 1; captureVram(gpu, slot); };
+	backend.captureGxGpuVramCheckpoint = (gpu, image) => { vramCaptures += 1; captureVram(gpu, image); };
 	const video = new OffscreenVideoOutput(256, 212);
 	const machine = createPresentedMachine(readFileSync(systemPath), readFileSync(cartPath), PSX_MACHINE_SPEC, input, video, backend, false);
 	const { runtime, presenter, presentation } = machine;
@@ -196,12 +196,16 @@ async function main(): Promise<void> {
 	await assertOptionsPause();
 	for (let count = 0; count < 75 && runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK) === 0; count += 1) await frame();
 	assert.equal(runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK), 1 << 4);
-	// Host transport needs a usable timeline, not a second retention stress test.
-	history.stop();
-	history.start({ checkpointCapacity: 4, inputCapacity: 192, checkpointIntervalCycles: runtime.timing.cpuHz });
+	rewind.service(false);
+	rewind.service(true);
 	const recordedUntil = history.latestCycles + runtime.timing.cpuHz * 3;
 	for (let count = 0; count < 201 && history.latestCycles < recordedUntil; count += 1) await frame();
 	assert.ok(history.latestCycles >= recordedUntil && history.checkpointCount >= 3);
+	for (let i = 1; i < history.checkpointCount; ++i) {
+		const gap = history.checkpointCycles(i) - history.checkpointCycles(i - 1);
+		assert.ok(gap >= runtime.timing.cpuHz && gap < runtime.timing.cpuHz + 2 * runtime.timing.cycleBudgetPerFrame,
+			'host captures at the first input boundary after one guest second');
+	}
 	assert.ok(audible && audioFrames > 48000, 'the guest voice produced real audio');
 	snapshot('live');
 	await press('select', 'x');

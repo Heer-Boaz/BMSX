@@ -41,10 +41,10 @@ export class CartridgeCard {
 		if (this.mailbox !== null) this.mailbox.reset();
 	}
 
-	public captureState(storage?: CartridgeCardState): CartridgeCardState {
+	public captureState(storage?: Uint8Array | null): CartridgeCardState {
 		let ram: Uint8Array | null = null;
 		if (this.ram !== null) {
-			ram = storage === undefined ? new Uint8Array(this.ram.bytes.byteLength) : storage.ram!;
+			ram = storage === undefined ? new Uint8Array(this.ram.bytes.byteLength) : storage!;
 			ram.set(this.ram.bytes);
 		}
 		return {

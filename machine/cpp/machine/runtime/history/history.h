@@ -1,6 +1,7 @@
 #pragma once
 
 #include "machine/runtime/save_state.h"
+#include "machine/runtime/history/archive.h"
 #include "machine/runtime/history/input_journal.h"
 #include "machine/runtime/history/input_source.h"
 #include <functional>
@@ -18,6 +19,8 @@ struct HistoryOptions {
 	size_t checkpointCapacity;
 	size_t inputCapacity;
 	i64 checkpointIntervalCycles;
+	size_t bankBudget;
+	bool residentVideo;
 };
 
 class RuntimeHistory {
@@ -32,27 +35,26 @@ public:
 	InputJournal inputJournal;
 	HistoryInputSource input;
 	i64 targetCycles = 0;
-	size_t checkpointCount() const { return count; }
-	i64 checkpointCycles(size_t index) const { return checkpoints[(firstCheckpoint + index) % checkpoints.size()]->cycles; }
-	i64 earliestCycles() const { return count == 0 ? 0 : checkpoints[firstCheckpoint]->cycles; }
+	size_t checkpointCount() const { return static_cast<size_t>(next - first); }
+	i64 checkpointCycles(size_t index) const { return checkpoints[(first + index) % checkpoints.size()].cycles; }
+	i64 earliestCycles() const { return next == first ? 0 : checkpoints[first % checkpoints.size()].cycles; }
 	i64 latestCycles() const { return endCycles; }
 	// Provenance for host observations, not a save-state or guest identity.
 	i64 recordingCheckpoint() const {
-		return mode == HistoryMode::Recording && count != 0
-			? checkpoints[(firstCheckpoint + count - 1) % checkpoints.size()]->id : -1;
+		return mode == HistoryMode::Recording && next != first
+			? checkpoints[(next - 1) % checkpoints.size()].id : -1;
 	}
 	bool canSeekFrom(i64 checkpoint, i64 cycles) const;
 	bool executionPaused() const { return checkpointPending || mode == HistoryMode::Reviewing; }
-	// The slot the next checkpoint occupies. The host keeps that slot's VRAM.
-	size_t captureSlot() const { return (firstCheckpoint + count) % checkpoints.size(); }
 	void start(const HistoryOptions& options);
 	void stop();
-	// VRAM is captured independently at the same boundary. The machine remains
-	// suspended until both halves of the checkpoint have completed.
-	void captureCheckpoint();
+	// CPU, memory and renderer all share a single published boundary.
+	VideoMemoryImage& beginCapture();
+	void captureCpu();
+	void finishCapture();
 	void recordInputBoundary(bool high);
-	// Returns the restored checkpoint's slot: the host restores that slot's VRAM.
-	size_t beginSeek(i64 cycles);
+	// No bank is published while the archive worker is still loading it.
+	const VideoMemoryImage* beginSeek(i64 cycles, HistoryRead read);
 	HistorySeekResult advanceSeek(i64 cycleGrant);
 	void cancelSeek() { mode = HistoryMode::Reviewing; }
 	void beginPlayback();
@@ -60,13 +62,12 @@ public:
 	void resumeRecording();
 	// The input recorded since the earliest checkpoint, for a host that keeps a recording beyond
 	// this run: stored records, InputJournal::STORED_RECORD_WORD_COUNT words each.
-	size_t recordedInputCount() const { return static_cast<size_t>(inputJournal.endSequence - checkpoints[firstCheckpoint]->inputSequence); }
+	size_t recordedInputCount() const { return static_cast<size_t>(inputJournal.endSequence - checkpoints[first % checkpoints.size()].inputSequence); }
 	void storeRecordedInput(std::span<u32> stored) const;
 	// The same records, into a history whose only checkpoint is the one they were recorded from.
 	void restoreRecordedInput(std::span<const u32> stored);
 private:
 	void resetFrameAdmission();
-	void fillSlot(size_t index);
 	struct Checkpoint {
 		i64 id;
 		i64 cycles;
@@ -74,12 +75,12 @@ private:
 		i64 seekUntilCycles;
 		i64 inputSequence;
 		RuntimeCheckpointState state;
-		std::vector<u8> ram;
 	};
 	Runtime& runtime;
-	std::vector<std::optional<Checkpoint>> checkpoints;
-	size_t firstCheckpoint = 0;
-	size_t count = 0;
+	std::vector<Checkpoint> checkpoints;
+	std::optional<CheckpointArchive> archive;
+	u64 first = 0;
+	u64 next = 0;
 	i64 nextCheckpointId = 0;
 	i64 intervalCycles = 0;
 	i64 nextCheckpointCycles = 0;

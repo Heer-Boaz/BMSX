@@ -39,16 +39,12 @@ void SoftwareBackend::prepareGxGpuVramCapture(GxGpu& gxGpu, GxGpuVramCapture) {
 	prepareGxGpuSoftwareVramCapture(m_gx_gpu_software, gxGpu);
 }
 
-void SoftwareBackend::captureGxGpuVramCheckpoint(size_t slot) {
-	captureGxGpuSoftwareVramCheckpoint(m_gx_gpu_software, slot);
+void SoftwareBackend::captureGxGpuVramCheckpoint(VideoMemoryImage& video) {
+	captureGxGpuSoftwareVramCheckpoint(m_gx_gpu_software, video);
 }
 
-void SoftwareBackend::restoreGxGpuVramCheckpoint(size_t slot) {
-	restoreGxGpuSoftwareVramCheckpoint(m_gx_gpu_software, slot);
-}
-
-void SoftwareBackend::releaseGxGpuVramCheckpoints() {
-	m_gx_gpu_software.vramCheckpoints = {};
+void SoftwareBackend::restoreGxGpuVramCheckpoint(const VideoMemoryImage& video) {
+	restoreGxGpuSoftwareVramCheckpoint(m_gx_gpu_software, video);
 }
 
 } // namespace bmsx

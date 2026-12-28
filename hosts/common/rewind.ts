@@ -11,9 +11,7 @@ import { RuntimeTaskKind, type RuntimeTaskQueue } from './runtime_task_queue';
 const enum RewindRequest { None, Seek, Resume, Pause, Play, Step }
 const REPLAY_CYCLE_GRANT = 16384;
 const REPLAY_WORK_MS = 8;
-// Periodic PAL/NTSC recording retains at least 30 seconds once these six slots fill.
-const CHECKPOINT_CAPACITY = 6;
-const CHECKPOINT_INTERVAL_SECONDS = 6;
+const CHECKPOINT_CAPACITY = 64;
 const INPUT_JOURNAL_CAPACITY = 4096;
 
 /** Host operations/output policy. The runtime owns checkpoints and input replay. */
@@ -40,10 +38,15 @@ export class HostRewind {
 		private readonly audioOutput: HostAudioOutput,
 		private readonly logOutput: LogOutput,
 	) {
+		const resident = presenter.backend.type !== 'headless';
 		this.options = {
 			checkpointCapacity: CHECKPOINT_CAPACITY,
 			inputCapacity: INPUT_JOURNAL_CAPACITY,
-			checkpointIntervalCycles: runtime.timing.cpuHz * CHECKPOINT_INTERVAL_SECONDS,
+			checkpointIntervalCycles: runtime.timing.cpuHz,
+			// WebGL/WebGPU keep one packed 2 MiB image per slot on the GPU.
+			bankBudget: (resident ? 192 : 112) << 20,
+			residentVideo: resident,
+			background: resident,
 		};
 	}
 
@@ -151,8 +154,10 @@ export class HostRewind {
 		// Navigation may change while the submitted readback completes. Only the
 		// latest user intent is applied, after all old callbacks have finished.
 		if (this.request === RewindRequest.Seek && (this.seekIsCurrent === undefined || this.seekIsCurrent())) {
+			const video = this.runtime.history.beginSeek(this.requestedCycles);
+			if (!video) return;
+			this.presenter.backend.restoreGxGpuVramCheckpoint(video);
 			this.request = RewindRequest.None;
-			this.presenter.backend.restoreGxGpuVramCheckpoint(this.runtime.history.beginSeek(this.requestedCycles));
 			this.presentationPending = this.runtime.history.mode === HistoryMode.Reviewing;
 		}
 	};
@@ -240,14 +245,11 @@ export class HostRewind {
 				break;
 		}
 		if (history.checkpointPending) {
-			// The backend keeps this slot's VRAM where it holds VRAM; the machine does not wait.
-			// The first checkpoint goes into every slot, as it does in the history.
-			if (history.checkpointCount === 0) {
-				for (let slot = 0; slot < this.options.checkpointCapacity; slot += 1) this.presenter.backend.captureGxGpuVramCheckpoint(gpu, slot);
-			} else {
-				this.presenter.backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot);
-			}
-			history.captureCheckpoint();
+			const video = history.beginCapture();
+			if (!video) return;
+			this.presenter.backend.captureGxGpuVramCheckpoint(gpu, video);
+			history.captureCpu();
+			history.finishCapture();
 			return;
 		}
 		if (!this.active || this.playbackActive) return;

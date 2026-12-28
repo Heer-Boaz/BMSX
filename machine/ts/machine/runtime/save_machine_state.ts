@@ -11,9 +11,9 @@ export type RuntimeSaveMachineState = {
 	acceptedCpuCycles: number;
 };
 
-export function captureRuntimeSaveMachineState(runtime: Runtime, storage?: RuntimeSaveMachineState): RuntimeSaveMachineState {
+export function captureRuntimeSaveMachineState(runtime: Runtime, samples?: Uint8Array, cartridgeRam?: Uint8Array | null): RuntimeSaveMachineState {
 	return {
-		machine: captureMachineSaveState(runtime.machine, storage?.machine),
+		machine: captureMachineSaveState(runtime.machine, samples, cartridgeRam),
 		frameScheduler: runtime.frameScheduler.captureState(),
 		frameLoop: runtime.frameLoop.captureState(),
 		schedulerNowCycles: runtime.machine.scheduler.currentNowCycles(),

@@ -194,25 +194,21 @@ void OpenGLES2Backend::executeGxGpuCommandDrain(GxGpu& gxGpu) {
 	gxGpu.retireExecutedCommands();
 }
 
-void OpenGLES2Backend::prepareGxGpuVramCapture(GxGpu& gxGpu, [[maybe_unused]] GxGpuVramCapture destination) {
-#if BMSX_GLES2_MALI_SCANOUT
-	// The frontend normally submits the CRT draw on video_refresh. This
-	// checkpoint precedes the callback: let Mali work during the CPU copies.
-	if (destination == GxGpuVramCapture::Checkpoint) glFlush();
-#endif
+void OpenGLES2Backend::prepareGxGpuVramCapture(GxGpu& gxGpu, GxGpuVramCapture) {
 	prepareGxGpuSoftwareVramCapture(m_gx_gpu->software, gxGpu, gxUploadProfile());
 }
 
-void OpenGLES2Backend::captureGxGpuVramCheckpoint(size_t slot) {
-	captureGxGpuSoftwareVramCheckpoint(m_gx_gpu->software, slot);
+void OpenGLES2Backend::captureGxGpuVramCheckpoint(VideoMemoryImage& video) {
+#if BMSX_GLES2_MALI_SCANOUT
+	// The frontend normally submits the CRT draw on video_refresh. This
+	// checkpoint precedes the callback: let Mali work during the CPU copies.
+	glFlush();
+#endif
+	captureGxGpuSoftwareVramCheckpoint(m_gx_gpu->software, video);
 }
 
-void OpenGLES2Backend::restoreGxGpuVramCheckpoint(size_t slot) {
-	restoreGxGpuSoftwareVramCheckpoint(m_gx_gpu->software, slot);
-}
-
-void OpenGLES2Backend::releaseGxGpuVramCheckpoints() {
-	m_gx_gpu->software.vramCheckpoints = {};
+void OpenGLES2Backend::restoreGxGpuVramCheckpoint(const VideoMemoryImage& video) {
+	restoreGxGpuSoftwareVramCheckpoint(m_gx_gpu->software, video);
 }
 
 } // namespace bmsx

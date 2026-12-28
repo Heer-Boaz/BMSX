@@ -30,13 +30,12 @@ void prepareGxGpuSoftwareVramCapture(GxGpuSoftwareState& software, GxGpu& gxGpu,
 	if (output.commandBuffer.commandCount != 0u) gxGpu.retireExecutedCommands();
 }
 
-void captureGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, size_t slot) {
-	if (software.vramCheckpoints.size() <= slot) software.vramCheckpoints.resize(slot + 1u);
-	captureMemoryImage(software.vramCheckpoints[slot], software.vram.data(), software.vram.size());
+void captureGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, VideoMemoryImage& video) {
+	copyMemoryImage(video.bytes.data(), software.vram.data(), software.vram.size_bytes());
 }
 
-void restoreGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, size_t slot) {
-	copyMemoryImage(software.vram.data(), software.vramCheckpoints[slot].data(), software.vram.size_bytes());
+void restoreGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, const VideoMemoryImage& video) {
+	copyMemoryImage(software.vram.data(), video.bytes.data(), software.vram.size_bytes());
 	software.textureCache.clear();
 }
 

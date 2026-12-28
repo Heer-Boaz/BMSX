@@ -299,13 +299,16 @@ int main(int argc, char** argv) {
 		tapKeys({RETROK_RCTRL, RETROK_RALT});
 		tapKeys({RETROK_BACKSPACE});
 		require(menu.executionMode() == HostMenuExecution::Live, "Backspace closes the options page");
-		// Exercise the real transport over a short recorded interval. The CTest
-		// policy case owns the PAL/NTSC and Mini capacity checks.
-		history.stop();
-		history.start({4, 192, runtime.timing.cpuHz});
+		rewind.service(false);
+		rewind.service(true);
 		const i64 recordedUntil = history.latestCycles() + runtime.timing.cpuHz * 3;
 		for (int count = 0; count < 201 && history.latestCycles() < recordedUntil; ++count) frame();
 		require(history.latestCycles() >= recordedUntil && history.checkpointCount() >= 3, "transport has a recorded interval");
+		for (size_t i = 1; i < history.checkpointCount(); ++i) {
+			const auto gap = history.checkpointCycles(i) - history.checkpointCycles(i - 1);
+			require(gap >= runtime.timing.cpuHz && gap < runtime.timing.cpuHz + 2 * runtime.timing.cycleBudgetPerFrame,
+				"host captures at the first input boundary after one guest second");
+		}
 		require(audible && audioFrames > 48000, "the guest voice produced real audio");
 		snapshot("live");
 		press((1u << RETRO_DEVICE_ID_JOYPAD_SELECT) | menuKeyboard);

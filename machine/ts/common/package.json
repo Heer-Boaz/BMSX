@@ -13,6 +13,7 @@
 		"./float32": "./float32.ts",
 		"./float64": "./float64.ts",
 		"./hash": "./hash.ts",
+		"./memory_image": "./memory_image.ts",
 		"./number_format": "./number_format.ts",
 		"./rect": "./rect.ts",
 		"./rgba_image": "./rgba_image.ts",

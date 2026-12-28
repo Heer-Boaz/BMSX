@@ -15,6 +15,7 @@
 namespace bmsx {
 
 class Runtime;
+struct VideoMemoryImage;
 class LibretroInput;
 class OpenGLES2Backend;
 
@@ -27,16 +28,14 @@ public:
 		RenderPresentationState& presentation, HostOverlayMenu& overlayMenu, bool singleGuestTick);
 	~GlesFrameWorker();
 	bool run(f64 deltaTime);
-	void captureCheckpoint(size_t slot);
 
 private:
-	enum class Work { Frame, Checkpoint, Stop };
 	enum class Operation {
 		Commands,
 #if !BMSX_GLES2_SOFTWARE_GX
 		Readback,
 #endif
-		Rumble, Present, FrameEnd
+		Rumble, Present, Checkpoint, FrameEnd
 	};
 	struct Submission {
 		Operation operation;
@@ -47,6 +46,7 @@ private:
 		unsigned rumblePort;
 		u16 rumbleStrength;
 		RenderPresentation presentation;
+		VideoMemoryImage* checkpoint;
 		HostResourceUsage usage;
 	};
 
@@ -70,6 +70,7 @@ private:
 	void executeFrame(f64 hostDeltaMs);
 	bool runToFramePhase();
 	void publishPresentation(i64 previousTickSequence);
+	void publishCheckpoint();
 	Submission& reserve(Operation operation);
 	void publish();
 	void synchronize();
@@ -95,7 +96,7 @@ private:
 	bool m_rumbleApplied = false;
 	bool m_overlayPresent = false;
 	bool m_captureUsage = false;
-	Work m_work = Work::Frame;
+	bool m_stop = false;
 	std::exception_ptr m_submissionError;
 	std::thread m_thread;
 };

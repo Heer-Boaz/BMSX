@@ -9,7 +9,6 @@ namespace bmsx {
 enum class RewindRequest { None, Seek, Resume, Pause, Play, Step };
 
 class Runtime;
-class GlesFrameWorker;
 class VideoPresenter;
 class RenderPresentationState;
 
@@ -32,7 +31,7 @@ public:
 	void resumeHere();
 	void pauseSeek();
 	void togglePlayback();
-	void service(bool collect, GlesFrameWorker* worker = nullptr);
+	void service(bool collect, HistoryRead read = HistoryRead::Poll);
 	// Puts the machine at the earliest retained checkpoint. False when nothing is being recorded.
 	bool reviewEarliest();
 	// A recording kept beyond an earlier run continues from the state the machine was just given:
@@ -41,8 +40,6 @@ public:
 	void runPlayback(f64 hostDeltaMs);
 
 private:
-	void restore();
-
 	Runtime& runtime;
 	VideoPresenter& presenter;
 	RenderPresentationState& presentation;

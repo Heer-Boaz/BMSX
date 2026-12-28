@@ -1,6 +1,6 @@
 #include "machine/cpu/values/string_pool.h"
 
-#include "common/bytes_equal.h"
+#include "common/memory_bytes.h"
 #include "common/endian.h"
 #include "common/hash_fnv.h"
 #include "machine/cpu/heap/heap_allocator.h"

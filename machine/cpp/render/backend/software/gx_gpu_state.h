@@ -7,7 +7,6 @@
 
 #include <cstddef>
 #include <span>
-#include <vector>
 
 namespace bmsx {
 
@@ -20,7 +19,6 @@ struct GxGpuSoftwareState {
 	std::span<u16> vram;
 	size_t vramWordMask;
 	GxGpuSoftwareTextureCache textureCache;
-	std::vector<std::vector<u16>> vramCheckpoints;
 	size_t processedCommandCount = 0u;
 	u32 processedCommandSerial = 0u;
 	u64 vramSerial = 0u;

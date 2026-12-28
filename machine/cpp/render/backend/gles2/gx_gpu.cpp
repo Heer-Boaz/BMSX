@@ -572,9 +572,9 @@ void OpenGLES2Backend::prepareGxGpuVramCapture(GxGpu& gxGpu, GxGpuVramCapture de
 }
 
 // A history slot keeps rendered VRAM in a texture of its own.
-void OpenGLES2Backend::captureGxGpuVramCheckpoint(size_t slot) {
+void OpenGLES2Backend::captureGxGpuVramCheckpoint(VideoMemoryImage& video) {
 	OpenGLES2GxGpuState& gx = *m_gx_gpu;
-	if (!gx.drawTargets.captureCheckpoint(slot, gx.geometry.bounds)) return;
+	if (!gx.drawTargets.captureCheckpoint(video.slot, gx.geometry.bounds)) return;
 #if BMSX_PLATFORM_SNESMINI
 	// On the Mali-400 a later write can overtake a pending texture read.
 	// Let CPU history capture overlap the copy; wait at the next VRAM write.
@@ -583,12 +583,12 @@ void OpenGLES2Backend::captureGxGpuVramCheckpoint(size_t slot) {
 #endif
 }
 
-void OpenGLES2Backend::restoreGxGpuVramCheckpoint(size_t slot) {
+void OpenGLES2Backend::restoreGxGpuVramCheckpoint(const VideoMemoryImage& video) {
 	OpenGLES2GxGpuState& gx = *m_gx_gpu;
 #if BMSX_PLATFORM_SNESMINI
 	gx.checkpointReaders.acquire();
 #endif
-	gx.drawTargets.restoreCheckpoint(slot);
+	gx.drawTargets.restoreCheckpoint(video.slot);
 }
 
 void OpenGLES2Backend::releaseGxGpuVramCheckpoints() {

@@ -95,7 +95,7 @@ LibretroFrameResult runLibretroFrame(
 		if (rewind.active) presentation.requestHeldPresentation();
 		presented = presentation.render(presenter, runtime);
 	}
-	if (!menuPaused && runtime.history.checkpointPending) rewind.service(true, worker);
+	if (!menuPaused && runtime.history.checkpointPending) rewind.service(true);
 	return presented ? LibretroFrameResult::Presented : LibretroFrameResult::NotPresented;
 }
 

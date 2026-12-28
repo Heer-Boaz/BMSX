@@ -105,9 +105,14 @@ public:
 	void executeGxGpuReadback(const GxGpuCommandRange& commands, const GxGpuReadbackRequest& readback);
 #endif
 	void prepareGxGpuVramCapture(GxGpu& gxGpu, GxGpuVramCapture destination) override;
-	void captureGxGpuVramCheckpoint(size_t slot) override;
-	void restoreGxGpuVramCheckpoint(size_t slot) override;
+	void captureGxGpuVramCheckpoint(VideoMemoryImage& video) override;
+	void restoreGxGpuVramCheckpoint(const VideoMemoryImage& video) override;
+#if BMSX_GLES2_SOFTWARE_GX
+	bool residentVramCheckpoints() const override { return false; }
+#else
+	bool residentVramCheckpoints() const override { return true; }
 	void releaseGxGpuVramCheckpoints() override;
+#endif
 
 	void setContextCallbacks(FramebufferGetter framebufferGetter, ProcAddressGetter procAddressGetter);
 	// Called once when an external context owner hands execution back to us.

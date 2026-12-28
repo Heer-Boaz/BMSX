@@ -28,13 +28,3 @@ export function captureGxGpuVramSnapshot(software: GxGpuSoftwareState, gxGpu: Gx
 	executeGxGpuSoftwareVramCommands(software, output, commandCount);
 	if (commandCount !== 0) gxGpu.retireExecutedCommands();
 }
-
-export function captureGxGpuVramCheckpoint(software: GxGpuSoftwareState, gxGpu: GxGpu, slot: number): void {
-	captureGxGpuVramSnapshot(software, gxGpu);
-	(software.vramCheckpoints[slot] ??= new Uint16Array(software.vram.length)).set(software.vram);
-}
-
-export function restoreGxGpuVramCheckpoint(software: GxGpuSoftwareState, slot: number): void {
-	software.vram.set(software.vramCheckpoints[slot]);
-	software.textureCache.clear();
-}

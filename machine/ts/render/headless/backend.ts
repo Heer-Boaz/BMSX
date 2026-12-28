@@ -1,10 +1,11 @@
+import type { VideoMemoryImage } from 'bmsx-common/memory_image';
 import type { GPUBackend, HeadlessTexture } from '../backend/backend';
 import type { HostOverlayFrame } from '../host_overlay/overlay_queue';
 import type { DeviceQuantizePipelineState, GxGpuPipelineState, Host2DPipelineState } from '../presentation_chain';
 import type { GxGpuDeviceOutput } from '../../machine/devices/gx/device_output';
 import { scanoutGxGpuSoftwareVram } from '../backend/software/gx_gpu_scanout';
 import { applyHeadlessDeviceQuantize } from '../post/device_quantize/headless/pipeline';
-import { captureGxGpuVramCheckpoint, captureGxGpuVramSnapshot, executeGxGpuSoftwareVramCommands, restoreGxGpuVramCheckpoint } from '../backend/software/gx_gpu';
+import { captureGxGpuVramSnapshot, executeGxGpuSoftwareVramCommands } from '../backend/software/gx_gpu';
 import { GxGpuSoftwareState } from '../backend/software/gx_gpu_state';
 import type { GxGpu } from '../../machine/devices/gx/gpu';
 import { renderHeadlessHost2DEntry, type HeadlessHost2DContext } from './host_2d';
@@ -191,13 +192,13 @@ export class HeadlessGPUBackend implements GPUBackend {
 	captureGxGpuVramSnapshot(gxGpu: GxGpu): void {
 		captureGxGpuVramSnapshot(this.gxGpuSoftware, gxGpu);
 	}
-	captureGxGpuVramCheckpoint(gxGpu: GxGpu, slot: number): void {
-		captureGxGpuVramCheckpoint(this.gxGpuSoftware, gxGpu, slot);
+	captureGxGpuVramCheckpoint(gxGpu: GxGpu, video: VideoMemoryImage): void {
+		captureGxGpuVramSnapshot(this.gxGpuSoftware, gxGpu);
+		video.bytes.set(this.gxGpuSoftware.vramBytes);
 	}
-	restoreGxGpuVramCheckpoint(slot: number): void {
-		restoreGxGpuVramCheckpoint(this.gxGpuSoftware, slot);
+	restoreGxGpuVramCheckpoint(video: VideoMemoryImage): void {
+		this.gxGpuSoftware.vramBytes.set(video.bytes);
+		this.gxGpuSoftware.textureCache.clear();
 	}
-	releaseGxGpuVramCheckpoints(): void {
-		this.gxGpuSoftware.vramCheckpoints.length = 0;
-	}
+	releaseGxGpuVramCheckpoints(): void { /* CPU banks belong to history. */ }
 }
