@@ -77,7 +77,7 @@ static GLES2Texture* crtNoiseTexture(OpenGLES2Backend& backend, CRTGLES2State& p
 	if (pipeline.noiseTexture == nullptr) {
 		pipeline.noiseTexture.reset(OpenGLES2Backend::asTexture(
 			backend.createTexture(noiseTextureBytes().data(), NOISE_WIDTH, NOISE_HEIGHT,
-				TextureParams{.wrapS = GL_REPEAT, .wrapT = GL_REPEAT})));
+				TextureParams{.wrapS = GL_REPEAT, .wrapT = GL_REPEAT, .format = GL_LUMINANCE})));
 	}
 	return pipeline.noiseTexture.get();
 }

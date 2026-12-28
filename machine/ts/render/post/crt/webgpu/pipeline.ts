@@ -40,7 +40,7 @@ export class WebGPUDisplay {
 		];
 		const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: this.uniforms } }];
 		if (noise) {
-			this.noise = backend.createSampledTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT);
+			this.noise = backend.createSampledTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT, 'r8unorm');
 			bindings.push({ binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: {} },
 				{ binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'non-filtering' } });
 			entries.push({ binding: 1, resource: this.noise.createView() },

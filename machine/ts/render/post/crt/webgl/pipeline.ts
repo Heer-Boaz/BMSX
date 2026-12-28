@@ -58,7 +58,7 @@ export class WebGLDisplay {
 
 	private createNoise(): void {
 		this.noise = this.backend.createTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT, {
-			...RGBA8_LINEAR_TEXTURE_PARAMS, wrapS: TEXTURE_WRAP_REPEAT, wrapT: TEXTURE_WRAP_REPEAT,
+			...RGBA8_LINEAR_TEXTURE_PARAMS, format: 'r8unorm', wrapS: TEXTURE_WRAP_REPEAT, wrapT: TEXTURE_WRAP_REPEAT,
 		});
 	}
 

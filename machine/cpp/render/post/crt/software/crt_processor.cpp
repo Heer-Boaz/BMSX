@@ -128,10 +128,7 @@ void renderBeam(SoftwareBackend& backend, const SoftwareTexture& frame, const CR
 					if (options.applyNoise) {
 						const u32 nx = (noiseX + x + dx) & (NOISE_WIDTH - 1u);
 						const u32 ny = (noiseY + y + dy) & (NOISE_HEIGHT - 1u);
-						const u32 index = (ny * NOISE_WIDTH + nx) * 4u;
-						const f32 pixel = kByteToLinearTable[noise[index]] - 0.5f;
-						const f32 line = kByteToLinearTable[noise[index + 1u]] - 0.5f;
-						gain += (pixel * 0.65f + line * 0.35f) * grain;
+						gain += (kByteToLinearTable[noise[ny * NOISE_WIDTH + nx]] - 0.5f) * grain;
 					}
 					const f32 scale = lit * gain;
 					const u32 red = signalByte(channel.r * scale);

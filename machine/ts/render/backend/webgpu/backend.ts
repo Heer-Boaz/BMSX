@@ -8,6 +8,7 @@ import { WebGPUDisplay } from '../../post/crt/webgpu/pipeline';
 import { WebGPUDeviceQuantize } from '../../post/device_quantize/webgpu/pipeline';
 import type { CRTPipelineState, DeviceQuantizePipelineState, GxGpuPipelineState, Host2DPipelineState } from '../../presentation_chain';
 import type { GPUBackend } from '../backend';
+import type { SampledTextureFormat } from '../texture_params';
 import {
 	captureGxGpuVramCheckpoint, captureRenderedVramSnapshot,
 	recordGxGpuVramCommands, WebGpuGxGpuState,
@@ -66,12 +67,13 @@ export class WebGPUBackend implements GPUBackend {
 		return view;
 	}
 
-	createSampledTexture(data: Uint8Array, width: number, height: number, srgb = false): GPUTexture {
+	createSampledTexture(data: Uint8Array, width: number, height: number, format: SampledTextureFormat = 'rgba8unorm'): GPUTexture {
 		const texture = this.device.createTexture({
-			size: { width, height }, format: srgb ? 'rgba8unorm-srgb' : 'rgba8unorm',
+			size: { width, height }, format,
 			usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
 		});
-		this.device.queue.writeTexture({ texture }, data, { bytesPerRow: width * 4 }, { width, height });
+		const bytesPerRow = format === 'r8unorm' ? width : width * 4;
+		this.device.queue.writeTexture({ texture }, data, { bytesPerRow }, { width, height });
 		return texture;
 	}
 

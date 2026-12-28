@@ -35,8 +35,8 @@ struct Beam {
 }
 
 @fragment fn noisy(input: Beam) -> @location(0) vec4f {
-	let grain = textureSampleLevel(u_noise, u_noiseSampler, input.noiseUv, 0.0).rg - vec2f(0.5);
-	return beam(input, dot(grain, vec2f(0.65, 0.35)) * u.noiseIntensity);
+	let grain = textureSampleLevel(u_noise, u_noiseSampler, input.noiseUv, 0.0).r - 0.5;
+	return beam(input, grain * u.noiseIntensity);
 }
 
 fn beam(input: Beam, grain: f32) -> vec4f {

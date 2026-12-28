@@ -82,7 +82,7 @@ export class WebGPUHostOverlay {
 		const nearest = device.createSampler();
 		const glyph = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
 		this.atlases = new HostAtlasTextures(atlas => {
-			const texture = backend.createSampledTexture(atlas.pixels, atlas.width, atlas.height, atlas.srgb);
+			const texture = backend.createSampledTexture(atlas.pixels, atlas.width, atlas.height, atlas.srgb ? 'rgba8unorm-srgb' : 'rgba8unorm');
 			const group = device.createBindGroup({ layout: atlasLayout, entries: [
 				{ binding: 0, resource: texture.createView() },
 				{ binding: 1, resource: nearest },

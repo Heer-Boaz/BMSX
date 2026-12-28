@@ -289,7 +289,7 @@ TextureHandle OpenGLES2Backend::createTexture(const u8* data, i32 width,
 	tex->height = height;
 	glGenTextures(1, &tex->id);
 	bindTextureForUpload(tex, params);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+	glTexImage2D(GL_TEXTURE_2D, 0, params.format, width, height, 0, params.format, GL_UNSIGNED_BYTE, data);
 	if (kGLES2VerboseLog) {
 	std::fprintf(stderr,
 					"[BMSX][GLES2] createTexture id=%u size=%dx%d data=%p\n",

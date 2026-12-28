@@ -59,8 +59,8 @@ void main() {
 		gain += beam * (0.036 + 0.028 * lum) * beamWeight;
 	}
 	if (u_enableNoise) {
-		vec2 grain = texture2D(u_noise, v_noiseUv).rg - vec2(0.5);
-		gain += dot(grain, vec2(0.65, 0.35)) * u_noiseIntensity * (1.0 - 0.8 * lum) * lit;
+		float grain = texture2D(u_noise, v_noiseUv).r - 0.5;
+		gain += grain * u_noiseIntensity * (1.0 - 0.8 * lum) * lit;
 	}
 	if (u_enableAperture) {
 		float triad = fract(v_triad);
