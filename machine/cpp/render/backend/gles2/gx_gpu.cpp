@@ -733,26 +733,24 @@ void OpenGLES2Backend::executeGxGpuCommandDrain(GxGpu& gxGpu) {
 	gxGpu.retireExecutedCommands();
 }
 
-void OpenGLES2Backend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {
+void OpenGLES2Backend::prepareGxGpuVramCapture(GxGpu& gxGpu, GxGpuVramCapture destination) {
 	OpenGLES2GxGpuState& gx = *m_gx_gpu;
 	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
 	executeGxGpuCommands({output, output.commandBuffer.commandCount});
-	const auto dirty = gx.drawTargets.takeSnapshotDamage();
-	if (dirty.right > dirty.left && dirty.bottom > dirty.top) {
-		const GxGpuReadbackRequest request{static_cast<u32>(dirty.left), static_cast<u32>(dirty.top),
-			static_cast<u32>(dirty.right - dirty.left), static_cast<u32>(dirty.bottom - dirty.top), 1u};
-		readGxGpuVram(gx, request, output.vram);
+	if (destination == GxGpuVramCapture::Snapshot) {
+		const auto dirty = gx.drawTargets.takeSnapshotDamage();
+		if (dirty.right > dirty.left && dirty.bottom > dirty.top) {
+			const GxGpuReadbackRequest request{static_cast<u32>(dirty.left), static_cast<u32>(dirty.top),
+				static_cast<u32>(dirty.right - dirty.left), static_cast<u32>(dirty.bottom - dirty.top), 1u};
+			readGxGpuVram(gx, request, output.vram);
+		}
 	}
 	if (output.commandBuffer.commandCount != 0u) gxGpu.retireExecutedCommands();
 }
 
 // A history slot keeps rendered VRAM in a texture of its own.
-void OpenGLES2Backend::captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) {
+void OpenGLES2Backend::captureGxGpuVramCheckpoint(size_t slot) {
 	OpenGLES2GxGpuState& gx = *m_gx_gpu;
-	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
-	const size_t commandCount = output.commandBuffer.commandCount;
-	executeGxGpuCommands({output, commandCount});
-	if (commandCount != 0u) gxGpu.retireExecutedCommands();
 	gx.drawTargets.prepareCheckpoint(gx.transfer, slot);
 	if (!gx.transfer.quadCount) return;
 	drawState.disable(GLES2Capability::Dither);

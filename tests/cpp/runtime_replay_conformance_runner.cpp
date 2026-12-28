@@ -65,6 +65,11 @@ int main(int argc, char** argv) {
 		auto& gpu = runtime.machine.gxGpu;
 		bmsx::SoftwareBackend backend(bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
 		constexpr double hostDeltas[] = {1.25, 8.5, 16.75};
+		const auto checkpoint = [&]() {
+			backend.prepareGxGpuVramCapture(gpu, bmsx::GxGpuVramCapture::Checkpoint);
+			backend.captureGxGpuVramCheckpoint(runtime.history.captureSlot());
+			runtime.history.captureCheckpoint();
+		};
 		const auto tick = [&](bool paced = false) {
 			input.tick = runtime.frameScheduler.lastTickSequence;
 			bool completed = false;
@@ -84,13 +89,10 @@ int main(int argc, char** argv) {
 			gpu.retirePresentedCommands();
 			runtime.machine.audioController.synchronizeOutput().clear();
 			require(runtime.machine.memory.readIoU32(bmsx::IO_SYS_SUPERVISOR_FAULT_SEQUENCE) == 0u, "guest fault");
-			if (runtime.history.checkpointPending) {
-				backend.captureGxGpuVramCheckpoint(gpu, runtime.history.captureSlot());
-				runtime.history.captureCheckpoint();
-			}
+			if (runtime.history.checkpointPending) checkpoint();
 		};
 		const auto capture = [&]() {
-			backend.captureGxGpuVramSnapshot(gpu);
+			backend.prepareGxGpuVramCapture(gpu, bmsx::GxGpuVramCapture::Snapshot);
 			return bmsx::captureRuntimeSaveState(runtime);
 		};
 		runtime.boot();
@@ -117,8 +119,7 @@ int main(int argc, char** argv) {
 
 		auto& history = runtime.history;
 		history.start({3, 12, runtime.timing.cycleBudgetPerFrame * 4});
-		backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot());
-		history.captureCheckpoint();
+		checkpoint();
 		const auto initialCycles = history.earliestCycles();
 		std::map<int, ReplayObservation> references;
 		for (int index = 1; index <= 22; ++index) {
@@ -158,8 +159,7 @@ int main(int argc, char** argv) {
 		history.input.applyInputControllerVibrationEffect(0, 10, 1);
 		history.resumeRecording();
 		require(history.inputJournal.endSequence == 19 && history.latestCycles() == reviewCycles, "live takeover truncates future input");
-		backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot());
-		history.captureCheckpoint();
+		checkpoint();
 		input.rejectLiveInput = false;
 		input.branched = true;
 		for (int index = 0; index < 3; ++index) tick();

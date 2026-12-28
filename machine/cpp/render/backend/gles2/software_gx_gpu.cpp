@@ -186,17 +186,17 @@ void OpenGLES2Backend::executeGxGpuCommandDrain(GxGpu& gxGpu) {
 	gxGpu.retireExecutedCommands();
 }
 
-void OpenGLES2Backend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {
-	captureGxGpuSoftwareVramSnapshot(m_gx_gpu->software, gxGpu, gxUploadProfile());
-}
-
-void OpenGLES2Backend::captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) {
+void OpenGLES2Backend::prepareGxGpuVramCapture(GxGpu& gxGpu, [[maybe_unused]] GxGpuVramCapture destination) {
 #if BMSX_GLES2_MALI_SCANOUT
 	// The frontend normally submits the CRT draw on video_refresh. This
 	// checkpoint precedes the callback: let Mali work during the CPU copies.
-	glFlush();
+	if (destination == GxGpuVramCapture::Checkpoint) glFlush();
 #endif
-	captureGxGpuSoftwareVramCheckpoint(m_gx_gpu->software, gxGpu, slot, gxUploadProfile());
+	prepareGxGpuSoftwareVramCapture(m_gx_gpu->software, gxGpu, gxUploadProfile());
+}
+
+void OpenGLES2Backend::captureGxGpuVramCheckpoint(size_t slot) {
+	captureGxGpuSoftwareVramCheckpoint(m_gx_gpu->software, slot);
 }
 
 void OpenGLES2Backend::restoreGxGpuVramCheckpoint(size_t slot) {

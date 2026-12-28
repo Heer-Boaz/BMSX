@@ -33,12 +33,12 @@ void SoftwareBackend::executeGxGpuCommandDrain(GxGpu& gxGpu) {
 	gxGpu.retireExecutedCommands();
 }
 
-void SoftwareBackend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {
-	captureGxGpuSoftwareVramSnapshot(m_gx_gpu_software, gxGpu);
+void SoftwareBackend::prepareGxGpuVramCapture(GxGpu& gxGpu, GxGpuVramCapture) {
+	prepareGxGpuSoftwareVramCapture(m_gx_gpu_software, gxGpu);
 }
 
-void SoftwareBackend::captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) {
-	captureGxGpuSoftwareVramCheckpoint(m_gx_gpu_software, gxGpu, slot);
+void SoftwareBackend::captureGxGpuVramCheckpoint(size_t slot) {
+	captureGxGpuSoftwareVramCheckpoint(m_gx_gpu_software, slot);
 }
 
 void SoftwareBackend::restoreGxGpuVramCheckpoint(size_t slot) {

@@ -13,7 +13,7 @@ GlesFrameWorker::GlesFrameWorker(Runtime& runtime, VideoPresenter& presenter, Li
 	  m_thread(&GlesFrameWorker::workerMain, this) {}
 
 GlesFrameWorker::~GlesFrameWorker() {
-	m_shutdown = true;
+	m_work = Work::Stop;
 	m_consumed.advance(m_readSequence);
 	m_thread.join();
 }
@@ -161,24 +161,48 @@ void GlesFrameWorker::workerMain() {
 	auto& gpu = m_runtime.machine.gxGpu;
 	for (;;) {
 		while (m_released != m_writeSequence) m_released = m_consumed.waitForChange(m_released);
-		if (m_shutdown) return;
-		m_input.setRumbleSubmission({&submitRumble, this});
-		gpu.setBackendSubmissionCommandLimit(SubmissionCommandLimit);
+		if (m_work == Work::Stop) return;
 		m_workerError = nullptr;
 		try {
-			executeFrame(m_hostDeltaMs);
+			if (m_work == Work::Checkpoint) {
+				m_runtime.history.captureCheckpoint();
+			} else {
+				m_input.setRumbleSubmission({&submitRumble, this});
+				gpu.setBackendSubmissionCommandLimit(SubmissionCommandLimit);
+				executeFrame(m_hostDeltaMs);
+			}
 		} catch (...) {
 			m_workerError = std::current_exception();
 		}
-		gpu.setBackendSubmissionCommandLimit(GX_GPU_COMMAND_CAPACITY);
-		m_input.setRumbleSubmission({});
+		if (m_work == Work::Frame) {
+			gpu.setBackendSubmissionCommandLimit(GX_GPU_COMMAND_CAPACITY);
+			m_input.setRumbleSubmission({});
+		}
 		reserve(Operation::FrameEnd);
 		publish();
 	}
 }
 
+void GlesFrameWorker::captureCheckpoint(size_t slot) {
+	// GP0 has retired. The frontend reads only resident VRAM; the scheduler
+	// snapshots device registers, CPU and RAM without advancing guest time.
+	m_work = Work::Checkpoint;
+	m_consumed.advance(m_readSequence);
+	try {
+		m_backend.captureGxGpuVramCheckpoint(slot);
+	} catch (...) {
+		m_submissionError = std::current_exception();
+	}
+	// This job publishes only FrameEnd. Join it even on a renderer error so
+	// reset, restore and the next guest grant cannot race either copy.
+	m_readSequence = m_published.waitForChange(m_readSequence);
+	if (m_submissionError) std::rethrow_exception(m_submissionError);
+	if (m_workerError) std::rethrow_exception(m_workerError);
+}
+
 bool GlesFrameWorker::run(f64 deltaTime) {
 	if (m_submissionError) std::rethrow_exception(m_submissionError);
+	m_work = Work::Frame;
 	m_hostDeltaMs = deltaTime * 1000.0;
 	m_overlayPresent = m_overlayMenu.livePresentationRequired(m_presenter);
 	m_captureUsage = m_presenter.showResourceUsageGizmo && !m_overlayMenu.active();
@@ -190,8 +214,7 @@ bool GlesFrameWorker::run(f64 deltaTime) {
 			const auto& job = m_queue[m_readSequence % QueueCapacity];
 			m_readSequence = (m_readSequence + 1u) & SequenceMask;
 			if (job.operation == Operation::FrameEnd) {
-				// The consumer owns both the machine and GL again. Do not wake
-				// the scheduler until the next call brings the next input.
+				// Both the machine and GL are back with the consumer.
 				if (m_submissionError) std::rethrow_exception(m_submissionError);
 				m_runtime.machine.gxGpu.completePublishedCommands();
 				if (m_workerError) std::rethrow_exception(m_workerError);

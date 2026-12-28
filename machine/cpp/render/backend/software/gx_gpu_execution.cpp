@@ -25,15 +25,13 @@ void executeGxGpuSoftwareCommandRange(GxGpuSoftwareState& software, const GxGpuC
 		software, *commands.storage, software.processedCommandCount, commands.end, profile);
 }
 
-void captureGxGpuSoftwareVramSnapshot(GxGpuSoftwareState& software, GxGpu& gxGpu, GxUploadProfileFrame* profile) {
+void prepareGxGpuSoftwareVramCapture(GxGpuSoftwareState& software, GxGpu& gxGpu, GxUploadProfileFrame* profile) {
 	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
 	executeGxGpuSoftwareCommandRange(software, {output, output.commandBuffer.commandCount}, profile);
 	if (output.commandBuffer.commandCount != 0u) gxGpu.retireExecutedCommands();
 }
 
-void captureGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, GxGpu& gxGpu, size_t slot,
-	GxUploadProfileFrame* profile) {
-	captureGxGpuSoftwareVramSnapshot(software, gxGpu, profile);
+void captureGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, size_t slot) {
 	if (software.vramCheckpoints.size() <= slot) software.vramCheckpoints.resize(slot + 1u);
 	software.vramCheckpoints[slot].assign(software.vram.begin(), software.vram.end());
 }

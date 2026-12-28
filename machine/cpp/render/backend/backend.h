@@ -36,6 +36,7 @@ struct SoftwareTexture {
 
 // Only CPU-written textures need to overlap the previous GPU read.
 enum class ScanoutBuffering { Single, Double };
+enum class GxGpuVramCapture { Snapshot, Checkpoint };
 
 class GPUBackend {
 public:
@@ -63,11 +64,10 @@ public:
 	virtual void executeGxGpuPresentation(const GxGpuDeviceOutput& output) = 0;
 	virtual void executeGxGpuCommandDrain(GxGpu& gxGpu) = 0;
 	virtual void executeGxGpuReadback(GxGpu& gxGpu) = 0;
-	// Complete callbacks writing machine-owned readback buffers before replacement.
-	// Download rendered VRAM into the machine's snapshot bytes, for a save state.
-	virtual void captureGxGpuVramSnapshot(GxGpu& gxGpu) = 0;
-	// Keep rendered VRAM in a history slot, where the backend holds VRAM. Nothing is downloaded.
-	virtual void captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) = 0;
+	// Execute through the current image-load line. Only a snapshot downloads VRAM.
+	virtual void prepareGxGpuVramCapture(GxGpu& gxGpu, GxGpuVramCapture destination) = 0;
+	// Store rendered VRAM without touching the machine or its command buffer.
+	virtual void captureGxGpuVramCheckpoint(size_t slot) = 0;
 	virtual void restoreGxGpuVramCheckpoint(size_t slot) = 0;
 	virtual void releaseGxGpuVramCheckpoints() = 0;
 };
@@ -118,8 +118,8 @@ public:
 	void executeGxGpuPresentation(const GxGpuDeviceOutput& output) override;
 	void executeGxGpuCommandDrain(GxGpu& gxGpu) override;
 	void executeGxGpuReadback(GxGpu& gxGpu) override;
-	void captureGxGpuVramSnapshot(GxGpu& gxGpu) override;
-	void captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) override;
+	void prepareGxGpuVramCapture(GxGpu& gxGpu, GxGpuVramCapture destination) override;
+	void captureGxGpuVramCheckpoint(size_t slot) override;
 	void restoreGxGpuVramCheckpoint(size_t slot) override;
 	void releaseGxGpuVramCheckpoints() override;
 

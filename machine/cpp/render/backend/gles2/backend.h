@@ -95,8 +95,8 @@ public:
 #if !BMSX_GLES2_SOFTWARE_GX
 	void executeGxGpuReadback(const GxGpuCommandRange& commands, const GxGpuReadbackRequest& readback);
 #endif
-	void captureGxGpuVramSnapshot(GxGpu& gxGpu) override;
-	void captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) override;
+	void prepareGxGpuVramCapture(GxGpu& gxGpu, GxGpuVramCapture destination) override;
+	void captureGxGpuVramCheckpoint(size_t slot) override;
 	void restoreGxGpuVramCheckpoint(size_t slot) override;
 	void releaseGxGpuVramCheckpoints() override;
 

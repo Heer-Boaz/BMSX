@@ -19,16 +19,18 @@ class LibretroInput;
 class OpenGLES2Backend;
 
 // The machine appends GP0 packets on the scheduler thread. Only the frontend
-// consumes them and touches GL. FrameEnd returns the machine to the caller;
-// the next run grants exactly one more interval of guest input and time.
+// consumes them and touches GL. FrameEnd hands the machine back before a
+// checkpoint or the next interval of guest input and time.
 class GlesFrameWorker {
 public:
 	GlesFrameWorker(Runtime& runtime, VideoPresenter& presenter, LibretroInput& input,
 		RenderPresentationState& presentation, HostOverlayMenu& overlayMenu, bool singleGuestTick);
 	~GlesFrameWorker();
 	bool run(f64 deltaTime);
+	void captureCheckpoint(size_t slot);
 
 private:
+	enum class Work { Frame, Checkpoint, Stop };
 	enum class Operation {
 		Commands,
 #if !BMSX_GLES2_SOFTWARE_GX
@@ -93,7 +95,7 @@ private:
 	bool m_rumbleApplied = false;
 	bool m_overlayPresent = false;
 	bool m_captureUsage = false;
-	bool m_shutdown = false;
+	Work m_work = Work::Frame;
 	std::exception_ptr m_submissionError;
 	std::thread m_thread;
 };

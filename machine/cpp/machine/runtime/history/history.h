@@ -47,7 +47,8 @@ public:
 	size_t captureSlot() const { return (firstCheckpoint + count) % checkpoints.size(); }
 	void start(const HistoryOptions& options);
 	void stop();
-	// The host has kept this slot's VRAM and held the machine suspended throughout.
+	// VRAM is captured independently at the same boundary. The machine remains
+	// suspended until both halves of the checkpoint have completed.
 	void captureCheckpoint();
 	void recordInputBoundary(bool high);
 	// Returns the restored checkpoint's slot: the host restores that slot's VRAM.

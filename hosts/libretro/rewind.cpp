@@ -4,6 +4,9 @@
 #include "platform_profile.h"
 #include "presentation_state.h"
 #include "render/video_presenter.h"
+#if BMSX_ENABLE_GLES2
+#include "gles_frame_worker.h"
+#endif
 #include <algorithm>
 #include <chrono>
 
@@ -111,7 +114,7 @@ void HostRewind::restore() {
 	}
 }
 
-void HostRewind::service(bool collect) {
+void HostRewind::service(bool collect, [[maybe_unused]] GlesFrameWorker* worker) {
 	auto& history = runtime.history;
 	auto& gpu = runtime.machine.gxGpu;
 	auto& backend = presenter.backend();
@@ -187,12 +190,20 @@ void HostRewind::service(bool collect) {
 			break;
 	}
 	if (history.checkpointPending) {
-		// The backend keeps this slot's VRAM where it holds VRAM; nothing is downloaded.
-		// The first checkpoint goes into every slot, as it does in the history.
+		// Retire GP0, including received image-load lines, before either half
+		// of the checkpoint. The first capture populates the entire ring.
+		backend.prepareGxGpuVramCapture(gpu, GxGpuVramCapture::Checkpoint);
 		if (history.checkpointCount() == 0) {
-			for (size_t slot = 0; slot < options.checkpointCapacity; ++slot) backend.captureGxGpuVramCheckpoint(gpu, slot);
+			for (size_t slot = 0; slot < options.checkpointCapacity; ++slot) backend.captureGxGpuVramCheckpoint(slot);
 		} else {
-			backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot());
+			const size_t slot = history.captureSlot();
+#if BMSX_ENABLE_GLES2
+			if (worker) {
+				worker->captureCheckpoint(slot);
+				return;
+			}
+#endif
+			backend.captureGxGpuVramCheckpoint(slot);
 		}
 		history.captureCheckpoint();
 		return;

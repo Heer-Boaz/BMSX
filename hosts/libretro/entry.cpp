@@ -918,7 +918,7 @@ static void destroy_hardware_context() {
 	auto& presenter = *g_video_presenter;
 	auto& backend = static_cast<bmsx::OpenGLES2Backend&>(presenter.backend());
 	backend.invalidateContextState();
-	backend.captureGxGpuVramSnapshot(g_content->runtime.machine.gxGpu);
+	backend.prepareGxGpuVramCapture(g_content->runtime.machine.gxGpu, bmsx::GxGpuVramCapture::Snapshot);
 	// The backend's checkpoint VRAM goes with the context; rewind records anew.
 	g_content->runtime.history.stop();
 	presenter.releaseRenderPipeline();
@@ -1484,7 +1484,7 @@ static bool serialize_state(std::span<bmsx::u8> state) {
 			static_cast<bmsx::OpenGLES2Backend&>(g_video_presenter->backend()).invalidateContextState();
 #endif
 		auto& runtime = g_content->runtime;
-		g_video_presenter->backend().captureGxGpuVramSnapshot(runtime.machine.gxGpu);
+		g_video_presenter->backend().prepareGxGpuVramCapture(runtime.machine.gxGpu, bmsx::GxGpuVramCapture::Snapshot);
 		serialized = bmsx::serializeLibretroState(runtime, state);
 	} catch (const std::exception& error) {
 		logging.log(

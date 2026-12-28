@@ -21,7 +21,7 @@ LibretroFrameResult runLibretroFrame(
 	VideoPresenter& presenter,
 	f64 deltaTime,
 	bool singleGuestTick,
-	[[maybe_unused]] GlesFrameWorker* worker
+	GlesFrameWorker* worker
 ) {
 	presentation.recordHostFrame();
 
@@ -94,7 +94,7 @@ LibretroFrameResult runLibretroFrame(
 		if (rewind.active) presentation.requestHeldPresentation();
 		presented = presentation.render(presenter, runtime);
 	}
-	if (!menuPaused && runtime.history.checkpointPending) rewind.service(true);
+	if (!menuPaused && runtime.history.checkpointPending) rewind.service(true, worker);
 	return presented ? LibretroFrameResult::Presented : LibretroFrameResult::NotPresented;
 }
 
