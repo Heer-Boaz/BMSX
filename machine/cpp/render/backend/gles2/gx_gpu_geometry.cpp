@@ -80,6 +80,7 @@ struct Emitter {
 	GxGpuBatchState state{};
 	GxGpuVramCopyRect clip{};
 	GxGpuTextureSource source{};
+	u32 primitiveLimit = GxGpuGeometry::kCapacity;
 
 	u16* admit(const GxGpuVramCopyRect& draw, u32 count, const GxGpuTextureRead& read = {}) {
 		const bool textured = state.material != GxGpuMaterial::Solid;
@@ -203,23 +204,39 @@ struct Emitter {
 		const i32 sy = gxGpuDrawModeTextureRectangleYFlip(mode) ? -1 : 1;
 		const i32 u = (gxGpuTextureU(a.uv) + sx * (draw.left - a.x)) & 255;
 		const i32 v = (gxGpuTextureV(a.uv) + sy * (draw.top - a.y)) & 255;
-		const i32 du = sx * (draw.right - draw.left);
-		const i32 dv = sy * (draw.bottom - draw.top);
-		auto* indices = admit(draw, 6u, textureRead(std::min(u, u + du - sx), std::min(v, v + dv - sy),
-			std::max(u, u + du - sx), std::max(v, v + dv - sy)));
+		width = draw.right - draw.left;
+		height = draw.bottom - draw.top;
+		const i32 lastU = u + sx * (width - 1), lastV = v + sy * (height - 1);
 
-		// Put both sprites and polygons on the same pixel centres. The
-		// half-texel phase travels with the Q12 UV correction, so flipping
-		// changes the slope but not the origin of the first sample.
+		// Split at the 8-bit texture page seams. Long unwrapped UV ramps
+		// lose their half-texel phase in the Mali-400 interpolator. Admit the
+		// entire sprite once: none of its tiles may sample its own writes.
+		const u32 columns = 1u + (((sx > 0 ? u : 255 - u) + width - 1) >> 8);
+		const u32 rows = 1u + (((sy > 0 ? v : 255 - v) + height - 1) >> 8);
+		const u32 quads = columns * rows;
+		primitiveLimit -= quads - 1u;
+		auto* indices = admit(draw, quads * 6u, textureRead(std::min(u, lastU), std::min(v, lastV),
+			std::max(u, lastU), std::max(v, lastV)));
+
 		constexpr i16 half = GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE / 2;
-		const i16 u0 = u - (sx > 0 ? 256 : 0), u1 = u0 + du;
-		const i16 v0 = v - (sy > 0 ? 256 : 0), v1 = v0 + dv;
-		const i16 left = draw.left, top = draw.top, right = draw.right, bottom = draw.bottom;
-		auto* out = appendQuad<GxGpuTexturedVertex>(indices);
-		out[0] = {left, top, a.color, u0, v0, half, half, source};
-		out[1] = {right, top, a.color, u1, v0, half, half, source};
-		out[2] = {left, bottom, a.color, u0, v1, half, half, source};
-		out[3] = {right, bottom, a.color, u1, v1, half, half, source};
+		for (i16 top = draw.top, v0 = v; top < draw.bottom;) {
+			const i16 bottom = std::min(draw.bottom, top + (sy > 0 ? 256 - v0 : v0 + 1));
+			const i16 v1 = v0 + sy * (bottom - top);
+			for (i16 left = draw.left, u0 = u; left < draw.right;) {
+				const i16 right = std::min(draw.right, left + (sx > 0 ? 256 - u0 : u0 + 1));
+				const i16 u1 = u0 + sx * (right - left);
+				auto* out = appendQuad<GxGpuTexturedVertex>(indices);
+				out[0] = {left, top, a.color, u0, v0, half, half, source};
+				out[1] = {right, top, a.color, u1, v0, half, half, source};
+				out[2] = {left, bottom, a.color, u0, v1, half, half, source};
+				out[3] = {right, bottom, a.color, u1, v1, half, half, source};
+				indices += 6;
+				left = right;
+				u0 = u1 & 255;
+			}
+			top = bottom;
+			v0 = v1 & 255;
+		}
 	}
 
 	void line(DrawVertex a, DrawVertex b) {
@@ -314,9 +331,10 @@ struct Emitter {
 void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32 rowMask, bool coherentFetch) {
 	vertexBytes = indexCount = primitiveCount = batchCount = 0u;
 	Emitter emitter{*this, rowMask, coherentFetch};
-	// A fill can cross one X and one Y seam. Reserve four primitive slots
-	// at command boundaries; polylines also check at segment boundaries.
-	for (; commandIndex < limit && primitiveCount <= kCapacity - 4u && batchCount <= kCapacity - 4u; ++commandIndex) {
+	// A 1023x511 sprite can touch five by three pages, but takes only one
+	// batch. A wrapped fill can take four. Polylines reserve per segment.
+	constexpr u32 maxSpriteQuads = (1 + GX_GPU_MAX_PRIMITIVE_WIDTH / 256) * (1 + GX_GPU_MAX_PRIMITIVE_HEIGHT / 256);
+	for (; commandIndex < limit && primitiveCount + maxSpriteQuads <= emitter.primitiveLimit && batchCount <= kCapacity - 4u; ++commandIndex) {
 		const u8 kind = commands.commandKind[commandIndex];
 		if (kind == GX_GPU_COMMAND_READ_VRAM_TO_CPU) continue;
 		if (kind == GX_GPU_COMMAND_COPY_VRAM_TO_VRAM || kind == GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM) {
@@ -370,7 +388,7 @@ void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32
 		case GX_GPU_COMMAND_DRAW_POLYLINE: {
 			DrawVertex a = vertex(segment - 1u);
 			for (; segment < commands.drawVertexCount[record]; ++segment) {
-				if (primitiveCount == kCapacity || batchCount == kCapacity) return;
+				if (primitiveCount == emitter.primitiveLimit || batchCount == kCapacity) return;
 				const DrawVertex b = vertex(segment);
 				emitter.line(a, b);
 				a = b;

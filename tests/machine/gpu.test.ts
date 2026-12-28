@@ -220,6 +220,19 @@ check('lines and rectangles', [
 		.area(0, 0, 1023, 511).gp0(0xe1000421, 0xe6000002, 0x67808080, at(1000, 511), 0x4b00780f, at(24, 1))
 		.peek(...row(511, 999, 1000, 1001, 1002, 1003, 1004, 1016, 1017, 1023)),
 		[1, 0x8003, 0x8003, 1, 0x8010, 4, 5, 0x8003, 0x8007]],
+	['a full-width sprite keeps its texel centres through four page wraps in both directions', s => s
+		.poke(159, 256, 0x1234).poke(160, 256, 0x2345).poke(191, 256, 0x3456).poke(960, 256, 0x4567)
+		.poke(187, 256, 0x5678).poke(987, 256, 0x6789).poke(986, 256, 0x789a)
+		.area(0, 0, 1023, 31).gp0(0xe100051f, 0x65000000, at(0, 0), 253, at(1023, 8))
+		.gp0(0xe100151f, 0x65000000, at(0, 8), 253, at(1023, 8))
+		.peek(...row(0, 738, 739, 770, 771, 1022), ...row(8, 738, 739, 1022)),
+		[0x1234, 0x2345, 0x3456, 0x4567, 0x5678, 0x6789, 0x789a, 0x3456]],
+	['non-contiguous window bits and zero gain preserve texel transparency, not the modulated colour', s => s
+		.fill(32, 64, 96, 0, 0, 16, 2).poke(0, 256, 0).poke(1, 256, 1).poke(2, 256, 0x8001).poke(3, 256, 0x8000)
+		// Clear U bits 3 and 5, so both sprites fetch texels 0 through 3.
+		.area(0, 0, 15, 1).gp0(0xe1000510, 0xe2000005, 0x64808080, at(0, 0), 40, at(4, 1), 0x64000000, at(0, 1), 40, at(4, 1))
+		.peek(...row(0, 0, 1, 2, 3), ...row(1, 0, 1, 2, 3)),
+		[0x3104, 1, 0x8001, 0x8000, 0x3104, 0, 0x8000, 0x8000]],
 	['the drawing offset moves a position; the settings read back through the status query', s => s
 		.fill(0, 0, 0, 0, 16, 32, 16).gp0(0xe1000400, 0xe2f08061, 0xe3f8580d, 0xe4f86411, 0xe5ffeffe, 0xe6ffff03, 0x68ffffff, at(16, 27)).peek([14, 24]).status(0x1800)
 		.gp1(0x10000002).read('*gp0').gp1(0x10000003).read('*gp0').gp1(0x10000004).read('*gp0').gp1(0x10000005).read('*gp0')

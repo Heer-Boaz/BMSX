@@ -67,9 +67,9 @@ struct GxGpuTextureRead {
 };
 
 // One packed vertex stream and one u16 index stream, across all batches.
-// The largest primitive by bytes is a four-corner sprite; the largest
-// index list is a Gouraud line with its two end caps. Polylines can span
-// multiple uploads; the command boundary also has room for a wrapped fill.
+// One slot fits a textured quad or a Gouraud line with its two end caps.
+// A sprite crossing texture page seams consumes one slot per emitted quad,
+// but remains one primitive for sampler dependencies and damage.
 struct GxGpuGeometry {
 	static constexpr u32 kCapacity = GX_GPU_COMMAND_CAPACITY * 2u;
 	static constexpr u32 kVertexBytes = kCapacity * 4u * sizeof(GxGpuTexturedVertex);
