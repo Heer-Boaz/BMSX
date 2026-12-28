@@ -251,7 +251,7 @@ void GxGpuDrawTargets::bindHardwareBlend(const GxGpuBatchState& state) {
 		// +FG, -FG or +(FG>>2): a masked destination suppresses the source.
 		draw.blendFuncSeparate(GL_ONE_MINUS_DST_ALPHA, GL_ONE, GL_ONE_MINUS_DST_ALPHA, GL_DST_ALPHA);
 	} else {
-		const bool mixed = state.renderMode == GxGpuRenderMode::Hardware && state.material != GxGpuMaterial::Solid;
+		const bool mixed = state.renderMode == GxGpuRenderMode::Hardware && state.material == GxGpuMaterial::Textured;
 		draw.blendFuncSeparate(GL_ONE, mixed ? GL_SRC_ALPHA : GL_ONE, GL_ONE, GL_ZERO);
 	}
 }

@@ -22,6 +22,7 @@ void GxGpuRasterPrograms::initialize(OpenGLES2Backend& backend, const char* vram
 		vramDefines, GxGpuDrawTargets::kViewportExtent);
 	m_vertexShaders[0] = backend.compileShader(GL_VERTEX_SHADER, kGxGpuFillVertexShader, "gx_gpu_fill", "vertex", m_defines);
 	m_vertexShaders[1] = backend.compileShader(GL_VERTEX_SHADER, kGxGpuTexturedVertexShader, "gx_gpu_textured", "vertex", m_defines);
+	m_vertexShaders[2] = backend.compileShader(GL_VERTEX_SHADER, kGxGpuLineVertexShader, "gx_gpu_line", "vertex", m_defines);
 }
 
 void GxGpuRasterPrograms::shutdown() {
@@ -33,6 +34,7 @@ void GxGpuRasterPrograms::shutdown() {
 
 GxGpuRasterProgram& GxGpuRasterPrograms::select(OpenGLES2Backend& backend, const GxGpuBatchState& state) {
 	const bool textured = state.material == GxGpuMaterial::Textured;
+	const bool line = state.material == GxGpuMaterial::Line;
 	const bool interlace = state.skippedLineParity != GX_GPU_SKIPPED_LINE_NONE;
 	const bool shaderBlend = state.renderMode == GxGpuRenderMode::ShaderBlend;
 	const bool split = state.renderMode == GxGpuRenderMode::TwoPass;
@@ -43,8 +45,8 @@ GxGpuRasterProgram& GxGpuRasterPrograms::select(OpenGLES2Backend& backend, const
 		holes = (x & (x + 1u)) || (y & (y + 1u));
 	}
 	const u32 source = textured
-		? 2u + (state.textureMode * 2u + holes) * 3u + (state.rawTexture ? 2u : state.dither)
-		: state.dither;
+		? 4u + (state.textureMode * 2u + holes) * 3u + (state.rawTexture ? 2u : state.dither)
+		: (line ? 2u : 0u) + state.dither;
 	const u32 output = shaderBlend ? 4u : split * 2u + quarter;
 	auto& program = m_programs[(source * kOutputs + output) * kFields + interlace];
 	if (program.id) return program;
@@ -61,8 +63,9 @@ GxGpuRasterProgram& GxGpuRasterPrograms::select(OpenGLES2Backend& backend, const
 		"#define GX_GPU_SHADER_BLEND %d\n#define GX_GPU_SPLIT %d\n#define GX_GPU_QUARTER %d\n",
 		m_defines, destination, state.textureMode, state.rawTexture, holes, state.dither, interlace, shaderBlend, split, quarter);
 	std::snprintf(label, sizeof(label), "gx_gpu_raster_%u_%u_%d", source, output, interlace);
-	program.id = backend.buildProgramWithVertexShader(m_vertexShaders[textured],
-		textured ? kGxGpuTexturedFragmentShader : kGxGpuFillFragmentShader, label, defines, kAttributes);
+	program.id = backend.buildProgramWithVertexShader(m_vertexShaders[static_cast<u8>(state.material)],
+		textured ? kGxGpuTexturedFragmentShader : line ? kGxGpuLineFragmentShader : kGxGpuFillFragmentShader,
+		label, defines, kAttributes);
 	backend.drawState.useProgram(program.id);
 	program.target = glGetUniformLocation(program.id, "u_target");
 	program.control = glGetUniformLocation(program.id, "u_control");
@@ -132,7 +135,7 @@ void GxGpuRasterProgram::bind(OpenGLES2Backend& backend, const GxGpuPrimitiveBat
 		}
 		if (!state.rawTexture) {
 			draw.enableVertexAttribArray(kColor);
-			draw.vertexAttribPointer(kColor, 3, GL_UNSIGNED_BYTE, GL_FALSE, sizeof(Vertex),
+			draw.vertexAttribPointer(kColor, 4, GL_UNSIGNED_BYTE, GL_FALSE, sizeof(Vertex),
 				reinterpret_cast<const void*>(offset + offsetof(Vertex, color)));
 		}
 	}

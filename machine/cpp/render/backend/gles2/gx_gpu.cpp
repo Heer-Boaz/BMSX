@@ -546,7 +546,7 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 	}
 
 	const auto& state = batch.state;
-	const bool textured = state.material != GxGpuMaterial::Solid;
+	const bool textured = state.material == GxGpuMaterial::Textured;
 	const bool shaderBlend = state.renderMode == GxGpuRenderMode::ShaderBlend;
 	auto& program = gx.rasterPrograms.select(*gx.backend, state);
 	const auto read = gx.backend->framebufferRead();
@@ -620,7 +620,7 @@ u32 synchronizePrimitiveInputs(OpenGLES2GxGpuState& gx, u32 first) {
 				gx.inputReads.mark(GxGpuVramCells::rectangle(bounds.left, bounds.top, bounds.right, bounds.bottom,
 					gx.vramTextureRowMask));
 		}
-		if (state.material != GxGpuMaterial::Solid) {
+		if (state.material == GxGpuMaterial::Textured) {
 			for (const auto& read : std::span{geometry.reads}.subspan(batch.firstPrimitive, batch.primitiveCount)) {
 				gx.inputReads.mark(read.texels());
 				if (read.clutCount) gx.inputReads.mark(read.palette());

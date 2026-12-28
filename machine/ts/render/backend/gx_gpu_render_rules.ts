@@ -320,6 +320,12 @@ export function gxGpuDrawModeTextureRectangleYFlip(drawModeWord: number): boolea
 	return (drawModeWord & GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_Y_FLIP) !== 0;
 }
 
+// A GX line advances RGB once per major-axis pixel. The signed Q12
+// quotient truncates toward zero, even when the last sample is clipped.
+export function gxGpuLineColorStep(first: number, last: number, steps: number): number {
+	return (((last - first) << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) / steps) | 0;
+}
+
 export function gxGpuSegmentExceedsPrimitiveSize(x0: number, y0: number, x1: number, y1: number): boolean {
 	const left = x0 < x1 ? x0 : x1;
 	const right = x0 > x1 ? x0 : x1;

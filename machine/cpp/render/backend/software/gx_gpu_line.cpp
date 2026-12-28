@@ -33,9 +33,9 @@ void drawLineSpan(GxGpuSoftwareState& software, u16 mask, i32 skip, u32 color0, 
 	i32 b = (color0 >> 16u) & 255u;
 	i32 dr = 0, dg = 0, db = 0;
 	if (shaded && steps != 0) {
-		dr = ((static_cast<i32>(color1 & 255u) - r) << fraction) / steps;
-		dg = ((static_cast<i32>((color1 >> 8u) & 255u) - g) << fraction) / steps;
-		db = ((static_cast<i32>((color1 >> 16u) & 255u) - b) << fraction) / steps;
+		dr = gxGpuLineColorStep(r, color1 & 255u, steps);
+		dg = gxGpuLineColorStep(g, (color1 >> 8u) & 255u, steps);
+		db = gxGpuLineColorStep(b, (color1 >> 16u) & 255u, steps);
 	}
 	r = (r << fraction) + half + first * dr;
 	g = (g << fraction) + half + first * dg;

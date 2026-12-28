@@ -20,7 +20,7 @@ struct GxGpuRasterProgram {
 		const GxGpuVramCopyRect& bounds, const GLES2Texture& color, GLuint vertexBuffer);
 };
 
-// Share the two vertex shaders across a dense table of linked programs.
+// Share the vertex shaders across a dense table of linked programs.
 // Only a batch which uses a fragment specialization pays to compile it.
 class GxGpuRasterPrograms {
 public:
@@ -29,14 +29,14 @@ public:
 	GxGpuRasterProgram& select(OpenGLES2Backend& backend, const GxGpuBatchState& state);
 
 private:
-	// Solid with or without dither, or three texture formats with
+	// Solid and line with or without dither, or three texture formats with
 	// regular/irregular E2 windows and raw/modulated/dithered color.
-	static constexpr u32 kSources = 2 + 3 * 2 * 3;
+	static constexpr u32 kSources = 4 + 3 * 2 * 3;
 	// Fixed function or quarter-add, each single or split, and shader average.
 	static constexpr u32 kOutputs = 2 * 2 + 1;
 	static constexpr u32 kFields = 2;
 	std::array<GxGpuRasterProgram, kSources * kOutputs * kFields> m_programs;
-	std::array<GLuint, 2> m_vertexShaders{};
+	std::array<GLuint, 3> m_vertexShaders{};
 	char m_defines[384]{};
 };
 

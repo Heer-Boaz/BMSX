@@ -49,6 +49,7 @@ GxGpuBatchState classifyDraw(const GxGpuCommandStorage& commands, u32 index) {
 		state.renderMode = selectRenderMode(state.blendMode, textured, state.maskBitMode);
 	}
 	if (line) {
+		state.material = GxGpuMaterial::Line;
 		state.dither = gxGpuDrawModeDitherEnabled(mode);
 		return state;
 	}
@@ -122,7 +123,7 @@ struct Emitter {
 	u32 primitiveLimit = GxGpuGeometry::kCapacity;
 
 	u16* admit(const GxGpuVramCopyRect& draw, u32 count, const GxGpuTextureRead& read = {}, u32 fillWord = 0u) {
-		const bool textured = state.material != GxGpuMaterial::Solid;
+		const bool textured = state.material == GxGpuMaterial::Textured;
 		const auto damage = GxGpuVramCells::rectangle(draw.left, draw.top, draw.right, draw.bottom, rowMask);
 		bool barrier = false;
 		if (textured) {
@@ -147,10 +148,10 @@ struct Emitter {
 			batch->bounds.bottom - draw.top > static_cast<i32>(rowMask + 1u) ||
 			(state.renderMode == GxGpuRenderMode::TwoPass && gxGpuPhysicalVramRectsOverlap(batch->bounds, draw))) {
 			batch = &geometry.batches[geometry.batchCount++];
-			// Indices address the whole packed stream. When a textured run
+			// Indices address the whole packed stream. When a wide run
 			// follows an odd number of solid vertices, bias its attributes
 			// by 12 bytes instead of padding the stream or rebasing each draw.
-			const u8 offset = textured ? geometry.vertexBytes % sizeof(GxGpuTexturedVertex) : 0u;
+			const u8 offset = state.material == GxGpuMaterial::Solid ? 0u : geometry.vertexBytes % sizeof(GxGpuTexturedVertex);
 			*batch = {state, draw, static_cast<u16>(geometry.primitiveCount), 0u, geometry.indexCount, 0u,
 				fillWord, {static_cast<u16>(fillWord ? count : 0u)}, offset, barrier};
 		} else {
@@ -320,41 +321,23 @@ struct Emitter {
 		const auto draw = gxGpuPhysicalVramIntersection(clip, {std::min(a.x, b.x), std::min(a.y, b.y),
 			std::max(a.x, b.x) + 1, std::max(a.y, b.y) + 1});
 		if (draw.left >= draw.right || draw.top >= draw.bottom) return;
-		if (a.x == b.x && a.y == b.y) {
-			solidRectangle(draw, a.color);
-			return;
+		// Native line coverage and colour planes, as in Beetle PSX RHI.
+		// Order non-points from the left (vertical: second endpoint).
+		const i32 steps = std::max(std::abs(b.x - a.x), std::abs(b.y - a.y));
+		if (a.x >= b.x && steps != 0) std::swap(a, b);
+		i32 dr = 0, dg = 0, db = 0;
+		if (steps != 0 && ((a.color ^ b.color) & 0x00ffffffu)) {
+			dr = gxGpuLineColorStep(a.color & 255u, b.color & 255u, steps);
+			dg = gxGpuLineColorStep((a.color >> 8u) & 255u, (b.color >> 8u) & 255u, steps);
+			db = gxGpuLineColorStep((a.color >> 16u) & 255u, (b.color >> 16u) & 255u, steps);
 		}
-
-		// Expand a line into a one-pixel strip on its minor axis. Extend the
-		// centerline to cover both inclusive endpoints. Interpolate RGB along
-		// the strip, never a step index or a Q12 base in the fragment stage.
-		const bool vertical = std::abs(b.y - a.y) > std::abs(b.x - a.x);
-		if (vertical) { std::swap(a.x, a.y); std::swap(b.x, b.y); }
-		if (a.x > b.x) std::swap(a, b);
-		const bool gradient = ((a.color ^ b.color) & 0x00ffffffu) != 0u;
-		const f32 pad = gradient ? 0.0f : 0.5f;
-		const f32 offset = gradient ? 0.0f : static_cast<f32>(b.y - a.y) * 0.5f / (b.x - a.x);
-		const f32 x0 = a.x + 0.5f - pad, x1 = b.x + 0.5f + pad;
-		const f32 y0 = a.y - offset, y1 = b.y + offset;
-		const auto vertex = [vertical](f32 along, f32 across, u32 color) {
-			return vertical ? GxGpuSolidVertex{across, along, color} : GxGpuSolidVertex{along, across, color};
-		};
-		auto* indices = admit(draw, gradient ? 12u : 6u);
-		auto* out = appendQuad<GxGpuSolidVertex>(indices);
-		out[0] = vertex(x0, y0, a.color);
-		out[1] = vertex(x1, y1, b.color);
-		out[2] = vertex(x0, y0 + 1, a.color);
-		out[3] = vertex(x1, y1 + 1, b.color);
-		if (gradient) {
-			// Interpolate between pixel centers, not the outer edges of the
-			// strip. Two constant-color caps share those edges exactly, so
-			// even a one-step gradient shades each endpoint exactly once.
-			const u32 base = indices[0];
-			indices[6] = base;     indices[7] = base + 2; indices[8] = base + 4;
-			indices[9] = base + 3; indices[10] = base + 1; indices[11] = base + 5;
-			out[4] = vertex(x0 - 0.5f, y0 + 0.5f, a.color);
-			out[5] = vertex(x1 + 0.5f, y1 + 0.5f, b.color);
-			geometry.vertexBytes += 2u * sizeof(GxGpuSolidVertex);
+		auto* out = appendQuad<GxGpuLineVertex>(admit(draw, 6u));
+		for (u32 corner = 0; corner < 4u; ++corner) {
+			out[corner] = {
+				static_cast<i16>(a.x), static_cast<i16>(a.y), (a.color & 0x00ffffffu) | (corner << 24u),
+				static_cast<i16>(b.y - a.y), static_cast<i16>(dr >> 10), static_cast<i16>(dg >> 10), static_cast<i16>(db >> 10),
+				static_cast<u16>(b.x - a.x), static_cast<u16>(dr & 1023), static_cast<u16>(dg & 1023), static_cast<u16>(db & 1023),
+			};
 		}
 	}
 
@@ -429,7 +412,7 @@ void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32
 			static_cast<i32>(gxGpuDrawingAreaRightExclusive(state.topLeft, state.bottomRight)),
 			static_cast<i32>(gxGpuDrawingAreaBottomExclusive(state.topLeft, state.bottomRight, state.yAddressWord))};
 		const u32 mode = commands.commandDrawModeWord[commandIndex];
-		const bool texture = state.material != GxGpuMaterial::Solid;
+		const bool texture = state.material == GxGpuMaterial::Textured;
 		if (texture) {
 			emitter.source = {static_cast<u16>(gxGpuDrawModeTexturePageBaseX(mode)),
 				static_cast<u16>(gxGpuDrawModeTexturePageBaseY(mode, state.yAddressWord)),

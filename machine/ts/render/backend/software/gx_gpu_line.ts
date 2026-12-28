@@ -17,6 +17,7 @@ import {
 	gxGpuDrawingOffsetY,
 	gxGpuDrawModeDitherEnabled,
 	gxGpuDrawModeTransparencyMode,
+	gxGpuLineColorStep,
 	gxGpuMaskBitCheckBeforeDraw,
 	gxGpuMaskBitSetWhileDrawing,
 	gxGpuTriangleRasterShift,
@@ -47,9 +48,9 @@ const lineHandlers = Array.from({ length: 40 }, (_, state) => {
 		let b = (color0 >>> 16) & 255;
 		let dr = 0, dg = 0, db = 0;
 		if (shaded && steps !== 0) {
-			dr = ((((color1 & 255) - r) << fraction) / steps) | 0;
-			dg = (((((color1 >>> 8) & 255) - g) << fraction) / steps) | 0;
-			db = (((((color1 >>> 16) & 255) - b) << fraction) / steps) | 0;
+			dr = gxGpuLineColorStep(r, color1 & 255, steps);
+			dg = gxGpuLineColorStep(g, (color1 >>> 8) & 255, steps);
+			db = gxGpuLineColorStep(b, (color1 >>> 16) & 255, steps);
 		}
 		r = (r << fraction) + half + first * dr;
 		g = (g << fraction) + half + first * dg;

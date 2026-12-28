@@ -1,6 +1,7 @@
 override xMask: u32;
 override yMask: u32;
 override textured: bool;
+override line: bool;
 override textureMode: u32;
 override raw: bool;
 override dither: bool;
@@ -28,6 +29,26 @@ fn vs_solid(@location(0) position: vec2f, @location(1) color: vec4u,
 	var out: Raster;
 	out.position = gxPosition(position, placement);
 	out.color = vec3f(color.rgb) + vec3f(0.5 + 1.0 / 8192.0);
+	out.control = vec4u(placement.xy, control.xy);
+	return out;
+}
+
+@vertex
+fn vs_line(@location(0) position: vec2i, @location(1) color: vec4u, @location(2) high: vec4i,
+	@location(3) low: vec4u, @location(4) placement: vec4u, @location(5) control: vec4u) -> Raster {
+	// Conservative native RHI quad. Lines reuse the two flat texture
+	// attributes for signed coverage and the three Q12 colour slopes.
+	let delta = vec2i(i32(low.x), high.x);
+	let horizontal = delta.x > abs(delta.y);
+	let endpoint = f32(color.w & 1u);
+	let along = select(endpoint, 1.0 - endpoint, !horizontal && delta.y < 0);
+	let across = select(-1.0, 2.0, color.w >= 2u);
+	let corner = select(vec2f(across, along), vec2f(along, across), horizontal);
+	var out: Raster;
+	out.position = gxPosition(vec2f(position) + endpoint * vec2f(delta) + corner, placement);
+	out.source = vec4u(vec4i(position, delta));
+	out.window = vec4u(vec3u(high.yzw * 1024 + vec3i(low.yzw)), 0u);
+	out.color = vec3f(color.rgb) + vec3f(0.5);
 	out.control = vec4u(placement.xy, control.xy);
 	return out;
 }
@@ -88,6 +109,20 @@ fn fs_main(input: Raster) -> @location(0) vec4f {
 		if (!raw) {
 			rgb = rgb8ToRgb5((rgb * vec3u(input.color)) >> vec3u(4u), coord);
 		}
+	} else if (line) {
+		// Inverted DDA minor-axis division. Only the positive half-pixel
+		// tie is covered (Y advances; X holds).
+		let segment = vec4i(input.source);
+		var p = vec2i(coord) - segment.xy;
+		var extent = abs(segment.zw);
+		if (segment.w < 0) { p.y = -p.y; }
+		if (extent.x + extent.y == 0) { extent.y = 1; }
+		let steps = max(extent.x, extent.y);
+		let edge = 2 * (extent.x * p.y - extent.y * p.x);
+		if (edge <= -steps || edge > steps) { discard; }
+		let k = select(p.y, p.x, extent.x > extent.y);
+		let delta = (k * vec3i(input.window.xyz) + vec3i(2048)) >> vec3u(12u);
+		rgb = rgb8ToRgb5(vec3u(vec3i(input.color) + delta), coord);
 	} else {
 		rgb = rgb8ToRgb5(vec3u(input.color), coord);
 	}

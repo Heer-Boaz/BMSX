@@ -6,13 +6,19 @@ precision highp int;
 
 uniform ivec2 u_control; // E6 mask bits, skipped line parity
 uniform highp sampler2D u_vram;
-#if GX_GPU_SHADER_BLEND
+#if GX_GPU_SHADER_BLEND || GX_GPU_LINE
 uniform ivec2 u_origin;
 #endif
 #if GX_GPU_SPLIT
 uniform int u_blendClass;
 #endif
+#if GX_GPU_LINE
+flat in ivec4 v_line;
+flat in ivec3 v_color;
+flat in ivec3 v_slope;
+#else
 in vec3 v_color;
+#endif
 out vec4 outputColor;
 
 #if GX_GPU_TEXTURED
@@ -69,7 +75,21 @@ void main() {
 #endif
 #else
 	bool blendTexel = true;
+#if GX_GPU_LINE
+	// A signed edge comparison is the DDA minor-axis division inverted:
+	// accept the positive half-pixel tie (Y advances; X holds).
+	ivec2 p = coord + u_origin - v_line.xy;
+	ivec2 extent = abs(v_line.zw);
+	if (v_line.w < 0) p.y = -p.y;
+	if (extent.x + extent.y == 0) extent.y = 1;
+	int steps = max(extent.x, extent.y);
+	int edge = 2 * (extent.x * p.y - extent.y * p.x);
+	if (edge <= -steps || edge > steps) discard;
+	int k = extent.x > extent.y ? p.x : p.y;
+	ivec3 src = rgb8ToRgb5(v_color + ((k * v_slope + 2048) >> 12), coord);
+#else
 	ivec3 src = rgb8ToRgb5(ivec3(v_color), coord);
+#endif
 #endif
 
 #if !GX_GPU_RAW_TEXTURE || GX_GPU_SHADER_BLEND || GX_GPU_QUARTER
@@ -78,7 +98,7 @@ void main() {
 	// these destination cells in the immutable base for the half sum.
 	bool checkMask = (u_control.x & 2) != 0;
 	if (checkMask || blendTexel) {
-		vec4 dst = texelFetch(u_vram, coord + u_origin, 0);
+		vec4 dst = texelFetch(u_vram, (coord + u_origin) & ivec2(GX_GPU_VRAM_X_ADDRESS_PERIOD - 1, GX_GPU_VRAM_TEXTURE_ROWS - 1), 0);
 		if (checkMask && dst.a != 0.0) discard;
 		if (blendTexel) src = (src + gxColor5(dst)) >> 1;
 	}

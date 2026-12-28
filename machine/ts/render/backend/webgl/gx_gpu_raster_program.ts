@@ -1,6 +1,6 @@
 import { GX_GPU_SKIPPED_LINE_NONE } from '../../../machine/devices/gx/gpu_command_buffer';
 import {
-	GX_GPU_SOLID_VERTEX_BYTES, GX_GPU_TEXTURED_VERTEX_BYTES, GxGpuMaterial, GxGpuRenderMode,
+	GX_GPU_SOLID_VERTEX_BYTES, GX_GPU_WIDE_VERTEX_BYTES, GxGpuMaterial, GxGpuRenderMode,
 	type GxGpuBatchState, type GxGpuGeometry, type GxGpuPrimitiveBatch,
 } from '../gx_gpu_geometry';
 import {
@@ -14,7 +14,7 @@ import words from './shaders/gx_gpu_words.glsl';
 
 const VIEWPORT = GX_GPU_VERTEX_COORD_PERIOD * 2;
 const FRAGMENT_SHADER = fragment.replace('#include "gx_gpu_words.glsl"', words);
-const SOURCES = 2 + 3 * 3; // solid/dithered, then normal/dithered/raw for each texture depth
+const SOURCES = 4 + 3 * 3; // solid/line ± dither, then normal/dithered/raw per texture depth
 const OUTPUTS = 5; // single or split, each with normal or quarter weight, and sampled half
 const FIELDS = 2;
 
@@ -36,7 +36,7 @@ class GxGpuRasterProgram {
 		this.blendClass = gl.getUniformLocation(id, 'u_blendClass');
 	}
 
-	bind(targets: WebGLGxGpuDrawTargets, state: GxGpuBatchState, target: GxGpuVramCopyRect): void {
+	bind(targets: WebGLGxGpuDrawTargets, state: GxGpuBatchState, target: GxGpuVramCopyRect, band: number): void {
 		const backend = targets.backend, gl = backend.gl;
 		backend.useProgram(this.id);
 		if (this.maskBitMode !== state.maskBitMode || this.skippedLineParity !== state.skippedLineParity) {
@@ -44,9 +44,9 @@ class GxGpuRasterProgram {
 			this.skippedLineParity = state.skippedLineParity;
 			gl.uniform2i(this.control, this.maskBitMode, this.skippedLineParity);
 		}
-		if (this.origin && (this.left !== target.left || this.top !== target.top)) {
+		if (this.origin && (this.left !== target.left || this.top !== target.top + band)) {
 			this.left = target.left;
-			this.top = target.top;
+			this.top = target.top + band;
 			gl.uniform2i(this.origin, this.left, this.top);
 		}
 		if (this.textureWindow && this.window !== state.textureWindow) {
@@ -66,12 +66,16 @@ export class GxGpuRasterPrograms {
 
 	constructor(private readonly targets: WebGLGxGpuDrawTargets, private readonly defines: string) {
 		const backend = targets.backend, gl = backend.gl;
-		this.vertexShaders = [0, 1].map(textured => backend.compileShader(gl.VERTEX_SHADER, vertex, 'gx_gpu_raster', 'vs',
-			`#define GX_GPU_RASTER_VIEWPORT_EXTENT ${VIEWPORT}\n#define GX_GPU_TEXTURED ${textured}\n`));
+		this.vertexShaders = [GxGpuMaterial.Solid, GxGpuMaterial.Textured, GxGpuMaterial.Line].map(material =>
+			backend.compileShader(gl.VERTEX_SHADER, vertex, 'gx_gpu_raster', 'vs',
+				`#define GX_GPU_RASTER_VIEWPORT_EXTENT ${VIEWPORT}
+#define GX_GPU_TEXTURED ${+(material === GxGpuMaterial.Textured)}
+#define GX_GPU_LINE ${+(material === GxGpuMaterial.Line)}
+`));
 		this.vertexBuffer = gl.createBuffer();
 		this.indexBuffer = gl.createBuffer();
 		// WebGL2 lacks base-vertex draws. Global indices leave exactly two
-		// possible byte remainders for a textured run in the mixed stream.
+		// possible byte remainders for a wide run in the mixed stream.
 		this.vaos = [backend.createVertexArray(), backend.createVertexArray(), backend.createVertexArray()];
 		for (let i = 0; i < this.vaos.length; ++i) {
 			backend.bindVertexArray(this.vaos[i]);
@@ -84,12 +88,12 @@ export class GxGpuRasterPrograms {
 				gl.vertexAttribPointer(1, 3, gl.UNSIGNED_BYTE, false, GX_GPU_SOLID_VERTEX_BYTES, 8);
 			} else {
 				const bias = (i - 1) * GX_GPU_SOLID_VERTEX_BYTES;
-				gl.vertexAttribPointer(0, 2, gl.SHORT, false, GX_GPU_TEXTURED_VERTEX_BYTES, bias);
-				gl.vertexAttribPointer(1, 3, gl.UNSIGNED_BYTE, false, GX_GPU_TEXTURED_VERTEX_BYTES, bias + 4);
+				gl.vertexAttribPointer(0, 2, gl.SHORT, false, GX_GPU_WIDE_VERTEX_BYTES, bias);
+				gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, false, GX_GPU_WIDE_VERTEX_BYTES, bias + 4);
 				gl.enableVertexAttribArray(2);
-				gl.vertexAttribPointer(2, 4, gl.SHORT, false, GX_GPU_TEXTURED_VERTEX_BYTES, bias + 8);
+				gl.vertexAttribPointer(2, 4, gl.SHORT, false, GX_GPU_WIDE_VERTEX_BYTES, bias + 8);
 				gl.enableVertexAttribArray(3);
-				gl.vertexAttribIPointer(3, 4, gl.UNSIGNED_SHORT, GX_GPU_TEXTURED_VERTEX_BYTES, bias + 16);
+				gl.vertexAttribIPointer(3, 4, gl.UNSIGNED_SHORT, GX_GPU_WIDE_VERTEX_BYTES, bias + 16);
 			}
 		}
 		backend.bindVertexArray(null);
@@ -106,19 +110,21 @@ export class GxGpuRasterPrograms {
 
 	private select(state: GxGpuBatchState): GxGpuRasterProgram {
 		const textured = state.material === GxGpuMaterial.Textured;
+		const line = state.material === GxGpuMaterial.Line;
 		const interlaced = state.skippedLineParity !== GX_GPU_SKIPPED_LINE_NONE;
 		const half = state.renderMode === GxGpuRenderMode.ShaderBlend;
 		const split = state.renderMode === GxGpuRenderMode.TwoPass;
 		const quarter = state.blendMode === 3;
-		const source = textured ? 2 + state.textureMode * 3 + (state.rawTexture ? 2 : +state.dither) : +state.dither;
+		const source = textured ? 4 + state.textureMode * 3 + (state.rawTexture ? 2 : +state.dither) : +line * 2 + +state.dither;
 		const output = half ? 4 : +split * 2 + +quarter;
 		const key = (source * OUTPUTS + output) * FIELDS + +interlaced;
 		const program = this.programs[key];
 		if (program) return program;
 
 		const backend = this.targets.backend;
-		const id = backend.buildProgramWithVertexShader(this.vertexShaders[+textured], FRAGMENT_SHADER, `gx_gpu_raster_${key}`,
+		const id = backend.buildProgramWithVertexShader(this.vertexShaders[state.material], FRAGMENT_SHADER, `gx_gpu_raster_${key}`,
 			this.defines + `#define GX_GPU_TEXTURED ${+textured}
+#define GX_GPU_LINE ${+line}
 #define GX_GPU_TEXTURE_MODE ${state.textureMode}
 #define GX_GPU_RAW_TEXTURE ${+state.rawTexture}
 #define GX_GPU_DITHER ${+state.dither}
@@ -150,12 +156,12 @@ export class GxGpuRasterPrograms {
 			VIEWPORT, VIEWPORT);
 		gl.scissor(physical.left - bounds.left, physical.top - bounds.top,
 			physical.right - physical.left, physical.bottom - physical.top);
-		program.bind(targets, state, bounds);
+		program.bind(targets, state, bounds, band);
 		if (textured || state.renderMode === GxGpuRenderMode.ShaderBlend) {
 			backend.setActiveTexture(0);
 			backend.bindTexture2D(targets.base);
 		}
-		backend.bindVertexArray(this.vaos[textured ? 1 + batch.vertexOffset / GX_GPU_SOLID_VERTEX_BYTES : 0]);
+		backend.bindVertexArray(this.vaos[state.material === GxGpuMaterial.Solid ? 0 : 1 + batch.vertexOffset / GX_GPU_SOLID_VERTEX_BYTES]);
 		switch (state.renderMode) {
 			case GxGpuRenderMode.Opaque:
 				targets.bindOpaque(state.maskBitMode);

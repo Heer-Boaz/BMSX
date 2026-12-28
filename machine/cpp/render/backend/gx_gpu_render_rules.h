@@ -321,6 +321,12 @@ inline bool gxGpuDrawModeTextureRectangleYFlip(u32 drawModeWord) {
 	return (drawModeWord & GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_Y_FLIP) != 0u;
 }
 
+// A GX line advances RGB once per major-axis pixel. The signed Q12
+// quotient truncates toward zero, even when the last sample is clipped.
+inline i32 gxGpuLineColorStep(i32 first, i32 last, i32 steps) {
+	return ((last - first) << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) / steps;
+}
+
 inline bool gxGpuSegmentExceedsPrimitiveSize(i32 x0, i32 y0, i32 x1, i32 y1) {
 	const i32 left = x0 < x1 ? x0 : x1;
 	const i32 right = x0 > x1 ? x0 : x1;

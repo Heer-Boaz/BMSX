@@ -21,7 +21,7 @@ import {
 	gxGpuDrawingOffsetY, gxGpuDrawModeDitherEnabled, gxGpuDrawModeTextureMode,
 	gxGpuDrawModeTexturePageBaseX, gxGpuDrawModeTexturePageBaseY, gxGpuDrawModeTextureRectangleXFlip,
 	gxGpuDrawModeTextureRectangleYFlip, gxGpuDrawModeTransparencyMode, gxGpuFillHeight, gxGpuFillWidth, gxGpuFillX,
-	gxGpuMaskBitCheckBeforeDraw, gxGpuMaskBitSetWhileDrawing, gxGpuSegmentExceedsPrimitiveSize,
+	gxGpuLineColorStep, gxGpuMaskBitCheckBeforeDraw, gxGpuMaskBitSetWhileDrawing, gxGpuSegmentExceedsPrimitiveSize,
 	gxGpuTextureClutBaseX, gxGpuTextureClutBaseY, gxGpuTextureU, gxGpuTextureV, gxGpuTextureWindowAndX,
 	gxGpuTextureWindowAndY, gxGpuTextureWindowOrX, gxGpuTextureWindowOrY, gxGpuTextureWordShift,
 	gxGpuTransferY, gxGpuTriangleAttributePlane, gxGpuTriangleExceedsPrimitiveSize, gxGpuTriangleRasterShift,
@@ -30,8 +30,10 @@ import {
 
 // Shared with the native stream. Solid: f32 x,y and the color word. Textured:
 // i16 x,y, color, i16 u,v,du,dv and u16 pageX,pageY,clutX,clutY.
+// Lines reuse the texture lanes for signed dy, unsigned dx and a split
+// RGB slope. The opcode byte selects the corner of the conservative quad.
 export const GX_GPU_SOLID_VERTEX_BYTES = 12;
-export const GX_GPU_TEXTURED_VERTEX_BYTES = 24;
+export const GX_GPU_WIDE_VERTEX_BYTES = 24;
 const CAPACITY = GX_GPU_COMMAND_CAPACITY * 2;
 const MAX_SPRITE_QUADS = (1 + GX_GPU_MAX_PRIMITIVE_WIDTH / 256) * (1 + GX_GPU_MAX_PRIMITIVE_HEIGHT / 256);
 
@@ -40,7 +42,7 @@ export function gxGpuWriteQuadIndices(indices: Uint16Array, offset: number, base
 	indices[offset + 3] = base + 2; indices[offset + 4] = base + 1; indices[offset + 5] = base + 3;
 }
 
-export const enum GxGpuMaterial { Solid, Textured, Transfer }
+export const enum GxGpuMaterial { Solid, Textured, Line, Transfer }
 export const enum GxGpuRenderMode { Opaque, Hardware, TwoPass, ShaderBlend }
 
 export class GxGpuBatchState {
@@ -109,7 +111,7 @@ function classifyDraw(state: GxGpuBatchState, commands: GxGpuCommandBufferView, 
 	state.skippedLineParity = commands.commandSkippedLineParity[index];
 	state.textureWindow = textured ? commands.commandTextureWindowWord[index] : 0;
 	state.textureMode = textured ? Math.min(gxGpuDrawModeTextureMode(mode), GX_GPU_TEXTURE_MODE_DIRECT16) : 0;
-	state.material = textured ? GxGpuMaterial.Textured : GxGpuMaterial.Solid;
+	state.material = textured ? GxGpuMaterial.Textured : line ? GxGpuMaterial.Line : GxGpuMaterial.Solid;
 	state.blendMode = blend ? gxGpuDrawModeTransparencyMode(mode) : 0;
 	state.renderMode = blend ? selectRenderMode(state.blendMode, textured, state.maskBitMode) : GxGpuRenderMode.Opaque;
 	// Unit gain cannot cross a five-bit boundary even with dithering.
@@ -213,8 +215,8 @@ class TextureReads {
 // One stream across all batches, resuming a polyline at the first unissued
 // segment. All arrays and packet scratch live for the lifetime of the GPU.
 export class GxGpuGeometry {
-	readonly vertices = new Uint8Array(CAPACITY * 4 * GX_GPU_TEXTURED_VERTEX_BYTES);
-	readonly indices = new Uint16Array(CAPACITY * 12);
+	readonly vertices = new Uint8Array(CAPACITY * 4 * GX_GPU_WIDE_VERTEX_BYTES);
+	readonly indices = new Uint16Array(CAPACITY * 6);
 	readonly bounds = Array.from({ length: CAPACITY }, () => new GxGpuVramCopyRect());
 	readonly batches = Array.from({ length: CAPACITY }, () => new GxGpuPrimitiveBatch());
 	vertexBytes = 0;
@@ -279,9 +281,9 @@ export class GxGpuGeometry {
 			batch.indexCount = 0;
 			batch.clearWord = fillWord;
 			batch.clearIndices = fillWord ? count : 0;
-			// A textured run following an odd number of solid vertices starts
+			// A wide run following an odd number of solid vertices starts
 			// twelve bytes off stride. Bias attributes rather than pad or rebase.
-			batch.vertexOffset = textured ? this.vertexBytes % GX_GPU_TEXTURED_VERTEX_BYTES : 0;
+			batch.vertexOffset = state.material === GxGpuMaterial.Solid ? 0 : this.vertexBytes % GX_GPU_WIDE_VERTEX_BYTES;
 			batch.readBarrier = barrier;
 		} else {
 			// A GP0(02) run may consist of several strips. Require a filled
@@ -428,12 +430,12 @@ export class GxGpuGeometry {
 				const right = Math.min(draw.right, left + (sx > 0 ? 256 - u0 : u0 + 1));
 				const u1 = u0 + sx * (right - left);
 				const i = this.vertexBytes >>> 2;
-				gxGpuWriteQuadIndices(this.indices, indices, (this.vertexBytes / GX_GPU_TEXTURED_VERTEX_BYTES) | 0);
+				gxGpuWriteQuadIndices(this.indices, indices, (this.vertexBytes / GX_GPU_WIDE_VERTEX_BYTES) | 0);
 				this.texturedVertex(i, left, top, a.color, u0, v0, half);
 				this.texturedVertex(i + 6, right, top, a.color, u1, v0, half);
 				this.texturedVertex(i + 12, left, bottom, a.color, u0, v1, half);
 				this.texturedVertex(i + 18, right, bottom, a.color, u1, v1, half);
-				this.vertexBytes += 4 * GX_GPU_TEXTURED_VERTEX_BYTES;
+				this.vertexBytes += 4 * GX_GPU_WIDE_VERTEX_BYTES;
 				indices += 6;
 				left = right;
 				u0 = u1 & 255;
@@ -453,37 +455,29 @@ export class GxGpuGeometry {
 		draw.right = Math.min(clip.right, Math.max(a.x, b.x) + dx + 1);
 		draw.bottom = Math.min(clip.bottom, Math.max(a.y, b.y) + dy + 1);
 		if (draw.left >= draw.right || draw.top >= draw.bottom) return;
-		if (a.x === b.x && a.y === b.y) {
-			this.solidRectangle(draw, a.color);
-			return;
+		// Native line coverage and colour planes, as in Beetle PSX RHI.
+		// Order non-points from the left (vertical: second endpoint).
+		const steps = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+		if (a.x >= b.x && steps !== 0) { const other = a; a = b; b = other; }
+		let dr = 0, dg = 0, db = 0;
+		if (steps !== 0 && ((a.color ^ b.color) & 0x00ffffff)) {
+			dr = gxGpuLineColorStep(a.color & 255, b.color & 255, steps);
+			dg = gxGpuLineColorStep((a.color >>> 8) & 255, (b.color >>> 8) & 255, steps);
+			db = gxGpuLineColorStep((a.color >>> 16) & 255, (b.color >>> 16) & 255, steps);
 		}
-
-		// Expand along the minor axis. Gradient endpoints get flat caps
-		// sharing the strip's pixel-centre edges. Round as native f32.
-		const vertical = Math.abs(b.y - a.y) > Math.abs(b.x - a.x);
-		if (vertical ? a.y > b.y : a.x > b.x) { const other = a; a = b; b = other; }
-		const ax = vertical ? a.y + dy : a.x + dx, bx = vertical ? b.y + dy : b.x + dx;
-		const ay = vertical ? a.x + dx : a.y + dy, by = vertical ? b.x + dx : b.y + dy;
-		const gradient = ((a.color ^ b.color) & 0x00ffffff) !== 0;
-		const offset = gradient ? 0 : Math.fround((by - ay) * 0.5 / (bx - ax));
-		const x0 = gradient ? ax + 0.5 : ax, x1 = gradient ? bx + 0.5 : bx + 1;
-		const y0 = Math.fround(ay - offset), y1 = Math.fround(by + offset);
-		const start = this.admit(gradient ? 12 : 6);
-		const indices = this.indices, base = this.vertexBytes / GX_GPU_SOLID_VERTEX_BYTES;
-		gxGpuWriteQuadIndices(indices, start, base);
-		const i = this.vertexBytes >>> 2;
-		this.solidVertex(i, vertical ? y0 : x0, vertical ? x0 : y0, a.color);
-		this.solidVertex(i + 3, vertical ? y1 : x1, vertical ? x1 : y1, b.color);
-		this.solidVertex(i + 6, vertical ? y0 + 1 : x0, vertical ? x0 : y0 + 1, a.color);
-		this.solidVertex(i + 9, vertical ? y1 + 1 : x1, vertical ? x1 : y1 + 1, b.color);
-		this.vertexBytes += 4 * GX_GPU_SOLID_VERTEX_BYTES;
-		if (gradient) {
-			indices[start + 6] = base;     indices[start + 7] = base + 2;  indices[start + 8] = base + 4;
-			indices[start + 9] = base + 3; indices[start + 10] = base + 1; indices[start + 11] = base + 5;
-			this.solidVertex(i + 12, vertical ? y0 + 0.5 : x0 - 0.5, vertical ? x0 - 0.5 : y0 + 0.5, a.color);
-			this.solidVertex(i + 15, vertical ? y1 + 0.5 : x1 + 0.5, vertical ? x1 + 0.5 : y1 + 0.5, b.color);
-			this.vertexBytes += 2 * GX_GPU_SOLID_VERTEX_BYTES;
+		gxGpuWriteQuadIndices(this.indices, this.admit(6), (this.vertexBytes / GX_GPU_WIDE_VERTEX_BYTES) | 0);
+		const xy = gxGpuPair16(a.x + dx, a.y + dy);
+		const dyR = gxGpuPair16(b.y - a.y, dr >> 10), gb = gxGpuPair16(dg >> 10, db >> 10);
+		const dxR = gxGpuPair16(b.x - a.x, dr & 1023), lowGB = gxGpuPair16(dg & 1023, db & 1023);
+		for (let corner = 0, i = this.vertexBytes >>> 2; corner < 4; ++corner, i += 6) {
+			this.words[i] = xy;
+			this.words[i + 1] = (a.color & 0x00ffffff) | (corner << 24);
+			this.words[i + 2] = dyR;
+			this.words[i + 3] = gb;
+			this.words[i + 4] = dxR;
+			this.words[i + 5] = lowGB;
 		}
+		this.vertexBytes += 4 * GX_GPU_WIDE_VERTEX_BYTES;
 	}
 
 	private correction(x: number, y: number, uv: number): number {
@@ -531,7 +525,7 @@ export class GxGpuGeometry {
 		}
 
 		const first = this.admit(3);
-		const stride = textured ? GX_GPU_TEXTURED_VERTEX_BYTES : GX_GPU_SOLID_VERTEX_BYTES;
+		const stride = textured ? GX_GPU_WIDE_VERTEX_BYTES : GX_GPU_SOLID_VERTEX_BYTES;
 		const base = (this.vertexBytes / stride) | 0;
 		this.indices[first] = shared ? base - 1 : base;
 		this.indices[first + 1] = shared ? base - 2 : base + 1;

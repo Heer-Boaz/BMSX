@@ -27,6 +27,17 @@ struct GxGpuTexturedVertex {
 	GxGpuTextureSource source;
 };
 
+// Same attribute layout as a textured vertex. Native lines use the
+// texture lanes for signed dy, unsigned dx and a split RGB slope. The
+// opcode byte selects the corner of the conservative line quad.
+struct GxGpuLineVertex {
+	i16 x, y;
+	u32 color;
+	i16 dy, drHigh, dgHigh, dbHigh;
+	u16 dx, drLow, dgLow, dbLow;
+};
+
+static_assert(sizeof(GxGpuLineVertex) == sizeof(GxGpuTexturedVertex));
 static_assert(sizeof(GxGpuSolidVertex) == 12);
 static_assert(sizeof(GxGpuTexturedVertex) == 24);
 
@@ -37,7 +48,7 @@ inline void gxGpuWriteQuadIndices(u16* indices, u32 base) {
 	indices[3] = base + 2; indices[4] = base + 1; indices[5] = base + 3;
 }
 
-enum class GxGpuMaterial : u8 { Solid, Textured, Transfer };
+enum class GxGpuMaterial : u8 { Solid, Textured, Line, Transfer };
 
 enum class GxGpuRenderMode : u8 { Opaque, Hardware, TwoPass, ShaderBlend };
 
@@ -78,7 +89,7 @@ struct GxGpuTextureRead {
 };
 
 // One packed vertex stream and one u16 index stream, across all batches.
-// One slot fits a textured quad or a Gouraud line with its two end caps.
+// One slot fits one quad in the wide (line or textured) vertex format.
 // A sprite crossing texture page seams consumes one slot per emitted quad,
 // but remains one primitive for sampler dependencies and damage.
 struct GxGpuGeometry {
@@ -87,7 +98,7 @@ struct GxGpuGeometry {
 	static_assert(kCapacity * 6u < 65536u); // One quad per fill primitive.
 	static_assert(kVertexBytes / sizeof(GxGpuSolidVertex) <= 65536u);
 	alignas(32) std::array<std::byte, kVertexBytes> vertices;
-	alignas(32) std::array<u16, kCapacity * 12u> indices;
+	alignas(32) std::array<u16, kCapacity * 6u> indices;
 	std::array<GxGpuVramCopyRect, kCapacity> bounds;
 	std::array<GxGpuTextureRead, kCapacity> reads;
 	std::array<GxGpuPrimitiveBatch, kCapacity> batches;
