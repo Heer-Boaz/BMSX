@@ -1,11 +1,17 @@
-// Normalized progressive UVs pass through. Bob addresses whole field rows
-// before applying the native stride and offset, also at the top half-line.
+// Bob addresses whole field rows before applying the native stride
+// and offset, also at the top half-line.
 #ifdef BMSX_DISPLAY_VIEW
-uniform vec4 u_display; // stride, first row centre, inverse native height, progressive
+uniform vec3 u_display; // stride, first row centre, inverse native height
 #endif
 vec3 gxDisplayPixel(sampler2D source, vec2 uv) {
 #ifdef BMSX_DISPLAY_VIEW
-	uv.y = uv.y * u_display.w + (max(0.0, floor(uv.y)) * u_display.x + u_display.y) * u_display.z;
+#ifdef BMSX_CRT_MALI
+	const bool field = BMSX_CRT_FIELD;
+#else
+	bool field = u_display.x > 0.0;
+#endif
+	if (field)
+		uv.y = (max(0.0, floor(uv.y)) * u_display.x + u_display.y) * u_display.z;
 #endif
 #if defined(BMSX_DISPLAY_VIEW) && !defined(BMSX_CRT_MALI)
 	// A byte difference changes the device LUT. Only the analog CRT

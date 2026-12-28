@@ -24,7 +24,6 @@ varying vec2 v_edge;
 varying vec2 v_noiseUv;
 #ifdef BMSX_CRT_MALI
 varying vec2 v_mask;
-varying vec2 v_phase;
 #else
 varying float v_triad;
 #endif
@@ -41,9 +40,13 @@ void main() {
 	// footprint. Edges retain detail and carry the red/blue separation.
 	float edge = 0.0;
 	if (u_enableBlur || u_enableFringing || u_enableScanlines || u_enableAperture) {
-		// Clamp to the visible texel centres, not the padded backing.
-		vec3 left = gxDisplayPixel(u_texture, vec2(max(v_texcoord.x - v_dx, v_edge.x), v_texcoord.y));
-		vec3 right = gxDisplayPixel(u_texture, vec2(min(v_texcoord.x + v_dx, v_edge.y), v_texcoord.y));
+		// A full-width source already has a clamp-to-edge sampler.
+		vec2 taps = v_texcoord.xx + vec2(-v_dx, v_dx);
+#if !defined(BMSX_CRT_MALI) || defined(BMSX_CRT_CROP)
+		taps = vec2(max(taps.x, v_edge.x), min(taps.y, v_edge.y));
+#endif
+		vec3 left = gxDisplayPixel(u_texture, vec2(taps.x, v_texcoord.y));
+		vec3 right = gxDisplayPixel(u_texture, vec2(taps.y, v_texcoord.y));
 		vec3 blurred = (left + right) * 0.25 + center * 0.5;
 		float contrast = abs(dot(center - blurred, LUMA));
 #ifdef BMSX_CRT_MALI
@@ -75,11 +78,7 @@ void main() {
 		gain += beam * (0.036 + 0.028 * lum) * beamWeight;
 	}
 	if (u_enableNoise) {
-#ifdef BMSX_CRT_MALI
-		float grain = texture2D(u_noise, fract(v_noiseUv) + v_phase).r - 0.5;
-#else
 		float grain = texture2D(u_noise, v_noiseUv).r - 0.5;
-#endif
 		gain += grain * u_noiseIntensity * (1.0 - 0.8 * lum) * lit;
 	}
 	if (u_enableAperture) {

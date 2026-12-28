@@ -35,7 +35,19 @@ struct CRTGLES2Program {
 };
 
 struct CRTGLES2State {
+#if BMSX_PLATFORM_SNESMINI
+	// Compile the Mali address mode with the effects. Hybrid field
+	// textures are compact: only a resident VFB needs strided rows.
+	static constexpr u32 Crop = 128u;
+	static constexpr u32 Field = 256u;
+#if BMSX_GLES2_SOFTWARE_GX
+	std::array<CRTGLES2Program, 2 * Crop> programs{};
+#else
+	std::array<CRTGLES2Program, 2 * Field> programs{};
+#endif
+#else
 	std::array<CRTGLES2Program, 128> programs{};
+#endif
 	std::unique_ptr<GLES2Texture> noiseTexture;
 #if BMSX_PLATFORM_SNESMINI
 	std::unique_ptr<GLES2Texture> responseTexture;

@@ -60,15 +60,19 @@ static constexpr auto shadowMask = [] {
 #endif
 
 static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2State& state, CRTGLES2Program& pipeline, u32 effects) {
-	char defines[384];
+	char defines[448];
 	std::snprintf(defines, sizeof(defines),
 #if BMSX_PLATFORM_SNESMINI
-		"#define BMSX_CRT_MALI 1\n"
+		"#define BMSX_CRT_MALI 1\n%s#define BMSX_CRT_FIELD %s\n"
 #endif
 		"#define u_enableNoise %s\n#define u_enableColorBleed %s\n"
 		"#define u_enableScanlines %s\n#define u_enableBlur %s\n"
 		"#define u_enableGlow %s\n#define u_enableFringing %s\n#define u_enableAperture %s\n"
 		"#define BMSX_CRT_NOISE_SIZE vec2(%u.0, %u.0)\n",
+#if BMSX_PLATFORM_SNESMINI
+		(effects & CRTGLES2State::Crop) ? "#define BMSX_CRT_CROP 1\n" : "",
+		(effects & CRTGLES2State::Field) ? "true" : "false",
+#endif
 		(effects & 1u) ? "true" : "false", (effects & 2u) ? "true" : "false",
 		(effects & 4u) ? "true" : "false", (effects & 8u) ? "true" : "false",
 		(effects & 16u) ? "true" : "false", (effects & 32u) ? "true" : "false",
@@ -109,13 +113,23 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2State& state
 // The same channel taps serve every presentation scale.
 static CRTGLES2Program& crtProgram(OpenGLES2Backend& backend, CRTGLES2State& pipeline, const CRTPipelineState& state) {
 	const auto& options = state.options;
-	const u32 effects = static_cast<u32>(options.applyNoise)
+	u32 effects = static_cast<u32>(options.applyNoise)
 		| (static_cast<u32>(options.applyColorBleed) << 1u)
 		| (static_cast<u32>(options.applyScanlines) << 2u)
 		| (static_cast<u32>(options.applyBlur) << 3u)
 		| (static_cast<u32>(options.applyGlow) << 4u)
 		| (static_cast<u32>(options.applyFringing) << 5u)
 		| (static_cast<u32>(options.applyAperture) << 6u);
+#if BMSX_PLATFORM_SNESMINI
+	// Preparation has no source yet; warm the ordinary full-frame pass.
+	if (state.colorTex) {
+		const auto& texture = *OpenGLES2Backend::asTexture(state.colorTex);
+		if (texture.sourceTransform.x != 1.0f) effects |= CRTGLES2State::Crop;
+#if !BMSX_GLES2_SOFTWARE_GX
+		if (texture.displayStride != 0) effects |= CRTGLES2State::Field;
+#endif
+	}
+#endif
 	auto& program = pipeline.programs[effects];
 	if (program.program == 0) initializeCrtProgram(backend, pipeline, program, effects);
 	return program;

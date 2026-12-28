@@ -9,7 +9,6 @@ varying vec2 v_edge;
 varying vec2 v_noiseUv;
 #ifdef BMSX_CRT_MALI
 varying vec2 v_mask;
-varying vec2 v_phase;
 #else
 varying float v_triad;
 #endif
@@ -35,19 +34,18 @@ void main() {
 	v_dx = dx;
 	v_edge = u_sourceTransform.zz + vec2(dx * 0.5, u_sourceTransform.x - dx * 0.5);
 
-	// Shift by whole tiles to keep interpolated texel centres near zero on
-	// mediump GPUs. The nearest sampler repeats the tile.
+	// Shift by whole tiles. Bias the centre toward the far vertex of the
+	// oversized triangle: at 1280 pixels, even a half-tile phase keeps
+	// visible centres within 1024 texels and endpoints within 2048.
 	vec2 tiles = u_resolution / BMSX_CRT_NOISE_SIZE;
 	vec2 phase = u_noiseOffset / BMSX_CRT_NOISE_SIZE;
+	v_noiseUv = a_position * tiles + phase - floor(phase + 0.5 + 0.6 * tiles);
 #ifdef BMSX_CRT_MALI
-	v_noiseUv = a_position * tiles - floor(0.5 + 0.5 * tiles);
-	v_phase = phase;
 	// Keep the triad in centred pixel coordinates until sampling. Rounding
 	// the vertex positions in thirds loses the periodicity on mediump.
 	v_mask = a_position * u_resolution * vec2(1.0, 0.5)
 		- vec2(3.0, 1.0) * floor(u_resolution * vec2(1.0/6.0, 0.25));
 #else
-	v_noiseUv = a_position * tiles + phase - floor(phase + 0.5 + 0.5 * tiles);
 	v_triad = a_position.x * u_resolution.x / 3.0 - floor(u_resolution.x / 6.0);
 #endif
 }

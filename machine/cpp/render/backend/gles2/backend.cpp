@@ -497,9 +497,8 @@ void OpenGLES2Backend::bindDisplayTexture(TextureHandle source, [[maybe_unused]]
 	const auto& texture = *asTexture(source);
 #endif
 #if !BMSX_GLES2_SOFTWARE_GX
-	const bool field = texture.displayStride != 0;
-	glUniform4f(display, texture.displayStride, field ? texture.displayY + 0.5f : 0.0f,
-		texture.sourceTransform.y < 0.0f ? 1.0f / texture.height : 0.0f, field ? 0.0f : 1.0f);
+	glUniform3f(display, texture.displayStride, texture.displayY + 0.5f,
+		texture.sourceTransform.y < 0.0f ? 1.0f / texture.height : 0.0f);
 #endif
 #if BMSX_GLES2_MALI_SCANOUT
 	if (texture.upload) m_sampled_image = &texture.upload->access;
