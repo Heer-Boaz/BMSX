@@ -24,12 +24,20 @@ uniform vec4 u_windowHolesY;
 #if GX_GPU_SPLIT
 uniform int u_blendClass;
 #endif
+#if GX_GPU_PLANES
+#include "gx_gpu_plane.glsl"
+#else
 varying vec2 v_uv;
 varying vec3 v_color;
+#endif
 varying vec4 v_textureSource;
 
-vec2 windowedTexel() {
+vec2 windowedTexel(ivec2 coord) {
+#if GX_GPU_PLANES
+	vec2 texel = mod(gxPolygonTexel(coord), u_textureWindow.xy);
+#else
 	vec2 texel = floor(fract(v_uv) * u_textureWindow.xy);
+#endif
 #if GX_GPU_WINDOW_HOLES
 	// E2 can also clear non-contiguous bits. The top bit defines the
 	// period and the three low bits always pass, leaving four candidates.
@@ -41,9 +49,9 @@ vec2 windowedTexel() {
 	return texel;
 }
 
-vec4 samplePsxTexture() {
+vec4 samplePsxTexture(ivec2 coord) {
 	const vec2 texelSize = 1.0 / vec2(float(GX_GPU_VRAM_X_ADDRESS_PERIOD), float(GX_GPU_VRAM_TEXTURE_ROWS));
-	vec2 texel = windowedTexel();
+	vec2 texel = windowedTexel(coord);
 #if GX_GPU_TEXTURE_MODE == 2
 	return texture2D(u_vram, v_textureSource.xy + texel * texelSize);
 #else
@@ -76,7 +84,7 @@ vec3 modulatedTextureRgb5(vec3 texture5, vec3 vertex8, ivec2 logicalCoord) {
 void main() {
 	ivec2 storageCoord = ivec2(gl_FragCoord.xy);
 	ivec2 logicalCoord = gxLogicalCoord(storageCoord);
-	vec4 sampled = samplePsxTexture();
+	vec4 sampled = samplePsxTexture(logicalCoord);
 	// Zero is transparent. Masked black is a visible texel.
 	if (all(equal(sampled, vec4(0.0)))) discard;
 #if GX_GPU_SPLIT
@@ -88,7 +96,11 @@ void main() {
 #else
 	vec3 src5 = gxColor5(sampled);
 #if !GX_GPU_RAW_TEXTURE
-	src5 = modulatedTextureRgb5(src5, floor(v_color), logicalCoord);
+#if GX_GPU_PLANES == 3
+	src5 = modulatedTextureRgb5(src5, gxPolygonColor(logicalCoord), logicalCoord);
+#else
+	src5 = modulatedTextureRgb5(src5, v_color, logicalCoord);
+#endif
 #endif
 	gl_FragColor = gxWritePixel(src5, sampled.a, sampled.a != 0.0, storageCoord);
 #endif

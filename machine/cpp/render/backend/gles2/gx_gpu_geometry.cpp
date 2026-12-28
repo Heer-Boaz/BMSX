@@ -2,7 +2,7 @@
 
 #include "render/backend/gx_gpu_render_rules.h"
 
-#include <type_traits>
+#include <cstring>
 
 namespace bmsx {
 namespace {
@@ -55,15 +55,20 @@ GxGpuBatchState classifyDraw(const GxGpuCommandStorage& commands, u32 index) {
 	}
 	const bool polygon = kind == GX_GPU_COMMAND_DRAW_POLYGON;
 	state.dither = polygon && gxGpuDitheredPolygon(mode, opcode);
-	if (!textured) return state;
+	const bool gouraud = polygon && gxGpuCommandGouraud(opcode);
+	if (!textured) {
+		state.planes = gouraud ? GX_PLANE_RGB : 0u;
+		return state;
+	}
 
 	state.textureWindow = commands.commandTextureWindowWord[index];
 	state.textureMode = std::min(gxGpuDrawModeTextureMode(mode), 2u);
 	state.material = GxGpuMaterial::Textured;
 	// 128 is unit gain: the dither offset cannot cross a 5-bit boundary.
-	state.rawTexture = gxGpuCommandRawTextureEnabled(opcode) || ((!polygon || !gxGpuCommandGouraud(opcode))
+	state.rawTexture = gxGpuCommandRawTextureEnabled(opcode) || (!gouraud
 		&& (commands.words[commands.commandWordStart[index]] & 0x00ffffffu) == 0x00808080u);
 	if (state.rawTexture) state.dither = false;
+	if (polygon) state.planes = gouraud && !state.rawTexture ? GX_PLANE_BOTH : GX_PLANE_UV;
 	return state;
 }
 
@@ -148,10 +153,10 @@ struct Emitter {
 			batch->bounds.bottom - draw.top > static_cast<i32>(rowMask + 1u) ||
 			(state.renderMode == GxGpuRenderMode::TwoPass && gxGpuPhysicalVramRectsOverlap(batch->bounds, draw))) {
 			batch = &geometry.batches[geometry.batchCount++];
-			// Indices address the whole packed stream. When a wide run
-			// follows an odd number of solid vertices, bias its attributes
-			// by 12 bytes instead of padding the stream or rebasing each draw.
-			const u8 offset = state.material == GxGpuMaterial::Solid ? 0u : geometry.vertexBytes % sizeof(GxGpuTexturedVertex);
+			// Indices address the packed stream without padding between strides.
+			const u32 stride = state.planes ? (state.planes == GX_PLANE_BOTH ? sizeof(GxGpuShadedTextureVertex) : sizeof(GxGpuPolygonVertex))
+				: state.material == GxGpuMaterial::Solid ? sizeof(GxGpuSolidVertex) : sizeof(GxGpuTexturedVertex);
+			const u8 offset = geometry.vertexBytes % stride;
 			*batch = {state, draw, static_cast<u16>(geometry.primitiveCount), 0u, geometry.indexCount, 0u,
 				fillWord, {static_cast<u16>(fillWord ? count : 0u)}, offset, barrier};
 		} else {
@@ -188,12 +193,9 @@ struct Emitter {
 	void appendTriangle(u16* indices, Vertex a, Vertex b, Vertex c, bool secondHalf) {
 		const u32 base = geometry.vertexBytes / sizeof(Vertex);
 		auto* out = reinterpret_cast<Vertex*>(geometry.vertices.data() + geometry.vertexBytes);
-		// Each half is admitted independently. Its shared edge is reusable
-		// only when raster shift and the two Q12 UV corrections also agree.
-		bool shared = secondHalf && out[-1].x == a.x && out[-1].y == a.y;
-		if constexpr (std::is_same_v<Vertex, GxGpuTexturedVertex>) {
-			shared = shared && out[-1].du == a.du && out[-1].dv == a.dv && out[-2].du == b.du && out[-2].dv == b.dv;
-		}
+		// A quad's diagonal can be reused only when both the raster
+		// shift and the anchor/planes agree across the two triangles.
+		const bool shared = secondHalf && !std::memcmp(&out[-1], &a, sizeof(Vertex));
 		if (shared) {
 			indices[0] = base - 1; indices[1] = base - 2; indices[2] = base;
 			out[0] = c;
@@ -291,7 +293,6 @@ struct Emitter {
 		auto* indices = admit(draw, quads * 6u, textureRead(std::min(u, lastU), std::min(v, lastV),
 			std::max(u, lastU), std::max(v, lastV)));
 
-		constexpr i16 half = GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_SCALE / 2;
 		for (i16 top = draw.top, v0 = v; top < draw.bottom;) {
 			const i16 bottom = std::min(draw.bottom, top + (sy > 0 ? 256 - v0 : v0 + 1));
 			const i16 v1 = v0 + sy * (bottom - top);
@@ -299,10 +300,10 @@ struct Emitter {
 				const i16 right = std::min(draw.right, left + (sx > 0 ? 256 - u0 : u0 + 1));
 				const i16 u1 = u0 + sx * (right - left);
 				auto* out = appendQuad<GxGpuTexturedVertex>(indices);
-				out[0] = {left, top, a.color, u0, v0, half, half, source};
-				out[1] = {right, top, a.color, u1, v0, half, half, source};
-				out[2] = {left, bottom, a.color, u0, v1, half, half, source};
-				out[3] = {right, bottom, a.color, u1, v1, half, half, source};
+				out[0] = {left, top, a.color, static_cast<f32>(u0), static_cast<f32>(v0), source};
+				out[1] = {right, top, a.color, static_cast<f32>(u1), static_cast<f32>(v0), source};
+				out[2] = {left, bottom, a.color, static_cast<f32>(u0), static_cast<f32>(v1), source};
+				out[3] = {right, bottom, a.color, static_cast<f32>(u1), static_cast<f32>(v1), source};
 				indices += 6;
 				left = right;
 				u0 = u1 & 255;
@@ -352,7 +353,7 @@ struct Emitter {
 		if (draw.left >= draw.right || draw.top >= draw.bottom) return false;
 		const i32 determinant = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 		if (!determinant) return false;
-		if (state.material == GxGpuMaterial::Solid) {
+		if (!state.planes) {
 			appendTriangle<GxGpuSolidVertex>(admit(draw, 3u),
 				{a.x + 0.5f, a.y + 0.5f, a.color},
 				{b.x + 0.5f, b.y + 0.5f, b.color},
@@ -360,23 +361,68 @@ struct Emitter {
 			return true;
 		}
 
-		u32 plane[] = {gxGpuTextureU(a.uv), gxGpuTextureV(a.uv), gxGpuTextureU(b.uv), gxGpuTextureV(b.uv),
-			gxGpuTextureU(c.uv), gxGpuTextureV(c.uv)};
-		auto* indices = admit(draw, 3u, textureRead(std::min({plane[0], plane[2], plane[4]}), std::min({plane[1], plane[3], plane[5]}),
-			std::max({plane[0], plane[2], plane[4]}), std::max({plane[1], plane[3], plane[5]})));
-		// Apply the GX derivative truncation at the three vertices. The
-		// Q12 correction includes the centre bias and less than
-		// (1024+512)/4096 texel of derivative error.
-		gxGpuTriangleAttributePlane(plane, 0, 2, determinant, a.x, a.y, b.x, b.y, c.x, c.y);
-		const auto textured = [&](DrawVertex vertex) {
-			const u32 u = gxGpuTextureU(vertex.uv), v = gxGpuTextureV(vertex.uv);
-			const u32 du = plane[0] + plane[2] * vertex.x + plane[4] * vertex.y - (u << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS);
-			const u32 dv = plane[1] + plane[3] * vertex.x + plane[5] * vertex.y - (v << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS);
-			return GxGpuTexturedVertex{
-				static_cast<i16>(vertex.x), static_cast<i16>(vertex.y), vertex.color,
-				static_cast<i16>(u), static_cast<i16>(v), static_cast<i16>(du), static_cast<i16>(dv), source};
+		// Beetle PSX RHI evaluates both attributes in native pixel space.
+		// Carry the shared anchor rather than three independent origins:
+		// the shader starts each channel at its byte value plus half a step.
+		u32 uv[6], rgb[9];
+		GxGpuTextureRead read{};
+		if (state.planes & GX_PLANE_UV) {
+			uv[0] = gxGpuTextureU(a.uv); uv[1] = gxGpuTextureV(a.uv);
+			uv[2] = gxGpuTextureU(b.uv); uv[3] = gxGpuTextureV(b.uv);
+			uv[4] = gxGpuTextureU(c.uv); uv[5] = gxGpuTextureV(c.uv);
+			read = textureRead(std::min({uv[0], uv[2], uv[4]}), std::min({uv[1], uv[3], uv[5]}),
+				std::max({uv[0], uv[2], uv[4]}), std::max({uv[1], uv[3], uv[5]}));
+			gxGpuTriangleAttributePlane(uv, 0, 2, determinant, a.x, a.y, b.x, b.y, c.x, c.y);
+		}
+		if (state.planes & GX_PLANE_RGB) {
+			rgb[0] = a.color & 255u; rgb[1] = (a.color >> 8u) & 255u; rgb[2] = (a.color >> 16u) & 255u;
+			rgb[3] = b.color & 255u; rgb[4] = (b.color >> 8u) & 255u; rgb[5] = (b.color >> 16u) & 255u;
+			rgb[6] = c.color & 255u; rgb[7] = (c.color >> 8u) & 255u; rgb[8] = (c.color >> 16u) & 255u;
+			gxGpuTriangleAttributePlane(rgb, 0, 3, determinant, a.x, a.y, b.x, b.y, c.x, c.y);
+		}
+		auto* indices = admit(draw, 3u, read);
+		const auto anchor = gxGpuTrianglePlaneAnchor(a.x, b.x, c.x);
+		const auto& base = anchor == 0 ? a : anchor == 1 ? b : c;
+		GxGpuPolygonVertex v{};
+		v.anchorX = base.x;
+		v.anchorY = base.y;
+		v.color = base.color;
+		if (state.planes & GX_PLANE_UV) {
+			// The page begins on a 64 by 256 grid, leaving the low
+			// eight bits for the anchor texel.
+			v.pageU = (source.pageX << 2) | gxGpuTextureU(base.uv);
+			v.pageV = source.pageY | gxGpuTextureV(base.uv);
+			v.clutX = source.clutX;
+			v.clutY = source.clutY;
+		}
+		const auto step = [](u16* out, u32 x, u32 y, u32 z) {
+			out[0] = x; out[1] = y; out[2] = z;
+			out[3] = (x >> 16) | ((y >> 16) << 4) | ((z >> 16) << 8);
 		};
-		appendTriangle(indices, textured(a), textured(b), textured(c), secondHalf);
+		if (state.planes & GX_PLANE_RGB) {
+			step(v.dx, rgb[3], rgb[4], rgb[5]);
+			step(v.dy, rgb[6], rgb[7], rgb[8]);
+		} else {
+			step(v.dx, uv[2], uv[3], 0);
+			step(v.dy, uv[4], uv[5], 0);
+		}
+		const auto vertex = [&](DrawVertex point) {
+			auto out = v;
+			out.x = point.x;
+			out.y = point.y;
+			return out;
+		};
+		if (state.planes == GX_PLANE_BOTH) {
+			const auto shaded = [&](DrawVertex point) {
+				return GxGpuShadedTextureVertex{vertex(point),
+					static_cast<u16>(uv[2]), static_cast<u16>(uv[3]), static_cast<u16>(uv[4]), static_cast<u16>(uv[5]),
+					static_cast<u16>((uv[2] >> 16) | ((uv[3] >> 16) << 4)),
+					static_cast<u16>((uv[4] >> 16) | ((uv[5] >> 16) << 4))};
+			};
+			appendTriangle(indices, shaded(a), shaded(b), shaded(c), secondHalf);
+		} else {
+			appendTriangle(indices, vertex(a), vertex(b), vertex(c), secondHalf);
+		}
 		return true;
 	}
 };
@@ -389,7 +435,8 @@ void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32
 	// A 1023x511 sprite can touch five by three pages, but takes only one
 	// batch. A wrapped fill can take four. Polylines reserve per segment.
 	constexpr u32 maxSpriteQuads = (1 + GX_GPU_MAX_PRIMITIVE_WIDTH / 256) * (1 + GX_GPU_MAX_PRIMITIVE_HEIGHT / 256);
-	for (; commandIndex < limit && primitiveCount + maxSpriteQuads <= emitter.primitiveLimit && batchCount <= kCapacity - 4u; ++commandIndex) {
+	for (; commandIndex < limit && primitiveCount + maxSpriteQuads <= emitter.primitiveLimit && batchCount <= kCapacity - 4u
+		&& vertexBytes + maxSpriteQuads * 4u * sizeof(GxGpuTexturedVertex) <= kVertexBytes; ++commandIndex) {
 		const u8 kind = commands.commandKind[commandIndex];
 		if (kind == GX_GPU_COMMAND_READ_VRAM_TO_CPU) continue;
 		if (kind == GX_GPU_COMMAND_COPY_VRAM_TO_VRAM || kind == GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM) {
@@ -444,7 +491,8 @@ void GxGpuGeometry::build(const GxGpuCommandStorage& commands, size_t limit, u32
 		case GX_GPU_COMMAND_DRAW_POLYLINE: {
 			DrawVertex a = vertex(segment - 1u);
 			for (; segment < commands.drawVertexCount[record]; ++segment) {
-				if (primitiveCount == emitter.primitiveLimit || batchCount == kCapacity) return;
+				if (primitiveCount == emitter.primitiveLimit || batchCount == kCapacity
+					|| vertexBytes + 4u * sizeof(GxGpuLineVertex) > kVertexBytes) return;
 				const DrawVertex b = vertex(segment);
 				emitter.line(a, b);
 				a = b;

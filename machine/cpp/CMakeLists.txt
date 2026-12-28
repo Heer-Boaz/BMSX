@@ -115,10 +115,16 @@ configure_file(
 	@ONLY
 )
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_polygon.vert.glsl"
+	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_plane.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_destination.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_vram_read.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_words.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_raster_position.glsl")
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_polygon.vert.glsl"
+	BMSX_GX_GPU_POLYGON_VERTEX_SHADER)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_plane.glsl"
+	BMSX_GX_GPU_PLANE)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_destination.glsl"
 	BMSX_GX_GPU_DESTINATION)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_vram_read.glsl"
@@ -172,11 +178,14 @@ file(READ
 	BMSX_GX_GPU_READBACK_FRAGMENT_SHADER
 )
 foreach(shader IN ITEMS
+	BMSX_GX_GPU_POLYGON_VERTEX_SHADER
 	BMSX_GX_GPU_FILL_VERTEX_SHADER BMSX_GX_GPU_FILL_FRAGMENT_SHADER
 	BMSX_GX_GPU_LINE_VERTEX_SHADER BMSX_GX_GPU_LINE_FRAGMENT_SHADER
 	BMSX_GX_GPU_TEXTURED_VERTEX_SHADER BMSX_GX_GPU_TEXTURED_FRAGMENT_SHADER
 	BMSX_GX_GPU_READBACK_FRAGMENT_SHADER BMSX_GX_GPU_SCANOUT_FRAGMENT_SHADER
 )
+	string(REPLACE "#include \"gx_gpu_plane.glsl\"" "${BMSX_GX_GPU_PLANE}"
+		${shader} "${${shader}}")
 	string(REPLACE "#include \"gx_gpu_destination.glsl\"" "${BMSX_GX_GPU_DESTINATION}"
 		${shader} "${${shader}}")
 	string(REPLACE "#include \"gx_gpu_vram_read.glsl\"" "${BMSX_GX_GPU_VRAM_READ}"

@@ -15,11 +15,19 @@ precision mediump int;
 #include "gx_gpu_words.glsl"
 #include "gx_gpu_destination.glsl"
 
+#if GX_GPU_PLANES
+#include "gx_gpu_plane.glsl"
+#else
 varying vec3 v_color;
+#endif
 
 void main() {
 	ivec2 storageCoord = ivec2(gl_FragCoord.xy);
 	ivec2 logicalCoord = gxLogicalCoord(storageCoord);
-	vec3 src5 = rgb8ToRgb5(floor(v_color), logicalCoord);
+#if GX_GPU_PLANES
+	vec3 src5 = rgb8ToRgb5(gxPolygonColor(logicalCoord), logicalCoord);
+#else
+	vec3 src5 = rgb8ToRgb5(v_color, logicalCoord);
+#endif
 	gl_FragColor = gxWritePixel(src5, 0.0, true, storageCoord);
 }

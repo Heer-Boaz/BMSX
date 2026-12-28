@@ -23,13 +23,12 @@ struct GxGpuTextureSource {
 struct GxGpuTexturedVertex {
 	i16 x, y;
 	u32 color;
-	i16 u, v, du, dv;
+	f32 u, v;
 	GxGpuTextureSource source;
 };
 
-// Same attribute layout as a textured vertex. Native lines use the
-// texture lanes for signed dy, unsigned dx and a split RGB slope. The
-// opcode byte selects the corner of the conservative line quad.
+// Lines use the wide stride for signed dy, unsigned dx and a split RGB
+// slope. The opcode byte selects the corner of the conservative line quad.
 struct GxGpuLineVertex {
 	i16 x, y;
 	u32 color;
@@ -37,6 +36,27 @@ struct GxGpuLineVertex {
 	u16 dx, drLow, dgLow, dbLow;
 };
 
+// Native triangle planes, relative to their common leftmost vertex.
+// The low halfwords of a step vector are followed by its three high
+// nibbles. Textured Gouraud triangles append a second pair for U/V.
+constexpr u8 GX_PLANE_RGB = 1u;
+constexpr u8 GX_PLANE_UV = 2u;
+constexpr u8 GX_PLANE_BOTH = GX_PLANE_RGB | GX_PLANE_UV;
+
+struct GxGpuPolygonVertex {
+	i16 x, y, anchorX, anchorY;
+	u32 color;
+	u16 pageU, pageV, clutX, clutY;
+	u16 dx[4], dy[4];
+};
+
+struct GxGpuShadedTextureVertex {
+	GxGpuPolygonVertex polygon;
+	u16 dudx, dvdx, dudy, dvdy, highX, highY;
+};
+
+static_assert(sizeof(GxGpuPolygonVertex) == 36);
+static_assert(sizeof(GxGpuShadedTextureVertex) == 48);
 static_assert(sizeof(GxGpuLineVertex) == sizeof(GxGpuTexturedVertex));
 static_assert(sizeof(GxGpuSolidVertex) == 12);
 static_assert(sizeof(GxGpuTexturedVertex) == 24);
@@ -57,7 +77,7 @@ struct GxGpuBatchState {
 	u32 yAddressWord, maskBitMode, textureWindow;
 	GxGpuMaterial material;
 	GxGpuRenderMode renderMode;
-	u8 skippedLineParity, textureMode, blendMode;
+	u8 skippedLineParity, textureMode, blendMode, planes;
 	bool dither, rawTexture;
 
 	bool operator==(const GxGpuBatchState&) const = default;
@@ -89,7 +109,7 @@ struct GxGpuTextureRead {
 };
 
 // One packed vertex stream and one u16 index stream, across all batches.
-// One slot fits one quad in the wide (line or textured) vertex format.
+// One index slot fits one quad. Reserve bytes independently for planes.
 // A sprite crossing texture page seams consumes one slot per emitted quad,
 // but remains one primitive for sampler dependencies and damage.
 struct GxGpuGeometry {

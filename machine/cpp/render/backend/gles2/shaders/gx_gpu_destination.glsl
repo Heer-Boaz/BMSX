@@ -1,7 +1,7 @@
 uniform ivec4 u_target;
 #define u_targetOrigin u_target.xy
 
-uniform ivec3 u_control;
+uniform ivec4 u_control;
 #define u_setMaskBit u_control.x
 #define u_checkMaskBit u_control.y
 #define u_skippedLineParity u_control.z
@@ -12,6 +12,9 @@ uniform sampler2D u_destination;
 ivec2 gxLogicalCoord(ivec2 storageCoord) {
 	// Both VRAM heights are multiples of the parity and dither periods.
 	ivec2 coord = storageCoord + u_targetOrigin;
+#if GX_GPU_PLANES
+	coord.y += u_control.w;
+#endif
 #if GX_GPU_INTERLACED
 	if (coord.y - (coord.y / 2) * 2 == u_skippedLineParity) discard;
 #endif

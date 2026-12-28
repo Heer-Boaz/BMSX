@@ -4,7 +4,7 @@ precision highp float;
 
 attribute vec2 a_position;
 attribute vec3 a_color;
-attribute vec4 a_uv;
+attribute vec2 a_uv;
 attribute vec4 a_textureSource;
 uniform mediump vec4 u_textureWindow;
 varying vec2 v_uv;
@@ -13,10 +13,8 @@ varying vec4 v_textureSource;
 
 void main() {
 	gl_Position = gxRasterPosition(a_position + vec2(0.5));
-	// The Q12 residual is exact at native pixel centres. Half a Q12 step
-	// keeps an integral address on the same side of an FP32 raster tie.
-	v_uv = (a_uv.xy + a_uv.zw * (1.0 / 4096.0) + vec2(1.0 / 8192.0)) / u_textureWindow.xy;
-	v_color = a_color + vec3(0.5 + 1.0 / 8192.0);
+	v_uv = (a_uv + vec2(0.5)) / u_textureWindow.xy;
+	v_color = a_color;
 	// Fold E2's forced bits into the page address. Shifting both origins
 	// back one texture period keeps centres exact on mediump even when a
 	// page or CLUT wraps through the last VRAM column.

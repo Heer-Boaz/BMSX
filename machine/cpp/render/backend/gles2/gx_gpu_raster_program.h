@@ -15,9 +15,10 @@ struct GxGpuRasterProgram {
 	std::array<i32, 4> targetRect{};
 	u32 window = 0, maskBitMode = 0;
 	u8 skippedLineParity = GX_GPU_SKIPPED_LINE_NONE;
+	i32 bandY = 0;
 
 	void bind(OpenGLES2Backend& backend, const GxGpuPrimitiveBatch& batch,
-		const GxGpuVramCopyRect& bounds, const GLES2Texture& color, GLuint vertexBuffer);
+		const GxGpuVramCopyRect& bounds, const GLES2Texture& color, GLuint vertexBuffer, i32 band);
 };
 
 // Share the vertex shaders across a dense table of linked programs.
@@ -29,14 +30,14 @@ public:
 	GxGpuRasterProgram& select(OpenGLES2Backend& backend, const GxGpuBatchState& state);
 
 private:
-	// Solid and line with or without dither, or three texture formats with
-	// regular/irregular E2 windows and raw/modulated/dithered color.
-	static constexpr u32 kSources = 4 + 3 * 2 * 3;
+	// Flat, line or shaded with optional dither. Per texture/window:
+	// 3 sprite and 3 UV-only sources, plus 2 UV+RGB sources.
+	static constexpr u32 kSources = 6 + 3 * 2 * 8;
 	// Fixed function or quarter-add, each single or split, and shader average.
 	static constexpr u32 kOutputs = 2 * 2 + 1;
 	static constexpr u32 kFields = 2;
 	std::array<GxGpuRasterProgram, kSources * kOutputs * kFields> m_programs;
-	std::array<GLuint, 3> m_vertexShaders{};
+	std::array<GLuint, 6> m_vertexShaders{};
 	char m_defines[384]{};
 };
 

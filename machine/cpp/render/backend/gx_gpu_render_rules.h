@@ -45,6 +45,10 @@ inline i32 gxGpuTriangleRasterShift(i32 coord0, i32 coord1, i32 coord2) {
 	return minimum < -(GX_GPU_VERTEX_COORD_PERIOD >> 1) ? GX_GPU_VERTEX_COORD_PERIOD : 0;
 }
 
+inline i32 gxGpuTrianglePlaneAnchor(i32 x0, i32 x1, i32 x2) {
+	return x1 <= x0 ? (x2 <= x1 ? 2 : 1) : (x2 < x0 ? 2 : 0);
+}
+
 inline void gxGpuTriangleAttributePlane(
 	u32* out,
 	size_t outOffset,
@@ -56,7 +60,7 @@ inline void gxGpuTriangleAttributePlane(
 	i32 y1,
 	i32 x2,
 	i32 y2) {
-	const i32 anchor = x1 <= x0 ? (x2 <= x1 ? 2 : 1) : (x2 < x0 ? 2 : 0);
+	const i32 anchor = gxGpuTrianglePlaneAnchor(x0, x1, x2);
 	const u32 anchorX = static_cast<u32>(anchor == 0 ? x0 : (anchor == 1 ? x1 : x2));
 	const u32 anchorY = static_cast<u32>(anchor == 0 ? y0 : (anchor == 1 ? y1 : y2));
 	const i32 dx01 = x1 - x0, dx12 = x2 - x1;

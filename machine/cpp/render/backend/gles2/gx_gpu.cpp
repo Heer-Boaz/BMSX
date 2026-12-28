@@ -564,7 +564,7 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 		draw.disable(GLES2Capability::DepthTest);
 		draw.depthMask(GL_FALSE);
 		draw.disable(GLES2Capability::CullFace);
-		program.bind(*gx.backend, batch, target, color, gx.vertexBuffer);
+		program.bind(*gx.backend, batch, target, color, gx.vertexBuffer, band);
 		if (textured || (shaderBlend && read == GLES2FramebufferRead::Sample)) {
 			gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SAMPLE);
 			gx.backend->bindTexture2D(&gx.vramTexture);
