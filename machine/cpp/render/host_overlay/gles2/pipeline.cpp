@@ -12,11 +12,6 @@
 namespace bmsx {
 namespace {
 
-void bindTexture(OpenGLES2Backend& backend, TextureHandle texture) {
-	backend.setActiveTextureUnit(GLES2_TEXTURE_UNIT_HOST_2D);
-	backend.bindTexture2D(texture);
-}
-
 HostAtlasGLES2Texture& atlasTexture(OpenGLES2Backend& backend, HostOverlayGLES2State& pipeline, const HostAtlas& atlas) {
 	auto entry = pipeline.atlases.find(&atlas);
 	if (entry == pipeline.atlases.end()) {
@@ -188,7 +183,7 @@ void appendGlyphsGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pipelin
 	state.texture = atlas.texture;
 	state.atlas = &atlas;
 	state.sampling = command.font->sampling;
-	state.glyphMode = command.font->raster == FontRaster::Msdf ? 2 : command.font->sampling == FontSampling::Linear ? 1 : 0;
+	state.sampleMode = command.font->raster == FontRaster::Msdf ? 2 : command.font->sampling == FontSampling::Linear ? 1 : 0;
 	if (command.font->raster == FontRaster::Msdf) {
 		state.screenRange = std::max(1.0F, command.font->distanceRange * pipeline.transform.scale * pipeline.pixelScale);
 	}
@@ -206,7 +201,8 @@ void bootstrapHostOverlayGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State&
 	pipeline.attribUv = glGetAttribLocation(pipeline.program, "a_texcoord");
 	pipeline.attribColor = glGetAttribLocation(pipeline.program, "a_color");
 	pipeline.uniformResolution = glGetUniformLocation(pipeline.program, "u_resolution");
-	pipeline.uniformGlyphMode = glGetUniformLocation(pipeline.program, "u_glyph_mode");
+	pipeline.uniformSampleMode = glGetUniformLocation(pipeline.program, "u_sample_mode");
+	pipeline.uniformDisplay = glGetUniformLocation(pipeline.program, "u_display");
 	pipeline.uniformScreenRange = glGetUniformLocation(pipeline.program, "u_screen_range");
 	backend.drawState.useProgram(pipeline.program);
 	glUniform1i(glGetUniformLocation(pipeline.program, "u_texture"), GLES2_TEXTURE_UNIT_HOST_2D);
@@ -267,6 +263,7 @@ void renderHost2DEntryGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pi
 		state.atlas = &atlas;
 	} else if (kind == Host2DKind::Frame) {
 		state.texture = pipeline.frameTexture;
+		state.sampleMode = 3;
 	}
 	pipeline.drawList.setState(state);
 	switch (kind) {
@@ -277,16 +274,12 @@ void renderHost2DEntryGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pi
 		}
 		case Host2DKind::Frame: {
 			const auto& area = ref.frame->area;
-#if BMSX_GLES2_SOFTWARE_GX
 			const auto uv = OpenGLES2Backend::asTexture(state.texture)->sourceTransform;
-#else
-			constexpr Vec3 uv{1.0f, 1.0f, 0.0f};
-#endif
 			const auto& transform = pipeline.transform;
 			appendQuadGLES2(pipeline,
 				area.left * transform.scale + transform.offsetX, area.top * transform.scale + transform.offsetY,
 				(area.right - area.left) * transform.scale, (area.bottom - area.top) * transform.scale,
-				0, uv.y + uv.z, uv.x, uv.z, 0xffffffffu);
+				uv.z, uv.y + uv.w, uv.x + uv.z, uv.w, 0xffffffffu);
 			return;
 		}
 		case Host2DKind::Rect: appendRectGLES2(pipeline, *ref.rect); return;
@@ -308,11 +301,13 @@ void endHostOverlayGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pipel
 		backend.drawState.vertexAttribPointer(static_cast<GLuint>(pipeline.attribUv), 2, GL_FLOAT, GL_FALSE, sizeof(HostOverlayGLES2Vertex), reinterpret_cast<const void*>(offsetof(HostOverlayGLES2Vertex, u)));
 		backend.drawState.enableVertexAttribArray(static_cast<GLuint>(pipeline.attribColor));
 		backend.drawState.vertexAttribPointer(static_cast<GLuint>(pipeline.attribColor), 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(HostOverlayGLES2Vertex), reinterpret_cast<const void*>(offsetof(HostOverlayGLES2Vertex, color)));
+		backend.setActiveTextureUnit(GLES2_TEXTURE_UNIT_HOST_2D);
 		const HostOverlayGLES2DrawState* previous = nullptr;
 		for (const auto& batch : list.batches) {
 			if (batch.count == 0) continue;
 			const auto& state = batch.state;
-			bindTexture(backend, state.texture);
+			if (state.sampleMode == 3) backend.bindDisplayTexture(state.texture, pipeline.uniformDisplay);
+			else backend.bindTexture2D(state.texture);
 			// ES2 filtering is texture state. Apply it in draw order, not while
 			// collecting a later command that may use the same atlas differently.
 			if (state.atlas && state.atlas->sampling != state.sampling) {
@@ -320,8 +315,8 @@ void endHostOverlayGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pipel
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, state.sampling == FontSampling::Linear ? GL_LINEAR : GL_NEAREST);
 				state.atlas->sampling = state.sampling;
 			}
-			if (!previous || state.glyphMode != previous->glyphMode) glUniform1i(pipeline.uniformGlyphMode, state.glyphMode);
-			if (state.glyphMode == 2 && (!previous || previous->glyphMode != 2 || state.screenRange != previous->screenRange)) {
+			if (!previous || state.sampleMode != previous->sampleMode) glUniform1i(pipeline.uniformSampleMode, state.sampleMode);
+			if (state.sampleMode == 2 && (!previous || previous->sampleMode != 2 || state.screenRange != previous->screenRange)) {
 				glUniform1f(pipeline.uniformScreenRange, state.screenRange);
 			}
 			if (!previous || state.scissor != previous->scissor) {

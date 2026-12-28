@@ -9,10 +9,12 @@
 
 namespace bmsx {
 
-void SoftwareBackend::renderGxGpuScanout(const GxGpuPipelineState& state,
-	const GxGpuPcrtcScanout& scanout, TextureHandle target, bool) {
-	auto& texture = *static_cast<SoftwareTexture*>(target);
+TextureHandle SoftwareBackend::renderGxGpuScanout(GxGpuPipelineState& state,
+	const GxGpuPcrtcScanout& scanout, bool) {
+	if (!state.target) state.target = createColorTexture(state.width, state.height, false);
+	auto& texture = *static_cast<SoftwareTexture*>(state.target);
 	scanoutGxGpuSoftwareVram(m_gx_gpu_software, texture.data.data(), texture.width, state, scanout);
+	return state.target;
 }
 
 void SoftwareBackend::executeGxGpuPresentation(const GxGpuDeviceOutput& output) {

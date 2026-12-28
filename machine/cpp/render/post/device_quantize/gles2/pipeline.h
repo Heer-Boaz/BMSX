@@ -22,6 +22,7 @@ struct State {
 	GLuint program = 0;
 	GLint uniform_resolution = -1;
 	GLint uniform_source_transform = -1;
+	GLint uniform_display = -1;
 	std::array<TextureHandle, 2> lutTextures{};
 	TextureHandle activeLutTexture = nullptr;
 	u64 publishedConfigurationRevision = 0xffffffffffffffffull;

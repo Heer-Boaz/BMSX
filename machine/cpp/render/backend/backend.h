@@ -52,7 +52,10 @@ public:
 	virtual void resizePresentationTarget(i32 width, i32 height) = 0;
 	virtual ScanoutBuffering initializePresentation(VideoPresenter& presenter) = 0;
 	virtual void releasePresentation() = 0;
-	virtual void renderGxGpuScanout(const GxGpuPipelineState& state, const GxGpuPcrtcScanout& scanout, TextureHandle target, bool quantize) = 0;
+	virtual void releaseGxGpuDisplay() {}
+	// The committed image may borrow a display surface instead of writing
+	// state.target. Only the latter belongs to the presentation chain.
+	virtual TextureHandle renderGxGpuScanout(GxGpuPipelineState& state, const GxGpuPcrtcScanout& scanout, bool quantize) = 0;
 	virtual void renderDeviceQuantize(const DeviceQuantizePipelineState& state) = 0;
 	virtual void activateDefaultRenderTarget() = 0;
 	virtual void presentTexture(TextureHandle texture) = 0;
@@ -105,7 +108,7 @@ public:
 	void resizePresentationTarget(i32 width, i32 height) override;
 	ScanoutBuffering initializePresentation(VideoPresenter& presenter) override;
 	void releasePresentation() override;
-	void renderGxGpuScanout(const GxGpuPipelineState& state, const GxGpuPcrtcScanout& scanout, TextureHandle target, bool quantize) override;
+	TextureHandle renderGxGpuScanout(GxGpuPipelineState& state, const GxGpuPcrtcScanout& scanout, bool quantize) override;
 	void renderDeviceQuantize(const DeviceQuantizePipelineState& state) override;
 	void activateDefaultRenderTarget() override;
 	void presentTexture(TextureHandle texture) override;

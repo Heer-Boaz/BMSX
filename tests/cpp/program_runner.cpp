@@ -169,18 +169,18 @@ std::string outcome(std::string argument) {
 		const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
 		const i32 width = static_cast<i32>(output.pcrtcScanout.outputWidth), height = static_cast<i32>(output.pcrtcScanout.outputHeight);
 		video.executeGxGpuPresentation(output);
-		TextureHandle texture = video.createColorTexture(width, height, false);
-		video.renderGxGpuScanout({width, height}, output.pcrtcScanout, texture, false);
+		GxGpuPipelineState scanout{width, height};
+		const auto display = video.renderGxGpuScanout(scanout, output.pcrtcScanout, false);
 		// FNV-1a over the pixel words, low byte first.
 		u32 hash = 0x811c9dc5u;
-		const u32* pixels = static_cast<SoftwareTexture*>(texture)->data.data();
+		const u32* pixels = static_cast<SoftwareTexture*>(display)->data.data();
 		for (i32 index = 0; index < width * height; ++index) {
 			// The libretro target holds blue in the low byte; the line states red first.
 			const u32 pixel = swapSoftwareRedBlue(pixels[index]);
 			for (int shift = 0; shift < 32; shift += 8) hash = (hash ^ ((pixel >> shift) & 0xffu)) * 0x01000193u;
 		}
 		std::snprintf(word, sizeof word, ":%08x", hash);
-		video.destroyTexture(texture);
+		video.destroyTexture(scanout.target);
 		line += " picture:" + std::to_string(width) + 'x' + std::to_string(height) + word;
 	}
 	if (sound) {

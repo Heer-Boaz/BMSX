@@ -523,9 +523,17 @@ void OpenGLES2Backend::executeGxGpuCommands(const GxGpuCommandRange& commands) {
 	executeNewGxGpuCommands(gx, *commands.storage, commands.end);
 }
 
-void OpenGLES2Backend::renderGxGpuScanout(const GxGpuPipelineState&,
-	const GxGpuPcrtcScanout& scanout, TextureHandle target, bool) {
-	m_gx_gpu->scanout.draw(*this, m_gx_gpu->drawTargets, framebufferName(target), scanout);
+void OpenGLES2Backend::releaseGxGpuDisplay() {
+	m_gx_gpu->drawTargets.releaseDisplay();
+}
+
+TextureHandle OpenGLES2Backend::renderGxGpuScanout(GxGpuPipelineState& state,
+	const GxGpuPcrtcScanout& scanout, bool quantize) {
+	auto& gx = *m_gx_gpu;
+	if (auto* view = gx.drawTargets.selectDisplay(scanout, state.width, state.height, quantize)) return view;
+	if (!state.target) state.target = createColorTexture(state.width, state.height, false);
+	gx.scanout.draw(*this, gx.drawTargets, framebufferName(state.target), scanout);
+	return state.target;
 }
 
 void OpenGLES2Backend::executeGxGpuPresentation(const GxGpuDeviceOutput& output) {

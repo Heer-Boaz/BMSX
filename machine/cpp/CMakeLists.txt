@@ -110,17 +110,13 @@ file(READ
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/host_overlay/gles2/shaders/host_overlay.frag.glsl"
 	BMSX_HOST_OVERLAY_FRAGMENT_SHADER
 )
-configure_file(
-	"${CMAKE_CURRENT_SOURCE_DIR}/render/host_overlay/gles2/shaders/host_overlay_shaders.h.in"
-	"${CMAKE_CURRENT_BINARY_DIR}/generated/render/host_overlay/gles2/host_overlay_shaders.h"
-	@ONLY
-)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_polygon.vert.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_plane.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_destination.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_vram_read.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_words.glsl"
+	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_display.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_raster_position.glsl")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_polygon.vert.glsl"
 	BMSX_GX_GPU_POLYGON_VERTEX_SHADER)
@@ -228,11 +224,20 @@ file(READ
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/post/device_quantize/gles2/shaders/device_quantize.frag.glsl"
 	BMSX_DEVICE_QUANTIZE_FRAGMENT_SHADER
 )
-if(BMSX_GLES2_SOFTWARE_GX)
-	foreach(shader IN ITEMS BMSX_POST_GLES2_FULLSCREEN_VERTEX_SHADER BMSX_CRT_VERTEX_SHADER BMSX_CRT_FRAGMENT_SHADER)
-		string(PREPEND ${shader} "#define BMSX_GLES2_SOFTWARE_GX 1\n")
-	endforeach()
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_display.glsl" BMSX_GX_GPU_DISPLAY)
+if(NOT BMSX_GLES2_SOFTWARE_GX)
+	string(PREPEND BMSX_CRT_VERTEX_SHADER "#define BMSX_DISPLAY_VIEW 1\n")
+	string(PREPEND BMSX_GX_GPU_DISPLAY "#define BMSX_DISPLAY_VIEW 1\n${BMSX_GX_GPU_WORD_FUNCTIONS}")
 endif()
+foreach(shader IN ITEMS BMSX_HOST_OVERLAY_FRAGMENT_SHADER BMSX_PRESENT_FRAGMENT_SHADER
+		BMSX_CRT_FRAGMENT_SHADER BMSX_DEVICE_QUANTIZE_FRAGMENT_SHADER)
+	string(REPLACE "#include \"gx_gpu_display.glsl\"" "${BMSX_GX_GPU_DISPLAY}" ${shader} "${${shader}}")
+endforeach()
+configure_file(
+	"${CMAKE_CURRENT_SOURCE_DIR}/render/host_overlay/gles2/shaders/host_overlay_shaders.h.in"
+	"${CMAKE_CURRENT_BINARY_DIR}/generated/render/host_overlay/gles2/host_overlay_shaders.h"
+	@ONLY
+)
 configure_file(
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/post/crt/gles2/shaders/crt_post_shaders.h.in"
 	"${CMAKE_CURRENT_BINARY_DIR}/generated/render/post/crt/gles2/shaders/crt_post_shaders.h"

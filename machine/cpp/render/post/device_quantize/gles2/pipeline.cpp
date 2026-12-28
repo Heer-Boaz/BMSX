@@ -21,9 +21,8 @@ void init(OpenGLES2Backend& backend, State& pipeline) {
 	pipeline.program = backend.buildProgram(kPostGLES2FullscreenVertexShader, kDeviceQuantizeFragmentShader, "device_quantize", nullptr, GLES2_FULLSCREEN_ATTRIBUTES);
 
 	pipeline.uniform_resolution = glGetUniformLocation(pipeline.program, "u_resolution");
-#if BMSX_GLES2_SOFTWARE_GX
 	pipeline.uniform_source_transform = glGetUniformLocation(pipeline.program, "u_sourceTransform");
-#endif
+	pipeline.uniform_display = glGetUniformLocation(pipeline.program, "u_display");
 	pipeline.lutTextures[0] = backend.createTexture(
 		DEVICE_QUANTIZE_LUTS[0].texture.data(),
 		static_cast<i32>(DEVICE_QUANTIZE_LUT_WIDTH),
@@ -74,7 +73,7 @@ void renderDeviceQuantizeGLES2(OpenGLES2Backend& backend, State& pipeline, const
 	backend.setActiveTextureUnit(GLES2_TEXTURE_UNIT_DEVICE_QUANTIZE_LUT);
 	backend.bindTexture2D(pipeline.activeLutTexture);
 
-	backend.drawFullscreenTexture(state.colorTex, pipeline.uniform_source_transform);
+	backend.drawFullscreenTexture(state.colorTex, pipeline.uniform_source_transform, pipeline.uniform_display);
 }
 
 } // namespace GLES2

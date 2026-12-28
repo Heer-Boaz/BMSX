@@ -45,7 +45,5 @@ void main() {
 	row -= (row / GX_GPU_VRAM_TEXTURE_ROWS) * GX_GPU_VRAM_TEXTURE_ROWS;
 
 	vec4 pixel = gxVramPixel(ivec2(column, row));
-	vec3 color5 = gxColor5(pixel);
-	vec3 rgb = (color5 * 8.0 + floor(color5 * 0.25)) * (1.0 / 255.0);
-	gl_FragColor = vec4(rgb, max(pixel.a, float(u_circuit[0].w)));
+	gl_FragColor = vec4(gxDisplayRgb(pixel), max(pixel.a, float(u_circuit[0].w)));
 }

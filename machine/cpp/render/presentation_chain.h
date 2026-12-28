@@ -7,9 +7,11 @@
 
 namespace bmsx {
 
+// Direct display can borrow a resident image without allocating a target.
 struct GxGpuPipelineState {
 	i32 width = 0;
 	i32 height = 0;
+	TextureHandle target = nullptr;
 };
 
 struct CRTPipelineOptions {
@@ -56,8 +58,7 @@ struct Host2DPipelineState {
 
 void writeCRTPresenterState(const VideoPresenter& presenter, CRTPipelineState& state);
 
-// The last stage before presentation writes the retained image directly.
-// Quantization is the only stage requiring an intermediate surface.
+// Keep the last committed image across holds, including hidden commits.
 class PresentationChain {
 public:
 	explicit PresentationChain(VideoPresenter& presenter);
@@ -71,7 +72,7 @@ private:
 	VideoPresenter& m_presenter;
 	GPUBackend& m_backend;
 	const ScanoutBuffering m_buffering;
-	TextureHandle m_scanout = nullptr;
+	GxGpuPipelineState m_gx;
 	TextureHandle m_previousUpload = nullptr;
 	TextureHandle m_quantized = nullptr;
 	TextureHandle m_retained = nullptr;

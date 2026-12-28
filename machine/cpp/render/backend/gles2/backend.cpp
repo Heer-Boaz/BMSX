@@ -5,6 +5,8 @@
 #include "backend.h"
 #if BMSX_GLES2_MALI_SCANOUT
 #include "render/backend/gles2/snesmini/mali_mapped_image.h"
+#elif BMSX_PLATFORM_SNESMINI
+#include "render/backend/gles2/snesmini/mali_fence.h"
 #endif
 #include "render/post/crt/gles2/pipeline.h"
 #include "render/post/device_quantize/gles2/pipeline.h"
@@ -117,30 +119,38 @@ std::vector<u8> OpenGLES2Backend::readColorTexture(TextureHandle handle, i32 wid
 	std::vector<u8> pixels(static_cast<size_t>(width) * height * 4u);
 	GLint previous;
 	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous);
-	GLuint fbo;
-	glGenFramebuffers(1, &fbo);
-	drawState.bindFramebuffer(fbo);
 	const auto& texture = *asTexture(handle);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture.id, 0);
+	drawState.bindFramebuffer(framebufferName(handle));
 	glPixelStorei(GL_PACK_ALIGNMENT, 4);
-	glReadPixels(0, 0, width, texture.height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-	drawState.bindFramebuffer(static_cast<GLuint>(previous));
-	glDeleteFramebuffers(1, &fbo);
-	const size_t stride = static_cast<size_t>(width) * 4u;
-	for (i32 y = 0; y < texture.height / 2; ++y) {
-		auto top = pixels.begin() + y * stride;
-		auto bottom = pixels.begin() + (texture.height - y - 1) * stride;
-		std::swap_ranges(top, top + stride, bottom);
-	}
-#if BMSX_GLES2_SOFTWARE_GX
-	// Only a requested capture needs a full-height CPU image of a field.
-	if (texture.height != height) {
-		for (i32 y = height - 1; y > 0; --y) {
-			const i32 row = (y - texture.field) / 2;
-			std::memcpy(pixels.data() + y * stride, pixels.data() + row * stride, stride);
+	const size_t pitch = static_cast<size_t>(width) * 4u;
+	i32 step;
+#if !BMSX_GLES2_SOFTWARE_GX
+	if (texture.sourceTransform.y < 0.0f) {
+		// Direct VRAM starts at GL row zero. Read only the visible extent.
+		step = texture.displayStride;
+		const i32 rows = step ? ((height - 1 - texture.field) / 2) * step + 1 : height;
+		glReadPixels(texture.displayX, texture.displayY, width, rows, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+		for (size_t i = 3; i < pixels.size(); i += 4) pixels[i] = 255;
+	} else
+#endif
+	{
+		step = texture.height != height;
+		glReadPixels(0, 0, width, texture.height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+		for (i32 y = 0; y < texture.height / 2; ++y) {
+			auto top = pixels.begin() + y * pitch;
+			auto bottom = pixels.begin() + (texture.height - y - 1) * pitch;
+			std::swap_ranges(top, top + pitch, bottom);
 		}
 	}
-#endif
+	drawState.bindFramebuffer(static_cast<GLuint>(previous));
+	// Expand from the bottom. This also handles a field whose source
+	// includes the other parity, without a second full image.
+	if (step) {
+		for (i32 y = height - 1; y > 0; --y) {
+			const i32 row = ((y - texture.field) / 2) * step;
+			if (y != row) std::memcpy(pixels.data() + y * pitch, pixels.data() + row * pitch, pitch);
+		}
+	}
 	return pixels;
 }
 
@@ -187,16 +197,6 @@ void OpenGLES2Backend::releasePresentation() {
 }
 
 void OpenGLES2Backend::renderDeviceQuantize(const DeviceQuantizePipelineState& state) {
-#if BMSX_GLES2_SOFTWARE_GX
-	// Color textures in this backend have no storage until first written.
-	auto& target = *asTexture(state.targetColorTex);
-	if (target.height == 0) {
-		setActiveTextureUnit(GLES2_TEXTURE_UNIT_UPLOAD);
-		bindTexture2D(&target);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, state.width, state.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-		target.height = state.height;
-	}
-#endif
 	setRenderTarget(framebufferName(state.targetColorTex), state.width, state.height);
 	DeviceQuantizePipeline::GLES2::renderDeviceQuantizeGLES2(*this, m_pipelines->deviceQuantize, state);
 }
@@ -204,7 +204,7 @@ void OpenGLES2Backend::renderDeviceQuantize(const DeviceQuantizePipelineState& s
 void OpenGLES2Backend::presentTexture(TextureHandle texture) {
 	const auto& pipeline = m_pipelines->present;
 	drawState.useProgram(pipeline.program);
-	drawFullscreenTexture(texture, pipeline.uniform_source_transform);
+	drawFullscreenTexture(texture, pipeline.uniform_source_transform, pipeline.uniform_display);
 }
 
 void OpenGLES2Backend::renderCRT(const CRTPipelineState& state) {
@@ -270,13 +270,9 @@ void OpenGLES2Backend::invalidateTextureBindingCache() {
 	m_bound_texture_2d_by_unit.fill(0);
 }
 
-void OpenGLES2Backend::bindTextureForUpload(GLuint texture, const TextureParams& params) {
+void OpenGLES2Backend::bindTextureForUpload(GLES2Texture* texture, const TextureParams& params) {
 	setActiveTextureUnit(GLES2_TEXTURE_UNIT_UPLOAD);
-	if (m_bound_texture_2d_by_unit[GLES2_TEXTURE_UNIT_UPLOAD] != texture) {
-		glBindTexture(GL_TEXTURE_2D, texture);
-		m_bound_texture_2d_by_unit[GLES2_TEXTURE_UNIT_UPLOAD] = texture;
-		m_touched_texture_units |= 1u << static_cast<u32>(GLES2_TEXTURE_UNIT_UPLOAD);
-	}
+	bindTexture2D(texture);
 	applyGLES2TextureParams(params);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 }
@@ -292,9 +288,8 @@ TextureHandle OpenGLES2Backend::createTexture(const u8* data, i32 width,
 	tex->width = width;
 	tex->height = height;
 	glGenTextures(1, &tex->id);
-	bindTextureForUpload(tex->id, params);
+	bindTextureForUpload(tex, params);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-	invalidateTextureBindingCache();
 	if (kGLES2VerboseLog) {
 	std::fprintf(stderr,
 					"[BMSX][GLES2] createTexture id=%u size=%dx%d data=%p\n",
@@ -323,26 +318,15 @@ void OpenGLES2Backend::destroyTexture(TextureHandle handle) {
 }
 
 TextureHandle OpenGLES2Backend::createColorTexture(i32 width, i32 height, bool clear) {
-#if BMSX_GLES2_SOFTWARE_GX
-	// Uploads supply their own storage, including the native Mali pixmap.
-	if (!clear) {
-		auto* texture = new GLES2Texture{};
-		texture->generation = m_context_generation;
-		texture->width = width;
-		glGenTextures(1, &texture->id);
-		bindTextureForUpload(texture->id, RGBA8_LINEAR_TEXTURE_PARAMS);
-		return texture;
-	}
-#endif
-	TextureHandle color = createTexture(nullptr, width, height, RGBA8_LINEAR_TEXTURE_PARAMS);
+	TextureHandle texture = createTexture(nullptr, width, height, RGBA8_LINEAR_TEXTURE_PARAMS);
 	if (clear) {
-		setRenderTarget(framebufferName(color), width, height);
+		setRenderTarget(framebufferName(texture), width, height);
 		drawState.disable(GLES2Capability::ScissorTest);
 		drawState.colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 		glClearColor(0, 0, 0, 1);
 		glClear(GL_COLOR_BUFFER_BIT);
 	}
-	return color;
+	return texture;
 }
 
 GLuint OpenGLES2Backend::framebufferName(TextureHandle color) {
@@ -396,12 +380,12 @@ void OpenGLES2Backend::endFrame() {
 	if (kGLES2VerboseLog) {
 	std::fprintf(stderr, "[BMSX][GLES2] endFrame\n");
 	}
-#if BMSX_GLES2_MALI_SCANOUT
+#if BMSX_PLATFORM_SNESMINI
 	// One field feeds the frame: either the quantizer input, or history
 	// sampled by present/CRT and the host overlay. Fence its last reader.
-	if (m_sampled_upload) {
-		m_sampled_upload->access.submitted();
-		m_sampled_upload = nullptr;
+	if (m_sampled_image) {
+		m_sampled_image->submitted();
+		m_sampled_image = nullptr;
 	}
 #endif
 	// Reset the core state we touched so frontend present paths don't inherit it.
@@ -507,18 +491,31 @@ void OpenGLES2Backend::bindFullscreenTriangle() {
 	drawState.vertexAttribPointer(0, 2, GL_UNSIGNED_BYTE, GL_FALSE, 0, nullptr);
 }
 
-void OpenGLES2Backend::drawFullscreenTexture(TextureHandle source, [[maybe_unused]] GLint sourceTransform) {
+void OpenGLES2Backend::bindDisplayTexture(TextureHandle source, [[maybe_unused]] GLint display) {
+	bindTexture2D(source);
+#if !BMSX_GLES2_SOFTWARE_GX || BMSX_GLES2_MALI_SCANOUT
+	const auto& texture = *asTexture(source);
+#endif
+#if !BMSX_GLES2_SOFTWARE_GX
+	glUniform3f(display, texture.displayStride, texture.displayY + 0.5f,
+		texture.sourceTransform.y < 0.0f ? 1.0f / texture.height : 0.0f);
+#endif
+#if BMSX_GLES2_MALI_SCANOUT
+	if (texture.upload) m_sampled_image = &texture.upload->access;
+#elif BMSX_PLATFORM_SNESMINI
+	if (texture.readers) m_sampled_image = texture.readers;
+#endif
+}
+
+void OpenGLES2Backend::drawFullscreenTexture(TextureHandle source, GLint sourceTransform, GLint display) {
 	drawState.disable(GLES2Capability::DepthTest);
 	drawState.disable(GLES2Capability::CullFace);
 	drawState.disable(GLES2Capability::Blend);
 	bindFullscreenTriangle();
 	setActiveTextureUnit(GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
-	bindTexture2D(source);
-#if BMSX_GLES2_SOFTWARE_GX
-	const auto& texture = *asTexture(source);
-	const auto& uv = texture.sourceTransform;
-	glUniform3f(sourceTransform, uv.x, uv.y, uv.z);
-#endif
+	bindDisplayTexture(source, display);
+	const auto& uv = asTexture(source)->sourceTransform;
+	glUniform4f(sourceTransform, uv.x, uv.y, uv.z, uv.w);
 	glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
@@ -540,9 +537,6 @@ void OpenGLES2Backend::bindTexture2D(TextureHandle tex) {
 	}
 	const i32 unit = m_active_texture_unit;
 	if (m_bound_texture_2d_by_unit[unit] == gltex->id) return;
-#if BMSX_GLES2_MALI_SCANOUT
-	if (gltex->upload) m_sampled_upload = gltex->upload.get();
-#endif
 	glBindTexture(GL_TEXTURE_2D, gltex->id);
 	m_bound_texture_2d_by_unit[unit] = gltex->id;
 	m_touched_texture_units |= 1u << static_cast<u32>(unit);

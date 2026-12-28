@@ -13,6 +13,7 @@
 namespace bmsx {
 
 struct GxGpuBatchState;
+struct GxGpuPcrtcScanout;
 
 // All targets store native RGB5_A1. Each disjoint region owns its words
 // until eviction. Scanout, GPUREAD and checkpoints see the owners directly. Sampling
@@ -53,6 +54,10 @@ public:
 	const GxGpuVramCopyRect& bounds() const;
 	GLES2Texture& color();
 	void bindReadTextures();
+	// A borrowed VFB or an extracted field in the display spare.
+	// Wrapped or split sources need full PCRTC composition instead.
+	GLES2Texture* selectDisplay(const GxGpuPcrtcScanout& scanout, i32 width, i32 height, bool quantize);
+	void releaseDisplay() { m_displayOwner = nullptr; }
 	struct ReadUniforms {
 		std::array<GLint, kRegionCount> rects{};
 		GLint sizes = -1;
@@ -77,7 +82,7 @@ private:
 		GLuint program = 0, checkpointProgram = 0;
 		ReadUniforms checkpointVram;
 		GLint setMaskBitUniform = -1, sourceScale = -1;
-		i32 sourceWidth = 0, sourceHeight = 0;
+		i32 sourceWidth = 0, sourceHeight = 0, rowStep = 1, sourceY = 0;
 		bool setMaskBit = false;
 
 		void initialize(OpenGLES2Backend& backend, const char* vramShaderDefines, std::span<u16> quadIndices);
@@ -99,6 +104,8 @@ private:
 	};
 	void allocate(GLES2Texture& color, i32 width, i32 height);
 	void replaceBacking(Entry& entry, i32 width, i32 height);
+	void detachDisplay(Entry& entry, bool overwrite);
+	void loadBacking(GLES2Texture& target, GLES2Texture& source, i32 width, i32 rows, i32 x, i32 y, i32 rowStep);
 	void publishDamage();
 	void materialize(Entry& entry, const GxGpuDirtyRegions* demand = nullptr);
 	void invalidate(const GxGpuVramCopyRect& bounds, bool overwrite);
@@ -106,7 +113,7 @@ private:
 	void prepareTransfer(u32 x, u32 y, u32 width, u32 rows,
 		u32 tail, u32 yAddressWord, Emit emit);
 	void drawTransferGeometry(u32 maskBitMode);
-	void blit(GLES2Texture& source, u32 maskBitMode);
+	void blit(GLES2Texture& source, u32 maskBitMode, i32 rowStep = 1, i32 sourceY = 0);
 
 	OpenGLES2Backend* m_backend = nullptr;
 	GLES2Texture* m_base = nullptr;
@@ -117,7 +124,12 @@ private:
 	std::array<GxGpuVramCopyRect, kRegionCount + 1u> m_damage{};
 	std::vector<Checkpoint> m_checkpoints;
 	std::array<Entry, kRegionCount> m_entries{};
+	// The view borrows the owner's color until its first write. The
+	// detached color then lives in m_front through any number of holds.
+	Entry* m_displayOwner = nullptr;
+	GLES2Texture m_view{}, m_front{};
 #if BMSX_PLATFORM_SNESMINI
+	MaliFence m_frontReaders;
 	GLES2Texture m_retiredColor;
 	MaliFence m_retiredReaders;
 #endif

@@ -23,7 +23,7 @@ struct HostOverlayGLES2DrawState {
 	TextureHandle texture;
 	HostAtlasGLES2Texture* atlas = nullptr;
 	FontSampling sampling = FontSampling::Nearest;
-	i32 glyphMode = 0;
+	i32 sampleMode = 0;
 	f32 screenRange = 1;
 	std::array<i32, 4> scissor;
 	bool operator==(const HostOverlayGLES2DrawState&) const = default;

@@ -20,7 +20,8 @@ namespace bmsx {
 
 void applyGLES2TextureParams(const TextureParams& params);
 
-#if BMSX_GLES2_MALI_SCANOUT
+#if BMSX_PLATFORM_SNESMINI
+struct MaliFence;
 struct MaliMappedImage;
 #endif
 
@@ -30,15 +31,20 @@ struct GLES2Texture {
 	u32 generation = 0;
 	i32 width = 0;
 	i32 height = 0;
+	// Map the bottom-up display UV to its source rectangle. Drawing VRAM
+	// starts at row zero; regular render targets have the opposite Y axis.
+	Vec4 sourceTransform{1.0f, 1.0f, 0.0f, 0.0f};
+	i32 field = 0;
 #if BMSX_GLES2_SOFTWARE_GX
 	GLenum pixelType = GL_UNSIGNED_BYTE;
-	i32 field = 0;
-
-	// Logical UV to the stored crop: uv * xy + (0, z).
-	Vec3 sourceTransform{1.0f, 1.0f, 0.0f};
 #if BMSX_GLES2_MALI_SCANOUT
 	std::unique_ptr<MaliMappedImage> upload;
 	~GLES2Texture();
+#endif
+#else
+	i32 displayX = 0, displayY = 0, displayStride = 0;
+#if BMSX_PLATFORM_SNESMINI
+	MaliFence* readers = nullptr;
 #endif
 #endif
 };
@@ -79,7 +85,10 @@ public:
 	void resizePresentationTarget(i32 width, i32 height) override;
 	ScanoutBuffering initializePresentation(VideoPresenter& presenter) override;
 	void releasePresentation() override;
-	void renderGxGpuScanout(const GxGpuPipelineState& state, const GxGpuPcrtcScanout& scanout, TextureHandle target, bool quantize) override;
+#if !BMSX_GLES2_SOFTWARE_GX
+	void releaseGxGpuDisplay() override;
+#endif
+	TextureHandle renderGxGpuScanout(GxGpuPipelineState& state, const GxGpuPcrtcScanout& scanout, bool quantize) override;
 	void renderDeviceQuantize(const DeviceQuantizePipelineState& state) override;
 	void activateDefaultRenderTarget() override;
 	void presentTexture(TextureHandle texture) override;
@@ -108,9 +117,10 @@ public:
 	void onContextLost();
 
 	void bindFullscreenTriangle();
-	void drawFullscreenTexture(TextureHandle source, GLint sourceTransform);
+	void drawFullscreenTexture(TextureHandle source, GLint sourceTransform, GLint display);
 	void setActiveTextureUnit(i32 unit);
 	void bindTexture2D(TextureHandle tex);
+	void bindDisplayTexture(TextureHandle source, GLint display);
 	void invalidateTextureBindingCache();
 	GLuint framebufferName(TextureHandle color);
 	void setRenderTarget(GLuint fbo, i32 width, i32 height);
@@ -159,7 +169,7 @@ private:
 	friend void shutdownGxGpu(OpenGLES2Backend& backend);
 
 	static constexpr i32 kTrackedTextureUnits = 16;
-	void bindTextureForUpload(GLuint texture, const TextureParams& params);
+	void bindTextureForUpload(GLES2Texture* texture, const TextureParams& params);
 	FramebufferGetter m_get_framebuffer = nullptr;
 	ProcAddressGetter m_get_proc_address = nullptr;
 	i32 m_default_width = 0;
@@ -172,8 +182,8 @@ private:
 	u32 m_touched_texture_units = 0u;
 	std::unique_ptr<OpenGLES2Pipelines> m_pipelines;
 	GLuint m_fullscreen_triangle = 0;
-#if BMSX_GLES2_MALI_SCANOUT
-	MaliMappedImage* m_sampled_upload = nullptr;
+#if BMSX_PLATFORM_SNESMINI
+	MaliFence* m_sampled_image = nullptr;
 #endif
 	u32 m_context_generation = 0;
 	bool m_context_ready = false;

@@ -69,8 +69,8 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 	backend.m_gx_gpu.reset();
 }
 
-void OpenGLES2Backend::renderGxGpuScanout(const GxGpuPipelineState& state,
-	const GxGpuPcrtcScanout& scanout, TextureHandle target, bool quantize) {
+TextureHandle OpenGLES2Backend::renderGxGpuScanout(GxGpuPipelineState& state,
+	const GxGpuPcrtcScanout& scanout, bool quantize) {
 	auto& gx = *m_gx_gpu;
 	auto* profile = gxUploadProfile();
 	using Clock = std::chrono::steady_clock;
@@ -84,7 +84,16 @@ void OpenGLES2Backend::renderGxGpuScanout(const GxGpuPipelineState& state,
 	const i32 field = scanout.interlaced ? static_cast<i32>(scanout.field) : 0;
 	const i32 rows = scanout.interlaced ? (state.height + 1 - field) / 2 : state.height;
 	const size_t pixels = static_cast<size_t>(state.width) * rows;
-	auto& texture = *asTexture(target);
+	if (!state.target) {
+		// The upload supplies storage, including the native Mali pixmap.
+		auto* texture = new GLES2Texture{};
+		texture->generation = m_context_generation;
+		texture->width = state.width;
+		glGenTextures(1, &texture->id);
+		bindTextureForUpload(texture, RGBA8_LINEAR_TEXTURE_PARAMS);
+		state.target = texture;
+	}
+	auto& texture = *asTexture(state.target);
 #if BMSX_GLES2_MALI_SCANOUT
 	const GLenum pixelType = packed ? GL_UNSIGNED_SHORT_5_6_5 : GL_UNSIGNED_BYTE;
 	if (!texture.upload || texture.height != rows || texture.pixelType != pixelType) {
@@ -152,15 +161,16 @@ void OpenGLES2Backend::renderGxGpuScanout(const GxGpuPipelineState& state,
 	}
 #endif
 	texture.field = field;
-	// Map logical line y to field row (y - field) / 2, accounting for
-	// bottom-up textures and the last unpaired row of an odd-height image.
+	// Map line y to field row (y - field) / 2. A bottom-up texture may
+	// contain the last unpaired row of an odd-height image.
 	const f32 crop = static_cast<f32>(state.width) / stride;
 	if (scanout.interlaced) {
 		const f32 scale = 0.5f / rows;
-		texture.sourceTransform = {crop, state.height * scale, (rows * 2 - state.height + field) * scale};
+		texture.sourceTransform = {crop, state.height * scale, 0.0f, (rows * 2 - state.height + field) * scale};
 	} else {
-		texture.sourceTransform = {crop, 1.0f, 0.0f};
+		texture.sourceTransform = {crop, 1.0f, 0.0f, 0.0f};
 	}
+	return state.target;
 }
 
 void OpenGLES2Backend::executeGxGpuPresentation(const GxGpuDeviceOutput& output) {

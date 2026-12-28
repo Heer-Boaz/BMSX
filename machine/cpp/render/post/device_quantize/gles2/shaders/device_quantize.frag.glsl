@@ -1,5 +1,7 @@
 precision highp float;
 
+#include "gx_gpu_display.glsl"
+
 uniform sampler2D u_texture;
 uniform sampler2D u_quantize_lut;
 uniform vec2 u_resolution;
@@ -23,7 +25,7 @@ float quantize_lut_column(float channel){
 
 void main(){
 	ivec2 logicalPixel = ivec2(gl_FragCoord.x, u_resolution.y - gl_FragCoord.y);
-	vec3 color = texture2D(u_texture, v_texcoord).rgb;
+	vec3 color = gxDisplayPixel(u_texture, v_texcoord);
 	float lutRow = quantize_lut_row(logicalPixel);
 	gl_FragColor = vec4(
 		texture2D(u_quantize_lut, vec2(quantize_lut_column(color.r), lutRow)).r,

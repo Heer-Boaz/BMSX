@@ -1,4 +1,5 @@
 #include "render/backend/gles2/gx_gpu_draw_targets.h"
+#include "machine/devices/gx/gpu_pcrtc.h"
 #include "render/backend/gles2/gx_gpu_geometry.h"
 #include "render/backend/gles2/texture_units.h"
 #include "render/backend/texture_params.h"
@@ -56,7 +57,104 @@ static GxGpuVramCopyRect allocationRegion(const GxGpuVramCopyRect& bounds) {
 		(bounds.right + 63) & ~63, (bounds.bottom + 63) & ~63};
 }
 
+GLES2Texture* GxGpuDrawTargets::selectDisplay(const GxGpuPcrtcScanout& scanout,
+	i32 width, i32 height, bool quantize) {
+	releaseDisplay();
+	if (scanout.compositionPath != GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1
+			|| scanout.outputWidth != static_cast<u32>(width) || scanout.outputHeight != static_cast<u32>(height)) return nullptr;
+	const auto& circuit = scanout.circuits[0];
+	const i32 x = circuit.framebufferX & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u);
+	const i32 y = (circuit.linearFieldSourceY + circuit.framebufferX / GX_GPU_VRAM_X_ADDRESS_PERIOD) & (m_base->height - 1);
+	i32 stride = circuit.linearFieldSourceRowStep;
+	const i32 rows = circuit.fieldDisplayLineCount;
+	const GxGpuVramCopyRect rect{x, y, x + width, y + (rows - 1) * stride + 1};
+	if (!gxGpuPhysicalVramRectContains(m_baseBounds, rect)) return nullptr;
+	Entry* owner = nullptr;
+	for (auto& entry : m_entries) {
+		if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(rect, entry.bounds)) continue;
+		if (!gxGpuPhysicalVramRectContains(entry.bounds, rect)) return nullptr;
+		owner = &entry;
+		break;
+	}
+	if (owner || quantize) {
+		const auto& bounds = owner ? owner->bounds : m_baseBounds;
+		m_view = owner ? owner->color : *m_base;
+		m_view.displayX = x - bounds.left;
+		m_view.displayY = y - bounds.top;
+		// The LUT stores a new image. Only a source used as history
+		// itself needs to keep its backing until the next display commit.
+		if (!quantize) m_displayOwner = owner;
+#if BMSX_PLATFORM_SNESMINI
+		if (owner) m_view.readers = &owner->readers;
+#endif
+	} else {
+		// Base VRAM also services GP0 uploads and texture reads; it cannot
+		// be pinned. Keep just the visible rows, still in native RGB5_A1.
+#if BMSX_PLATFORM_SNESMINI
+		m_frontReaders.acquire();
+#endif
+		if (width > m_front.width || rows > m_front.height)
+			allocate(m_front, std::max(width, m_front.width), std::max(rows, m_front.height));
+		loadBacking(m_front, *m_base, width, rows, x, y, stride);
+		stride = 1;
+		m_view = m_front;
+#if BMSX_PLATFORM_SNESMINI
+		m_view.readers = &m_frontReaders;
+#endif
+	}
+	const f32 scaleX = 1.0f / m_view.width;
+	m_view.sourceTransform.x = width * scaleX;
+	m_view.sourceTransform.z = m_view.displayX * scaleX;
+	if (scanout.interlaced) {
+		// Interpolate in field rows. Fragment selection precedes the
+		// stride and source offset so bob never reads a neighbouring row.
+		m_view.displayStride = stride;
+		m_view.field = scanout.field;
+		m_view.sourceTransform.y = -0.5f * height;
+		m_view.sourceTransform.w = 0.5f * (height - m_view.field);
+	} else {
+		const f32 scaleY = 1.0f / m_view.height;
+		m_view.sourceTransform.y = -height * scaleY;
+		m_view.sourceTransform.w = (m_view.displayY + height) * scaleY;
+	}
+	return &m_view;
+}
+
+void GxGpuDrawTargets::loadBacking(GLES2Texture& target, GLES2Texture& source, i32 width, i32 rows,
+	i32 x, i32 y, i32 rowStep) {
+	auto& transfer = m_transfer;
+	transfer.quadCount = 0;
+	transfer.append(0, 0, width, rows, x, 0);
+	transfer.drawCount = 1u;
+	transfer.draws[0] = {target.framebuffer, 0, 0, 0, 1};
+	m_backend->drawState.disable(GLES2Capability::Dither);
+	m_backend->drawState.colorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	blit(source, 0, rowStep, y);
+}
+
+void GxGpuDrawTargets::detachDisplay(Entry& entry, bool overwrite) {
+	const auto& bounds = entry.bounds;
+	replaceBacking(entry, bounds.right - bounds.left, bounds.bottom - bounds.top);
+	// A full overwrite (normally the next frame's clear) needs no copy.
+	// Partial draws preserve the rest of the VFB, not just its visible crop.
+	if (!overwrite) {
+		loadBacking(entry.color, m_front, bounds.right - bounds.left, bounds.bottom - bounds.top, 0, 0, 1);
+#if BMSX_PLATFORM_SNESMINI
+		m_frontReaders.submitted();
+#endif
+	}
+}
+
 void GxGpuDrawTargets::replaceBacking(Entry& entry, i32 width, i32 height) {
+	if (&entry == m_displayOwner) {
+		m_displayOwner = nullptr;
+		std::swap(entry.color, m_front);
+#if BMSX_PLATFORM_SNESMINI
+		m_frontReaders.acquire();
+		std::swap(entry.readers.sync, m_frontReaders.sync);
+		m_view.readers = &m_frontReaders;
+#endif
+	}
 #if BMSX_PLATFORM_SNESMINI
 	// A replacement needs no pixels from the retired backing. Leave it
 	// with its sampling fence and reuse the previous retirement instead.
@@ -82,6 +180,7 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 		auto& entry = m_entries[i];
 		if (entry.valid && gxGpuPhysicalVramRectContains(entry.bounds, bounds)) {
 			overwrite = overwrite && gxGpuPhysicalVramRectContains(bounds, entry.bounds);
+			if (m_displayOwner == &entry) detachDisplay(entry, overwrite);
 #if BMSX_PLATFORM_SNESMINI
 			if (entry.readers.sync != EGL_NO_SYNC_KHR) {
 				if (overwrite) replaceBacking(entry, bounds.right - bounds.left, bounds.bottom - bounds.top);
@@ -104,14 +203,7 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, bool overwrite) {
 	const i32 width = region.right - region.left, height = region.bottom - region.top;
 	replaceBacking(entry, width, height);
 	entry.bounds = region; entry.valid = true; entry.used = ++m_clock;
-	if (!overwrite) {
-		auto& transfer = m_transfer;
-		transfer.quadCount = 0;
-		transfer.append(0, 0, width, height, region.left, region.top);
-		transfer.drawCount = 1u;
-		transfer.draws[0] = {entry.color.framebuffer, 0, 0, 0, 1};
-		blit(*m_base, 0);
-	}
+	if (!overwrite) loadBacking(entry.color, *m_base, width, height, region.left, region.top, 1);
 	return overwrite;
 }
 
@@ -289,6 +381,8 @@ void GxGpuDrawTargets::shutdown() {
 	glDeleteProgram(m_transfer.checkpointProgram);
 	glDeleteBuffers(1, &m_transfer.vertexBuffer);
 	glDeleteBuffers(1, &m_transfer.indexBuffer);
+	glDeleteTextures(1, &m_front.id);
+	glDeleteFramebuffers(1, &m_front.framebuffer);
 #if BMSX_PLATFORM_SNESMINI
 	glDeleteTextures(1, &m_retiredColor.id);
 	glDeleteFramebuffers(1, &m_retiredColor.framebuffer);

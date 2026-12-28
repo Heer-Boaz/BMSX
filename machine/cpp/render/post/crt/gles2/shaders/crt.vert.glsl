@@ -6,6 +6,9 @@ precision mediump float;
 varying vec2 v_texcoord;
 varying vec2 v_left;
 varying vec2 v_right;
+#ifdef BMSX_DISPLAY_VIEW
+varying vec2 v_edge;
+#endif
 varying vec2 v_noiseUv;
 varying float v_triad;
 
@@ -16,24 +19,23 @@ attribute vec2 a_position;
 uniform vec2 u_resolution;
 uniform float u_srcTexelX;
 uniform vec2 u_noiseOffset;
-#ifdef BMSX_GLES2_SOFTWARE_GX
-uniform vec3 u_sourceTransform;
-#endif
+uniform vec4 u_sourceTransform;
 
 void main() {
 	// The libretro backbuffer holds the top of the image in row 0.
 	gl_Position = vec4(a_position * 2.0 - 1.0, 0.0, 1.0);
 	vec2 uv = vec2(a_position.x, 1.0 - a_position.y);
 	vec2 dx = vec2(u_srcTexelX, 0.0);
-#ifdef BMSX_GLES2_SOFTWARE_GX
-	uv = uv * u_sourceTransform.xy + vec2(0.0, u_sourceTransform.z);
+	uv = uv * u_sourceTransform.xy + u_sourceTransform.zw;
 	dx.x *= u_sourceTransform.x;
-#endif
 	// A horizontal colour separation of one source pixel at any output
 	// scale. All taps follow the same field and can issue independently.
 	v_texcoord = uv;
 	v_left = uv - dx;
 	v_right = uv + dx;
+#ifdef BMSX_DISPLAY_VIEW
+	v_edge = vec2(a_position.x, 1.0 - a_position.x) - u_srcTexelX;
+#endif
 
 	// Shift by whole tiles to keep interpolated texel centres near zero on
 	// mediump GPUs. The nearest sampler repeats the tile.

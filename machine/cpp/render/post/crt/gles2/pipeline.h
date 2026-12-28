@@ -24,6 +24,7 @@ struct CRTGLES2Program {
 	GLuint program = 0;
 	GLint uniform_resolution = -1;
 	GLint uniform_source_transform = -1;
+	GLint uniform_display = -1;
 	GLint uniform_src_texel_x = -1;
 	GLint uniform_noise_offset = -1;
 	GLint uniform_noise_intensity = -1;
@@ -41,6 +42,7 @@ struct CRTGLES2State {
 struct PresentGLES2State {
 	GLuint program = 0;
 	GLint uniform_source_transform = -1;
+	GLint uniform_display = -1;
 };
 
 void initPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline);

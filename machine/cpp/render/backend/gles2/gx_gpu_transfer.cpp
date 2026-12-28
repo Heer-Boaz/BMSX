@@ -75,11 +75,16 @@ void GxGpuDrawTargets::drawTransferGeometry(u32 maskBitModeWord) {
 
 // A nearest transfer connects distinct color attachments. Unlike GP0
 // pages and VRAM, a resident surface need not have power-of-two dimensions.
-void GxGpuDrawTargets::blit(GLES2Texture& source, u32 maskBitMode) {
+void GxGpuDrawTargets::blit(GLES2Texture& source, u32 maskBitMode, i32 rowStep, i32 sourceY) {
 	auto& transfer = m_transfer;
 	m_backend->drawState.useProgram(transfer.program);
-	if (source.width != transfer.sourceWidth || source.height != transfer.sourceHeight) {
-		glUniform2f(transfer.sourceScale, 1.0f / source.width, 1.0f / source.height);
+	if (source.width != transfer.sourceWidth || source.height != transfer.sourceHeight
+			|| rowStep != transfer.rowStep || sourceY != transfer.sourceY) {
+		// In a field extraction the first sample still lands at sourceY + 0.5.
+		const f32 scaleY = 1.0f / source.height;
+		glUniform3f(transfer.sourceScale, 1.0f / source.width, rowStep * scaleY, (sourceY + 0.5f * (1 - rowStep)) * scaleY);
+		transfer.rowStep = rowStep;
+		transfer.sourceY = sourceY;
 		transfer.sourceWidth = source.width;
 		transfer.sourceHeight = source.height;
 	}
@@ -112,8 +117,6 @@ template<u8 Kind, class Emit>
 void GxGpuDrawTargets::prepareTransfer(u32 x, u32 y, u32 width,
 	u32 rows, u32 tail, u32 yAddressWord, Emit emit) {
 	auto& transfer = m_transfer;
-	transfer.quadCount = 0;
-	transfer.drawCount = 0;
 	// Up to two horizontal and two vertical spans, plus a partial final row.
 	std::array<GxGpuVramCopyRect, 6> pieces;
 	size_t count = 0;
@@ -125,6 +128,17 @@ void GxGpuDrawTargets::prepareTransfer(u32 x, u32 y, u32 width,
 	if (tail != 0u) visitGxGpuVramRects(x, y + rows, tail, 1u, yAddressWord, m_base->height, collect);
 
 	const auto area = std::span{pieces}.first(count);
+	if constexpr (Kind == GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM) {
+		if (m_displayOwner && m_displayOwner->valid) {
+			for (const auto& bounds : area) {
+				if (!gxGpuPhysicalVramRectsOverlap(m_displayOwner->bounds, bounds)) continue;
+				detachDisplay(*m_displayOwner, false);
+				break;
+			}
+		}
+	}
+	transfer.quadCount = 0;
+	transfer.drawCount = 0;
 	// A VRAM copy has already selected owners for all destination pieces.
 	// Only an upload can write the base; a copy samples that attachment.
 	if constexpr (Kind == GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM) {

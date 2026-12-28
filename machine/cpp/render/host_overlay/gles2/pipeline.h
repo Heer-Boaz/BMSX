@@ -27,7 +27,8 @@ struct HostOverlayGLES2State {
 	GLint attribUv = -1;
 	GLint attribColor = -1;
 	GLint uniformResolution = -1;
-	GLint uniformGlyphMode = -1;
+	GLint uniformSampleMode = -1;
+	GLint uniformDisplay = -1;
 	GLint uniformScreenRange = -1;
 	f32 pixelScale = 1;
 	GLuint vbo = 0;

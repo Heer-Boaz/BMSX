@@ -22,9 +22,8 @@ namespace CRTPipeline {
 void initPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline) {
 	pipeline.program = backend.buildProgram(kPostGLES2FullscreenVertexShader, kPresentFragmentShader, "present", nullptr, GLES2_FULLSCREEN_ATTRIBUTES);
 
-#if BMSX_GLES2_SOFTWARE_GX
 	pipeline.uniform_source_transform = glGetUniformLocation(pipeline.program, "u_sourceTransform");
-#endif
+	pipeline.uniform_display = glGetUniformLocation(pipeline.program, "u_display");
 
 	backend.drawState.useProgram(pipeline.program);
 	glUniform1f(glGetUniformLocation(pipeline.program, "u_rowDirection"), 1.0f);
@@ -45,9 +44,8 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 	pipeline.program = backend.buildProgram(kCRTVertexShader, kCRTFragmentShader, "crt", defines, GLES2_FULLSCREEN_ATTRIBUTES);
 
 	pipeline.uniform_resolution = glGetUniformLocation(pipeline.program, "u_resolution");
-#if BMSX_GLES2_SOFTWARE_GX
 	pipeline.uniform_source_transform = glGetUniformLocation(pipeline.program, "u_sourceTransform");
-#endif
+	pipeline.uniform_display = glGetUniformLocation(pipeline.program, "u_display");
 	pipeline.uniform_src_texel_x = glGetUniformLocation(pipeline.program, "u_srcTexelX");
 	pipeline.uniform_noise_offset = glGetUniformLocation(pipeline.program, "u_noiseOffset");
 	pipeline.uniform_noise_intensity = glGetUniformLocation(pipeline.program, "u_noiseIntensity");
@@ -139,7 +137,7 @@ void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, con
 		glUniform3f(program.uniform_glow_color, color[0], color[1], color[2]);
 	}
 
-	backend.drawFullscreenTexture(state.colorTex, program.uniform_source_transform);
+	backend.drawFullscreenTexture(state.colorTex, program.uniform_source_transform, program.uniform_display);
 }
 
 } // namespace CRTPipeline

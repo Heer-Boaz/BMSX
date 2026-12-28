@@ -1,8 +1,11 @@
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
+precision highp sampler2D;
 #else
 precision mediump float;
 #endif
+
+#include "gx_gpu_display.glsl"
 
 uniform sampler2D u_texture;
 uniform sampler2D u_noise;
@@ -14,6 +17,9 @@ uniform vec3 u_glowColor;
 varying vec2 v_texcoord;
 varying vec2 v_left;
 varying vec2 v_right;
+#ifdef BMSX_DISPLAY_VIEW
+varying vec2 v_edge;
+#endif
 varying vec2 v_noiseUv;
 varying float v_triad;
 
@@ -21,7 +27,7 @@ varying float v_triad;
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);
 
 void main() {
-	vec3 center = texture2D(u_texture, v_texcoord).rgb;
+	vec3 center = gxDisplayPixel(u_texture, v_texcoord);
 	vec3 color = center;
 	if (u_enableColorBleed) color += u_colorBleed;
 
@@ -29,8 +35,13 @@ void main() {
 	// footprint. Edges retain detail and carry the red/blue separation.
 	float edge = 0.0;
 	if (u_enableBlur || u_enableFringing || u_enableScanlines || u_enableAperture) {
-		vec3 left = texture2D(u_texture, v_left).rgb;
-		vec3 right = texture2D(u_texture, v_right).rgb;
+		vec3 left = gxDisplayPixel(u_texture, v_left);
+		vec3 right = gxDisplayPixel(u_texture, v_right);
+#ifdef BMSX_DISPLAY_VIEW
+		// Clamp to the display crop without making either Mali texture fetch dependent.
+		if (v_edge.x < 0.0) left = center;
+		if (v_edge.y <= 0.0) right = center;
+#endif
 		vec3 blurred = (left + right) * 0.25 + center * 0.5;
 		edge = smoothstep(0.01, 0.05, abs(dot(center - blurred, LUMA)));
 		if (u_enableBlur) color = mix(color, blurred, u_blurIntensity * (1.0 - 0.75 * edge));
