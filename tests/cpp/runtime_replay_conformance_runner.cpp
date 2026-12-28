@@ -91,9 +91,9 @@ int main(int argc, char** argv) {
 			require(runtime.machine.memory.readIoU32(bmsx::IO_SYS_SUPERVISOR_FAULT_SEQUENCE) == 0u, "guest fault");
 			if (runtime.history.checkpointPending) checkpoint();
 		};
-		const auto capture = [&]() {
+		const auto capture = [&](bmsx::RuntimeSaveState storage = {}) {
 			backend.prepareGxGpuVramCapture(gpu, bmsx::GxGpuVramCapture::Snapshot);
-			return bmsx::captureRuntimeSaveState(runtime);
+			return bmsx::captureRuntimeSaveState(runtime, std::move(storage));
 		};
 		runtime.boot();
 		for (int frame = 0; frame < 75 && observeReplay(runtime).voices == 0; ++frame) tick();
@@ -178,6 +178,36 @@ int main(int argc, char** argv) {
 		output.close();
 		bmsx::applyRuntimeSaveState(runtime, capture());
 		require(history.mode == bmsx::HistoryMode::Disabled, "external load ends history");
+
+		// The cart leaves most sample RAM untouched. Exercise every byte of
+		// both device banks through multiple wraps of the same three slots.
+		std::array<bmsx::RuntimeSaveState, 3> banks;
+		history.start({banks.size(), 64, runtime.timing.cycleBudgetPerFrame * 16});
+		checkpoint();
+		for (size_t round = 1; round <= 8; ++round) {
+			tick();
+			auto& expected = banks[history.captureSlot()];
+			expected = capture(std::move(expected));
+			auto& audio = expected.machineState.machine.audio;
+			for (size_t i = 0; i < audio.sampleRam.size(); ++i)
+				audio.sampleRam[i] = static_cast<bmsx::u8>(round * 29 + i * 31 + (i >> 12));
+			for (size_t i = 0; i < expected.vram.size(); ++i)
+				expected.vram[i] = static_cast<bmsx::u8>(round * 131 + i * 47 + (i >> 7));
+			gpu.replaceVramSnapshotBytes(expected.vram);
+			runtime.machine.audioController.restoreState(audio, runtime.machine.scheduler.currentNowCycles());
+			checkpoint();
+		}
+		tick(); // Publish the input boundary after the last checkpoint.
+		bmsx::RuntimeSaveState restored;
+		for (size_t slot : {2u, 0u, 1u, 2u}) {
+			const auto& expected = banks[slot];
+			backend.restoreGxGpuVramCheckpoint(history.beginSeek(expected.machineState.schedulerNowCycles));
+			restored = capture(std::move(restored));
+			require(restored.ram == expected.ram, "checkpoint restores all main RAM");
+			require(restored.vram == expected.vram, "checkpoint restores all VRAM");
+			require(restored.machineState.machine.audio.sampleRam == expected.machineState.machine.audio.sampleRam,
+				"checkpoint restores all sample RAM");
+		}
 		std::cout << "RUNTIME-REPLAY:PASS\n";
 		return 0;
 	} catch (const std::exception& error) {
