@@ -9,7 +9,7 @@ struct Transfer {
 }
 
 @vertex
-fn vs_main(@location(0) vertex: vec4u, @location(4) placement: vec4u, @location(5) control: vec2u) -> Transfer {
+fn vs_main(@location(0) vertex: vec4u, @location(4) placement: vec4u, @location(5) control: vec4u) -> Transfer {
 	return Transfer(gxPosition(vec2f(vertex.xy), placement), vec2f(vertex.zw), control.x);
 }
 

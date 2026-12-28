@@ -54,12 +54,14 @@ export async function loadBrowserMedia(systemRomPath: string, defaultRom: string
 
 /** The frame loop retains startup services, not the buffers used to install the ROMs. */
 export async function prepareBrowserStartup(debug: boolean): Promise<BrowserStartup> {
-	await showCartridgeBoot(debug);
-	createAudioContext(audioState);
 	const gamescreen = document.getElementById('gamescreen');
 	if (!(gamescreen instanceof HTMLCanvasElement)) {
 		throw new Error('#gamescreen must be a <canvas> to construct the browser host.');
 	}
+	const [videoBackend] = await Promise.all([
+		createBrowserBackend(gamescreen, PSX_MACHINE_SPEC.gxGpuVramBytes),
+		showCartridgeBoot(debug),
+	]);
 	gamescreen.hidden = false;
 	gamescreen.style.display = 'block';
 	const clock = new BrowserHostClock();
@@ -105,10 +107,6 @@ export async function prepareBrowserStartup(debug: boolean): Promise<BrowserStar
 	);
 	window.bmsxInputTrace?.setCommonGamepad(input.getPlayerInput(1).inputHandlers.gamepad);
 	inputHub.setKeyboardCapture(input.shouldCaptureKey);
-	const videoBackend = await createBrowserBackend(
-		gamescreen,
-		PSX_MACHINE_SPEC.gxGpuVramBytes,
-	);
 	return {
 		machineModel: PSX_MACHINE_SPEC,
 		input,

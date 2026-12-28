@@ -1,6 +1,7 @@
 /// <reference types="@webgpu/types" />
 import type { VideoMemoryImage } from 'bmsx-common/memory_image';
 import { GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT } from 'bmsx-spec/gx/vram';
+import { compileGxGpuRasterPipelines, type GxGpuRasterPipelines } from './gx_gpu_raster_program';
 import type { GxGpu } from '../../../machine/devices/gx/gpu';
 import type { GxGpuDeviceOutput } from '../../../machine/devices/gx/device_output';
 import type { HostOverlayFrame } from '../../host_overlay/overlay_queue';
@@ -17,7 +18,6 @@ import {
 
 export class WebGPUBackend implements GPUBackend {
 	readonly type = 'webgpu';
-	readonly gxGpuVramTextureRows: number;
 	readonly gxGpuVramTextureRowMask: number;
 	readonly gxGpuVramPhysicalWordMask: number;
 	private readonly views = new WeakMap<GPUTexture, GPUTextureView>();
@@ -31,11 +31,16 @@ export class WebGPUBackend implements GPUBackend {
 	private overlay: WebGPUHostOverlay;
 	private layers = 0;
 
-	constructor(readonly device: GPUDevice, readonly context: GPUCanvasContext, readonly canvasFormat: GPUTextureFormat,
-		gxGpuVramBytes: number) {
-		this.gxGpuVramTextureRows = gxGpuVramBytes / GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT;
-		this.gxGpuVramTextureRowMask = this.gxGpuVramTextureRows - 1;
-		this.gxGpuVramPhysicalWordMask = (gxGpuVramBytes >>> 1) - 1;
+	static async create(device: GPUDevice, context: GPUCanvasContext, format: GPUTextureFormat, gxGpuVramBytes: number): Promise<WebGPUBackend> {
+		const rows = gxGpuVramBytes / GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT;
+		const raster = await compileGxGpuRasterPipelines(device, rows - 1);
+		return new WebGPUBackend(device, context, format, rows, raster);
+	}
+
+	private constructor(readonly device: GPUDevice, readonly context: GPUCanvasContext, readonly canvasFormat: GPUTextureFormat,
+		readonly gxGpuVramTextureRows: number, readonly gxGpuRaster: GxGpuRasterPipelines) {
+		this.gxGpuVramTextureRowMask = gxGpuVramTextureRows - 1;
+		this.gxGpuVramPhysicalWordMask = gxGpuVramTextureRows * (GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT >>> 1) - 1;
 	}
 
 	initializePresentation(): void {

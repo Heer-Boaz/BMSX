@@ -5,14 +5,13 @@ import { GxGpuDrawStream } from './gx_gpu_stream';
 
 // Destination alpha contains the exact hardware mask bit. A protected word
 // keeps its RGB and its own alpha instead of requiring a destination copy.
-const MASK_TEST: GPUBlendComponent = { srcFactor: 'one-minus-dst-alpha', dstFactor: 'dst-alpha' };
+const MASK_TEST: GPUBlendComponent = { operation: 'add', srcFactor: 'one-minus-dst-alpha', dstFactor: 'dst-alpha' };
 export const GX_GPU_CHECK_MASK: GPUBlendState = { color: MASK_TEST, alpha: MASK_TEST };
 
 export class WebGpuGxGpuDrawTargets {
 	readonly stream: GxGpuDrawStream;
 	readonly regions: GxGpuDrawTargets;
 	readonly textures = new Array<GPUTexture>(GX_GPU_DISPLAY_TARGET + 1);
-	readonly sourceLayout: GPUBindGroupLayout;
 	readonly source: GPUBindGroup;
 	readonly readLayout: GPUBindGroupLayout;
 	private readonly rects = new Uint32Array(GX_GPU_DRAW_TARGET_COUNT * 4);
@@ -32,10 +31,7 @@ export class WebGpuGxGpuDrawTargets {
 			(index, word) => this.stream.beginPass(this.textures[index], word), this.swapDisplay);
 		this.allocate(GX_GPU_DRAW_TARGET_COUNT, GX_GPU_VRAM_X_ADDRESS_PERIOD, rows);
 		const base = backend.textureView(this.textures[GX_GPU_DRAW_TARGET_COUNT]);
-		this.sourceLayout = device.createBindGroupLayout({
-			entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} }],
-		});
-		this.source = device.createBindGroup({ layout: this.sourceLayout, entries: [{ binding: 0, resource: base }] });
+		this.source = device.createBindGroup({ layout: backend.gxGpuRaster.sourceLayout, entries: [{ binding: 0, resource: base }] });
 		const visibility = GPUShaderStage.FRAGMENT | GPUShaderStage.COMPUTE;
 		this.readLayout = device.createBindGroupLayout({ entries: [
 			{ binding: 0, visibility, texture: {} },

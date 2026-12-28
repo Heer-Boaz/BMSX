@@ -42,7 +42,7 @@ export class WebGpuGxGpuTransfer {
 		const module = device.createShaderModule({ label: 'gx_gpu_transfer', code: words + position + transfer });
 		const vertex = { module, entryPoint: 'vs_main', buffers: [TRANSFER, GX_GPU_DRAW_LAYOUT] };
 		const upload = device.createPipelineLayout({ bindGroupLayouts: [this.uploadLayout] });
-		const copy = device.createPipelineLayout({ bindGroupLayouts: [targets.sourceLayout] });
+		const copy = device.createPipelineLayout({ bindGroupLayouts: [targets.backend.gxGpuRaster.sourceLayout] });
 		for (let check = 0; check < 2; ++check) {
 			const colors: GPUColorTargetState[] = [{ format: 'rgba8unorm', blend: check ? GX_GPU_CHECK_MASK : undefined }];
 			this.upload[check] = device.createRenderPipeline({

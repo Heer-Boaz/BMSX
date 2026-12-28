@@ -3,15 +3,13 @@ override yMask: u32;
 override textured: bool;
 override line: bool;
 override planes: u32;
-override textureMode: u32;
-override raw: bool;
-override dither: bool;
-override interlaced: bool;
-override checkMask: bool;
-override split: bool;
 override transparent: bool;
-override average: bool;
-override quarter: bool;
+
+const RAW = 1u;
+const DITHER = 2u;
+const SPLIT = 4u;
+const AVERAGE = 8u;
+const QUARTER = 16u;
 
 @group(0) @binding(0) var vram: texture_2d<f32>;
 
@@ -29,21 +27,23 @@ struct Raster {
 	@location(9) @interpolate(flat) edgeX: vec3i,
 	@location(10) @interpolate(flat) edgeY: vec3i,
 	@location(11) @interpolate(flat) edgeBase: vec3i,
+	@location(12) @interpolate(flat) origin: vec2u,
 }
 
 @vertex
 fn vs_solid(@location(0) position: vec2f, @location(1) color: vec4u,
-	@location(4) placement: vec4u, @location(5) control: vec2u) -> Raster {
+	@location(4) placement: vec4u, @location(5) control: vec4u) -> Raster {
 	var out: Raster;
 	out.position = gxPosition(position, placement);
 	out.color = color.rgb;
-	out.control = vec4u(placement.xy, control);
+	out.origin = placement.xy;
+	out.control = control;
 	return out;
 }
 
 @vertex
 fn vs_line(@location(0) position: vec2i, @location(1) color: vec4u, @location(2) high: vec4i,
-	@location(3) low: vec4u, @location(4) placement: vec4u, @location(5) control: vec2u) -> Raster {
+	@location(3) low: vec4u, @location(4) placement: vec4u, @location(5) control: vec4u) -> Raster {
 	// Conservative native RHI quad. Lines reuse the two flat texture
 	// attributes for signed coverage and the three Q12 colour slopes.
 	let delta = vec2i(i32(low.x), high.x);
@@ -57,20 +57,22 @@ fn vs_line(@location(0) position: vec2i, @location(1) color: vec4u, @location(2)
 	out.source = vec4u(vec4i(position, delta));
 	out.window = vec4u(vec3u(high.yzw * 1024 + vec3i(low.yzw)), 0u);
 	out.color = color.rgb;
-	out.control = vec4u(placement.xy, control);
+	out.origin = placement.xy;
+	out.control = control;
 	return out;
 }
 
 @vertex
 fn vs_textured(@location(0) position: vec2i, @location(1) color: vec4u, @location(2) uv: vec2f,
 	@location(3) source: vec4u, @location(4) placement: vec4u,
-	@location(5) control: vec2u, @location(6) window: vec4u) -> Raster {
+	@location(5) control: vec4u, @location(6) window: vec4u) -> Raster {
 	var out: Raster;
 	out.position = gxPosition(vec2f(position) + vec2f(0.5), placement);
 	out.color = color.rgb;
 	out.uv = uv + vec2f(0.5);
 	out.source = source;
-	out.control = vec4u(placement.xy, control);
+	out.origin = placement.xy;
+	out.control = control;
 	out.window = window;
 	return out;
 }
@@ -81,7 +83,7 @@ struct Polygon {
 	@location(2) uv: vec4u,
 	@location(3) dx: vec4u,
 	@location(4) placement: vec4u,
-	@location(5) control: vec2u,
+	@location(5) control: vec4u,
 	@location(6) window: vec4u,
 	@location(7) dy: vec4u,
 	@location(10) bc: vec4i,
@@ -124,7 +126,8 @@ fn gxPolygon(p: Polygon) -> Raster {
 	out.color = p.color.rgb;
 	out.anchor = vec4u(vec2u(p.position.zw), p.uv.xy & vec2u(255u));
 	out.source = vec4u((p.uv.xy >> vec2u(8u)) * vec2u(64, 256), p.uv.zw);
-	out.control = vec4u(p.placement.xy, p.control);
+	out.origin = p.placement.xy;
+	out.control = p.control;
 	out.window = p.window;
 	return out;
 }
@@ -160,6 +163,7 @@ fn gxSample(coord: vec2u) -> vec4u {
 fn gxTexel(input: Raster, texel: vec2u) -> vec4u {
 	let uv = (texel & input.window.xy) | input.window.zw;
 	let page = input.source.xy;
+	let textureMode = input.control.z;
 	if (textureMode == 2u) { return gxSample(page + uv); }
 	let wordX = uv.x >> (2u - textureMode);
 	let word = gxWord(gxSample(page + vec2u(wordX, uv.y)));
@@ -168,9 +172,9 @@ fn gxTexel(input: Raster, texel: vec2u) -> vec4u {
 	return gxSample(input.source.zw + vec2u(index, 0u));
 }
 
-fn rgb8ToRgb5(rgb8: vec3u, coord: vec2u) -> vec3u {
+fn rgb8ToRgb5(rgb8: vec3u, coord: vec2u, flags: u32) -> vec3u {
 	var rgb = rgb8;
-	if (dither) {
+	if ((flags & DITHER) != 0u) {
 		let xy = coord.x ^ coord.y;
 		let offset = ((xy & 1u) << 2u) | ((coord.y & 1u) << 1u) | ((xy >> 1u) & 1u);
 		rgb += vec3u(offset);
@@ -180,9 +184,10 @@ fn rgb8ToRgb5(rgb8: vec3u, coord: vec2u) -> vec3u {
 
 @fragment
 fn fs_main(input: Raster) -> @location(0) vec4f {
-	let coord = vec2u(input.position.xy) + input.control.xy;
+	let coord = vec2u(input.position.xy) + input.origin;
+	let flags = input.control.w;
 	if (planes != 0u && any(input.edgeX * i32(coord.x) + input.edgeY * i32(coord.y) + input.edgeBase < vec3i(0))) { discard; }
-	if (interlaced && (coord.y & 1u) == input.control.w) { discard; }
+	if ((coord.y & 1u) == input.control.y) { discard; }
 	var rgb: vec3u;
 	var mask = 0u;
 	// Unsigned products wrap at 32 bits; only the 20-bit GX sum is visible.
@@ -203,10 +208,10 @@ fn fs_main(input: Raster) -> @location(0) vec4f {
 		let sample = gxTexel(input, texel);
 		if (all(sample == vec4u(0u))) { discard; }
 		mask = sample.a;
-		if (split && ((mask != 0u) != transparent)) { discard; }
+		if ((flags & SPLIT) != 0u && ((mask != 0u) != transparent)) { discard; }
 		rgb = sample.rgb;
-		if (!raw) {
-			rgb = rgb8ToRgb5((rgb * color) >> vec3u(4u), coord);
+		if ((flags & RAW) == 0u) {
+			rgb = rgb8ToRgb5((rgb * color) >> vec3u(4u), coord, flags);
 		}
 	} else if (line) {
 		// Inverted DDA minor-axis division. Only the positive half-pixel
@@ -221,17 +226,15 @@ fn fs_main(input: Raster) -> @location(0) vec4f {
 		if (edge <= -steps || edge > steps) { discard; }
 		let k = select(p.y, p.x, extent.x > extent.y);
 		let delta = (k * vec3i(input.window.xyz) + vec3i(2048)) >> vec3u(12u);
-		rgb = rgb8ToRgb5(vec3u(vec3i(input.color) + delta), coord);
+		rgb = rgb8ToRgb5(vec3u(vec3i(input.color) + delta), coord, flags);
 	} else {
-		rgb = rgb8ToRgb5(color, coord);
+		rgb = rgb8ToRgb5(color, coord, flags);
 	}
 	let blend = !textured || mask != 0u;
-	if (average && (checkMask || blend)) {
-		let dst = gxSample(coord);
-		if (checkMask && dst.a != 0u) { discard; }
-		if (blend) { rgb = (rgb + dst.rgb) >> vec3u(1u); }
-	} else if (quarter && blend) {
+	if ((flags & AVERAGE) != 0u && blend) {
+		rgb = (rgb + gxSample(coord).rgb) >> vec3u(1u);
+	} else if ((flags & QUARTER) != 0u && blend) {
 		rgb >>= vec3u(2u);
 	}
-	return gxPixel(rgb, mask | input.control.z);
+	return gxPixel(rgb, mask | input.control.x);
 }

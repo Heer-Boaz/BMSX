@@ -40,5 +40,5 @@ export async function createWebGPUBackend(
 		format,
 		alphaMode: 'opaque',
 	});
-	return new WebGPUBackend(device, context, format, gxGpuVramBytes);
+	return WebGPUBackend.create(device, context, format, gxGpuVramBytes);
 }

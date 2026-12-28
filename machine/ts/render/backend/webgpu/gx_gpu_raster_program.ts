@@ -1,9 +1,9 @@
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
-import { GX_GPU_SKIPPED_LINE_NONE } from '../../../machine/devices/gx/gpu_command_buffer';
+import { GX_GPU_BLEND_MODE_BACKGROUND_MINUS_FOREGROUND } from 'bmsx-spec/gx/gp0';
 import {
 	GX_GPU_SOLID_VERTEX_BYTES, GX_GPU_WIDE_VERTEX_BYTES, GX_GPU_POLYGON_VERTEX_BYTES,
-	GX_GPU_SHADED_TEXTURE_VERTEX_BYTES, GX_GPU_TRIANGLE_CORNERS_BYTES, GX_GPU_RASTER_SOURCES, GxGpuMaterial, GxGpuRenderMode,
-	type GxGpuBatchState, type GxGpuPrimitiveBatch,
+	GX_GPU_SHADED_TEXTURE_VERTEX_BYTES, GX_GPU_TRIANGLE_CORNERS_BYTES, GxGpuMaterial, GxGpuRenderMode,
+	type GxGpuPrimitiveBatch,
 } from '../gx_gpu_geometry';
 import { gxGpuMaskBitCheckBeforeDraw } from '../gx_gpu_render_rules';
 import type { GxGpuVramCopyRect } from '../gx_gpu_vram_rect';
@@ -61,77 +61,81 @@ const SHADED_TEXTURE: GPUVertexBufferLayout = {
 	],
 };
 const TRIANGLE_DRAW: GPUVertexBufferLayout = { arrayStride: 0, attributes: GX_GPU_DRAW_LAYOUT.attributes };
-const LAYOUTS = [SOLID, SPRITE, LINE, POLYGON, POLYGON, SHADED_TEXTURE];
-const VERTEX_ENTRY = ['vs_solid', 'vs_textured', 'vs_line', 'vs_color', 'vs_uv', 'vs_shaded_texture'];
+const FORMATS = [
+	{ entryPoint: 'vs_solid', vertices: SOLID, planes: 0, material: GxGpuMaterial.Solid },
+	{ entryPoint: 'vs_textured', vertices: SPRITE, planes: 0, material: GxGpuMaterial.Textured },
+	{ entryPoint: 'vs_line', vertices: LINE, planes: 0, material: GxGpuMaterial.Line },
+	{ entryPoint: 'vs_color', vertices: POLYGON, planes: 1, material: GxGpuMaterial.Solid },
+	{ entryPoint: 'vs_uv', vertices: POLYGON, planes: 2, material: GxGpuMaterial.Textured },
+	{ entryPoint: 'vs_shaded_texture', vertices: SHADED_TEXTURE, planes: 3, material: GxGpuMaterial.Textured },
+];
 
-function hardwareBlend(state: GxGpuBatchState, check: boolean): GPUBlendState {
-	const mixed = state.renderMode === GxGpuRenderMode.Hardware && state.material === GxGpuMaterial.Textured;
-	return {
-		color: {
-			operation: state.blendMode === 2 ? 'reverse-subtract' : 'add',
-			srcFactor: check ? 'one-minus-dst-alpha' : 'one',
-			dstFactor: mixed ? 'src-alpha' : 'one',
-		},
-		alpha: check ? GX_GPU_CHECK_MASK.alpha : {},
-	};
+// Each pair differs only in the destination mask test. Mixed uses the
+// texture STP bit as the destination coefficient, so it needs no second pass.
+const enum Output { Replace, ReplaceChecked, Add, AddChecked, Subtract, SubtractChecked, Mixed }
+const BLENDS: GPUBlendState[] = [
+	undefined, GX_GPU_CHECK_MASK,
+	{ color: { operation: 'add', srcFactor: 'one', dstFactor: 'one' }, alpha: {} },
+	{ color: { operation: 'add', srcFactor: 'one-minus-dst-alpha', dstFactor: 'one' }, alpha: GX_GPU_CHECK_MASK.alpha },
+	{ color: { operation: 'reverse-subtract', srcFactor: 'one', dstFactor: 'one' }, alpha: {} },
+	{ color: { operation: 'reverse-subtract', srcFactor: 'one-minus-dst-alpha', dstFactor: 'one' }, alpha: GX_GPU_CHECK_MASK.alpha },
+	{ color: { operation: 'add', srcFactor: 'one', dstFactor: 'src-alpha' }, alpha: {} },
+];
+
+export type GxGpuRasterPipelines = {
+	sourceLayout: GPUBindGroupLayout;
+	formats: GPURenderPipeline[][];
+};
+
+// Compile only vertex formats and fixed-function blend equations. Texture
+// and drawing modes travel in the draw stream, not in new pipelines at first use.
+export async function compileGxGpuRasterPipelines(device: GPUDevice, yMask: number): Promise<GxGpuRasterPipelines> {
+	const sourceLayout = device.createBindGroupLayout({
+		entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} }],
+	});
+	const layout = device.createPipelineLayout({ bindGroupLayouts: [sourceLayout] });
+	const module = device.createShaderModule({ label: 'gx_gpu_raster', code: words + position + raster });
+	const formats = await Promise.all(FORMATS.map(({ entryPoint, vertices, planes, material }) => {
+		const textured = material === GxGpuMaterial.Textured;
+		const vertex = { module, entryPoint, buffers: [vertices, planes ? TRIANGLE_DRAW : GX_GPU_DRAW_LAYOUT] };
+		const outputs = textured ? BLENDS.length : Output.Mixed;
+		const pipelines: Promise<GPURenderPipeline>[] = [];
+		for (let output = 0; output < outputs; ++output) {
+			pipelines.push(device.createRenderPipelineAsync({
+				label: `gx_gpu_raster_${entryPoint}_${output}`, layout, vertex,
+				fragment: {
+					module, entryPoint: 'fs_main',
+					constants: {
+						xMask: GX_GPU_VRAM_X_ADDRESS_PERIOD - 1, yMask, planes,
+						line: +(material === GxGpuMaterial.Line), textured: +textured,
+						transparent: +(output >= Output.Add && output < Output.Mixed),
+					},
+					targets: [{ format: 'rgba8unorm', blend: BLENDS[output] }],
+				},
+			}));
+		}
+		return Promise.all(pipelines);
+	}));
+	return { sourceLayout, formats };
 }
 
-// The WebGPU pipeline key includes the blend equation and destination
-// mask test. E2 uses integer AND/OR for all texture windows.
-const OUTPUTS = 1 + 4 + 1 + 3;
 export class GxGpuRasterPrograms {
-	private readonly pipelines = new Array<GPURenderPipeline>(GX_GPU_RASTER_SOURCES * OUTPUTS * 2 * 2);
-	private readonly layout: GPUPipelineLayout;
-	private readonly module: GPUShaderModule;
-
-	constructor(private readonly targets: WebGpuGxGpuDrawTargets) {
-		const device = targets.backend.device;
-		this.layout = device.createPipelineLayout({ bindGroupLayouts: [targets.sourceLayout] });
-		this.module = device.createShaderModule({ label: 'gx_gpu_raster', code: words + position + raster });
-	}
-
-	private select(state: GxGpuBatchState, transparent: boolean): GPURenderPipeline {
-		const textured = state.material === GxGpuMaterial.Textured;
-		const line = state.material === GxGpuMaterial.Line;
-		const interlaced = state.skippedLineParity !== GX_GPU_SKIPPED_LINE_NONE;
-		const check = gxGpuMaskBitCheckBeforeDraw(state.maskBitMode);
-		const split = state.renderMode === GxGpuRenderMode.TwoPass;
-		const half = state.renderMode === GxGpuRenderMode.ShaderBlend;
-		const source = state.rasterSource;
-		const output = split ? 5 + (transparent ? state.blendMode : 0)
-			: state.renderMode === GxGpuRenderMode.Opaque ? 0 : 1 + state.blendMode;
-		const key = (source * OUTPUTS + output) * 4 + +interlaced * 2 + +check;
-		const pipeline = this.pipelines[key];
-		if (pipeline) return pipeline;
-		let blend: GPUBlendState;
-		if (transparent || state.renderMode === GxGpuRenderMode.Hardware) blend = hardwareBlend(state, check);
-		else if (check && !half) blend = GX_GPU_CHECK_MASK;
-		const module = this.module;
-		const format = state.planes ? state.planes + 2 : state.material;
-		return this.pipelines[key] = this.targets.backend.device.createRenderPipeline({
-			label: `gx_gpu_raster_${key}`, layout: this.layout,
-			vertex: {
-				module, entryPoint: VERTEX_ENTRY[format],
-				buffers: [LAYOUTS[format], state.planes ? TRIANGLE_DRAW : GX_GPU_DRAW_LAYOUT],
-			},
-			fragment: {
-				module, entryPoint: 'fs_main',
-				constants: {
-					xMask: GX_GPU_VRAM_X_ADDRESS_PERIOD - 1, yMask: this.targets.backend.gxGpuVramTextureRowMask,
-					line: +line, planes: state.planes, textured: +textured, textureMode: state.textureMode, raw: +state.rawTexture,
-					dither: +state.dither, interlaced: +interlaced, checkMask: +check,
-					split: +split, transparent: +transparent, average: +half,
-					quarter: +(state.blendMode === 3 && (!split || transparent)),
-				},
-				targets: [{ format: 'rgba8unorm', blend }],
-			},
-		});
-	}
+	constructor(private readonly targets: WebGpuGxGpuDrawTargets) {}
 
 	readonly draw = (batch: GxGpuPrimitiveBatch, target: number, band: number, physical: GxGpuVramCopyRect, skip: number): void => {
 		const state = batch.state, targets = this.targets;
-		const first = this.select(state, false);
-		const second = state.renderMode === GxGpuRenderMode.TwoPass ? this.select(state, true) : null;
+		const format = state.planes ? state.planes + 2 : state.material;
+		const pipelines = targets.backend.gxGpuRaster.formats[format];
+		const check = +gxGpuMaskBitCheckBeforeDraw(state.maskBitMode);
+		let first = pipelines[Output.Replace + check];
+		let second: GPURenderPipeline = null;
+		if (state.renderMode === GxGpuRenderMode.Hardware && state.material === GxGpuMaterial.Textured) {
+			first = pipelines[Output.Mixed];
+		} else if (state.renderMode === GxGpuRenderMode.Hardware || state.renderMode === GxGpuRenderMode.TwoPass) {
+			const blend = state.blendMode === GX_GPU_BLEND_MODE_BACKGROUND_MINUS_FOREGROUND ? Output.Subtract : Output.Add;
+			if (state.renderMode === GxGpuRenderMode.TwoPass) second = pipelines[blend + check];
+			else first = pipelines[blend + check];
+		}
 		targets.stream.drawBatch(targets.textures[target], targets.source, first, second, batch,
 			targets.regions.entries[target].bounds, band, physical, skip);
 	};

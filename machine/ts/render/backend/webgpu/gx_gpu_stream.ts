@@ -1,5 +1,5 @@
-import { gxGpuPair16 } from 'bmsx-spec/gx/gp0';
-import { GxGpuGeometry, GxGpuMaterial, gxGpuWriteQuadIndices, type GxGpuPrimitiveBatch } from '../gx_gpu_geometry';
+import { GX_GPU_BLEND_MODE_BACKGROUND_PLUS_QUARTER_FOREGROUND, gxGpuPair16 } from 'bmsx-spec/gx/gp0';
+import { GxGpuGeometry, GxGpuMaterial, GxGpuRenderMode, gxGpuWriteQuadIndices, type GxGpuPrimitiveBatch } from '../gx_gpu_geometry';
 import {
 	gxGpuMaskBitSetWhileDrawing,
 	gxGpuTextureWindowAndX, gxGpuTextureWindowAndY, gxGpuTextureWindowOrX, gxGpuTextureWindowOrY,
@@ -14,10 +14,13 @@ export const GX_GPU_DRAW_LAYOUT: GPUVertexBufferLayout = {
 	arrayStride: 16, stepMode: 'instance',
 	attributes: [
 		{ shaderLocation: 4, offset: 0, format: 'uint16x4' },
-		{ shaderLocation: 5, offset: 8, format: 'uint8x2' },
+		{ shaderLocation: 5, offset: 8, format: 'uint8x4' },
 		{ shaderLocation: 6, offset: 12, format: 'uint8x4' },
 	],
 };
+
+// The fourth control byte is flat across the primitive (gx_gpu_raster.wgsl).
+const enum DrawFlags { Raw = 1, Dither = 2, Split = 4, Average = 8, Quarter = 16 }
 
 export class GxGpuDrawStream {
 	readonly geometry = new GxGpuGeometry(true);
@@ -152,6 +155,11 @@ export class GxGpuDrawStream {
 		const index = this.record(target.left, target.top + band, state.maskBitMode);
 		const data = this.instances;
 		data[offset + 9] = state.skippedLineParity;
+		data[offset + 10] = state.textureMode;
+		data[offset + 11] = (state.rawTexture ? DrawFlags.Raw : 0) | (state.dither ? DrawFlags.Dither : 0)
+			| (second ? DrawFlags.Split : 0)
+			| (state.renderMode === GxGpuRenderMode.ShaderBlend ? DrawFlags.Average : 0)
+			| (state.blendMode === GX_GPU_BLEND_MODE_BACKGROUND_PLUS_QUARTER_FOREGROUND ? DrawFlags.Quarter : 0);
 		if (state.material === GxGpuMaterial.Textured) {
 			const window = state.textureWindow;
 			data[offset + 12] = gxGpuTextureWindowAndX(window);
