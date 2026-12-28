@@ -266,6 +266,17 @@ check('fill, upload, readback and copy', [
 		// The request is cleared in the GPU and in the interrupt controller separately.
 		.gp1(0x02000000).status(0x01000000).read('*irq_flags & 0x40').lua('*irq_ack = 0x40').read('*irq_flags & 0x40'),
 		[0, 0x1234, 0x40, 0, 0x40, 0]],
+	['masked uploads, copies and dependent blends observe each other across disjoint drawings', s => {
+		s.area(0, 0, 511, 255).gp0(0xa0000000, at(62, 90), at(68, 1), ...Array(34).fill(0),
+			0xe1000420, 0x60000010, at(61, 90), at(3, 1),
+			0xe6000001, 0x60001800, at(128, 90), at(4, 1),
+			0xe6000002, 0xa0000000, at(62, 90), at(68, 1));
+		for (let lo = 1; lo <= 68; lo += 2) s.gp0(lo | (lo + 1) << 16);
+		s.gp0(0xe6000000, 0x80000000, at(61, 90), at(62, 91), at(70, 1),
+			0x62000010, at(63, 91), at(2, 1), 0x60001800, at(84, 91), at(2, 1),
+			0x62000018, at(127, 91), at(4, 1), 0x62000008, at(64, 91), at(1, 1))
+			.peek(...row(90, 61, 62, 63, 64, 127, 128, 129), ...row(91, 62, 63, 64, 84, 127, 128, 129));
+	}, [2, 1, 2, 3, 66, 0x8060, 0x8060, 2, 3, 5, 0x60, 0x44, 0x45, 0x63]],
 	['an overlapping copy to the right runs from right to left', s => s
 		.poke(1022, 20, 0x0011).poke(1023, 20, 0x0022).poke(0, 20, 0x0033).poke(1, 20, 0x0044)
 		.gp0(0x9f123456, 0x001403fe, 0x001403ff, 0x00010003).peek([1022, 20], [1023, 20], [0, 20], [1, 20]),

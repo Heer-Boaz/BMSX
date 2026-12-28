@@ -5,30 +5,6 @@
 #include <cstdio>
 
 namespace bmsx {
-namespace {
-
-// Transfer rectangles wrap in X, through the guest Y gate and through the
-// physical rows. Every participant must see exactly the same fragments.
-template<class Visit>
-void visitVramRects(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord, u32 physicalRows, Visit visit) {
-	const u32 rowMask = physicalRows - 1u;
-	u32 row = y & gxGpuVramYAddressMask(yAddressWord) & rowMask;
-	while (height != 0u) {
-		const u32 rows = gxGpuVramWrappedHeight(row, height, yAddressWord, rowMask);
-		u32 column = x & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u), remaining = width;
-		while (remaining != 0u) {
-			const u32 columns = gxGpuVramWrappedWidth(column, remaining);
-			visit(GxGpuVramCopyRect{static_cast<i32>(column), static_cast<i32>(row),
-				static_cast<i32>(column + columns), static_cast<i32>(row + rows)});
-			column = 0;
-			remaining -= columns;
-		}
-		row = 0;
-		height -= rows;
-	}
-}
-
-} // namespace
 
 void GxGpuDrawTargets::initialize(OpenGLES2Backend& backend, GxGpuDrawTargetMode mode,
 	GLES2Texture& base, GLuint baseFramebuffer, GLES2Texture& baseSample, GLuint vertices) {
@@ -125,73 +101,6 @@ void GxGpuDrawTargets::markWritten(const GxGpuVramCopyRect& bounds) {
 	m_sourceDirty.mark(bounds.left, bounds.top, bounds.right, bounds.bottom);
 }
 
-// Only a transfer crossing a cache edge needs a scissor on the base. Cut the
-// two disjoint owners out of the transfer without resolving either one.
-void GxGpuDrawTargets::drawOutsideCache(GxGpuVramCopyRect bounds, u32 owners, GLsizei vertexCount) {
-	while (owners != 0u) {
-		const auto& region = m_entries[std::countr_zero(owners)].bounds;
-		owners &= owners - 1u;
-		if (!gxGpuPhysicalVramRectsOverlap(bounds, region)) continue;
-		const auto cut = gxGpuPhysicalVramIntersection(bounds, region);
-		if (bounds.top < cut.top)
-			drawOutsideCache({bounds.left, bounds.top, bounds.right, cut.top}, owners, vertexCount);
-		if (bounds.bottom > cut.bottom)
-			drawOutsideCache({bounds.left, cut.bottom, bounds.right, bounds.bottom}, owners, vertexCount);
-		if (bounds.left < cut.left)
-			drawOutsideCache({bounds.left, cut.top, cut.left, cut.bottom}, owners, vertexCount);
-		if (bounds.right > cut.right)
-			drawOutsideCache({cut.right, cut.top, bounds.right, cut.bottom}, owners, vertexCount);
-		return;
-	}
-	m_backend->drawState.scissor(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
-	glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-}
-
-void GxGpuDrawTargets::drawTransfer(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord,
-	GLint targetOrigin, GLsizei vertexCount) {
-	u32 owners = 0u;
-	bool base = false;
-	visitVramRects(x, y, width, height, yAddressWord, m_base->height, [&](const GxGpuVramCopyRect& bounds) {
-		markWritten(bounds);
-		if (enabled()) {
-			for (size_t i = 0; i < m_entries.size(); ++i) {
-				auto& entry = m_entries[i];
-				if (!entry.valid || !gxGpuPhysicalVramRectsOverlap(entry.bounds, bounds)) continue;
-				owners |= 1u << i;
-				const auto damage = gxGpuPhysicalVramIntersection(entry.bounds, bounds);
-				entry.dirty.mark(damage.left, damage.top, damage.right, damage.bottom);
-				if (gxGpuPhysicalVramRectContains(entry.bounds, bounds)) return;
-			}
-		}
-		base = true;
-	});
-
-	auto& state = m_backend->drawState;
-	if (base) {
-		state.bindFramebuffer(m_baseFramebuffer);
-		state.viewport(0, 0, m_base->width, m_base->height);
-		if (enabled()) glUniform2f(targetOrigin, 0.0f, 0.0f);
-		if (owners == 0u) {
-			glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-			return;
-		}
-		state.enable(GLES2Capability::ScissorTest);
-		visitVramRects(x, y, width, height, yAddressWord, m_base->height,
-			[&](const GxGpuVramCopyRect& bounds) { drawOutsideCache(bounds, owners, vertexCount); });
-		state.disable(GLES2Capability::ScissorTest);
-	}
-	// A cached framebuffer clips the same immutable vertices to its own
-	// extent. The offset only changes placement, not source or mask addresses.
-	while (owners != 0u) {
-		const auto& entry = m_entries[std::countr_zero(owners)];
-		owners &= owners - 1u;
-		state.bindFramebuffer(entry.framebuffer);
-		state.viewport(-entry.bounds.left, -entry.bounds.top, m_base->width, m_base->height);
-		glUniform2f(targetOrigin, static_cast<f32>(entry.bounds.left), static_cast<f32>(entry.bounds.top));
-		glDrawArrays(GL_TRIANGLES, 0, vertexCount);
-	}
-}
-
 void GxGpuDrawTargets::markDrawn(const GxGpuVramCopyRect& bounds) {
 	markWritten(bounds);
 	if (!enabled()) return;
@@ -235,7 +144,7 @@ void GxGpuDrawTargets::synchronizeDestination(const GxGpuVramCopyRect& draw) {
 }
 
 void GxGpuDrawTargets::synchronizeSourceLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord) {
-	visitVramRects(x, y, width, height, yAddressWord, m_base->height,
+	visitGxGpuVramRects(x, y, width, height, yAddressWord, m_base->height,
 		[&](const GxGpuVramCopyRect& region) { synchronizeSource(region); });
 }
 

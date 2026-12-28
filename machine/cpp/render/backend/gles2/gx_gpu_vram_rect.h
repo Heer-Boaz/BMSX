@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/primitives.h"
-#include "spec/gx/vram.h"
+#include "render/backend/gx_gpu_render_rules.h"
 #include <algorithm>
 
 namespace bmsx {
@@ -46,6 +46,27 @@ inline GxGpuVramCopyRect gxGpuPhysicalVramIntersection(const GxGpuVramCopyRect& 
 inline bool gxGpuPhysicalVramRectsOverlap(const GxGpuVramCopyRect& a, const GxGpuVramCopyRect& b) {
 	return a.right > a.left && a.bottom > a.top && b.right > b.left && b.bottom > b.top
 		&& a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+// Transfer rectangles wrap in X, through the guest Y gate and through the
+// physical rows. Every participant must see exactly the same fragments.
+template<class Visit>
+void visitGxGpuVramRects(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord, u32 physicalRows, Visit visit) {
+	const u32 rowMask = physicalRows - 1u;
+	u32 row = y & gxGpuVramYAddressMask(yAddressWord) & rowMask;
+	while (height != 0u) {
+		const u32 rows = gxGpuVramWrappedHeight(row, height, yAddressWord, rowMask);
+		u32 column = x & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u), remaining = width;
+		while (remaining != 0u) {
+			const u32 columns = gxGpuVramWrappedWidth(column, remaining);
+			visit(GxGpuVramCopyRect{static_cast<i32>(column), static_cast<i32>(row),
+				static_cast<i32>(column + columns), static_cast<i32>(row + rows)});
+			column = 0;
+			remaining -= columns;
+		}
+		row = 0;
+		height -= rows;
+	}
 }
 
 } // namespace bmsx

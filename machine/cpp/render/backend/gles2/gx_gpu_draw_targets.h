@@ -12,6 +12,8 @@ namespace bmsx {
 // blend and mask reads share one immutable view of the demanded VRAM cells.
 class GxGpuDrawTargets {
 public:
+	static constexpr size_t kRegionCount = 2;
+
 	// Placed vertices range from -1024 to 2046, independent of VRAM size.
 	// Keep them inside the clip volume without changing the pixel grid.
 	static constexpr i32 kViewportMin = -GX_GPU_VERTEX_COORD_PERIOD / 2;
@@ -26,8 +28,24 @@ public:
 	void select(const GxGpuVramCopyRect& bounds);
 	void markDrawn(const GxGpuVramCopyRect& bounds);
 	void markWritten(const GxGpuVramCopyRect& bounds);
-	void drawTransfer(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord,
-		GLint targetOrigin, GLsizei vertexCount);
+
+	struct Transfer {
+		struct Vertex { u16 x, y, u, v; };
+		struct Draw { GLuint framebuffer; i32 left, top; GLint first; GLsizei count; };
+		// A row can cross a source wrap, a destination wrap and both edges
+		// of every resident region. Each resulting strip emits one quad.
+		static constexpr size_t kRowSegments = 3u + 2u * kRegionCount;
+		std::array<Vertex, GX_GPU_TRANSFER_MAX_HEIGHT * kRowSegments * 6u> vertices;
+		std::array<Draw, kRegionCount + 1u> draws;
+		GLsizei vertexCount;
+		size_t drawCount;
+		void append(u32 x, u32 y, u32 width, u32 height, u32 u, u32 v);
+	};
+	void prepareUpload(Transfer& transfer, u32 sourceOffset, u32 x, u32 y, u32 width,
+		u32 rows, u32 tail, u32 yAddressWord);
+	void prepareCopy(Transfer& transfer, u32 sourceX, u32 sourceY, u32 x, u32 y, u32 width,
+		u32 height, u32 yAddressWord);
+
 	void synchronizeSource(const GxGpuVramCopyRect& bounds);
 	void synchronizeDestination(const GxGpuVramCopyRect& draw);
 	void synchronizeSourceLogical(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
@@ -39,7 +57,7 @@ public:
 	GLES2Texture& color();
 	void bindReadTextures();
 	struct ReadUniforms {
-		std::array<GLint, 2> rects{};
+		std::array<GLint, kRegionCount> rects{};
 		u64 revision = 0;
 		void initialize(GLuint program);
 	};
@@ -57,7 +75,9 @@ private:
 	void allocate(Entry& entry, i32 width, i32 height);
 	void materialize(Entry& entry);
 	void invalidate(const GxGpuVramCopyRect& bounds);
-	void drawOutsideCache(GxGpuVramCopyRect bounds, u32 owners, GLsizei vertexCount);
+	template<class Emit>
+	void prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 width, u32 rows,
+		u32 tail, u32 yAddressWord, Emit emit);
 	void copy(GLES2Texture& source, GLuint framebuffer,
 		i32 sourceX, i32 sourceY, i32 targetX, i32 targetY, i32 width, i32 height);
 
@@ -67,7 +87,7 @@ private:
 	GLuint m_baseFramebuffer = 0, m_sampleFramebuffer = 0, m_vertices = 0;
 	GxGpuVramCopyRect m_baseBounds{}, m_snapshotDirty{};
 	GxGpuDirtyRegions m_sourceDirty;
-	std::array<Entry, 2> m_entries{};
+	std::array<Entry, kRegionCount> m_entries{};
 	GLuint m_copyProgram = 0;
 	GLint m_region = -1;
 	size_t m_current = 0;

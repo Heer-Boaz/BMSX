@@ -491,7 +491,10 @@ if(BMSX_ENABLE_GLES2)
 		target_sources(bmsx_host_support PRIVATE render/backend/gles2/software_gx_gpu.cpp)
 		target_compile_definitions(bmsx_host_support PUBLIC BMSX_GLES2_SOFTWARE_GX=1)
 	else()
-		target_sources(bmsx_host_support PRIVATE render/backend/gles2/gx_gpu.cpp)
+		target_sources(bmsx_host_support PRIVATE
+			render/backend/gles2/gx_gpu.cpp
+			render/backend/gles2/gx_gpu_transfer.cpp
+		)
 	endif()
 	if(WIN32)
 		# No OpenGL ES library to link against: the frontend's context supplies the functions.
