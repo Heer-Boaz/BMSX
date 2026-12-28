@@ -21,7 +21,10 @@ class TransferDraw {
 export class GxGpuTransfer {
 	// One source wrap, one destination wrap and both edges of each owner.
 	static readonly quadCapacity = GX_GPU_TRANSFER_MAX_HEIGHT * (3 + 2 * GX_GPU_DRAW_TARGET_COUNT);
-	readonly vertices = new Uint16Array(GxGpuTransfer.quadCapacity * 16);
+	readonly vertices: Uint16Array;
+	// Draw indices stay relative to one command. A deferred queue can pack
+	// consecutive commands into one vertex upload and supply a base vertex.
+	baseQuad = 0;
 	readonly draws = Array.from({ length: GX_GPU_DRAW_TARGET_COUNT + 1 }, () => new TransferDraw());
 	quadCount = 0;
 	drawCount = 0;
@@ -41,6 +44,10 @@ export class GxGpuTransfer {
 	private destinationY = 0;
 	private u = 0;
 	private v = 0;
+
+	constructor(quadCapacity = GxGpuTransfer.quadCapacity) {
+		this.vertices = new Uint16Array(quadCapacity * 16);
+	}
 
 	begin(x: number, y: number, width: number, yAddressWord: number, physicalRows: number): void {
 		this.quadCount = this.drawCount = 0;
@@ -63,7 +70,7 @@ export class GxGpuTransfer {
 	}
 
 	private append(x: number, y: number, width: number, height: number, u: number, v: number): void {
-		const i = this.quadCount++ * 16, out = this.vertices;
+		const i = (this.baseQuad + this.quadCount++) * 16, out = this.vertices;
 		out[i] = x;              out[i + 1] = y;           out[i + 2] = u;          out[i + 3] = v;
 		out[i + 4] = x + width;  out[i + 5] = y;           out[i + 6] = u + width;  out[i + 7] = v;
 		out[i + 8] = x;          out[i + 9] = y + height;  out[i + 10] = u;         out[i + 11] = v + height;
