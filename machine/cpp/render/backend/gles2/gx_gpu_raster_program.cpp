@@ -84,13 +84,13 @@ GxGpuRasterProgram& GxGpuRasterPrograms::select(OpenGLES2Backend& backend, const
 }
 
 void GxGpuRasterProgram::bind(OpenGLES2Backend& backend, const GxGpuPrimitiveBatch& batch,
-	const GxGpuVramCopyRect& bounds, GLuint vertexBuffer) {
+	const GxGpuVramCopyRect& bounds, const GLES2Texture& color, GLuint vertexBuffer) {
 	const auto& state = batch.state;
 	const u32 offset = batch.vertexOffset;
 	auto& draw = backend.drawState;
 	draw.useProgram(id);
 	if (target != -1) {
-		const std::array<i32, 4> rect{bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top};
+		const std::array<i32, 4> rect{bounds.left, bounds.top, color.width, color.height};
 		if (targetRect != rect) {
 			glUniform4iv(target, 1, rect.data());
 			targetRect = rect;

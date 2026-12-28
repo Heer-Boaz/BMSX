@@ -89,7 +89,11 @@ void GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds) {
 	auto& entry = m_entries[m_current];
 	if (entry.valid) materialize(entry);
 	const i32 width = region.right - region.left, height = region.bottom - region.top;
-	if (entry.color.width != width || entry.color.height != height) allocate(entry, width, height);
+	// Ownership follows the current rectangle; storage follows the largest
+	// use of each axis in this slot. A smaller area needs no glTexImage2D
+	// and publishes neither the unused columns nor the unused rows.
+	if (entry.color.width < width || entry.color.height < height)
+		allocate(entry, std::max(width, entry.color.width), std::max(height, entry.color.height));
 	entry.bounds = region; entry.valid = true; entry.used = ++m_clock;
 	copy(*m_base, entry.framebuffer, region.left, region.top, 0, 0, width, height);
 	++m_revision;
@@ -132,12 +136,8 @@ void GxGpuDrawTargets::selectCopy(u32 x, u32 y, u32 width, u32 height, u32 yAddr
 	if (!gxGpuPhysicalVramRectContains(bounds(), b)) select(b);
 }
 
-void GxGpuDrawTargets::markWritten(const GxGpuVramCopyRect& bounds) {
-	includeGxGpuVramCopyRect(m_snapshotDirty, bounds);
-}
-
 void GxGpuDrawTargets::markDrawn(const GxGpuVramCopyRect& bounds) {
-	markWritten(bounds);
+	includeGxGpuVramCopyRect(m_snapshotDirty, bounds);
 	auto& entry = m_entries[m_current];
 	entry.dirty.mark(GxGpuVramCells::rectangle(bounds.left, bounds.top, bounds.right, bounds.bottom, m_base->height - 1u));
 }
@@ -174,6 +174,7 @@ void GxGpuDrawTargets::replace(bool fromSnapshot) {
 void GxGpuDrawTargets::ReadUniforms::initialize(GLuint program) {
 	rects[0] = glGetUniformLocation(program, "u_cachedRect0");
 	rects[1] = glGetUniformLocation(program, "u_cachedRect1");
+	sizes = glGetUniformLocation(program, "u_cachedSize");
 	glUniform1i(glGetUniformLocation(program, "u_vram"), GLES2_TEXTURE_UNIT_GX_SCANOUT);
 	glUniform1i(glGetUniformLocation(program, "u_cachedVram0"), GLES2_TEXTURE_UNIT_GX_TRANSFER);
 	glUniform1i(glGetUniformLocation(program, "u_cachedVram1"), GLES2_TEXTURE_UNIT_GX_DESTINATION);
@@ -184,10 +185,10 @@ void GxGpuDrawTargets::publishReadUniforms(ReadUniforms& uniforms) const {
 	for (size_t i = 0; i < m_entries.size(); ++i) {
 		const auto& entry = m_entries[i];
 		const auto& rect = entry.bounds;
-		glUniform4i(uniforms.rects[i], rect.left, rect.top,
-			entry.valid ? rect.right - rect.left : 0,
-			entry.valid ? rect.bottom - rect.top : 0);
+		glUniform4i(uniforms.rects[i], rect.left, rect.top, entry.valid ? rect.right : 0, entry.valid ? rect.bottom : 0);
 	}
+	glUniform4i(uniforms.sizes, m_entries[0].color.width, m_entries[0].color.height,
+		m_entries[1].color.width, m_entries[1].color.height);
 	uniforms.revision = m_revision;
 }
 

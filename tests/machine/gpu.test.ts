@@ -374,6 +374,13 @@ check('fill, upload, readback and copy', [
 		// The request is cleared in the GPU and in the interrupt controller separately.
 		.gp1(0x02000000).status(0x01000000).read('*irq_flags & 0x40').lua('*irq_ack = 0x40').read('*irq_flags & 0x40'),
 		[0, 0x1234, 0x40, 0, 0x40, 0]],
+	['drawing in a smaller region keeps the other regions and the words just outside it intact', s => s
+		.area(0, 0, 511, 319).poke(64, 256, 0x4567)
+		.gp0(0xe1000400, 0x60000008, at(0, 0), at(256, 128),
+			0xe6000001, 0x60000800, at(320, 0), at(128, 128),
+			0xe6000000, 0x60080000, at(0, 256), at(32, 32),
+			0xe6000002, 0x62000010, at(28, 281), at(2, 2))
+		.peek([0, 0], [322, 0], [3, 257], [28, 281], [64, 256]), [1, 0x8020, 0x400, 1, 0x4567]],
 	['masked uploads, copies and dependent blends observe each other across disjoint drawings', s => {
 		s.area(0, 0, 511, 255).gp0(0xa0000000, at(62, 90), at(68, 1), ...Array(34).fill(0),
 			0xe1000420, 0x60000010, at(61, 90), at(3, 1),

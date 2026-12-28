@@ -672,6 +672,8 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 	const bool wrapped = rect.bottom > firstBand + gx.vramTextureRows;
 	gx.drawTargets.select({rect.left, wrapped ? 0 : rect.top - firstBand,
 		rect.right, wrapped ? gx.vramTextureRows : rect.bottom - firstBand});
+	const auto& target = gx.drawTargets.bounds();
+	auto& color = gx.drawTargets.color();
 	for (i32 band = firstBand; band < rect.bottom; band += gx.vramTextureRows) {
 		const GxGpuVramCopyRect physical{rect.left, std::max(rect.top, band) - band,
 			rect.right, std::min(rect.bottom, band + gx.vramTextureRows) - band};
@@ -679,15 +681,14 @@ void drawPrimitiveBatch(OpenGLES2GxGpuState& gx, const GxGpuPrimitiveBatch& batc
 		draw.disable(GLES2Capability::DepthTest);
 		draw.depthMask(GL_FALSE);
 		draw.disable(GLES2Capability::CullFace);
-		const auto& target = gx.drawTargets.bounds();
-		program.bind(*gx.backend, batch, target, gx.vertexBuffer);
+		program.bind(*gx.backend, batch, target, color, gx.vertexBuffer);
 		if (textured || (shaderBlend && read == GLES2FramebufferRead::Sample)) {
 			gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SAMPLE);
 			gx.backend->bindTexture2D(&gx.vramTexture);
 		}
 		if (barrier) {
 			gx.backend->setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_DESTINATION);
-			gx.backend->bindTexture2D(&gx.drawTargets.color());
+			gx.backend->bindTexture2D(&color);
 		}
 		draw.enable(GLES2Capability::ScissorTest);
 		draw.scissor(physical.left - target.left, physical.top - target.top,

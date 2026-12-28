@@ -5,6 +5,7 @@
 
 namespace bmsx {
 class OpenGLES2Backend;
+struct GLES2Texture;
 
 struct GxGpuRasterProgram {
 	GLuint id = 0;
@@ -16,7 +17,7 @@ struct GxGpuRasterProgram {
 	u8 skippedLineParity = GX_GPU_SKIPPED_LINE_NONE;
 
 	void bind(OpenGLES2Backend& backend, const GxGpuPrimitiveBatch& batch,
-		const GxGpuVramCopyRect& bounds, GLuint vertexBuffer);
+		const GxGpuVramCopyRect& bounds, const GLES2Texture& color, GLuint vertexBuffer);
 };
 
 // Share the two vertex shaders across a dense table of linked programs.

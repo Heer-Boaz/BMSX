@@ -27,7 +27,7 @@ void GxGpuDrawTargets::prepareTransfer(Transfer& transfer, u32 x, u32 y, u32 wid
 	std::array<GxGpuVramCopyRect, 6> pieces;
 	size_t count = 0;
 	const auto collect = [&](const GxGpuVramCopyRect& bounds) {
-		markWritten(bounds);
+		includeGxGpuVramCopyRect(m_snapshotDirty, bounds);
 		pieces[count++] = bounds;
 	};
 	visitGxGpuVramRects(x, y, width, rows, yAddressWord, m_base->height, collect);

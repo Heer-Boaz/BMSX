@@ -13,7 +13,7 @@ uniform ivec4 u_circuit[4];
 uniform ivec4 u_interlace;
 
 vec4 scanoutPixel(ivec2 coord) {
-	// Select the same region as the clamped base sampler.
+	// Clamp circuit coordinates before selecting the physical owner.
 	coord = ivec2(coord.x < 0 ? 0 : (coord.x >= GX_GPU_VRAM_X_ADDRESS_PERIOD ? GX_GPU_VRAM_X_ADDRESS_PERIOD - 1 : coord.x),
 		coord.y < 0 ? 0 : (coord.y >= GX_GPU_VRAM_TEXTURE_ROWS ? GX_GPU_VRAM_TEXTURE_ROWS - 1 : coord.y));
 	vec4 pixel = gxVramPixel(coord);

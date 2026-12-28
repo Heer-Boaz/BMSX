@@ -30,7 +30,6 @@ public:
 	void select(const GxGpuVramCopyRect& bounds);
 	void selectCopy(u32 x, u32 y, u32 width, u32 height, u32 yAddressWord);
 	void markDrawn(const GxGpuVramCopyRect& bounds);
-	void markWritten(const GxGpuVramCopyRect& bounds);
 
 	struct Transfer {
 		struct Vertex { u16 x, y, u, v; };
@@ -61,6 +60,7 @@ public:
 	void bindReadTextures();
 	struct ReadUniforms {
 		std::array<GLint, kRegionCount> rects{};
+		GLint sizes = -1;
 		u64 revision = 0;
 		void initialize(GLuint program);
 	};
