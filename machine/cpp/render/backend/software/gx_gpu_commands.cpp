@@ -4,6 +4,7 @@
 #include "render/backend/gx_gpu_render_rules.h"
 #include "render/backend/gx_gpu_upload_profile.h"
 #include "render/backend/software/gx_gpu_rasterizer.h"
+#include "render/backend/software/gx_gpu_triangle.h"
 #include "render/backend/software/gx_gpu_vram.h"
 
 #include <bit>
@@ -159,46 +160,6 @@ void executeVramToVram(
 		vramYAddressExtensionWord);
 }
 
-void executeDrawPolygon(
-	GxGpuSoftwareState& software,
-	const GxGpuCommandStorage& commandBuffer,
-	size_t commandIndex) {
-	const u32 opcode = commandBuffer.commandOpcode[commandIndex];
-	const u32 wordStart = commandBuffer.commandWordStart[commandIndex];
-	const u32 record = commandBuffer.commandDrawIndex[commandIndex];
-	const u32 positionStride = commandBuffer.drawPositionStride[record];
-	const u32 colorStride = commandBuffer.drawColorStride[record];
-	const u32 drawingOffsetWord = commandBuffer.commandDrawingOffsetWord[commandIndex];
-	const i32 dx = gxGpuSigned11(drawingOffsetWord);
-	const i32 dy = gxGpuDrawingOffsetY(drawingOffsetWord);
-	const bool ditherEnabled = gxGpuDitheredPolygon(commandBuffer.commandDrawModeWord[commandIndex], opcode);
-	const u32 xy0 = commandBuffer.words[wordStart + 1u];
-	const u32 xy1 = commandBuffer.words[wordStart + 1u + positionStride];
-	const u32 xy2 = commandBuffer.words[wordStart + 1u + positionStride * 2u];
-	const u32 color0 = commandBuffer.words[wordStart];
-	const u32 color1 = commandBuffer.words[wordStart + colorStride];
-	const u32 color2 = commandBuffer.words[wordStart + colorStride * 2u];
-	if (gxGpuCommandTextureEnabled(opcode)) {
-		const u32 texture0 = commandBuffer.words[wordStart + 2u];
-		const u32 texture1 = commandBuffer.words[wordStart + 2u + positionStride];
-		const u32 texture2 = commandBuffer.words[wordStart + 2u + positionStride * 2u];
-		drawGxGpuSoftwareTexturedTriangle(software, commandBuffer, commandIndex, dx + gxGpuSigned11(xy0), dy + gxGpuVertexY(xy0), color0, gxGpuTextureU(texture0), gxGpuTextureV(texture0), dx + gxGpuSigned11(xy1), dy + gxGpuVertexY(xy1), color1, gxGpuTextureU(texture1), gxGpuTextureV(texture1), dx + gxGpuSigned11(xy2), dy + gxGpuVertexY(xy2), color2, gxGpuTextureU(texture2), gxGpuTextureV(texture2), ditherEnabled);
-		if (commandBuffer.drawVertexCount[record] == 4u) {
-			const u32 xy3 = commandBuffer.words[wordStart + 1u + positionStride * 3u];
-			const u32 color3 = commandBuffer.words[wordStart + colorStride * 3u];
-			const u32 texture3 = commandBuffer.words[wordStart + 2u + positionStride * 3u];
-			drawGxGpuSoftwareTexturedTriangle(software, commandBuffer, commandIndex, dx + gxGpuSigned11(xy2), dy + gxGpuVertexY(xy2), color2, gxGpuTextureU(texture2), gxGpuTextureV(texture2), dx + gxGpuSigned11(xy1), dy + gxGpuVertexY(xy1), color1, gxGpuTextureU(texture1), gxGpuTextureV(texture1), dx + gxGpuSigned11(xy3), dy + gxGpuVertexY(xy3), color3, gxGpuTextureU(texture3), gxGpuTextureV(texture3), ditherEnabled);
-		}
-		return;
-	}
-	drawGxGpuSoftwareTriangle(software, commandBuffer, commandIndex, dx + gxGpuSigned11(xy0), dy + gxGpuVertexY(xy0), color0, dx + gxGpuSigned11(xy1), dy + gxGpuVertexY(xy1), color1, dx + gxGpuSigned11(xy2), dy + gxGpuVertexY(xy2), color2, ditherEnabled);
-	if (commandBuffer.drawVertexCount[record] == 4u) {
-		const u32 xy3 = commandBuffer.words[wordStart + 1u + positionStride * 3u];
-		const u32 color3 = commandBuffer.words[wordStart + colorStride * 3u];
-		drawGxGpuSoftwareTriangle(software, commandBuffer, commandIndex, dx + gxGpuSigned11(xy2), dy + gxGpuVertexY(xy2), color2, dx + gxGpuSigned11(xy1), dy + gxGpuVertexY(xy1), color1, dx + gxGpuSigned11(xy3), dy + gxGpuVertexY(xy3), color3, ditherEnabled);
-	}
-}
-
 void executeDrawRectangle(
 	GxGpuSoftwareState& software,
 	const GxGpuCommandStorage& commandBuffer,
@@ -268,9 +229,11 @@ size_t executeCommands(
 	size_t commandLimit,
 	GxUploadProfileFrame* profile) {
 	for (size_t commandIndex = processedCommandCount; commandIndex < commandLimit; commandIndex += 1u) {
-		switch (commandBuffer.commandKind[commandIndex]) {
+		const u32 kind = commandBuffer.commandKind[commandIndex];
+		if (kind != GX_GPU_COMMAND_DRAW_POLYGON) software.blocks.flush(software);
+		switch (kind) {
 			case GX_GPU_COMMAND_DRAW_POLYGON:
-				executeDrawPolygon(software, commandBuffer, commandIndex);
+				drawGxGpuSoftwarePolygon(software, commandBuffer, commandIndex);
 				break;
 			case GX_GPU_COMMAND_DRAW_LINE:
 				executeDrawLine(software, commandBuffer, commandIndex);
@@ -300,6 +263,7 @@ size_t executeCommands(
 				break;
 		}
 	}
+	software.blocks.flush(software);
 	return processedCommandCount < commandLimit ? commandLimit : processedCommandCount;
 }
 

@@ -1,0 +1,85 @@
+#pragma once
+
+#include "render/backend/gx_gpu_render_rules.h"
+
+#include <array>
+
+namespace bmsx {
+
+struct GxGpuSoftwareState;
+
+// PCSX-ReARMed's gpu_neon stages operate on one cache line at a time. Setup
+// produces UV addresses; texturing replaces them with RGB555 words; shading
+// reuses that space for the lane mask. Destination addresses are VRAM words.
+inline constexpr u32 GX_GPU_BLOCK_PIXELS = 8;
+inline constexpr u32 GX_GPU_BLOCK_BATCH = 64;
+inline constexpr u32 GX_GPU_BLOCK_ROW = GX_GPU_VRAM_X_ADDRESS_PERIOD / GX_GPU_BLOCK_PIXELS;
+
+struct alignas(64) GxGpuRenderBlock {
+	u16 samples[GX_GPU_BLOCK_PIXELS];
+	union {
+		u8 colors[3][GX_GPU_BLOCK_PIXELS];
+		u16 pixels[GX_GPU_BLOCK_PIXELS];
+	};
+	u32 drawMask;
+	u32 target;
+	u16 dither[GX_GPU_BLOCK_PIXELS];
+};
+static_assert(sizeof(GxGpuRenderBlock) == 64);
+
+using GxGpuBlockStage = void (*)(GxGpuSoftwareState&);
+
+struct GxGpuBlockHandler {
+	GxGpuBlockStage setup;
+	GxGpuBlockStage texture;
+	GxGpuBlockStage shade;
+	GxGpuBlockStage blend;
+};
+
+struct GxGpuBlockBuffer {
+	// Keep a whole row together even when it exceeds the normal batch size.
+	std::array<GxGpuRenderBlock, GX_GPU_BLOCK_ROW> data;
+	const GxGpuBlockHandler* handler = nullptr;
+	u32 count = 0;
+	u32 color = 0;
+	u16 mask = 0;
+
+	void flush(GxGpuSoftwareState& software);
+	void select(GxGpuSoftwareState& software, const GxGpuBlockHandler& next, u32 flatColor, u32 maskBitMode);
+};
+
+enum GxGpuBlockState : u32 {
+	GX_BLOCK_MODULATE = 1u,
+	GX_BLOCK_BLEND = 2u,
+	GX_BLOCK_TEXTURE = 4u,
+	GX_BLOCK_DITHER = 8u,
+	GX_BLOCK_SHADE = 16u,
+	GX_BLOCK_CHECK_MASK = 32u,
+	GX_BLOCK_BLEND_SHIFT = 6u,
+	GX_BLOCK_TEXTURE_SHIFT = 8u,
+	GX_BLOCK_STATES = 1024u,
+};
+
+// The four GP0 blend modes and the two indexed/direct formats are independent
+// axes of the stage table. Keep unused state out of the batching key.
+inline u32 gxGpuBlockState(u32 opcode, u32 drawMode, u32 maskBitMode, bool polygon) {
+	u32 state = gxGpuMaskBitCheckBeforeDraw(maskBitMode) ? GX_BLOCK_CHECK_MASK : 0u;
+	if (gxGpuCommandSemiTransparencyEnabled(opcode)) {
+		state |= GX_BLOCK_BLEND | (gxGpuDrawModeTransparencyMode(drawMode) << GX_BLOCK_BLEND_SHIFT);
+	}
+	const bool textured = gxGpuCommandTextureEnabled(opcode);
+	const bool raw = textured && gxGpuCommandRawTextureEnabled(opcode);
+	if (textured) {
+		state |= GX_BLOCK_TEXTURE | (gxGpuDrawModeTextureMode(drawMode) << GX_BLOCK_TEXTURE_SHIFT);
+		if (!raw) state |= GX_BLOCK_MODULATE;
+	}
+	if (polygon) {
+		if (!raw && gxGpuCommandGouraud(opcode)) state |= GX_BLOCK_SHADE;
+		if (gxGpuDitheredPolygon(drawMode, opcode)) state |= GX_BLOCK_DITHER;
+	}
+	return state;
+}
+
+extern const std::array<GxGpuBlockHandler, GX_BLOCK_STATES> gxGpuTriangleHandlers;
+
+} // namespace bmsx

@@ -164,6 +164,7 @@ export class GxGpuSoftwareTextureCache {
 		if (this.active && this.mode === nextMode && this.page === nextPage && this.clutIndex === nextClut && this.window === textureWindowWord) return;
 
 		// Binding barrier: writes to either source also end the previous binding.
+		software.blocks.flush(software);
 		this.active = true;
 		this.mode = nextMode;
 		this.page = nextPage;
@@ -227,6 +228,7 @@ export class GxGpuSoftwareTextureCache {
 			if ((overlap & CLUT_OVERLAP) && this.clut !== this.clutLatch) {
 				const count = this.mode === GX_GPU_TEXTURE_MODE_PALETTE4 ? 16 : 256;
 				if (gxGpuVramLogicalAreaOverlapsBounds(this.clutIndex & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1), this.clutIndex >>> 10, count, 1, left, top, right, bottom, ext, this.rowMask)) {
+					software.blocks.flush(software);
 					for (let i = 0; i < count; ++i) this.clutLatch[i] = this.clut[this.clutBase + i];
 					this.clut = this.clutLatch;
 					this.clutBase = 0;
@@ -245,6 +247,7 @@ export class GxGpuSoftwareTextureCache {
 		const width = bounds[1] - bounds[0];
 		const sourceX = (x + bounds[0]) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1);
 		if (!gxGpuVramLogicalAreaOverlapsBounds(sourceX, y + bounds[2], width, bounds[3] - bounds[2], left, top, right, bottom, ext, this.rowMask)) return;
+		software.blocks.flush(software);
 		const first = gxGpuVramWrappedWidth(sourceX, width);
 		for (let v = bounds[2]; v < bounds[3]; ++v) {
 			const row = (y + v) * GX_GPU_VRAM_X_ADDRESS_PERIOD;

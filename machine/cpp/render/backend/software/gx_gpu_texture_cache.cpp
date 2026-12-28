@@ -80,7 +80,7 @@ GxGpuSoftwareTextureCache::GxGpuSoftwareTextureCache(size_t vramByteCount)
 	: pages(new u8[vramByteCount * 4u]),
 	  bankSize(static_cast<u32>(vramByteCount)),
 	  rowMask(static_cast<u32>(vramByteCount / GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT) - 1u),
-	  directLatch(new u16[256u * 256u]) {
+	  directLatch(new u16[256u * 256u]{}) {
 	clear();
 }
 
@@ -129,7 +129,7 @@ void GxGpuSoftwareTextureCache::update(const u16* vram, u32 x, u32 y, u32 width,
 	}
 }
 
-void GxGpuSoftwareTextureCache::select(const GxGpuSoftwareState& software, u32 drawModeWord, u32 textureWord,
+void GxGpuSoftwareTextureCache::select(GxGpuSoftwareState& software, u32 drawModeWord, u32 textureWord,
 	u32 textureWindowWord, u32 vramYAddressExtensionWord) {
 	const u32 nextMode = gxGpuDrawModeTextureMode(drawModeWord);
 	const u32 x = gxGpuDrawModeTexturePageBaseX(drawModeWord);
@@ -143,6 +143,7 @@ void GxGpuSoftwareTextureCache::select(const GxGpuSoftwareState& software, u32 d
 	if (active && mode == nextMode && page == nextPage && clutIndex == nextClut && window == textureWindowWord) return;
 
 	// Binding barrier: writes to either source also end the previous binding.
+	software.blocks.flush(software);
 	active = true;
 	mode = nextMode;
 	page = nextPage;
@@ -194,7 +195,7 @@ void GxGpuSoftwareTextureCache::select(const GxGpuSoftwareState& software, u32 d
 	indices = base + gxGpuSoftwareTextureOffset(orX, orY);
 }
 
-void GxGpuSoftwareTextureCache::latch(const GxGpuSoftwareState& software, u32 left, u32 top, u32 right, u32 bottom,
+void GxGpuSoftwareTextureCache::latch(GxGpuSoftwareState& software, u32 left, u32 top, u32 right, u32 bottom,
 	u32 ext, u32 rowU, u32 rowV, u32 uStepX, u32 uStepY, u32 vStepX, u32 vStepY) {
 	// Indexed texels are already stable. Direct and CLUT reads that alias this
 	// primitive must also see the words at its start, independent of span size.
@@ -203,6 +204,7 @@ void GxGpuSoftwareTextureCache::latch(const GxGpuSoftwareState& software, u32 le
 		if ((overlap & clutOverlap) && clut != clutLatch.data()) {
 			const u32 count = mode == GX_GPU_TEXTURE_MODE_PALETTE4 ? 16u : 256u;
 			if (gxGpuVramLogicalAreaOverlapsBounds(clutIndex & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u), clutIndex >> 10u, count, 1u, left, top, right, bottom, ext, rowMask)) {
+				software.blocks.flush(software);
 				std::copy_n(clut, count, clutLatch.data());
 				clut = clutLatch.data();
 			}
@@ -220,6 +222,7 @@ void GxGpuSoftwareTextureCache::latch(const GxGpuSoftwareState& software, u32 le
 	const u32 width = bounds[1] - bounds[0];
 	const u32 sourceX = (x + bounds[0]) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u);
 	if (!gxGpuVramLogicalAreaOverlapsBounds(sourceX, y + bounds[2], width, bounds[3] - bounds[2], left, top, right, bottom, ext, rowMask)) return;
+	software.blocks.flush(software);
 	const u32 first = gxGpuVramWrappedWidth(sourceX, width);
 	for (i32 v = bounds[2]; v < bounds[3]; ++v) {
 		const u16* row = software.vram.data() + (y + v) * GX_GPU_VRAM_X_ADDRESS_PERIOD;

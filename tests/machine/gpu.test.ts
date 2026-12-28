@@ -83,6 +83,23 @@ const shadedTexturedTriangle = (s: Stream) => s.gp0(0xe1003709).area(0, 0, 255, 
 const SHADED = [at(40, 24), 0x190c0503, 0xe18040c0, at(47, 24), 0x00a30711, 0xe240c080, at(40, 30), 0xbeef1709];
 
 check('polygons', [
+	['a clipped Gouraud quad blends a full row only once across the diagonal, including the last word of VRAM', s => s
+		.fill(0, 0, 0, 0, 508, 512, 4).fill(0, 0, 0, 512, 508, 512, 4)
+		.poke(0, 0, 0x8001).poke(511, 510, 0x8041).poke(1023, 511, 1)
+		.area(1, 508, 1023, 511).gp0(0xe5000001, 0xe6000002, 0x3e808080,
+			at(0, 508), 0, 0x808080, at(1023, 508), 0x01200000,
+			0x808080, at(0, 512), 0, 0x808080, at(1023, 512), 0)
+		.peek(...row(508, 0, 1, 511, 512, 1023), ...row(510, 511, 512, 513), [1023, 511], [0, 0]),
+		[0, 0x8001, 0x8001, 0x8001, 0x8001, 0x8041, 0x8001, 0x8001, 0x8002, 0x8001]],
+	['successive quads sample their own palette and modulation between both clipped edges', s => s
+		.fill(0, 0, 0, 1008, 40, 16, 3)
+		.poke(0, 0, 0x1111).poke(1, 300, 0x7fff).poke(17, 300, 0x03e0)
+		.area(1017, 40, 1021, 42).gp0(0xe5000001,
+			0x2c000080, at(1015, 40), 0x4b000000, at(1023, 40), 0, at(1015, 41), 0, at(1023, 41), 0,
+			0x2c808080, at(1015, 41), 0x4b000000, at(1023, 41), 0, at(1015, 42), 0, at(1023, 42), 0,
+			0x2c808080, at(1015, 42), 0x4b010000, at(1023, 42), 0, at(1015, 43), 0, at(1023, 43), 0)
+		.peek(...row(40, 1016, 1017, 1021, 1022), ...row(41, 1017, 1021), ...row(42, 1017, 1021, 1022, 1023)),
+		[0, 0x001f, 0x001f, 0, 0x7fff, 0x7fff, 0x03e0, 0x03e0, 0, 0]],
 	['a quadrilateral of one colour covers its pixels without the right and bottom edge', s => s
 		.fill(16, 32, 48, 32, 16, 16, 16).gp0(0xe1000420).area(0, 0, 63, 31).gp0(0xe5000000, 0xe6000000, 0x28a0647c, ...QUAD)
 		.peek([40, 24], [45, 25], [46, 24], [40, 26], [39, 25])

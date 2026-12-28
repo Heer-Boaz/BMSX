@@ -326,10 +326,6 @@ export function gxGpuTriangleExceedsPrimitiveSize(x0: number, y0: number, x1: nu
 	return right - left + 1 > GX_GPU_MAX_PRIMITIVE_WIDTH || bottom - top + 1 > GX_GPU_MAX_PRIMITIVE_HEIGHT;
 }
 
-export function gxGpuTriangleEdgeCoverageMinimum(stepX: number, stepY: number): number {
-	return stepX > 0 || (stepX === 0 && stepY > 0) ? 0 : 1;
-}
-
 export function gxGpuDitheredPolygon(drawModeWord: number, opcode: number): boolean {
 	return gxGpuDrawModeDitherEnabled(drawModeWord)
 		&& (gxGpuCommandTextureEnabled(opcode)

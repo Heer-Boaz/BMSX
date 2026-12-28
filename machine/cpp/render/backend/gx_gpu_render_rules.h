@@ -305,10 +305,6 @@ inline bool gxGpuTriangleExceedsPrimitiveSize(i32 x0, i32 y0, i32 x1, i32 y1, i3
 	return right - left + 1 > GX_GPU_MAX_PRIMITIVE_WIDTH || bottom - top + 1 > GX_GPU_MAX_PRIMITIVE_HEIGHT;
 }
 
-inline i64 gxGpuTriangleEdgeCoverageMinimum(i64 stepX, i64 stepY) {
-	return stepX > 0 || (stepX == 0 && stepY > 0) ? 0 : 1;
-}
-
 inline bool gxGpuDitheredPolygon(u32 drawModeWord, u32 opcode) {
 	return gxGpuDrawModeDitherEnabled(drawModeWord)
 		&& (gxGpuCommandTextureEnabled(opcode)

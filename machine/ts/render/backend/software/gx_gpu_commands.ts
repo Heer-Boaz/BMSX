@@ -17,7 +17,6 @@ import {
 	gxGpuCommandRectangleHeight,
 	gxGpuCommandRectangleWidth,
 	gxGpuCommandTextureEnabled,
-	gxGpuDitheredPolygon,
 	gxGpuDrawingOffsetY,
 	gxGpuFillHeight,
 	gxGpuFillWidth,
@@ -28,8 +27,6 @@ import {
 	gxGpuTransferPixelWord,
 	gxGpuTransferX,
 	gxGpuTransferY,
-	gxGpuTextureU,
-	gxGpuTextureV,
 	gxGpuVertexY,
 } from '../gx_gpu_render_rules';
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddress } from 'bmsx-spec/gx/vram';
@@ -38,14 +35,13 @@ import {
 	gxGpuSoftwareVramIndex,
 	gxGpuSoftwareWriteMaskedVramWord,
 } from './gx_gpu_vram';
+import { drawGxGpuSoftwarePolygon } from './gx_gpu_triangle';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 
 import {
 	drawGxGpuSoftwareLineSegment,
 	drawGxGpuSoftwareRectangle,
 	drawGxGpuSoftwareTexturedRectangle,
-	drawGxGpuSoftwareTexturedTriangle,
-	drawGxGpuSoftwareTriangle,
 } from './gx_gpu_rasterizer';
 
 function executeFillRectangle(software: GxGpuSoftwareState, commandBuffer: GxGpuCommandBufferView, commandIndex: number): void {
@@ -157,44 +153,6 @@ function executeVramToVram(software: GxGpuSoftwareState, commandBuffer: GxGpuCom
 	);
 }
 
-function executeDrawPolygon(software: GxGpuSoftwareState, commandBuffer: GxGpuCommandBufferView, commandIndex: number): void {
-	const opcode = commandBuffer.commandOpcode[commandIndex];
-	const drawModeWord = commandBuffer.commandDrawModeWord[commandIndex];
-	const wordStart = commandBuffer.commandWordStart[commandIndex];
-	const drawingOffsetWord = commandBuffer.commandDrawingOffsetWord[commandIndex];
-	const dx = gxGpuSigned11(drawingOffsetWord);
-	const dy = gxGpuDrawingOffsetY(drawingOffsetWord);
-	const ditherEnabled = gxGpuDitheredPolygon(drawModeWord, opcode);
-	const record = commandBuffer.commandDrawIndex[commandIndex];
-	const positionStride = commandBuffer.drawPositionStride[record];
-	const colorStride = commandBuffer.drawColorStride[record];
-	const xy0 = commandBuffer.words[wordStart + 1];
-	const xy1 = commandBuffer.words[wordStart + 1 + positionStride];
-	const xy2 = commandBuffer.words[wordStart + 1 + positionStride * 2];
-	const color0 = commandBuffer.words[wordStart];
-	const color1 = commandBuffer.words[wordStart + colorStride];
-	const color2 = commandBuffer.words[wordStart + colorStride * 2];
-	if (gxGpuCommandTextureEnabled(opcode)) {
-		const texture0 = commandBuffer.words[wordStart + 2];
-		const texture1 = commandBuffer.words[wordStart + 2 + positionStride];
-		const texture2 = commandBuffer.words[wordStart + 2 + positionStride * 2];
-		drawGxGpuSoftwareTexturedTriangle(software, commandBuffer, commandIndex, dx + gxGpuSigned11(xy0), dy + gxGpuVertexY(xy0), color0, gxGpuTextureU(texture0), gxGpuTextureV(texture0), dx + gxGpuSigned11(xy1), dy + gxGpuVertexY(xy1), color1, gxGpuTextureU(texture1), gxGpuTextureV(texture1), dx + gxGpuSigned11(xy2), dy + gxGpuVertexY(xy2), color2, gxGpuTextureU(texture2), gxGpuTextureV(texture2), ditherEnabled);
-		if (commandBuffer.drawVertexCount[record] === 4) {
-			const xy3 = commandBuffer.words[wordStart + 1 + positionStride * 3];
-			const color3 = commandBuffer.words[wordStart + colorStride * 3];
-			const texture3 = commandBuffer.words[wordStart + 2 + positionStride * 3];
-			drawGxGpuSoftwareTexturedTriangle(software, commandBuffer, commandIndex, dx + gxGpuSigned11(xy2), dy + gxGpuVertexY(xy2), color2, gxGpuTextureU(texture2), gxGpuTextureV(texture2), dx + gxGpuSigned11(xy1), dy + gxGpuVertexY(xy1), color1, gxGpuTextureU(texture1), gxGpuTextureV(texture1), dx + gxGpuSigned11(xy3), dy + gxGpuVertexY(xy3), color3, gxGpuTextureU(texture3), gxGpuTextureV(texture3), ditherEnabled);
-		}
-		return;
-	}
-	drawGxGpuSoftwareTriangle(software, commandBuffer, commandIndex, dx + gxGpuSigned11(xy0), dy + gxGpuVertexY(xy0), color0, dx + gxGpuSigned11(xy1), dy + gxGpuVertexY(xy1), color1, dx + gxGpuSigned11(xy2), dy + gxGpuVertexY(xy2), color2, ditherEnabled);
-	if (commandBuffer.drawVertexCount[record] === 4) {
-		const xy3 = commandBuffer.words[wordStart + 1 + positionStride * 3];
-		const color3 = commandBuffer.words[wordStart + colorStride * 3];
-		drawGxGpuSoftwareTriangle(software, commandBuffer, commandIndex, dx + gxGpuSigned11(xy2), dy + gxGpuVertexY(xy2), color2, dx + gxGpuSigned11(xy1), dy + gxGpuVertexY(xy1), color1, dx + gxGpuSigned11(xy3), dy + gxGpuVertexY(xy3), color3, ditherEnabled);
-	}
-}
-
 function executeDrawRectangle(software: GxGpuSoftwareState, commandBuffer: GxGpuCommandBufferView, commandIndex: number): void {
 	const opcode = commandBuffer.commandOpcode[commandIndex];
 	const wordStart = commandBuffer.commandWordStart[commandIndex];
@@ -249,9 +207,11 @@ function executeDrawPolyline(software: GxGpuSoftwareState, commandBuffer: GxGpuC
 
 export function executeGxGpuSoftwareCommands(software: GxGpuSoftwareState, commandBuffer: GxGpuCommandBufferView, processedCommandCount: number, commandLimit: number): number {
 	for (let commandIndex = processedCommandCount; commandIndex < commandLimit; commandIndex += 1) {
-		switch (commandBuffer.commandKind[commandIndex]) {
+		const kind = commandBuffer.commandKind[commandIndex];
+		if (kind !== GX_GPU_COMMAND_DRAW_POLYGON) software.blocks.flush(software);
+		switch (kind) {
 			case GX_GPU_COMMAND_DRAW_POLYGON:
-				executeDrawPolygon(software, commandBuffer, commandIndex);
+				drawGxGpuSoftwarePolygon(software, commandBuffer, commandIndex);
 				break;
 			case GX_GPU_COMMAND_DRAW_LINE:
 				executeDrawLine(software, commandBuffer, commandIndex);
@@ -273,5 +233,6 @@ export function executeGxGpuSoftwareCommands(software: GxGpuSoftwareState, comma
 				break;
 		}
 	}
+	software.blocks.flush(software);
 	return processedCommandCount < commandLimit ? commandLimit : processedCommandCount;
 }

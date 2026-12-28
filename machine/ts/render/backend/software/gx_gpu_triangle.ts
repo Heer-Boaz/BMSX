@@ -1,0 +1,198 @@
+import {
+	gxGpuDrawingAreaBottomExclusive,
+	gxGpuDrawingAreaLeft,
+	gxGpuDrawingAreaRightExclusive,
+	gxGpuDrawingAreaTop,
+	gxGpuSigned11,
+} from 'bmsx-spec/gx/gp0';
+import { GX_GPU_SKIPPED_LINE_NONE, type GxGpuCommandBufferView } from '../../../machine/devices/gx/gpu_command_buffer';
+import {
+	GX_GPU_MAX_PRIMITIVE_HEIGHT,
+	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
+	GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES,
+	GX_GPU_TRIANGLE_COLOR_COMPONENTS,
+	GX_GPU_TRIANGLE_UV_COMPONENTS,
+	gxGpuDrawingOffsetY,
+	gxGpuTextureU,
+	gxGpuTextureV,
+	gxGpuTriangleAttributePlane,
+	gxGpuTriangleExceedsPrimitiveSize,
+	gxGpuTriangleRasterShift,
+	gxGpuVertexY,
+} from '../gx_gpu_render_rules';
+import { GxGpuBlockState, gxGpuBlockState, setupTriangleBlocks } from './gx_gpu_blocks';
+import type { GxGpuSoftwareState } from './gx_gpu_state';
+
+class Vertex {
+	public x = 0;
+	public y = 0;
+	public color = 0;
+	public texture = 0;
+}
+
+const EDGE_UNIT = 0x100000000;
+const edgeReciprocal = new Float64Array(GX_GPU_MAX_PRIMITIVE_HEIGHT);
+for (let height = 1; height < edgeReciprocal.length; ++height) {
+	const shift = 51 - Math.clz32(height);
+	const reciprocal = (((1 << shift) + height - 1) / height) | 0;
+	edgeReciprocal[height] = reciprocal * (1 << (32 - shift));
+}
+
+class Edge {
+	public value = 0;
+	public step = 0;
+	public start(ax: number, ay: number, bx: number, by: number, top: number): void {
+		const height = by - ay;
+		const reciprocal = edgeReciprocal[height];
+		this.step = (bx - ax) * reciprocal;
+		this.value = (height * ax + height - 1) * reciprocal + (top - ay) * this.step;
+	}
+}
+
+export class GxGpuTriangleSpans {
+	public readonly vertices = [new Vertex(), new Vertex(), new Vertex(), new Vertex()];
+	public readonly major = new Edge();
+	public readonly minor = new Edge();
+	public readonly uv = new Uint32Array(GX_GPU_TRIANGLE_UV_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES);
+	public readonly rgb = new Uint32Array(GX_GPU_TRIANGLE_COLOR_COMPONENTS * GX_GPU_TRIANGLE_ATTRIBUTE_PLANE_PHASES);
+	public readonly left = new Uint16Array(GX_GPU_MAX_PRIMITIVE_HEIGHT);
+	public readonly blocks = new Uint16Array(GX_GPU_MAX_PRIMITIVE_HEIGHT);
+	public readonly rightMask = new Uint8Array(GX_GPU_MAX_PRIMITIVE_HEIGHT);
+	public readonly y = new Uint16Array(GX_GPU_MAX_PRIMITIVE_HEIGHT);
+	public readonly uvrg = new Uint32Array(GX_GPU_MAX_PRIMITIVE_HEIGHT * 4);
+	public readonly blue = new Uint32Array(GX_GPU_MAX_PRIMITIVE_HEIGHT);
+	public readonly dx = new Uint32Array(4);
+	public blueDx = 0;
+	public count = 0;
+}
+
+function setupSpans(spans: GxGpuTriangleSpans, left: Edge, right: Edge, y: number, bottom: number,
+	firstX: number, lastX: number, skippedLineParity: number): void {
+	const uv = spans.uv;
+	const rgb = spans.rgb;
+	const stride = skippedLineParity === GX_GPU_SKIPPED_LINE_NONE ? 1 : 2;
+	if ((y & 1) === skippedLineParity) {
+		++y;
+		left.value += left.step;
+		right.value += right.step;
+	}
+	left.step *= stride;
+	right.step *= stride;
+	for (; y < bottom; y += stride, left.value += left.step, right.value += right.step) {
+		// Negative X is clipped at the viewport; only nonnegative quotients survive.
+		const x0 = Math.max(firstX, (left.value / EDGE_UNIT) | 0);
+		const x1 = Math.min(lastX, (right.value / EDGE_UNIT) | 0);
+		if (x0 >= x1) continue;
+		const x = x0 & ~7;
+		const row = spans.count++;
+		spans.left[row] = x0;
+		spans.blocks[row] = (x1 - x + 7) >>> 3;
+		spans.rightMask[row] = 0xff << (((x1 - 1) & 7) + 1);
+		spans.y[row] = y;
+		spans.uvrg[row * 4] = uv[0] + y * uv[4] + x * uv[2];
+		spans.uvrg[row * 4 + 1] = uv[1] + y * uv[5] + x * uv[3];
+		spans.uvrg[row * 4 + 2] = rgb[0] + y * rgb[6] + x * rgb[3];
+		spans.uvrg[row * 4 + 3] = rgb[1] + y * rgb[7] + x * rgb[4];
+		spans.blue[row] = rgb[2] + y * rgb[8] + x * rgb[5];
+	}
+}
+
+function drawTriangle(software: GxGpuSoftwareState, commands: GxGpuCommandBufferView, index: number,
+	state: number, a: Vertex, b: Vertex, c: Vertex): void {
+	if (gxGpuTriangleExceedsPrimitiveSize(a.x, a.y, b.x, b.y, c.x, c.y)) return;
+	const determinant = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+	if (!determinant) return;
+	const shiftX = gxGpuTriangleRasterShift(a.x, b.x, c.x);
+	const shiftY = gxGpuTriangleRasterShift(a.y, b.y, c.y);
+	const ext = commands.commandVramYAddressExtensionWord[index];
+	const tl = commands.commandDrawingAreaTopLeftWord[index];
+	const br = commands.commandDrawingAreaBottomRightWord[index];
+	const left = Math.max(gxGpuDrawingAreaLeft(tl, br), Math.min(a.x, b.x, c.x) + shiftX);
+	const right = Math.min(gxGpuDrawingAreaRightExclusive(tl, br), Math.max(a.x, b.x, c.x) + shiftX);
+	const top = Math.max(gxGpuDrawingAreaTop(tl, br, ext), Math.min(a.y, b.y, c.y) + shiftY);
+	const bottom = Math.min(gxGpuDrawingAreaBottomExclusive(tl, br, ext), Math.max(a.y, b.y, c.y) + shiftY);
+	if (left >= right || top >= bottom) return;
+
+	const spans = software.triangle;
+	const uv = spans.uv;
+	const rgb = spans.rgb;
+	if (state & GxGpuBlockState.Texture) {
+		uv[0] = gxGpuTextureU(a.texture); uv[1] = gxGpuTextureV(a.texture);
+		uv[2] = gxGpuTextureU(b.texture); uv[3] = gxGpuTextureV(b.texture);
+		uv[4] = gxGpuTextureU(c.texture); uv[5] = gxGpuTextureV(c.texture);
+		gxGpuTriangleAttributePlane(uv, 0, GX_GPU_TRIANGLE_UV_COMPONENTS, determinant,
+			a.x + shiftX, a.y + shiftY, b.x + shiftX, b.y + shiftY, c.x + shiftX, c.y + shiftY);
+	}
+	if (state & GxGpuBlockState.Shade) {
+		rgb[0] = a.color & 255; rgb[1] = (a.color >>> 8) & 255; rgb[2] = (a.color >>> 16) & 255;
+		rgb[3] = b.color & 255; rgb[4] = (b.color >>> 8) & 255; rgb[5] = (b.color >>> 16) & 255;
+		rgb[6] = c.color & 255; rgb[7] = (c.color >>> 8) & 255; rgb[8] = (c.color >>> 16) & 255;
+		gxGpuTriangleAttributePlane(rgb, 0, GX_GPU_TRIANGLE_COLOR_COMPONENTS, determinant,
+			a.x + shiftX, a.y + shiftY, b.x + shiftX, b.y + shiftY, c.x + shiftX, c.y + shiftY);
+	} else if (!(state & GxGpuBlockState.Texture)) {
+		for (let channel = 0; channel < 3; ++channel) {
+			rgb[channel] = ((a.color >>> (channel * 8)) & 255) << GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
+			rgb[channel + 3] = rgb[channel + 6] = 0;
+		}
+	}
+	const flatColor = (state & (GxGpuBlockState.Modulate | GxGpuBlockState.Shade)) === GxGpuBlockState.Modulate ? a.color & 0xffffff : 0;
+	if (b.y < a.y) { const other = a; a = b; b = other; }
+	if (c.y < b.y) { const other = b; b = c; c = other; }
+	if (b.y < a.y) { const other = a; a = b; b = other; }
+	const majorLeft = (b.x - a.x) * (c.y - a.y) > (c.x - a.x) * (b.y - a.y);
+	spans.dx[0] = uv[2]; spans.dx[1] = uv[3];
+	spans.dx[2] = rgb[3]; spans.dx[3] = rgb[4];
+	spans.blueDx = rgb[5];
+	spans.count = 0;
+	const skipped = commands.commandSkippedLineParity[index];
+	const major = spans.major;
+	const minor = spans.minor;
+	const middle = b.y + shiftY;
+	if (top < middle) {
+		major.start(a.x + shiftX, a.y + shiftY, c.x + shiftX, c.y + shiftY, top);
+		minor.start(a.x + shiftX, a.y + shiftY, b.x + shiftX, middle, top);
+		setupSpans(spans, majorLeft ? major : minor, majorLeft ? minor : major, top, Math.min(middle, bottom), left, right, skipped);
+	}
+	if (middle < bottom) {
+		const first = Math.max(top, middle);
+		major.start(a.x + shiftX, a.y + shiftY, c.x + shiftX, c.y + shiftY, first);
+		minor.start(b.x + shiftX, middle, c.x + shiftX, c.y + shiftY, first);
+		setupSpans(spans, majorLeft ? major : minor, majorLeft ? minor : major, first, bottom, left, right, skipped);
+	}
+	if (spans.count === 0) return;
+
+	software.blocks.select(software, state, flatColor, commands.commandMaskBitModeWord[index]);
+	const cache = software.textureCache;
+	if (state & GxGpuBlockState.Texture) {
+		const texture = commands.words[commands.commandWordStart[index] + 2];
+		cache.select(software, commands.commandDrawModeWord[index], texture, commands.commandTextureWindowWord[index], ext);
+		cache.latch(software, left, top, right, bottom, ext,
+			uv[0] + left * uv[2] + top * uv[4], uv[1] + left * uv[3] + top * uv[5], uv[2], uv[4], uv[3], uv[5]);
+	} else {
+		cache.invalidate(left, top, right, bottom, ext);
+	}
+	setupTriangleBlocks(software);
+}
+
+export function drawGxGpuSoftwarePolygon(software: GxGpuSoftwareState, commands: GxGpuCommandBufferView, index: number): void {
+	const start = commands.commandWordStart[index];
+	const record = commands.commandDrawIndex[index];
+	const state = gxGpuBlockState(commands.commandOpcode[index], commands.commandDrawModeWord[index],
+		commands.commandMaskBitModeWord[index], true);
+	const offset = commands.commandDrawingOffsetWord[index];
+	const dx = gxGpuSigned11(offset);
+	const dy = gxGpuDrawingOffsetY(offset);
+	const vertices = software.triangle.vertices;
+	const count = commands.drawVertexCount[record];
+	for (let i = 0; i < count; ++i) {
+		const position = start + i * commands.drawPositionStride[record];
+		const xy = commands.words[position + 1];
+		const vertex = vertices[i];
+		vertex.x = dx + gxGpuSigned11(xy);
+		vertex.y = dy + gxGpuVertexY(xy);
+		vertex.color = commands.words[start + i * commands.drawColorStride[record]];
+		if (state & GxGpuBlockState.Texture) vertex.texture = commands.words[position + 2];
+	}
+	drawTriangle(software, commands, index, state, vertices[0], vertices[1], vertices[2]);
+	if (count === 4) drawTriangle(software, commands, index, state, vertices[2], vertices[1], vertices[3]);
+}

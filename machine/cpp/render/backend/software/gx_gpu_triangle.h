@@ -1,0 +1,33 @@
+#pragma once
+
+#include "render/backend/gx_gpu_render_rules.h"
+
+#include <array>
+
+namespace bmsx {
+
+struct GxGpuCommandStorage;
+struct GxGpuSoftwareState;
+
+struct GxGpuTriangleSpan {
+	u16 left;
+	u16 blocks;
+	u16 rightMask;
+	u16 y;
+};
+
+struct GxGpuTriangleSpans {
+	// The separate B plane leaves U,V,R,G as one four-lane vector. All five
+	// interpolators use the GX 20-bit Q12 accumulator, not a host float.
+	struct Attributes { u32 u, v, r, g; };
+	std::array<GxGpuTriangleSpan, GX_GPU_MAX_PRIMITIVE_HEIGHT> edges;
+	std::array<Attributes, GX_GPU_MAX_PRIMITIVE_HEIGHT> uvrg;
+	std::array<u32, GX_GPU_MAX_PRIMITIVE_HEIGHT> blue;
+	Attributes dx;
+	u32 blueDx;
+	u32 count;
+};
+
+void drawGxGpuSoftwarePolygon(GxGpuSoftwareState& software, const GxGpuCommandStorage& commandBuffer, size_t commandIndex);
+
+} // namespace bmsx

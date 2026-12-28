@@ -20,8 +20,8 @@ struct GxGpuSoftwareTextureCache {
 	explicit GxGpuSoftwareTextureCache(size_t vramByteCount);
 
 	void clear();
-	void select(const GxGpuSoftwareState& software, u32 drawModeWord, u32 textureWord, u32 textureWindowWord, u32 vramYAddressExtensionWord);
-	void latch(const GxGpuSoftwareState& software, u32 left, u32 top, u32 right, u32 bottom, u32 vramYAddressExtensionWord,
+	void select(GxGpuSoftwareState& software, u32 drawModeWord, u32 textureWord, u32 textureWindowWord, u32 vramYAddressExtensionWord);
+	void latch(GxGpuSoftwareState& software, u32 left, u32 top, u32 right, u32 bottom, u32 vramYAddressExtensionWord,
 		u32 rowU, u32 rowV, u32 uStepX, u32 uStepY, u32 vStepX, u32 vStepY);
 	u32 invalidate(u32 left, u32 top, u32 right, u32 bottom, u32 vramYAddressExtensionWord);
 	void update(const u16* vram, u32 x, u32 y, u32 width, u32 height, u32 vramYAddressExtensionWord);
