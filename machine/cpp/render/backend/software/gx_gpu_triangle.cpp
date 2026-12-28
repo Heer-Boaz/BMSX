@@ -123,8 +123,8 @@ void drawTriangle(GxGpuSoftwareState& software, const GxGpuCommandStorage& comma
 	spans.count = 0;
 	const i32 skipped = commands.commandSkippedLineParity[index];
 	auto emit = [&](const Vertex& from, const Vertex& to, i32 first, i32 end) {
-		const Edge major(a, c, first);
-		const Edge minor(from, to, first);
+		const Edge major{a, c, first};
+		const Edge minor{from, to, first};
 		setupSpans(spans, planes, majorLeft ? major : minor, majorLeft ? minor : major,
 			first, end, left, right, skipped);
 	};
