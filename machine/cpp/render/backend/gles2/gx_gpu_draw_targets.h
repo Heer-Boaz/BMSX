@@ -131,8 +131,6 @@ private:
 	GLES2Texture m_view{}, m_front{};
 #if BMSX_PLATFORM_SNESMINI
 	MaliFence m_frontReaders;
-	GLES2Texture m_retiredColor;
-	MaliFence m_retiredReaders;
 #endif
 	size_t m_current = 0;
 	u64 m_clock = 0, m_revision = 1;

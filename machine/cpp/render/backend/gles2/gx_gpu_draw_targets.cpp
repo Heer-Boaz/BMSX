@@ -154,20 +154,14 @@ void GxGpuDrawTargets::replaceBacking(Entry& entry, i32 width, i32 height) {
 		m_displayOwner = nullptr;
 		std::swap(entry.color, m_front);
 #if BMSX_PLATFORM_SNESMINI
-		m_frontReaders.acquire();
 		std::swap(entry.readers.sync, m_frontReaders.sync);
 		m_view.readers = &m_frontReaders;
 #endif
 	}
 #if BMSX_PLATFORM_SNESMINI
-	// A replacement needs no pixels from the retired backing. Leave it
-	// with its sampling fence and reuse the previous retirement instead.
-	// At most one extra color surface; it never owns any VRAM words.
-	if (entry.readers.sync != EGL_NO_SYNC_KHR) {
-		m_retiredReaders.acquire();
-		std::swap(entry.color, m_retiredColor);
-		std::swap(entry.readers.sync, m_retiredReaders.sync);
-	}
+	// Acquire the actual image before replacing it. On Utgard a fence on
+	// an older attachment does not cover the current transfer to VRAM.
+	entry.readers.acquire();
 #endif
 	// Storage follows the largest use of each axis in this backing.
 	// A smaller area publishes neither unused columns nor unused rows.
@@ -188,10 +182,7 @@ bool GxGpuDrawTargets::select(const GxGpuVramCopyRect& bounds, u32 clearWord) {
 			const bool pinned = m_displayOwner == &entry;
 			if (pinned) detachDisplay(entry, overwrite);
 #if BMSX_PLATFORM_SNESMINI
-			if (entry.readers.sync != EGL_NO_SYNC_KHR) {
-				if (full) replaceBacking(entry, bounds.right - bounds.left, bounds.bottom - bounds.top);
-				else entry.readers.acquire();
-			}
+			if (!pinned) entry.readers.acquire();
 #endif
 			m_current = i; entry.used = ++m_clock;
 			if (!overwrite || (!full && !pinned)) return false;
@@ -407,10 +398,6 @@ void GxGpuDrawTargets::shutdown() {
 	glDeleteBuffers(1, &m_transfer.indexBuffer);
 	glDeleteTextures(1, &m_front.id);
 	glDeleteFramebuffers(1, &m_front.framebuffer);
-#if BMSX_PLATFORM_SNESMINI
-	glDeleteTextures(1, &m_retiredColor.id);
-	glDeleteFramebuffers(1, &m_retiredColor.framebuffer);
-#endif
 	if (m_backend->profilesGxUploads()) std::fprintf(stderr,
 		"[gx-cache] selections=%llu resizes=%llu resolves=%llu\n",
 		static_cast<unsigned long long>(m_selections), static_cast<unsigned long long>(m_resizes),
