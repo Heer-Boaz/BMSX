@@ -17,6 +17,7 @@
 
 ## Read when relevant
 
+- Optimizing host performance: read [PERFORMANCE.md](PERFORMANCE.md) for lessons from the GX renderer and measurements on the SNES Mini.
 - Adopting a reference implementation, or changing tables, allocation, GC or the interpreter: read [machine/tips.md](machine/tips.md) first.
 - Changing the language, a compiler (including the BIOS compiler) or opcodes: read [toolchain/tips.md](toolchain/tips.md) first.
 - Working under `studio/`: read [studio/tips.md](studio/tips.md) first.
