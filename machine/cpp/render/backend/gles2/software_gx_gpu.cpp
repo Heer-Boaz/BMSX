@@ -25,21 +25,27 @@ namespace {
 // circuit's lines, avoiding both a staging copy and a GPU decode pass.
 void packLinearRows(const GxGpuSoftwareState& software, const GxGpuPcrtcCircuit& circuit,
 	u16* pixels, size_t width, size_t stride) {
-#if BMSX_GLES2_MALI_SCANOUT
-	constexpr auto pack = gxGpuPackRgb565;
-#else
-	constexpr auto pack = gxGpuPackRgb5A1<true>;
-#endif
 	const auto& vram = software.vram;
 	u32 address = circuit.linearFieldSourceY * GX_GPU_VRAM_X_ADDRESS_PERIOD + circuit.framebufferX;
 	const u32 rowAdvance = circuit.linearFieldSourceRowStep * GX_GPU_VRAM_X_ADDRESS_PERIOD;
-	for (u32 row = circuit.fieldDisplayLineCount; row != 0u; --row) {
-		u16* target = pixels + (row - 1u) * stride;
+	for (size_t rows = circuit.fieldDisplayLineCount; rows != 0u;) {
+		u16* target = pixels + (rows - 1u) * stride;
 		const size_t start = address & software.vramWordMask;
-		const size_t first = std::min(width, vram.size() - start);
-		pack(target, vram.data() + start, first);
-		if (first != width) pack(target + first, vram.data(), width - first);
-		address += rowAdvance;
+		const size_t available = vram.size() - start;
+		const size_t first = std::min(width, available);
+#if BMSX_GLES2_MALI_SCANOUT
+		// Pack all whole rows up to the VRAM wrap. A split row is a run
+		// of one: its first span ends exactly at the physical boundary.
+		const size_t count = std::min(rows, 1u + (available - first) / rowAdvance);
+		gxGpuPackRgb565(target, vram.data() + start, first, count, stride, rowAdvance);
+		if (first != width) gxGpuPackRgb565(target + first, vram.data(), width - first, 1u, stride, rowAdvance);
+#else
+		constexpr size_t count = 1u;
+		gxGpuPackRgb5A1<true>(target, vram.data() + start, first);
+		if (first != width) gxGpuPackRgb5A1<true>(target + first, vram.data(), width - first);
+#endif
+		address += count * rowAdvance;
+		rows -= count;
 	}
 }
 
