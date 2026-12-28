@@ -373,6 +373,14 @@ check('lines and rectangles', [
 		.area(0, 0, 15, 63).gp0(0xe1000421, 0xe6000002, 0x66000000, at(0, 40), 0x4b002001, at(10, 1))
 		.peek(...row(40, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)),
 		[0, 0x8c41, 0x8c41, 0x8c41, 0x9234, 0, 0x0c41, 0x0c41, 0, 0x8c41, 0x0c41]],
+	['an 8-bit sprite retains the palette it overwrites before row 512, with E6 and transparent lanes', s => s
+		.gp1(0x09000001).fill(8, 0, 0, 0, 512, 16, 1)
+		.lua('for i = 0, 7 do poke(i, 511, i) end').poke(2, 511, 0x8002).poke(3, 512, 0x8700)
+		.poke(64, 15, 0x0201).poke(65, 15, 0x0403).poke(66, 15, 0x0605).poke(67, 15, 0x0007)
+		.poke(64, 16, 0x0700).poke(65, 16, 0x0506).poke(66, 16, 0x0304).poke(67, 16, 0x0102)
+		.area(0, 511, 15, 512).gp0(0xe1000481, 0xe6000002, 0x65000000, at(0, 511), 0x7fc00f00, at(8, 2))
+		.peek(...row(511, 0, 1, 2, 3, 4, 5, 6, 7), ...row(512, 0, 1, 2, 3, 4, 5, 6, 7)),
+		[1, 0x8002, 0x8002, 4, 5, 6, 7, 7, 1, 7, 6, 0x8700, 4, 3, 0x8002, 1]],
 	['an interlaced 8-bit sprite steps over the tile boundary in both directions before applying E2', s => s
 		.fill(0, 0, 0, 0, 40, 16, 8).fill(0, 0, 0, 1008, 40, 16, 8)
 		.poke(64, 5, 0x8181).poke(64, 7, 0x8282).poke(64, 17, 0x8383).poke(64, 19, 0x8484)

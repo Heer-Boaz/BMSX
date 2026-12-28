@@ -272,6 +272,24 @@ inline PixelLanes modulateTexture(PixelLanes texel, PixelLanes r, PixelLanes g, 
 }
 #endif
 
+#if defined(__ARM_NEON)
+// Complete an RGB555 write using the loaded destination. Palette gathers
+// can overlap this load and the E6 test with the scalar CLUT lookups.
+template<bool Textured, bool Blend, u32 Mode>
+inline void storeBlock(u16* target, PixelLanes old, PixelLanes pixels, PixelLanes keep, PixelLanes mask) {
+	if constexpr (Blend) {
+		auto blended = blendRgb555<Mode>(pixels, old);
+		if constexpr (Textured) {
+			const auto msb = vdupq_n_u16(0x8000u);
+			blended = vbslq_u16(vtstq_u16(pixels, msb), vorrq_u16(blended, msb), pixels);
+		}
+		pixels = blended;
+	}
+	pixels = vbslq_u16(keep, old, vorrq_u16(pixels, mask));
+	vst1q_u16(target, pixels);
+}
+#endif
+
 // Final RGB555 combiner, shared by staged blocks and consecutive sprite
 // runs. STP selects the blend per textured lane. E6 applies at the write.
 template<bool Textured, bool Blend, u32 Mode>
@@ -280,17 +298,8 @@ inline void writeBlock(u16* target, PixelLanes pixels, PixelLanes keep, u16 chec
 	if (Textured || Blend || check || drawMask) {
 		const auto old = vld1q_u16(target);
 		if (check) keep = vorrq_u16(keep, vtstq_u16(old, vdupq_n_u16(0x8000u)));
-		if constexpr (Blend) {
-			auto blended = blendRgb555<Mode>(pixels, old);
-			if constexpr (Textured) {
-				const auto msb = vdupq_n_u16(0x8000u);
-				blended = vbslq_u16(vtstq_u16(pixels, msb), vorrq_u16(blended, msb), pixels);
-			}
-			pixels = blended;
-		}
-		pixels = vbslq_u16(keep, old, vorrq_u16(pixels, mask));
-	} else pixels = vorrq_u16(pixels, mask);
-	vst1q_u16(target, pixels);
+		storeBlock<Textured, Blend, Mode>(target, old, pixels, keep, mask);
+	} else vst1q_u16(target, vorrq_u16(pixels, mask));
 #else
 	if (Textured || Blend || check || drawMask) {
 		const auto old = _mm_loadu_si128(reinterpret_cast<const __m128i*>(target));

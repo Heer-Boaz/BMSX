@@ -119,11 +119,10 @@ function drawIndexedSprite(software: GxGpuSoftwareState, modulate: boolean, blen
 		const u = sprite.u + left;
 		const count = Math.min(sprite.width - left, GX_GPU_BLOCK_PIXELS - (u & 7));
 		const column = cache.indicesBase + gxGpuSoftwareTextureOffset((u ^ sprite.flipX) & cache.andX, 0);
-		let offset = targetBase + left;
+		let target = targetBase + left;
 		let v = startV;
-		for (let rows = sprite.rows; rows; --rows, offset += pitch, v = (v + dv) & ~0xf00) {
+		for (let rows = sprite.rows; rows; --rows, target += pitch, v = (v + dv) & ~0xf00) {
 			const source = column + (v & andY);
-			const target = offset & software.vramWordMask;
 			for (let x = 0; x < count; ++x) {
 				const texel = cache.clut[cache.clutBase + cache.indices[source + x * step]];
 				if (!texel) continue;
@@ -218,6 +217,21 @@ export function drawGxGpuSoftwareSprite(software: GxGpuSoftwareState, commands: 
 	}
 	sprite.modulation = color;
 	const format = gxGpuDrawModeTextureMode(mode);
-	if (format < GX_GPU_TEXTURE_MODE_DIRECT16) drawIndexedSprite(software, modulate, blend, blendMode);
-	else drawLinearSprite(software, true, modulate, blend, blendMode);
+	if (format < GX_GPU_TEXTURE_MODE_DIRECT16) {
+		// 1024 logical rows can cross the 512-row physical seam once.
+		// Keep the original source latch and advance V across that seam.
+		const first = gxGpuSoftwareVramIndex(software, 0, top);
+		const available = ((software.vramWordMask - first) >>> (10 + lineShift)) + 1;
+		sprite.rows = Math.min(rows, available);
+		let remaining = rows;
+		for (;;) {
+			drawIndexedSprite(software, modulate, blend, blendMode);
+			remaining -= sprite.rows;
+			if (!remaining) return;
+			sprite.y += sprite.rows << lineShift;
+			sprite.v += sprite.rows * sprite.dv;
+			sprite.rows = remaining;
+		}
+	}
+	drawLinearSprite(software, true, modulate, blend, blendMode);
 }
