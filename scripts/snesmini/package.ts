@@ -44,7 +44,7 @@ function renderCloverLauncher(code: string, rom: string): string {
 	// game does, under Clover's supervisor: the menu has left the display and comes back where it was.
 	return '#!/bin/sh\n'
 		+ `exec /root/bmsx_libretro_host "$(dirname "$0")"/${quotePosixArgument(rom)} --core /root/bmsx_libretro.so --system-dir /root `
-		+ `--save-dir ${quotePosixArgument(`/var/saves/${code}`)} --backend gles2 --core-option bmsx_gamepad_hold_action exit --core-option bmsx_menu_confirm_button right --clover "$@" > ${quotePosixArgument(`/var/log/bmsx-${code}.log`)} 2>&1\n`;
+		+ `--save-dir ${quotePosixArgument(`/var/saves/${code}`)} --backend gles2 --core-option bmsx_gamepad_hold_action exit --core-option bmsx_gamepad_letters nintendo --clover "$@" > ${quotePosixArgument(`/var/log/bmsx-${code}.log`)} 2>&1\n`;
 }
 
 export async function prepareMiniPackage(options: {

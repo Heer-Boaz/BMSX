@@ -23,11 +23,11 @@ constexpr auto keyboardBindings = std::to_array<KeyboardBinding>({
 	{InputControllerGamepadButtonBit::Right, hid_key_usage::ArrowRight},
 });
 
-// The host UI confirms with A, the bottom button, or with the right one, where a Nintendo pad has its A.
-u32 uiButtons(u32 buttons, bool confirmRight) {
+// The host UI confirms with the button marked A and goes back with B; a Nintendo pad has those two the other way round.
+u32 uiButtons(u32 buttons, bool nintendoLetters) {
 	constexpr u32 a = 1u << static_cast<u32>(InputControllerGamepadButtonBit::A);
 	constexpr u32 b = 1u << static_cast<u32>(InputControllerGamepadButtonBit::B);
-	if (!confirmRight) return buttons;
+	if (!nintendoLetters) return buttons;
 	return (buttons & ~(a | b)) | ((buttons & a) != 0 ? b : 0u) | ((buttons & b) != 0 ? a : 0u);
 }
 }
@@ -58,13 +58,13 @@ void HostUiInput::update(f64 currentTimeMs) {
 			const u32 mask = 1u << static_cast<u32>(binding.button);
 			if ((keyboardButtons & mask) != 0 && input.physicalKeyboardUsagePressed(binding.usage)) (binding.padKey ? padKeys : keyboard) |= mask;
 		}
-		keyboard |= uiButtons(padKeys, input.uiConfirmRight());
+		keyboard |= uiButtons(padKeys, input.nintendoLetters());
 	}
 	updateButtons(0, keyboard, currentTimeMs, input.frameDurationMs(), frameId);
 	for (u8 player = 0; player < INPUT_CONTROLLER_PAD_COUNT; ++player) {
 		u32 physicalButtons = 0;
 		if ((sources & HostUiInputSource::Gamepad) != 0) {
-			physicalButtons = uiButtons(input.physicalGamepadButtonsWord(player), input.uiConfirmRight());
+			physicalButtons = uiButtons(input.physicalGamepadButtonsWord(player), input.nintendoLetters());
 			if ((sources & HostUiInputSource::LeftStick) != 0) {
 				const i32 x = toSignedWord(input.physicalGamepadAxisWord(player, InputControllerGamepadAxis::LeftX));
 				const i32 y = toSignedWord(input.physicalGamepadAxisWord(player, InputControllerGamepadAxis::LeftY));

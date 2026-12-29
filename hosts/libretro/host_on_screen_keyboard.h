@@ -19,6 +19,7 @@ public:
 	static constexpr size_t IconCount = 11;
 	static constexpr size_t CommandCapacity = 3 + ON_SCREEN_KEYBOARD_TARGET_COUNT * 3 + HelpLineCount * 2;
 	explicit HostOnScreenKeyboard(OnScreenKeyboard& model);
+	void setNintendoLetters(bool nintendo);
 	void togglePosition();
 	i16 hitTestAt(i32 x, i32 y) const;
 	size_t publishedPage() const { return m_renderedPage; }

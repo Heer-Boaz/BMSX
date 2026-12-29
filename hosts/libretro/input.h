@@ -83,8 +83,9 @@ public:
 	void consumeGamepadInput(u8 deviceSlot);
 	void setGamepadHostShortcutTargets(u32 targets);
 	void setGamepadHoldAction(HostMenuShortcutAction action);
-	void setUiConfirmRight(bool right) { m_ui_confirm_right = right; }
-	bool uiConfirmRight() const { return m_ui_confirm_right; }
+	// The pad has A on the right and B at the bottom, X at the top and Y on the left.
+	void setNintendoLetters(bool nintendo) { m_nintendo_letters = nintendo; }
+	bool nintendoLetters() const { return m_nintendo_letters; }
 	void cancelControlShortcutGestures();
 	void cancelKeyboardControlShortcutGesture();
 	void cancelGamepadControlShortcutGesture(unsigned port);
@@ -173,7 +174,7 @@ private:
 	u32 m_just_pressed_host_shortcuts = 0u;
 	HostMenuShortcutAction m_host_menu_shortcut_action = HostMenuShortcutAction::None;
 	HostMenuShortcutAction m_gamepad_hold_action = HostMenuShortcutAction::Rewind;
-	bool m_ui_confirm_right = false;
+	bool m_nintendo_letters = false;
 };
 
 } // namespace bmsx

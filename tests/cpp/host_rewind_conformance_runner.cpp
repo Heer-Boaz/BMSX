@@ -348,10 +348,10 @@ int main(int argc, char** argv) {
 			input.postKeyboardEvent(key, true); buttons = padButton; frame();
 			input.postKeyboardEvent(key, false); buttons = 0; frame();
 		};
-		for (bool confirmRight : {false, true}) {
-			input.setUiConfirmRight(confirmRight);
-			const auto confirm = [&]() { confirmRight ? tapPadKey(RETROK_x, menuCancel) : tapPadKey(RETROK_z, menuAccept); };
-			const auto back = [&]() { confirmRight ? tapPadKey(RETROK_z, menuAccept) : tapPadKey(RETROK_x, menuCancel); };
+		for (bool nintendo : {false, true}) {
+			input.setNintendoLetters(nintendo);
+			const auto confirm = [&]() { nintendo ? tapPadKey(RETROK_x, menuCancel) : tapPadKey(RETROK_z, menuAccept); };
+			const auto back = [&]() { nintendo ? tapPadKey(RETROK_z, menuAccept) : tapPadKey(RETROK_x, menuCancel); };
 			press(menuChord);
 			for (int count = 0; count < 4; ++count) press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
 			confirm(); back();
@@ -359,7 +359,7 @@ int main(int argc, char** argv) {
 			back();
 			require(menu.executionMode() == HostMenuExecution::Live, "back closes the menu from the first page");
 		}
-		input.setUiConfirmRight(false);
+		input.setNintendoLetters(false);
 		InputControllerSnapshot guestInput;
 		input.postKeyboardEvent(RETROK_F10, true);
 		for (int count = 0; count < 6; ++count) {
@@ -494,6 +494,9 @@ int main(int argc, char** argv) {
 		press((1u << RETRO_DEVICE_ID_JOYPAD_SELECT) | menuKeyboard);
 		require(menu.executionMode() == HostMenuExecution::Live, "keyboard is a live host view");
 		snapshot("keyboard");
+		keyboardView.setNintendoLetters(true); frame();
+		snapshot("keyboard-nintendo");
+		keyboardView.setNintendoLetters(false);
 		holdMenuChord();
 		holdMenuChord();
 		press(menuCancel); returnLive();

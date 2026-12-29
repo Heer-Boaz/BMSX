@@ -221,9 +221,9 @@ static constexpr const char* kOptionGlesThreaded = "bmsx_gles2_threaded";
 static constexpr const char* kOptionGamepadHoldAction = "bmsx_gamepad_hold_action";
 static constexpr const char* kGamepadHoldRewind = "rewind";
 static constexpr const char* kGamepadHoldExit = "exit";
-static constexpr const char* kOptionMenuConfirmButton = "bmsx_menu_confirm_button";
-static constexpr const char* kMenuConfirmBottom = "bottom";
-static constexpr const char* kMenuConfirmRight = "right";
+static constexpr const char* kOptionGamepadLetters = "bmsx_gamepad_letters";
+static constexpr const char* kGamepadLettersXbox = "xbox";
+static constexpr const char* kGamepadLettersNintendo = "nintendo";
 static constexpr const char* kOptionRenderBackend = "bmsx_render_backend";
 static constexpr const char* kRenderBackendSoftware = "software";
 static constexpr const char* kRenderBackendGLES2 = "gles2";
@@ -480,14 +480,14 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		kGamepadHoldRewind
 	},
 	{
-		kOptionMenuConfirmButton,
-		"Menu Confirm Button",
-		"Menu Confirm Button",
-		"Choose the controller button that confirms in the BMSX menu; the other one goes back. A Nintendo controller has its A on the right.",
-		"Choose the controller button that confirms in the BMSX menu; the other one goes back. A Nintendo controller has its A on the right.",
+		kOptionGamepadLetters,
+		"Gamepad Letters",
+		"Gamepad Letters",
+		"Choose where the controller has its A, B, X and Y. The BMSX menu and on-screen keyboard follow the letters; games follow the positions.",
+		"Choose where the controller has its A, B, X and Y. The BMSX menu and on-screen keyboard follow the letters; games follow the positions.",
 		"host",
-		{{kMenuConfirmBottom, "Bottom"}, {kMenuConfirmRight, "Right"}, {nullptr, nullptr}},
-		kMenuConfirmBottom
+		{{kGamepadLettersXbox, "Xbox (A at the bottom)"}, {kGamepadLettersNintendo, "Nintendo (A on the right)"}, {nullptr, nullptr}},
+		kGamepadLettersXbox
 	},
 	{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, {{nullptr, nullptr}}, nullptr}
 };
@@ -522,7 +522,7 @@ static bmsx::DeviceQuantizeMode read_device_quantize_mode();
 static bool read_toggle_option(const char* key, const char* label);
 static bool read_resource_usage_gizmo_enabled();
 static bmsx::HostMenuShortcutAction read_gamepad_hold_action();
-static bool read_menu_confirm_right();
+static void apply_gamepad_letters();
 static size_t RETRO_CALLCONV rewind_recording_size();
 static size_t RETRO_CALLCONV save_rewind_recording(void* data);
 static bool RETRO_CALLCONV load_rewind_recording(const void* data, size_t size, bool review);
@@ -675,8 +675,11 @@ static bmsx::HostMenuShortcutAction read_gamepad_hold_action() {
 		: bmsx::HostMenuShortcutAction::Rewind;
 }
 
-static bool read_menu_confirm_right() {
-	return std::strcmp(read_option(kOptionMenuConfirmButton), kMenuConfirmRight) == 0;
+static void apply_gamepad_letters() {
+	const bool nintendo = std::strcmp(read_option(kOptionGamepadLetters), kGamepadLettersNintendo) == 0;
+	if (nintendo == g_input->nintendoLetters()) return;
+	g_input->setNintendoLetters(nintendo);
+	g_keyboard_view->setNintendoLetters(nintendo);
 }
 
 static bool read_toggle_option(const char* key, const char* label) {
@@ -907,7 +910,7 @@ static void activate_runtime(bmsx::Runtime& runtime) {
 	const bool recordRewind = read_toggle_option(kOptionRewindRecording, "Rewind Recording");
 	g_rewind->setRecordingEnabled(recordRewind);
 	g_input->setGamepadHoldAction(read_gamepad_hold_action());
-	g_input->setUiConfirmRight(read_menu_confirm_right());
+	apply_gamepad_letters();
 	logging.log(RETRO_LOG_INFO, "[BMSX] Rewind recording %s\n", recordRewind ? "enabled" : "disabled");
 	g_audio_output->resetPlayback();
 	g_presentation->reset(*g_video_presenter, runtime);
@@ -1334,7 +1337,7 @@ void retro_run(void) {
 			g_overlay_menu->resetInputState(*g_rewind);
 		g_rewind->setRecordingEnabled(recordRewind);
 		g_input->setGamepadHoldAction(read_gamepad_hold_action());
-		g_input->setUiConfirmRight(read_menu_confirm_right());
+		apply_gamepad_letters();
 		const bool new_crt = read_crt_postprocessing_enabled();
 		if (new_crt != g_crt_postprocessing_enabled) {
 			g_crt_postprocessing_enabled = new_crt;

@@ -15,6 +15,13 @@ constexpr std::array<const char*, HostOnScreenKeyboard::HelpLineCount> kHelpLine
 	"START ENTER  SEL+B DEL  SEL+Y PAGE",
 	"SEL+X CLOSE  SEL+L/R HOME/END",
 }};
+// The left and the top button keep their work; a Nintendo pad marks them Y and X.
+constexpr std::array<const char*, HostOnScreenKeyboard::HelpLineCount> kNintendoHelpLines{{
+	"A PRESS  B SPACE  Y BKSP  X SHIFT",
+	"L/R CURSOR  LT/RT HOME/END",
+	"START ENTER  SEL+B DEL  SEL+X PAGE",
+	"SEL+Y CLOSE  SEL+L/R HOME/END",
+}};
 constexpr i32 kUnitWidth = 13;
 constexpr i32 kKeyGap = 1;
 constexpr i32 kRowGap = 2;
@@ -105,6 +112,14 @@ HostOnScreenKeyboard::HostOnScreenKeyboard(OnScreenKeyboard& model) : m_model(mo
 		m_help_shadows[index] = glyphs;
 		m_help_shadows[index].color = kShadowColor;
 		m_help_shadows[index].z = 921.0f;
+	}
+}
+
+void HostOnScreenKeyboard::setNintendoLetters(bool nintendo) {
+	const auto& lines = nintendo ? kNintendoHelpLines : kHelpLines;
+	for (size_t index = 0u; index < lines.size(); index += 1u) {
+		m_help_glyphs[index].items[0] = lines[index];
+		m_help_shadows[index].items[0] = lines[index];
 	}
 }
 
