@@ -32,31 +32,6 @@ export type ButtonState = {
 	value2d: [number, number] | null;
 };
 
-export type KeyboardBinding = string | { id: string; scale?: number; invert?: boolean };
-export type KeyboardInputMapping = {
-	[action: string]: KeyboardBinding[];
-};
-
-export type GamepadBinding = string | { id: string; scale?: number; invert?: boolean };
-export type GamepadInputMapping = {
-	[action: string]: GamepadBinding[];
-};
-
-export type PointerBinding = string | { id: string; scale?: number; invert?: boolean };
-export type PointerInputMapping = {
-	[action: string]: PointerBinding[];
-};
-
-export type InputMap = {
-	keyboard: KeyboardInputMapping;
-	gamepad: GamepadInputMapping;
-	pointer: PointerInputMapping;
-};
-
-export function inputBindingId(binding: string | { id: string }): string {
-	return typeof binding === 'string' ? binding : binding.id;
-}
-
 /**
  * Represents the ID of a button.
  * It can be one of the predefined values 'BTN1', 'BTN2', 'BTN3', 'BTN4',
