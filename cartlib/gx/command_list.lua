@@ -86,6 +86,8 @@ function command_list.submit(draw)
 	if draw.word_count == 0 then
 		return
 	end
+	-- What a camera sees larger or smaller; see zoom.lua.
+	if draw.magnify then return draw:magnify() end
 	dma.wait0_idle()
 	dma.wait1_idle()
 	dma.copy_to_gp0(draw.words, draw.word_count)
@@ -126,6 +128,7 @@ function command_list.begin(draw, draw_mode, target_origin)
 	words[0] = gp0.draw_mode | draw_mode
 	draw.word_count = 1
 	draw.draw_mode = draw_mode
+	draw.magnify = nil
 	local target_x<const> = target_origin & 0x0000ffff
 	local target_y<const> = target_origin >> 16
 	draw.page_x = target_x

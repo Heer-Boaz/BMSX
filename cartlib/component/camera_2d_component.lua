@@ -4,12 +4,14 @@
 --
 -- One owner can hold several of these. A `rate` below 1 makes a layer that lies far away
 -- and moves less, and a rate of 0 brings back the fixed screen, for scores and texts.
--- `shift_x` and `shift_y` move the layer on the screen, to shake it for example.
+-- `shift_x` and `shift_y` move the layer on the screen, to shake it for example. `zoom` makes it larger
+-- or smaller, while the point `focus_x`, `focus_y` of the screen stays where it is.
 -- GP0 keeps 11 signed bits of a coordinate, so both the seen world and the owner's
 -- position have to stay within -1024 and 1023.
 local affine2<const> = require('cartlib/math/affine2')
 local resolve<const> = require('cartlib/world/spatial_hierarchy').resolve
 local visual_component<const> = require('cartlib/component/visual_component')
+local zoom<const> = require('cartlib/gx/zoom')
 local shallow_copy<const> = table.copy
 
 local camera_2d_component<const> = {}
@@ -25,6 +27,9 @@ function camera_2d_component.new(owner, configuration, id_local, defaults)
 	self.rate = input.rate or (defaults and defaults.rate) or 1
 	self.shift_x = 0
 	self.shift_y = 0
+	self.zoom = 1
+	self.focus_x = 0
+	self.focus_y = 0
 	self:set_draw_function(camera_2d_component.look)
 	return self
 end
@@ -40,7 +45,9 @@ end
 function camera_2d_component:look(draw)
 	local spatial<const>, rate<const> = self.owner, self.rate
 	resolve(spatial)
+	if draw.magnify then zoom.finish(draw) end
 	draw:origin(self.shift_x - spatial.wox * rate, self.shift_y - spatial.woy * rate)
+	if self.zoom ~= 1 then zoom.begin(draw, self.zoom, self.focus_x, self.focus_y) end
 end
 
 return camera_2d_component
