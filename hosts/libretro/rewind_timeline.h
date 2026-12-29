@@ -15,7 +15,7 @@ struct TimelineState {
 	TimelineAction hoveredAction = TimelineAction::None;
 };
 
-// One row: watch or pause the recording, the timeline, and play on from here.
+// One row: play or pause the recording, the timeline, and resume the game from here.
 class HostRewindTimeline final {
 public:
 	static constexpr i32 PADDING = 3;

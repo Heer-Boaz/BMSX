@@ -5,7 +5,7 @@ import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
 import { RectRenderKind, type RectRenderSubmission } from 'bmsx-machine/render/shared/submissions';
 import type { ButtonMark } from './input/ui';
-import { createLabel, HostMarkedButton, setLabelText, textWidth } from './marked_button';
+import { createLabel, HostMarkedButton, ICON_SIZE, setLabelText, textWidth } from './marked_button';
 
 const enum TimelineRect { Panel, Track, Fill, Cursor }
 export const enum TimelineAction { None = -1, Seek, Playback, Resume }
@@ -15,6 +15,7 @@ const COLOR_TRACK = 0xff46525e;
 const COLOR_ACCENT = 0xff5bc6ff;
 const COLOR_TEXT = 0xffefefef;
 const PADDING = 3, GAP = 7;
+const RESUME_TEXT = 'RESUME';
 
 /** Published owner state in machine cycles; this view never runs or restores the machine. */
 export type TimelineState = {
@@ -22,7 +23,7 @@ export type TimelineState = {
 	seeking: boolean; playing: boolean; hoveredAction: TimelineAction;
 };
 
-/** One row: watch or pause the recording, the timeline, and play on from here. */
+/** One row: play or pause the recording, the timeline, and resume the game from here. */
 export class HostRewindTimeline {
 	public static readonly HEIGHT = HostMarkedButton.HEIGHT + 2 * PADDING;
 	private readonly seekHitRect = create_rect_bounds();
@@ -64,8 +65,7 @@ export class HostRewindTimeline {
 			setLabelText(position, offsetTenths === 0 ? 'NOW' : '-' + (offsetTenths / 10).toFixed(1) + 'S');
 		}
 		const buttonTop = top + PADDING, trackTop = top + (HostRewindTimeline.HEIGHT >> 1) - 1;
-		// WATCH and PAUSE take the same room, so that the track does not move.
-		const playbackWidth = HostMarkedButton.width(font, playback, 'WATCH'), resumeWidth = HostMarkedButton.width(font, resume, 'PLAY');
+		const playbackWidth = HostMarkedButton.width(font, playback, ICON_SIZE), resumeWidth = HostMarkedButton.width(font, resume, textWidth(font, RESUME_TEXT));
 		const resumeLeft = right - PADDING - resumeWidth, positionLeft = resumeLeft - GAP - textWidth(font, '-00.0S');
 		const trackLeft = left + PADDING + playbackWidth + GAP, trackRight = positionLeft - GAP;
 		write_rect_bounds(rects[TimelineRect.Panel].area, left, top, right, top + HostRewindTimeline.HEIGHT);
@@ -78,8 +78,8 @@ export class HostRewindTimeline {
 		position.font = font;
 		position.x = positionLeft;
 		position.y = buttonTop + ((HostMarkedButton.HEIGHT - font.lineHeight + 1) >> 1);
-		this.playback.layout(left + PADDING, buttonTop, playbackWidth, font, playback, state.playing ? 'PAUSE' : 'WATCH', state.hoveredAction === TimelineAction.Playback);
-		this.resume.layout(resumeLeft, buttonTop, resumeWidth, font, resume, 'PLAY', state.hoveredAction === TimelineAction.Resume);
+		this.playback.layoutIcon(left + PADDING, buttonTop, font, playback, state.playing ? 'pause' : 'play', state.hoveredAction === TimelineAction.Playback);
+		this.resume.layoutText(resumeLeft, buttonTop, font, resume, RESUME_TEXT, state.hoveredAction === TimelineAction.Resume);
 		this.playback.queue(this.commandKinds, this.commandRefs, rects.length + 1);
 		this.resume.queue(this.commandKinds, this.commandRefs, rects.length + 1 + HostMarkedButton.COMMANDS);
 	}

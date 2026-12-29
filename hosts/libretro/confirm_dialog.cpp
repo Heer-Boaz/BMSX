@@ -34,7 +34,7 @@ ConfirmChoice HostConfirmDialog::selectAt(i32 x, i32 y) const {
 
 void HostConfirmDialog::update(const RectBounds& bounds, BFont& font, const ButtonMark& acceptMark, const ButtonMark& cancelMark) {
 	const i32 questionWidth = textWidth(font, question.items[0]);
-	const i32 acceptWidth = HostMarkedButton::width(font, acceptMark, acceptText), cancelWidth = HostMarkedButton::width(font, cancelMark, kCancelText);
+	const i32 acceptWidth = HostMarkedButton::width(font, acceptMark, textWidth(font, acceptText)), cancelWidth = HostMarkedButton::width(font, cancelMark, textWidth(font, kCancelText));
 	const i32 buttonsWidth = acceptWidth + kGap + cancelWidth;
 	const i32 width = std::max(questionWidth, buttonsWidth) + 2 * kPadding;
 	const i32 height = static_cast<i32>(font.lineHeight()) + kGap + HostMarkedButton::HEIGHT + 2 * kPadding;
@@ -44,8 +44,8 @@ void HostConfirmDialog::update(const RectBounds& bounds, BFont& font, const Butt
 	question.font = &font;
 	question.x = static_cast<f32>(left + ((width - questionWidth) >> 1)); question.y = static_cast<f32>(top + kPadding);
 	const i32 buttonLeft = left + ((width - buttonsWidth) >> 1), buttonTop = top + height - kPadding - HostMarkedButton::HEIGHT;
-	accept.layout(buttonLeft, buttonTop, acceptWidth, font, acceptMark, acceptText, hoveredChoice == ConfirmChoice::Accept);
-	cancel.layout(buttonLeft + acceptWidth + kGap, buttonTop, cancelWidth, font, cancelMark, kCancelText, hoveredChoice == ConfirmChoice::Cancel);
+	accept.layoutText(buttonLeft, buttonTop, font, acceptMark, acceptText, hoveredChoice == ConfirmChoice::Accept);
+	cancel.layoutText(buttonLeft + acceptWidth + kGap, buttonTop, font, cancelMark, kCancelText, hoveredChoice == ConfirmChoice::Cancel);
 }
 
 void HostConfirmDialog::queue(Host2DKind* kinds, Host2DRef* refs) const {

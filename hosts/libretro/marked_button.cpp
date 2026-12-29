@@ -41,15 +41,34 @@ HostMarkedButton::HostMarkedButton(f32 z) {
 	padButton.imgid = "pad_button";
 	padButton.pos.z = z + 1.0f;
 	padButton.layer = Layer2D::IDE;
+	icon.pos.z = z + 2.0f;
+	icon.layer = Layer2D::IDE;
 	configureLabel(label, z + 2.0f, kTextColor);
 	configureLabel(text, z + 2.0f, kTextColor);
 }
 
-i32 HostMarkedButton::width(BFont& font, const ButtonMark& mark, const std::string& text) {
-	return markWidth(font, mark) + textWidth(font, text) + 3 * kPadding;
+i32 HostMarkedButton::width(BFont& font, const ButtonMark& mark, i32 contentWidth) {
+	return markWidth(font, mark) + contentWidth + 3 * kPadding;
 }
 
-void HostMarkedButton::layout(i32 left, i32 top, i32 width, BFont& font, const ButtonMark& mark, std::string_view text, bool hovered) {
+void HostMarkedButton::layoutText(i32 left, i32 top, BFont& font, const ButtonMark& mark, const std::string& text, bool hovered) {
+	const i32 contentLeft = layoutMark(left, top, width(font, mark, textWidth(font, text)), font, mark, hovered);
+	showsIcon = false;
+	setLabelText(this->text, text);
+	this->text.font = &font;
+	this->text.color = hovered ? kHoveredTextColor : kTextColor;
+	this->text.x = static_cast<f32>(contentLeft); this->text.y = label.y;
+}
+
+void HostMarkedButton::layoutIcon(i32 left, i32 top, BFont& font, const ButtonMark& mark, const char* imgid, bool hovered) {
+	const i32 contentLeft = layoutMark(left, top, width(font, mark, ICON_SIZE), font, mark, hovered);
+	showsIcon = true;
+	icon.imgid = imgid;
+	icon.colorize = hovered ? kHoveredTextColor : kTextColor;
+	icon.pos.x = static_cast<f32>(contentLeft); icon.pos.y = static_cast<f32>(top + (HEIGHT - ICON_SIZE) / 2);
+}
+
+i32 HostMarkedButton::layoutMark(i32 left, i32 top, i32 width, BFont& font, const ButtonMark& mark, bool hovered) {
 	const i32 markLeft = left + kPadding, markSize = markWidth(font, mark), lineHeight = static_cast<i32>(font.lineHeight());
 	const i32 textTop = top + ((HEIGHT - lineHeight + 1) >> 1);
 	write_rect_bounds(rect.area, left, top, left + width, top + HEIGHT);
@@ -66,10 +85,7 @@ void HostMarkedButton::layout(i32 left, i32 top, i32 width, BFont& font, const B
 	label.font = &font;
 	label.color = mark.labelColor;
 	label.x = static_cast<f32>(markLeft + ((markSize - textWidth(font, mark.label)) >> 1)); label.y = static_cast<f32>(textTop);
-	setLabelText(this->text, text);
-	this->text.font = &font;
-	this->text.color = hovered ? kHoveredTextColor : kTextColor;
-	this->text.x = static_cast<f32>(markLeft + markSize + kPadding); this->text.y = static_cast<f32>(textTop);
+	return markLeft + markSize + kPadding;
 }
 
 void HostMarkedButton::queue(Host2DKind* kinds, Host2DRef* refs) const {
@@ -77,6 +93,7 @@ void HostMarkedButton::queue(Host2DKind* kinds, Host2DRef* refs) const {
 	if (showsKey) { kinds[1] = Host2DKind::Rect; refs[1].rect = &key; }
 	else { kinds[1] = Host2DKind::Img; refs[1].img = &padButton; }
 	kinds[2] = Host2DKind::Glyphs; refs[2].glyphs = &label;
-	kinds[3] = Host2DKind::Glyphs; refs[3].glyphs = &text;
+	if (showsIcon) { kinds[3] = Host2DKind::Img; refs[3].img = &icon; }
+	else { kinds[3] = Host2DKind::Glyphs; refs[3].glyphs = &text; }
 }
 } // namespace bmsx

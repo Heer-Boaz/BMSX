@@ -34,7 +34,7 @@ export class HostConfirmDialog {
 	public update(bounds: Readonly<RectBounds>, font: BFont, accept: ButtonMark, cancel: ButtonMark): void {
 		const { question, acceptText } = this;
 		const questionWidth = textWidth(font, question.items as string);
-		const acceptWidth = HostMarkedButton.width(font, accept, acceptText), cancelWidth = HostMarkedButton.width(font, cancel, CANCEL_TEXT);
+		const acceptWidth = HostMarkedButton.width(font, accept, textWidth(font, acceptText)), cancelWidth = HostMarkedButton.width(font, cancel, textWidth(font, CANCEL_TEXT));
 		const buttonsWidth = acceptWidth + GAP + cancelWidth;
 		const width = Math.max(questionWidth, buttonsWidth) + 2 * PADDING;
 		const height = font.lineHeight + GAP + HostMarkedButton.HEIGHT + 2 * PADDING;
@@ -44,8 +44,8 @@ export class HostConfirmDialog {
 		question.font = font;
 		question.x = left + ((width - questionWidth) >> 1); question.y = top + PADDING;
 		const buttonLeft = left + ((width - buttonsWidth) >> 1), buttonTop = top + height - PADDING - HostMarkedButton.HEIGHT;
-		this.accept.layout(buttonLeft, buttonTop, acceptWidth, font, accept, acceptText, this.hoveredChoice === ConfirmChoice.Accept);
-		this.cancel.layout(buttonLeft + acceptWidth + GAP, buttonTop, cancelWidth, font, cancel, CANCEL_TEXT, this.hoveredChoice === ConfirmChoice.Cancel);
+		this.accept.layoutText(buttonLeft, buttonTop, font, accept, acceptText, this.hoveredChoice === ConfirmChoice.Accept);
+		this.cancel.layoutText(buttonLeft + acceptWidth + GAP, buttonTop, font, cancel, CANCEL_TEXT, this.hoveredChoice === ConfirmChoice.Cancel);
 	}
 	public queue(kinds: Host2DKind[], refs: Host2DRef[], at: number): void {
 		kinds[at] = Host2DKind.Rect; refs[at] = this.border;

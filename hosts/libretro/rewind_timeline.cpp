@@ -13,7 +13,7 @@ constexpr u32 kAccentColor = 0xff5bc6ffu;
 constexpr u32 kTextColor = 0xffefefefu;
 constexpr std::array<u32, 4> kRectColors{kPanelColor, kTrackColor, kAccentColor, kTextColor};
 constexpr i32 kGap = 7;
-const std::string kWatch = "WATCH", kPause = "PAUSE", kPlay = "PLAY", kWidestPosition = "-00.0S";
+const std::string kResume = "RESUME", kWidestPosition = "-00.0S";
 }
 
 HostRewindTimeline::HostRewindTimeline() {
@@ -56,8 +56,7 @@ void HostRewindTimeline::update(i32 left, i32 top, i32 right, BFont& font, const
 		}
 	}
 	const i32 buttonTop = top + PADDING, trackTop = top + (HEIGHT >> 1) - 1;
-	// WATCH and PAUSE take the same room, so that the track does not move.
-	const i32 playbackWidth = HostMarkedButton::width(font, playbackMark, kWatch), resumeWidth = HostMarkedButton::width(font, resumeMark, kPlay);
+	const i32 playbackWidth = HostMarkedButton::width(font, playbackMark, HostMarkedButton::ICON_SIZE), resumeWidth = HostMarkedButton::width(font, resumeMark, textWidth(font, kResume));
 	const i32 resumeLeft = right - PADDING - resumeWidth, positionLeft = resumeLeft - kGap - textWidth(font, kWidestPosition);
 	const i32 trackLeft = left + PADDING + playbackWidth + kGap, trackRight = positionLeft - kGap;
 	write_rect_bounds(rects[Panel].area, left, top, right, top + HEIGHT);
@@ -70,8 +69,8 @@ void HostRewindTimeline::update(i32 left, i32 top, i32 right, BFont& font, const
 	position.font = &font;
 	position.x = static_cast<f32>(positionLeft);
 	position.y = static_cast<f32>(buttonTop + ((HostMarkedButton::HEIGHT - static_cast<i32>(font.lineHeight()) + 1) >> 1));
-	playback.layout(left + PADDING, buttonTop, playbackWidth, font, playbackMark, state.playing ? kPause : kWatch, state.hoveredAction == TimelineAction::Playback);
-	resume.layout(resumeLeft, buttonTop, resumeWidth, font, resumeMark, kPlay, state.hoveredAction == TimelineAction::Resume);
+	playback.layoutIcon(left + PADDING, buttonTop, font, playbackMark, state.playing ? "pause" : "play", state.hoveredAction == TimelineAction::Playback);
+	resume.layoutText(resumeLeft, buttonTop, font, resumeMark, kResume, state.hoveredAction == TimelineAction::Resume);
 	playback.queue(&commandKinds[rects.size() + 1], &commandRefs[rects.size() + 1]);
 	resume.queue(&commandKinds[rects.size() + 1 + HostMarkedButton::COMMANDS], &commandRefs[rects.size() + 1 + HostMarkedButton::COMMANDS]);
 }
