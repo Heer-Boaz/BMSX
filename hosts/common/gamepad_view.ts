@@ -1,25 +1,26 @@
-import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import { create_rect_bounds, point_in_rect, write_rect_bounds, type Polygon, type RectBounds } from 'bmsx-common/rect';
 import { INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT, InputControllerGamepadButtonBit as Button } from 'bmsx-machine/machine/devices/input/contracts';
 import { Host2DKind, type Host2DCommandList, type Host2DRef } from 'bmsx-machine/render/host_overlay/commands';
 import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
-import { RectRenderKind, type GlyphRenderSubmission, type HostImageRenderSubmission, type RectRenderSubmission } from 'bmsx-machine/render/shared/submissions';
+import { RectRenderKind, type GlyphRenderSubmission, type HostImageRenderSubmission, type PolyRenderSubmission, type RectRenderSubmission } from 'bmsx-machine/render/shared/submissions';
 import type { GamepadPortRemap } from './input/gamepad_port_remap';
 import { createIcon, createLabel, ICON_SIZE, setLabelText, textWidth } from './marked_button';
 
 const BUTTON_COUNT = INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
-type Shape = { readonly imgid: string; readonly width: number; readonly height: number };
-const FACE: Shape = { imgid: 'pad_face', width: 15, height: 15 };
-const SHOULDER: Shape = { imgid: 'pad_shoulder', width: 32, height: 11 };
-const PILL: Shape = { imgid: 'pad_pill', width: 19, height: 11 };
-const TOUCHPAD: Shape = { imgid: 'pad_touch', width: 46, height: 17 };
-const STICK: Shape = { imgid: 'pad_stick', width: 25, height: 25 };
-const ARM: Shape = { imgid: 'pad_arm', width: 13, height: 14 };
-const SIDE_ARM: Shape = { imgid: 'pad_arm_side', width: 14, height: 13 };
+/** The ring lies around the image, two pixels wide. */
+type Shape = { readonly imgid: string; readonly ring: string; readonly width: number; readonly height: number };
+const FACE: Shape = { imgid: 'pad_face', ring: 'pad_face_ring', width: 15, height: 15 };
+const SHOULDER: Shape = { imgid: 'pad_shoulder', ring: 'pad_shoulder_ring', width: 32, height: 11 };
+const PILL: Shape = { imgid: 'pad_pill', ring: 'pad_pill_ring', width: 19, height: 11 };
+const TOUCHPAD: Shape = { imgid: 'pad_touch', ring: 'pad_touch_ring', width: 46, height: 17 };
+const STICK: Shape = { imgid: 'pad_stick', ring: 'pad_stick_ring', width: 25, height: 25 };
+const ARM: Shape = { imgid: 'pad_arm', ring: 'pad_arm_ring', width: 13, height: 14 };
+const SIDE_ARM: Shape = { imgid: 'pad_arm_side', ring: 'pad_arm_side_ring', width: 14, height: 13 };
 
 const COLOR_PANEL = 0xe8070b10, COLOR_TITLE = 0xff5bc6ff, COLOR_WHITE = 0xffffffff, COLOR_TEXT = 0xffefefef;
 const COLOR_DARK = 0xff070b10, COLOR_BUTTON = 0xff54586a, COLOR_HUB = 0xff4a4e5e;
-const COLOR_SELECTED = 0xff5bc6ff, COLOR_TEXT_BUTTON = 0xff46525e, COLOR_CHANGED = 0xffffb030;
+const COLOR_SELECTED = 0xff5bc6ff, COLOR_TEXT_BUTTON = 0xff46525e, COLOR_CHANGED = 0xffffa020, COLOR_LINE = 0xffc8ccd8;
 
 /** Where each button is on the gamepad, by its middle, and what it is called. */
 type PadButton = {
@@ -46,15 +47,33 @@ const PAD_BUTTONS: Readonly<Record<Button, PadButton>> = {
 	[Button.Home]: { shape: FACE, x: 96, y: 76, name: 'HOME', icon: 'pad_home' },
 	[Button.Touchpad]: { shape: TOUCHPAD, x: 96, y: 38, name: 'TOUCHPAD', icon: 'pad_touchpad' },
 };
-const PAD_WIDTH = 192, PAD_HEIGHT = 106, BODY_TOP = 22, HALF_WIDTH = PAD_WIDTH / 2;
+const PAD_WIDTH = 192, BODY_TOP = 22, HALF_WIDTH = PAD_WIDTH / 2;
 const HUB = { left: 32, top: 44, right: 45, bottom: 57 } as const;
-const PADDING = 6, GAP = 5, NAME_GAP = 4;
+const PADDING = 6, GAP = 5, RING = 2;
 type Place = { readonly x: number; readonly y: number };
+
+/** The gamepad stands between two columns with what its buttons do. A line leads from there to the button. */
+const AREA_WIDTH = 240, AREA_HEIGHT = 128, PAD_LEFT = (AREA_WIDTH - PAD_WIDTH) / 2, PAD_TOP = 15, ROW_HEIGHT = 16;
+type Callout = Place & { readonly line: Polygon };
+const LEFT_BUTTONS = [Button.LeftTrigger, Button.LeftBumper, Button.Select, Button.Up, Button.Left, Button.Down, Button.Right, Button.LeftStick] as const;
+const RIGHT_BUTTONS = [Button.RightTrigger, Button.RightBumper, Button.Start, Button.Y, Button.B, Button.A, Button.X, Button.RightStick] as const;
+/** Where the line of each row bends, and where it ends; the right side is its mirror image. */
+const LINES = [[36, 46, 20], [38, 46, 32], [84, 97, 67], [48, 55, 56], [36, 42, 68], [50, 58, 85], [60, 76, 72], [72, 85, 105]] as const;
+const CALLOUTS = {
+	[Button.Touchpad]: { x: AREA_WIDTH / 2, y: 8, line: [AREA_WIDTH / 2, 17, AREA_WIDTH / 2, 45] },
+	[Button.Home]: { x: AREA_WIDTH / 2, y: 120, line: [AREA_WIDTH / 2, 111, AREA_WIDTH / 2, 99] },
+} as Record<Button, Callout>;
+LINES.forEach(([bendX, endX, endY], row) => {
+	const y = row * ROW_HEIGHT + ROW_HEIGHT / 2;
+	CALLOUTS[LEFT_BUTTONS[row]] = { x: 7, y, line: [17, y, bendX, y, endX, endY] };
+	CALLOUTS[RIGHT_BUTTONS[row]] = { x: AREA_WIDTH - 8, y, line: [AREA_WIDTH - 17, y, AREA_WIDTH - bendX, y, AREA_WIDTH - endX, endY] };
+});
+
 /** The middles of all that can be selected on the page: the buttons by their bit, and the two below them. */
 const RESET = BUTTON_COUNT, BACK = BUTTON_COUNT + 1;
 const PLACES: readonly Place[] = [
-	...Array.from({ length: BUTTON_COUNT }, (_, button) => PAD_BUTTONS[button as Button]),
-	{ x: 125, y: PAD_HEIGHT + GAP + 7 }, { x: 170, y: PAD_HEIGHT + GAP + 7 },
+	...Array.from({ length: BUTTON_COUNT }, (_, button) => ({ x: PAD_LEFT + PAD_BUTTONS[button as Button].x, y: PAD_TOP + PAD_BUTTONS[button as Button].y })),
+	{ x: 172, y: AREA_HEIGHT + GAP + 7 }, { x: 218, y: AREA_HEIGHT + GAP + 7 },
 ];
 /** The dialog shows what a button can do in rows, each in the round shape of A. */
 const CHOICES: readonly Button[] = [
@@ -92,9 +111,17 @@ function createRect(z: number, kind: RectRenderKind, color: number): RectRenderS
 function placeImage(image: HostImageRenderSubmission, x: number, y: number): void {
 	image.pos.x = x; image.pos.y = y;
 }
+function covers({ pos }: HostImageRenderSubmission, { width, height }: Shape, x: number, y: number): boolean {
+	return x >= pos.x && x < pos.x + width && y >= pos.y && y < pos.y + height;
+}
 function lighter(color: number): number {
 	const channel = (shift: number) => Math.min(255, ((color >> shift) & 0xff) * 1.5 + 40) << shift;
 	return (0xff000000 | channel(16) | channel(8) | channel(0)) >>> 0;
+}
+
+/** The arms of the d-pad share images; the round shape is never turned. */
+function turnImage({ flip }: HostImageRenderSubmission, button: PadButton, shape: Shape): void {
+	flip.flip_h = shape !== FACE && button.flipH === true; flip.flip_v = shape !== FACE && button.flipV === true;
 }
 
 class PadButtonDrawing {
@@ -115,8 +142,7 @@ class PadButtonDrawing {
 		const { image, icon, label } = this;
 		const color = button.color ?? COLOR_BUTTON, contentColor = held ? COLOR_DARK : button.labelColor ?? COLOR_WHITE;
 		image.imgid = shape.imgid;
-		// The arms of the d-pad share images; the round shape is never turned.
-		image.flip.flip_h = shape !== FACE && button.flipH === true; image.flip.flip_v = shape !== FACE && button.flipV === true;
+		turnImage(image, button, shape);
 		image.colorize = held ? lighter(color) : color;
 		placeImage(image, x - (shape.width >> 1), y - (shape.height >> 1));
 		this.showsIcon = button.icon !== undefined;
@@ -160,34 +186,33 @@ class TextButton {
 	}
 }
 
-/** The gamepad of one player as it is, and what the selected button does in the game. A dialog lets it do something else. */
+/** The gamepad of one player as it is, with next to it what each button does in the game. A dialog lets a button do something else. */
 export class HostGamepadView {
 	/** An index in PLACES. */
 	private selected = 0;
 	/** An index in CHOICE_PLACES, or -1 while the dialog is closed. */
 	private choice = -1;
-	private left = 0;
-	private top = 0;
 	private readonly panel = createRect(920, RectRenderKind.Fill, COLOR_PANEL);
-	private readonly hub = createRect(922, RectRenderKind.Fill, COLOR_HUB);
 	private readonly title = createLabel(921, COLOR_TITLE);
 	private readonly halves = [createIcon(921, 'pad_half'), createIcon(921, 'pad_half')];
+	private readonly hub = createRect(922, RectRenderKind.Fill, COLOR_HUB);
+	private readonly lines = Array.from({ length: BUTTON_COUNT }, (_, button): PolyRenderSubmission => (
+		{ points: new Array(CALLOUTS[button as Button].line.length).fill(0), z: 922, color: COLOR_LINE, thickness: 1, layer: LAYER_2D_IDE }));
 	private readonly buttons = Array.from({ length: BUTTON_COUNT }, () => new PadButtonDrawing(923));
-	private readonly changedDots = Array.from({ length: BUTTON_COUNT }, () => createRect(926, RectRenderKind.Fill, COLOR_CHANGED));
-	private readonly changedDotEdges = Array.from({ length: BUTTON_COUNT }, () => createRect(925, RectRenderKind.Fill, COLOR_DARK));
-	private readonly selectedButton = new PadButtonDrawing(921);
-	private readonly arrow = createLabel(921, COLOR_TEXT);
-	private readonly selectedAction = new PadButtonDrawing(921);
-	private readonly actionName = createLabel(921, COLOR_TEXT);
+	private readonly actions = Array.from({ length: BUTTON_COUNT }, () => new PadButtonDrawing(923));
+	/** Around what a changed button does. */
+	private readonly changedRings = Array.from({ length: BUTTON_COUNT }, () => createIcon(923, FACE.ring));
+	private readonly selectedRing = createIcon(925, FACE.ring);
+	private readonly selectedActionRing = createIcon(925, FACE.ring);
 	private readonly reset = new TextButton(921, 'RESET');
 	private readonly back = new TextButton(921, 'BACK');
-	private readonly dialogBorder = createRect(927, RectRenderKind.Fill, COLOR_SELECTED);
-	private readonly dialogPanel = createRect(928, RectRenderKind.Fill, COLOR_DARK);
-	private readonly dialogTitle = createLabel(929, COLOR_TITLE);
-	private readonly choiceButtons = CHOICES.map(() => new PadButtonDrawing(929));
-	private readonly choiceName = createLabel(929, COLOR_TEXT);
-	private readonly cancel = new TextButton(929, 'CANCEL');
-	private readonly cursor = [createRect(931, RectRenderKind.Rect, COLOR_SELECTED), createRect(931, RectRenderKind.Rect, COLOR_SELECTED)];
+	private readonly dialogBorder = createRect(926, RectRenderKind.Fill, COLOR_SELECTED);
+	private readonly dialogPanel = createRect(927, RectRenderKind.Fill, COLOR_DARK);
+	private readonly dialogTitle = createLabel(928, COLOR_TITLE);
+	private readonly choices = CHOICES.map(() => new PadButtonDrawing(928));
+	private readonly choiceRing = createIcon(930, FACE.ring);
+	private readonly choiceName = createLabel(928, COLOR_TEXT);
+	private readonly cancel = new TextButton(928, 'CANCEL');
 	private readonly commandKinds: Host2DKind[] = [];
 	private readonly commandRefs: Host2DRef[] = [];
 	public readonly frame: Host2DCommandList & { commandCount: number } = { commandKinds: this.commandKinds, commandRefs: this.commandRefs, commandCount: 0 };
@@ -195,7 +220,6 @@ export class HostGamepadView {
 	public constructor() {
 		for (const half of this.halves) half.colorize = COLOR_WHITE;
 		this.halves[1].flip.flip_h = true;
-		setLabelText(this.arrow, '→');
 	}
 
 	public open(title: string): void {
@@ -237,32 +261,28 @@ export class HostGamepadView {
 	/** What can be selected there, or -1. */
 	public targetAt(x: number, y: number): number {
 		if (this.choice >= 0) {
-			if (point_in_rect(x, y, this.cancel.rect.area)) return CANCEL;
-			return this.choiceButtons.findIndex(({ image }) => x >= image.pos.x && x < image.pos.x + FACE.width && y >= image.pos.y && y < image.pos.y + FACE.height);
+			return point_in_rect(x, y, this.cancel.rect.area) ? CANCEL : this.choices.findIndex(({ image }) => covers(image, FACE, x, y));
 		}
 		if (point_in_rect(x, y, this.reset.rect.area)) return RESET;
 		if (point_in_rect(x, y, this.back.rect.area)) return BACK;
-		return this.buttons.findIndex(({ image }, button) => {
-			const { width, height } = PAD_BUTTONS[button as Button].shape;
-			return x >= image.pos.x && x < image.pos.x + width && y >= image.pos.y && y < image.pos.y + height;
-		});
+		return this.buttons.findIndex(({ image }, button) => covers(image, PAD_BUTTONS[button as Button].shape, x, y) || covers(this.actions[button].image, FACE, x, y));
 	}
 
 	/** `held` are the buttons that are down on the gamepad. */
 	public update(bounds: Readonly<RectBounds>, font: BFont, remap: GamepadPortRemap, held: number): void {
 		const { title, panel, selected } = this;
-		const width = PAD_WIDTH + 2 * PADDING;
-		const height = font.lineHeight + PAD_HEIGHT + TextButton.HEIGHT + 2 * GAP + 2 * PADDING;
+		const width = AREA_WIDTH + 2 * PADDING;
+		const height = font.lineHeight + AREA_HEIGHT + TextButton.HEIGHT + 2 * GAP + 2 * PADDING;
 		const panelLeft = (bounds.left + bounds.right - width) >> 1, panelTop = (bounds.top + bounds.bottom - height) >> 1;
 		write_rect_bounds(panel.area, panelLeft, panelTop, panelLeft + width, panelTop + height);
-		this.left = panelLeft + PADDING;
+		const left = panelLeft + PADDING, top = panelTop + PADDING + font.lineHeight + GAP;
+		const padLeft = left + PAD_LEFT, padTop = top + PAD_TOP;
 		title.font = font;
-		title.x = this.left; title.y = panelTop + PADDING;
-		this.top = title.y + font.lineHeight + GAP;
-		placeImage(this.halves[0], this.left, this.top + BODY_TOP);
-		placeImage(this.halves[1], this.left + HALF_WIDTH, this.top + BODY_TOP);
-		write_rect_bounds(this.hub.area, this.left + HUB.left, this.top + HUB.top, this.left + HUB.right, this.top + HUB.bottom);
-		const rowTop = panelTop + height - PADDING - TextButton.HEIGHT, backLeft = this.left + PAD_WIDTH - this.back.width(font);
+		title.x = left; title.y = panelTop + PADDING;
+		placeImage(this.halves[0], padLeft, padTop + BODY_TOP);
+		placeImage(this.halves[1], padLeft + HALF_WIDTH, padTop + BODY_TOP);
+		write_rect_bounds(this.hub.area, padLeft + HUB.left, padTop + HUB.top, padLeft + HUB.right, padTop + HUB.bottom);
+		const rowTop = top + AREA_HEIGHT + GAP, backLeft = left + AREA_WIDTH - this.back.width(font);
 		this.back.layout(backLeft, rowTop, font, selected === BACK);
 		this.reset.layout(backLeft - GAP - this.reset.width(font), rowTop, font, selected === RESET);
 
@@ -272,47 +292,34 @@ export class HostGamepadView {
 		for (const half of this.halves) this.queue(Host2DKind.Img, half);
 		this.queue(Host2DKind.Rect, this.hub);
 		for (let button = 0; button < BUTTON_COUNT; button += 1) {
-			const place = PAD_BUTTONS[button as Button], x = this.left + place.x, y = this.top + place.y;
-			this.queueButton(this.buttons[button], place, place.shape, x, y, font, (held & (1 << button)) !== 0);
-			if (remap.target(button) !== button) {
-				const right = x + (place.shape.width >> 1), top = y - (place.shape.height >> 1);
-				write_rect_bounds(this.changedDotEdges[button].area, right - 3, top - 2, right + 3, top + 4);
-				write_rect_bounds(this.changedDots[button].area, right - 2, top - 1, right + 2, top + 3);
-				this.queue(Host2DKind.Rect, this.changedDotEdges[button]);
-				this.queue(Host2DKind.Rect, this.changedDots[button]);
+			const place = PAD_BUTTONS[button as Button], action = remap.target(button), callout = CALLOUTS[button as Button], down = (held & (1 << button)) !== 0;
+			const line = this.lines[button], changed = action !== button;
+			for (let at = 0; at < callout.line.length; at += 2) {
+				line.points[at] = left + callout.line[at];
+				line.points[at + 1] = top + callout.line[at + 1];
 			}
+			line.color = button === selected ? COLOR_SELECTED : changed ? COLOR_CHANGED : COLOR_LINE;
+			this.queue(Host2DKind.Poly, line);
+			this.queueButton(this.buttons[button], place, place.shape, padLeft + place.x, padTop + place.y, font, down);
+			this.queueButton(this.actions[button], PAD_BUTTONS[action], FACE, left + callout.x, top + callout.y, font, down);
+			if (changed) this.queueRing(this.changedRings[button], place, FACE, left + callout.x, top + callout.y, COLOR_CHANGED);
 		}
 		this.queueTextButton(this.reset);
 		this.queueTextButton(this.back);
 		if (selected < BUTTON_COUNT) {
-			const place = PAD_BUTTONS[selected as Button];
-			this.queueAction(place, PAD_BUTTONS[remap.target(selected)], rowTop, font);
-			if (this.choice < 0) this.queueCursor(this.left + place.x, this.top + place.y, place.shape);
-			else this.queueDialog(bounds, font, place);
+			const place = PAD_BUTTONS[selected as Button], callout = CALLOUTS[selected as Button];
+			this.queueRing(this.selectedRing, place, place.shape, padLeft + place.x, padTop + place.y, COLOR_SELECTED);
+			this.queueRing(this.selectedActionRing, place, FACE, left + callout.x, top + callout.y, COLOR_SELECTED);
+			if (this.choice >= 0) this.queueDialog(bounds, font, place);
 		}
-	}
-
-	/** The button, an arrow, and what it does. */
-	private queueAction(button: PadButton, action: PadButton, top: number, font: BFont): void {
-		const { arrow, actionName } = this;
-		const middle = top + (FACE.height >> 1), arrowLeft = this.left + FACE.width + NAME_GAP, actionLeft = arrowLeft + textWidth(font, '→') + NAME_GAP;
-		this.queueButton(this.selectedButton, button, FACE, this.left + (FACE.width >> 1), middle, font, false);
-		this.queueButton(this.selectedAction, action, FACE, actionLeft + (FACE.width >> 1), middle, font, false);
-		arrow.font = font;
-		arrow.x = arrowLeft; arrow.y = this.back.label.y;
-		this.queue(Host2DKind.Glyphs, arrow);
-		if (action.icon === undefined) return;
-		setLabelText(actionName, action.name);
-		actionName.font = font;
-		actionName.x = actionLeft + FACE.width + NAME_GAP; actionName.y = arrow.y;
-		this.queue(Host2DKind.Glyphs, actionName);
 	}
 
 	private queueDialog(bounds: Readonly<RectBounds>, font: BFont, button: PadButton): void {
 		const { dialogBorder, dialogPanel, dialogTitle, choiceName, cancel, choice } = this;
 		const width = CHOICES_WIDTH + 2 * PADDING;
 		const height = font.lineHeight + CHOICES_HEIGHT + TextButton.HEIGHT + 2 * GAP + 2 * PADDING;
-		const panelLeft = (bounds.left + bounds.right - width) >> 1, panelTop = (bounds.top + bounds.bottom - height) >> 1;
+		// On the other side than the button, which stays in sight.
+		const panelLeft = button.x < HALF_WIDTH ? bounds.right - width - GAP : bounds.left + GAP, panelTop = (bounds.top + bounds.bottom - height) >> 1;
 		write_rect_bounds(dialogBorder.area, panelLeft - 1, panelTop - 1, panelLeft + width + 1, panelTop + height + 1);
 		write_rect_bounds(dialogPanel.area, panelLeft, panelTop, panelLeft + width, panelTop + height);
 		this.queue(Host2DKind.Rect, dialogBorder);
@@ -324,29 +331,28 @@ export class HostGamepadView {
 		this.queue(Host2DKind.Glyphs, dialogTitle);
 		for (let index = 0; index < CHOICES.length; index += 1) {
 			const { x, y } = CHOICE_PLACES[index];
-			this.queueButton(this.choiceButtons[index], PAD_BUTTONS[CHOICES[index]], FACE, left + x, top + y, font, false);
+			this.queueButton(this.choices[index], PAD_BUTTONS[CHOICES[index]], FACE, left + x, top + y, font, false);
 		}
 		cancel.layout(left + CHOICES_WIDTH - cancel.width(font), top + CHOICES_HEIGHT + GAP, font, choice === CANCEL);
 		this.queueTextButton(cancel);
 		if (choice === CANCEL) return;
-		this.queueCursor(left + CHOICE_PLACES[choice].x, top + CHOICE_PLACES[choice].y, FACE);
+		this.queueRing(this.choiceRing, button, FACE, left + CHOICE_PLACES[choice].x, top + CHOICE_PLACES[choice].y, COLOR_SELECTED);
 		setLabelText(choiceName, PAD_BUTTONS[CHOICES[choice]].name);
 		choiceName.font = font;
 		choiceName.x = left; choiceName.y = cancel.label.y;
 		this.queue(Host2DKind.Glyphs, choiceName);
 	}
 
-	private queueCursor(x: number, y: number, { width, height }: Shape): void {
-		const left = x - (width >> 1), top = y - (height >> 1);
-		for (let index = 0; index < this.cursor.length; index += 1) {
-			const rect = this.cursor[index], margin = index + 1;
-			write_rect_bounds(rect.area, left - margin, top - margin, left + width + margin, top + height + margin);
-			this.queue(Host2DKind.Rect, rect);
-		}
-	}
 	private queue(kind: Host2DKind, ref: Host2DRef): void {
 		const at = this.frame.commandCount++;
 		this.commandKinds[at] = kind; this.commandRefs[at] = ref;
+	}
+	private queueRing(image: HostImageRenderSubmission, button: PadButton, shape: Shape, x: number, y: number, color: number): void {
+		image.imgid = shape.ring;
+		image.colorize = color;
+		turnImage(image, button, shape);
+		placeImage(image, x - (shape.width >> 1) - RING, y - (shape.height >> 1) - RING);
+		this.queue(Host2DKind.Img, image);
 	}
 	private queueButton(drawing: PadButtonDrawing, button: PadButton, shape: Shape, x: number, y: number, font: BFont, held: boolean): void {
 		drawing.layout(button, shape, x, y, font, held);
