@@ -39,6 +39,7 @@ BmsxShutdownReason shutdownReason = BMSX_SHUTDOWN_REASON_UNSPECIFIED;
 unsigned shutdownReasons = 0;
 bool acceptShutdownReason = true;
 const char* gamepadHoldAction = nullptr;
+const char* menuConfirmButton = nullptr;
 const char* crtPostprocessing = "off";
 const char* crtAperture = nullptr;
 const char* picture = nullptr;
@@ -111,6 +112,9 @@ bool environment(unsigned command, void* data) {
 			if (std::strcmp(variable.key, "bmsx_crt_aperture") == 0 && crtAperture) { variable.value = crtAperture; return true; }
 			if (std::strcmp(variable.key, "bmsx_gamepad_hold_action") == 0 && gamepadHoldAction) {
 				variable.value = gamepadHoldAction; return true;
+			}
+			if (std::strcmp(variable.key, "bmsx_menu_confirm_button") == 0 && menuConfirmButton) {
+				variable.value = menuConfirmButton; return true;
 			}
 			return false;
 		}
@@ -472,12 +476,14 @@ int main(int argc, char** argv) {
 		press(quickMenu);
 		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
 		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
-		press(menuAccept); // Reboot cart from the paused menu.
+		press(menuAccept); press(menuAccept); // Reboot cart from the paused menu.
 		for (int index = 0; index < 5; ++index) frame();
 		require(!audioSuspended && capture().machineState.schedulerNowCycles < savedCycles,
 			"menu reboot starts a running new timeline and releases audio suspension");
 		press(quickMenu);
 		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
+		press(menuAccept);
+		require(shutdowns == 0 && audioSuspended, "exit asks for a second press");
 		press(menuAccept); // Exit from the paused menu.
 		require(shutdowns == 1 && shutdownReasons == 1 && shutdownReason == BMSX_SHUTDOWN_REASON_EXIT_GAME,
 			"the paused menu requests game exit without a suspend");
@@ -523,7 +529,10 @@ int main(int argc, char** argv) {
 		acceptShutdownReason = false;
 		press(quickMenu);
 		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
-		press(menuAccept);
+		// With the right button as confirm, as on the SNES Mini, the other button goes back.
+		menuConfirmButton = "right"; variablesUpdated = true; frame();
+		press(menuCancel); press(menuCancel);
+		menuConfirmButton = nullptr; variablesUpdated = true;
 		require(shutdowns == 3 && shutdownReasons == 2,
 			"frontends without the private reason still receive normal libretro shutdown");
 		buttons = 0; frame();

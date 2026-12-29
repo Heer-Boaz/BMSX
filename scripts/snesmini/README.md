@@ -144,7 +144,8 @@ unsaved progress.
 Clover owns the slots and supplies their paths. The host writes a compressed
 libretro state, a screenshot, playtime and the available rewind recording.
 The Mini launcher sets `bmsx_gamepad_hold_action` to `exit`, which uses
-the same suspend path as RESET.
+the same suspend path as RESET. It sets `bmsx_menu_confirm_button` to `right`,
+so the BMSX menu confirms with the button marked A.
 
 The `BMS3` state includes the GX read port's live VRAM cursor. Older suspend
 points cannot resume or play as demos. The installer does not delete saves.

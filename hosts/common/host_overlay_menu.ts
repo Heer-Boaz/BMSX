@@ -91,7 +91,10 @@ type HostMenuCommandOption = {
 	readonly label: string;
 };
 
-/** Up and down choose a row, left and right change its value, A does what it says and B goes back. */
+/**
+ * Up and down choose a row, left and right change its value, A does what it says and B goes back.
+ * Start, or Enter, goes back to the game from every page.
+ */
 type HostMenuOption =
 	| HostMenuValueOption
 	| HostMenuPlayerOption
@@ -123,11 +126,13 @@ const BUTTON_RIGHT: HostMenuButton = InputControllerGamepadButtonBit.Right;
 const BUTTON_A: HostMenuButton = InputControllerGamepadButtonBit.A;
 const BUTTON_B: HostMenuButton = InputControllerGamepadButtonBit.B;
 const BUTTON_X: HostMenuButton = InputControllerGamepadButtonBit.X;
+const BUTTON_START: HostMenuButton = InputControllerGamepadButtonBit.Start;
+const BUTTON_SELECT: HostMenuButton = InputControllerGamepadButtonBit.Select;
 const BUTTON_LEFT_BUMPER: HostMenuButton = InputControllerGamepadButtonBit.LeftBumper;
 const BUTTON_RIGHT_BUMPER: HostMenuButton = InputControllerGamepadButtonBit.RightBumper;
 const KEYBOARD_HOST_SHORTCUT_MASK = (1 << InputControllerGamepadButtonBit.X) | (1 << InputControllerGamepadButtonBit.Start);
 const MENU_KEYBOARD_BUTTONS = (1 << BUTTON_UP) | (1 << BUTTON_DOWN) | (1 << BUTTON_LEFT) | (1 << BUTTON_RIGHT)
-	| (1 << BUTTON_A) | (1 << BUTTON_B) | (1 << BUTTON_X) | (1 << BUTTON_LEFT_BUMPER) | (1 << BUTTON_RIGHT_BUMPER);
+	| (1 << BUTTON_A) | (1 << BUTTON_B) | (1 << BUTTON_X) | (1 << BUTTON_START) | (1 << BUTTON_LEFT_BUMPER) | (1 << BUTTON_RIGHT_BUMPER);
 
 const TITLE_TEXT = 'BMSX';
 const FPS_PREFIX = 'HOST: ';
@@ -273,6 +278,8 @@ export class HostOverlayMenu {
 	private remapPlayerIndex = 1;
 	/** The selected remap row waits for the button to use. */
 	private remapWaiting = false;
+	/** REBOOT CART and EXIT GAME take a second press. */
+	private confirming = false;
 	private readonly crtOptions: readonly HostMenuOption[] = [
 		{
 			kind: 'value',
@@ -475,7 +482,15 @@ export class HostOverlayMenu {
 		if (this.remapWaiting) return this.tickRemapInput();
 		if (this.playerDeviceRevision !== this.input.playerDeviceRevision) this.rebuildControls();
 		const pointerActivated = this.tickPointerInput();
+		if (this.startJustPressed()) {
+			this.transitionTo(HostOverlayPage.Closed);
+			return HostMenuInput.Inactive;
+		}
 		if (this.uiInput.buttonJustPressed(BUTTON_B)) {
+			if (this.confirming) {
+				this.setConfirming(false);
+				return HostMenuInput.Active;
+			}
 			const { parent } = this.menuPage;
 			if (parent !== null) {
 				this.showPage(parent);
@@ -506,8 +521,22 @@ export class HostOverlayMenu {
 			: HostMenuInput.Active;
 	}
 
+	/** Start with Select held belongs to the menu shortcut. */
+	private startJustPressed(): boolean {
+		if (this.uiInput.keyboardButtonJustPressed(BUTTON_START)) return true;
+		for (let player = 0; player < Input.PLAYERS_MAX; player += 1) {
+			if (this.uiInput.gamepadButtonJustPressed(player, BUTTON_START) && !this.uiInput.gamepadButtonPressed(player, BUTTON_SELECT)) return true;
+		}
+		return false;
+	}
+
 	private select(index: number): void {
 		this.menuPage.selected = index;
+		this.setConfirming(false);
+	}
+
+	private setConfirming(confirming: boolean): void {
+		this.confirming = confirming;
 		this.dirtyText = true;
 	}
 
@@ -553,7 +582,7 @@ export class HostOverlayMenu {
 		if (this.uiInput.buttonJustPressed(BUTTON_B) || pointerAction === TimelineAction.Cancel) {
 			this.transitionTo(HostOverlayPage.Closed);
 			result = HostMenuInput.Inactive;
-		} else if (this.uiInput.buttonJustPressed(BUTTON_A) || pointerAction === TimelineAction.Resume) {
+		} else if (this.uiInput.buttonJustPressed(BUTTON_A) || this.startJustPressed() || pointerAction === TimelineAction.Resume) {
 			this.transitionTo(HostOverlayPage.Closed, HostOverlayOutcome.Accept);
 			result = HostMenuInput.Inactive;
 		} else if (this.uiInput.buttonJustPressed(BUTTON_X)) {
@@ -848,6 +877,10 @@ export class HostOverlayMenu {
 				this.transitionTo(HostOverlayPage.Keyboard);
 				return HostMenuInput.Inactive;
 			case 'action':
+				if (option.action !== HostMenuInput.Inactive && !this.confirming) {
+					this.setConfirming(true);
+					return HostMenuInput.Active;
+				}
 				this.transitionTo(HostOverlayPage.Closed);
 				return option.action;
 			case 'back':
@@ -911,6 +944,7 @@ export class HostOverlayMenu {
 		}
 		this.page = next;
 		this.remapWaiting = false;
+		this.confirming = false;
 		const sources = next === HostOverlayPage.Closed ? HostUiInputSource.None
 			: next === HostOverlayPage.Keyboard ? HostUiInputSource.Gamepad | HostUiInputSource.LeftStick
 				| (this.keyboardInteraction.bitmapView !== undefined ? HostUiInputSource.Pointer : HostUiInputSource.None)
@@ -953,6 +987,9 @@ export class HostOverlayMenu {
 				case 'page':
 				case 'player':
 					line += '…';
+					break;
+				case 'action':
+					if (index === selected && this.confirming) line += '?';
 					break;
 				case 'remap':
 				case 'value': {

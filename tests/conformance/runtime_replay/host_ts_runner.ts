@@ -190,11 +190,31 @@ async function main(): Promise<void> {
 	assert.equal(menu.executionMode, HostMenuExecution.Paused);
 	await press('select', 'start');
 	assert.equal(menu.executionMode, HostMenuExecution.Live);
-	for (const key of ['Escape', 'KeyC', 'Backspace']) {
+	for (const key of ['Escape', 'KeyC', 'Backspace', 'Enter', 'NumpadEnter']) {
 		await tapKeys('ControlRight', 'AltRight');
 		await tapKeys(key);
-		assert.equal(menu.executionMode, HostMenuExecution.Live, `${key} goes back, from the first page to the game`);
+		assert.equal(menu.executionMode, HostMenuExecution.Live, `${key} leads from the first page to the game`);
 	}
+	// Start goes back to the game from any page and changes nothing on the way.
+	await press('select', 'start');
+	for (let count = 0; count < 4; count += 1) await press('down');
+	await press('a'); await press('down');
+	const colors = presenter.deviceQuantizeMode;
+	await press('start');
+	assert.equal(menu.executionMode, HostMenuExecution.Live, 'Start closes the menu from a submenu');
+	assert.equal(presenter.deviceQuantizeMode, colors);
+
+	// REBOOT CART asks first.
+	const bootedCycles = runtime.machine.scheduler.currentNowCycles();
+	await press('select', 'start');
+	await press('up'); await press('up');
+	await press('a'); snapshot('confirm');
+	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'one press does not reboot');
+	await press('b');
+	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'B takes the question back, not the menu');
+	await press('a'); await press('down'); await press('up'); await press('b');
+	assert.equal(menu.executionMode, HostMenuExecution.Live, 'choosing another row takes the question back');
+	assert.ok(runtime.machine.scheduler.currentNowCycles() >= bootedCycles, 'the cart was not rebooted');
 	const guestInput = createInputControllerSnapshot();
 	const menuKeyId = pressId++;
 	input.inputButton('keyboard:0', 'F10', true, 1, clock.now() + 1, menuKeyId);

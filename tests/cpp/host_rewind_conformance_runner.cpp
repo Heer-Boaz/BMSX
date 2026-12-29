@@ -322,11 +322,44 @@ int main(int argc, char** argv) {
 		require(menu.executionMode() == HostMenuExecution::Paused, "pad chord opens menu");
 		press(menuChord);
 		require(menu.executionMode() == HostMenuExecution::Live, "pad chord closes menu");
-		for (unsigned key : {RETROK_ESCAPE, RETROK_c, RETROK_BACKSPACE}) {
+		for (unsigned key : {RETROK_ESCAPE, RETROK_BACKSPACE, RETROK_RETURN, RETROK_KP_ENTER}) {
 			tapKeys({RETROK_RCTRL, RETROK_RALT});
 			tapKeys({key});
-			require(menu.executionMode() == HostMenuExecution::Live, "Escape, C and Backspace go back, from the first page to the game");
+			require(menu.executionMode() == HostMenuExecution::Live, "Escape, Backspace and Enter lead from the first page to the game");
 		}
+		// Start goes back to the game from any page.
+		press(menuChord);
+		for (int count = 0; count < 4; ++count) press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
+		press(menuAccept); press(1u << RETRO_DEVICE_ID_JOYPAD_START);
+		require(menu.executionMode() == HostMenuExecution::Live, "Start closes the menu from a submenu");
+
+		// REBOOT CART asks first.
+		press(menuChord);
+		press(1u << RETRO_DEVICE_ID_JOYPAD_UP); press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
+		press(menuAccept); snapshot("confirm");
+		require(menu.executionMode() == HostMenuExecution::Paused, "one press does not reboot");
+		press(menuCancel);
+		require(menu.executionMode() == HostMenuExecution::Paused, "B takes the question back, not the menu");
+		press(menuCancel);
+		require(menu.executionMode() == HostMenuExecution::Live, "the next B closes the menu");
+
+		// RetroArch sends Z and X as keys and as pad buttons at once; both must mean the same.
+		const auto tapPadKey = [&](unsigned key, u16 padButton) {
+			input.postKeyboardEvent(key, true); buttons = padButton; frame();
+			input.postKeyboardEvent(key, false); buttons = 0; frame();
+		};
+		for (bool confirmRight : {false, true}) {
+			input.setUiConfirmRight(confirmRight);
+			const auto confirm = [&]() { confirmRight ? tapPadKey(RETROK_x, menuCancel) : tapPadKey(RETROK_z, menuAccept); };
+			const auto back = [&]() { confirmRight ? tapPadKey(RETROK_z, menuAccept) : tapPadKey(RETROK_x, menuCancel); };
+			press(menuChord);
+			for (int count = 0; count < 4; ++count) press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
+			confirm(); back();
+			require(menu.executionMode() == HostMenuExecution::Paused, "confirm opens the page and back leaves it");
+			back();
+			require(menu.executionMode() == HostMenuExecution::Live, "back closes the menu from the first page");
+		}
+		input.setUiConfirmRight(false);
 		InputControllerSnapshot guestInput;
 		input.postKeyboardEvent(RETROK_F10, true);
 		for (int count = 0; count < 6; ++count) {
@@ -557,7 +590,7 @@ int main(int argc, char** argv) {
 		require(menu.executionMode() == HostMenuExecution::Rewind, "rewind hold remains available after a keyboard transition");
 		press(1u << RETRO_DEVICE_ID_JOYPAD_LEFT); settle();
 		const i64 startBranch = runtime.machine.scheduler.currentNowCycles();
-		press(menuAccept); returnLive();
+		press(1u << RETRO_DEVICE_ID_JOYPAD_START); returnLive();
 		require(!rewind.active && menu.executionMode() == HostMenuExecution::Live
 			&& history.checkpointCycles(history.checkpointCount() - 1) == startBranch,
 			"A takes over the exact selected point, independently of pointer acceptance");

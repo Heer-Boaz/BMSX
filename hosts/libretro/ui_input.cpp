@@ -5,17 +5,16 @@
 
 namespace bmsx {
 namespace {
-// The keys that play the game work the UI too, next to the usual keys of a menu.
-struct KeyboardBinding { InputControllerGamepadButtonBit button; u8 usage; };
+// RetroArch also sends Z and X as the bottom and the right button of a pad, so padKey keys follow those two.
+struct KeyboardBinding { InputControllerGamepadButtonBit button; u8 usage; bool padKey = false; };
 constexpr auto keyboardBindings = std::to_array<KeyboardBinding>({
-	{InputControllerGamepadButtonBit::A, hid_key_usage::X},
-	{InputControllerGamepadButtonBit::A, hid_key_usage::Enter},
-	{InputControllerGamepadButtonBit::A, hid_key_usage::NumpadEnter},
-	{InputControllerGamepadButtonBit::B, hid_key_usage::C},
+	{InputControllerGamepadButtonBit::A, hid_key_usage::Z, true},
+	{InputControllerGamepadButtonBit::B, hid_key_usage::X, true},
 	{InputControllerGamepadButtonBit::B, hid_key_usage::Escape},
 	{InputControllerGamepadButtonBit::B, hid_key_usage::Backspace},
-	{InputControllerGamepadButtonBit::X, hid_key_usage::Z},
 	{InputControllerGamepadButtonBit::X, hid_key_usage::Space},
+	{InputControllerGamepadButtonBit::Start, hid_key_usage::Enter},
+	{InputControllerGamepadButtonBit::Start, hid_key_usage::NumpadEnter},
 	{InputControllerGamepadButtonBit::LeftBumper, hid_key_usage::ShiftLeft},
 	{InputControllerGamepadButtonBit::RightBumper, hid_key_usage::ShiftRight},
 	{InputControllerGamepadButtonBit::Up, hid_key_usage::ArrowUp},
@@ -23,6 +22,14 @@ constexpr auto keyboardBindings = std::to_array<KeyboardBinding>({
 	{InputControllerGamepadButtonBit::Left, hid_key_usage::ArrowLeft},
 	{InputControllerGamepadButtonBit::Right, hid_key_usage::ArrowRight},
 });
+
+// The host UI confirms with A, the bottom button, or with the right one, where a Nintendo pad has its A.
+u32 uiButtons(u32 buttons, bool confirmRight) {
+	constexpr u32 a = 1u << static_cast<u32>(InputControllerGamepadButtonBit::A);
+	constexpr u32 b = 1u << static_cast<u32>(InputControllerGamepadButtonBit::B);
+	if (!confirmRight) return buttons;
+	return (buttons & ~(a | b)) | ((buttons & a) != 0 ? b : 0u) | ((buttons & b) != 0 ? a : 0u);
+}
 }
 HostUiInput::HostUiInput(LibretroInput& input) : input(input) {}
 void HostUiInput::reset(u8 nextSources, u32 nextKeyboardButtons) {
@@ -45,18 +52,19 @@ void HostUiInput::reset(u8 nextSources, u32 nextKeyboardButtons) {
 void HostUiInput::update(f64 currentTimeMs) {
 	if (sources == HostUiInputSource::None) return;
 	++frameId;
-	u32 keyboard = 0;
+	u32 keyboard = 0, padKeys = 0;
 	if ((sources & HostUiInputSource::Keyboard) != 0) {
 		for (const auto& binding : keyboardBindings) {
 			const u32 mask = 1u << static_cast<u32>(binding.button);
-			if ((keyboardButtons & mask) != 0 && input.physicalKeyboardUsagePressed(binding.usage)) keyboard |= mask;
+			if ((keyboardButtons & mask) != 0 && input.physicalKeyboardUsagePressed(binding.usage)) (binding.padKey ? padKeys : keyboard) |= mask;
 		}
+		keyboard |= uiButtons(padKeys, input.uiConfirmRight());
 	}
 	updateButtons(0, keyboard, currentTimeMs, input.frameDurationMs(), frameId);
 	for (u8 player = 0; player < INPUT_CONTROLLER_PAD_COUNT; ++player) {
 		u32 physicalButtons = 0;
 		if ((sources & HostUiInputSource::Gamepad) != 0) {
-			physicalButtons = input.physicalGamepadButtonsWord(player);
+			physicalButtons = uiButtons(input.physicalGamepadButtonsWord(player), input.uiConfirmRight());
 			if ((sources & HostUiInputSource::LeftStick) != 0) {
 				const i32 x = toSignedWord(input.physicalGamepadAxisWord(player, InputControllerGamepadAxis::LeftX));
 				const i32 y = toSignedWord(input.physicalGamepadAxisWord(player, InputControllerGamepadAxis::LeftY));

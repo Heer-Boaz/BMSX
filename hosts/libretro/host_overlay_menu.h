@@ -118,6 +118,8 @@ private:
 	std::span<const HostMenuOptionDef> pageOptions() const;
 	void rebuildControls(HostMenuOptionDef selected);
 	void select(i32 index);
+	void setConfirming(bool confirming);
+	bool startJustPressed() const;
 	void moveSelection(i32 direction);
 	void changeSelected(VideoPresenter& presenter, i32 direction);
 	i32 optionIndex(const VideoPresenter& presenter, const HostMenuOptionDef& option) const;
@@ -144,6 +146,8 @@ private:
 	std::array<HostMenuOptionDef, OptionCapacity> m_controlsOptions{};
 	size_t m_controlsOptionCount = 0;
 	u32 m_playerDeviceRevision = 0;
+	// REBOOT CART and EXIT GAME take a second press.
+	bool m_confirming = false;
 	bool m_dirtyText = true;
 	i32 m_layoutPicture = -1;
 	std::array<std::string, OptionCapacity> m_lineText;

@@ -80,8 +80,8 @@ test('picture fits the available 4:3 frame independently of CRT, then zooms arou
 	assert.deepEqual(await screen.boundingBox(), fit);
 	const rasterWidth = () => screen.evaluate((canvas: HTMLCanvasElement) => canvas.width);
 	const crtWidth = await rasterWidth();
-	const openDisplay = ['F10', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter'];
-	for (const key of [...openDisplay, 'ArrowDown', 'Enter', 'ArrowLeft']) await pressStudioChord(page, key);
+	const openDisplay = ['F10', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'KeyX'];
+	for (const key of [...openDisplay, 'ArrowDown', 'KeyX', 'ArrowLeft']) await pressStudioChord(page, key);
 	assert.equal(await rasterWidth(), crtWidth / 2);
 	assert.deepEqual(await screen.boundingBox(), fit);
 	for (const key of ['F10', ...openDisplay]) await pressStudioChord(page, key);
