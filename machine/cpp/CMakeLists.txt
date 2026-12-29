@@ -583,6 +583,7 @@ set(BMSX_LIBRETRO_HOST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../hosts/libretro_hos
 set(BMSX_LIBRETRO_CORE_SOURCES
 	${BMSX_LIBRETRO_DIR}/audio_output.cpp
 	${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
+	${BMSX_LIBRETRO_DIR}/confirm_dialog.cpp
 	${BMSX_LIBRETRO_DIR}/content.cpp
 	${BMSX_LIBRETRO_DIR}/host_frame.cpp
 	${BMSX_LIBRETRO_DIR}/host_keyboard_interaction.cpp
@@ -593,6 +594,7 @@ set(BMSX_LIBRETRO_CORE_SOURCES
 	${BMSX_LIBRETRO_DIR}/ui_input.cpp
 	${BMSX_LIBRETRO_DIR}/button_repeat.cpp
 	${BMSX_LIBRETRO_DIR}/libretro_state.cpp
+	${BMSX_LIBRETRO_DIR}/marked_button.cpp
 	${BMSX_LIBRETRO_DIR}/mem_snapshot.cpp
 	${BMSX_LIBRETRO_DIR}/presentation_state.cpp
 	${BMSX_LIBRETRO_DIR}/runtime_error.cpp

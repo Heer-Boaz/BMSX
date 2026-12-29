@@ -47,10 +47,8 @@ void RETRO_CALLCONV logMessage(retro_log_level level, const char* format, ...) {
 }
 void poll() {}
 int16_t pointerX = 0, pointerY = 0;
-int16_t mouseDeltaX = 0;
 bool pointerPressed = false;
 int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id) {
-	if (port == 0 && device == RETRO_DEVICE_MOUSE && id == RETRO_DEVICE_ID_MOUSE_X) return mouseDeltaX;
 	if (port == 0 && device == RETRO_DEVICE_POINTER && index == 0) {
 		if (id == RETRO_DEVICE_ID_POINTER_X) return pointerX;
 		if (id == RETRO_DEVICE_ID_POINTER_Y) return pointerY;
@@ -218,7 +216,6 @@ int main(int argc, char** argv) {
 			input.setFrameDurationMs(runtime.timing.frameDurationMs);
 			totalTime += delta;
 			input.poll(video.visibleViewportBounds, totalTime * 1000.0);
-			mouseDeltaX = 0;
 			runLibretroFrame(runtime, input, menu, rewind, presentation, presenter, delta);
 			if (rewind.seeking() && !rewind.playing()) require(presenter.gameFrameSequence() == publishedSequence, "seek reconstruction must retain the published game image");
 			audio.setEmulationFrameTimeSec(delta);
@@ -259,35 +256,6 @@ int main(int argc, char** argv) {
 		const auto returnLive = [&]() {
 			for (unsigned count = 0; count < 4000 && rewind.active; ++count) frame();
 			require(!rewind.active && history.mode == HistoryMode::Recording, "controller must rejoin live recording");
-		};
-		struct TimelineIcon { i32 x, y; u32 color; };
-		const auto timelineIcon = [&](std::string_view imgid) -> TimelineIcon {
-			menu.queueRenderCommands(runtime, presenter, rewind);
-			const auto bar = presenter.hostOverlayQueue.consumeHostMenuFrame();
-			for (size_t index = 0; index < bar.commandCount; ++index) {
-				if (bar.commandKinds[index] != Host2DKind::Img) continue;
-				const auto& icon = *bar.commandRefs[index].img;
-				if (icon.imgid == imgid) return {static_cast<i32>(icon.pos.x), static_cast<i32>(icon.pos.y), icon.colorize};
-			}
-			throw std::runtime_error("no such timeline button");
-		};
-		const auto clickTimeline = [&](std::string_view imgid, int heldFrames = 1) {
-			// Absolute POINTER has no hover when not pressed; enter pointer UI with a real mouse move.
-			i32 mouseX = 0, mouseY = 0;
-			input.mousePosition(mouseX, mouseY);
-			mouseDeltaX = mouseX == 0 ? 1 : -1;
-			frame();
-			const TimelineIcon idle = timelineIcon(imgid);
-			pointerX = static_cast<i16>((idle.x + 3) * 65534 / (static_cast<i32>(presenter.viewportSize.x) - 1) - 32767);
-			pointerY = static_cast<i16>((idle.y + 3) * 65534 / (static_cast<i32>(presenter.viewportSize.y) - 1) - 32767);
-			frame();
-			pointerPressed = true;
-			for (int index = 0; index < heldFrames; ++index) {
-				frame();
-				require(timelineIcon(imgid).color != idle.color, "a button lights up under the pointer");
-			}
-			pointerPressed = false;
-			frame();
 		};
 		const auto openRewind = [&]() {
 			press(menuChord);
@@ -602,7 +570,7 @@ int main(int argc, char** argv) {
 		require(!menu.active() && rewind.active && runtime.machine.scheduler.currentNowCycles() == retained
 			&& history.latestCycles() == latest, "external view navigation retains selected state and recorded future");
 		openRewind();
-		clickTimeline("timeline_now"); returnLive();
+		press(menuCancel); returnLive();
 		for (int index = 0; index < 12; ++index) frame();
 		require(runtime.machine.scheduler.currentNowCycles() >= latest, "cancel preserves the recorded future");
 		openRewind();
@@ -615,7 +583,7 @@ int main(int argc, char** argv) {
 		press(menuKeyboard);
 		require(!rewind.playing(), "preview pauses without accepting");
 		const i64 branch = runtime.machine.scheduler.currentNowCycles();
-		clickTimeline("timeline_continue", 5); returnLive();
+		press(menuAccept); returnLive();
 		for (int index = 0; index < 20; ++index) frame();
 		require(runtime.machine.scheduler.currentNowCycles() > branch && history.latestCycles() < branchEnd, "accept branches at the selected position");
 		require(history.checkpointCycles(history.checkpointCount() - 1) == branch, "takeover captures the exact paused playback position, not a nearby checkpoint");

@@ -1,56 +1,53 @@
 import { clamp } from 'bmsx-common/clamp';
 import { create_rect_bounds, point_in_rect, write_rect_bounds } from 'bmsx-common/rect';
-import { hostSystemAtlasImage } from 'bmsx-machine/render/host_overlay/atlas';
 import { Host2DKind, type Host2DRef, type Host2DCommandList } from 'bmsx-machine/render/host_overlay/commands';
 import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
-import { RectRenderKind, type GlyphRenderSubmission, type HostImageRenderSubmission, type RectRenderSubmission } from 'bmsx-machine/render/shared/submissions';
+import { RectRenderKind, type RectRenderSubmission } from 'bmsx-machine/render/shared/submissions';
+import type { ButtonMark } from './input/ui';
+import { createLabel, HostMarkedButton, setLabelText } from './marked_button';
 
-const enum TimelineRect { Panel, Track, Fill, Cursor, Buttons }
-export const enum TimelineAction { None = -1, Seek, Resume, Cancel }
-
-const BUTTON_ICONS = ['timeline_continue', 'timeline_now'] as const;
-const BUTTON_WIDTH = 23, BUTTON_HEIGHT = 13, BUTTON_GAP = 5;
+const enum TimelineRect { Panel, Track, Fill, Cursor }
+export const enum TimelineAction { None = -1, Seek, Playback, Resume, Cancel }
 
 const COLOR_PANEL = 0xe8070b10;
 const COLOR_TRACK = 0xff46525e;
 const COLOR_ACCENT = 0xff5bc6ff;
 const COLOR_TEXT = 0xffefefef;
-const COLOR_BUTTON = 0xff46525e;
-const COLOR_ICON_HOVERED = 0xff070b10;
+const BUTTON_GAP = 5;
 
 /** Published owner state in machine cycles; this view never runs or restores the machine. */
 export type TimelineState = {
 	earliestCycles: number; latestCycles: number; positionCycles: number; cpuHz: number;
-	seeking: boolean; hoveredAction: TimelineAction;
+	seeking: boolean; playing: boolean; hoveredAction: TimelineAction;
 };
 
-/** The timeline and its two mouse buttons: play on from here, and back to now. */
+/** The timeline and its buttons: play or pause, continue from here, and back to now. */
 export class HostRewindTimeline {
-	public static readonly HEIGHT = 32;
+	public static readonly HEIGHT = 34;
 	private readonly seekHitRect = create_rect_bounds();
 	private readonly rects: RectRenderSubmission[];
-	private readonly icons: HostImageRenderSubmission[];
-	private readonly position: GlyphRenderSubmission = { x: 0, y: 0, z: 924, items: '', item_start: 0, item_end: 0, font: null,
-		color: COLOR_TEXT, has_background_color: false, background_color: 0xff000000, layer: LAYER_2D_IDE };
+	private readonly position = createLabel(923, COLOR_TEXT);
+	private readonly buttons = [new HostMarkedButton(921), new HostMarkedButton(921), new HostMarkedButton(921)];
+	private readonly commandKinds: Host2DKind[];
+	private readonly commandRefs: Host2DRef[];
 	public readonly frame: Host2DCommandList;
 	public readonly state: TimelineState = { earliestCycles: 0, latestCycles: 0, positionCycles: 0, cpuHz: 1,
-		seeking: false, hoveredAction: TimelineAction.None };
+		seeking: false, playing: false, hoveredAction: TimelineAction.None };
 	private offsetTenths = -1;
 
 	public constructor() {
-		this.rects = [COLOR_PANEL, COLOR_TRACK, COLOR_ACCENT, COLOR_TEXT, COLOR_BUTTON, COLOR_BUTTON].map((color, index) => ({
-			kind: RectRenderKind.Fill, area: { left: 0, top: 0, right: 0, bottom: 0, z: 920 + Math.min(index, 3) }, color, layer: LAYER_2D_IDE }));
-		this.icons = BUTTON_ICONS.map(imgid => ({ imgid, pos: { x: 0, y: 0, z: 924 }, scale: { x: 1, y: 1 },
-			flip: { flip_h: false, flip_v: false }, colorize: COLOR_TEXT, ambient_affected: false, ambient_factor: 1, layer: LAYER_2D_IDE }));
-		const commandKinds = [...this.rects.map(() => Host2DKind.Rect), ...this.icons.map(() => Host2DKind.Img), Host2DKind.Glyphs];
-		const commandRefs: Host2DRef[] = [...this.rects, ...this.icons, this.position];
-		this.frame = { commandKinds, commandRefs, commandCount: commandKinds.length };
+		this.rects = [COLOR_PANEL, COLOR_TRACK, COLOR_ACCENT, COLOR_TEXT].map((color, index) => ({
+			kind: RectRenderKind.Fill, area: { left: 0, top: 0, right: 0, bottom: 0, z: 920 + index }, color, layer: LAYER_2D_IDE }));
+		this.commandKinds = [...this.rects.map(() => Host2DKind.Rect), Host2DKind.Glyphs];
+		this.commandRefs = [...this.rects, this.position];
+		this.frame = { commandKinds: this.commandKinds, commandRefs: this.commandRefs,
+			commandCount: this.commandKinds.length + this.buttons.length * HostMarkedButton.COMMANDS };
 	}
 	public selectAt(x: number, y: number): TimelineAction {
 		if (point_in_rect(x, y, this.seekHitRect)) return TimelineAction.Seek;
-		for (let index = 0; index < BUTTON_ICONS.length; index += 1) {
-			if (point_in_rect(x, y, this.rects[TimelineRect.Buttons + index].area)) return TimelineAction.Resume + index;
+		for (let index = 0; index < this.buttons.length; index += 1) {
+			if (point_in_rect(x, y, this.buttons[index].area)) return TimelineAction.Playback + index;
 		}
 		return TimelineAction.None;
 	}
@@ -59,14 +56,13 @@ export class HostRewindTimeline {
 		const offset = clamp(x, track.left, track.right) - track.left;
 		return this.state.earliestCycles + Math.trunc((this.state.latestCycles - this.state.earliestCycles) * offset / (track.right - track.left));
 	}
-	public update(left: number, top: number, right: number, font: BFont): void {
+	public update(left: number, top: number, right: number, font: BFont, playback: ButtonMark, resume: ButtonMark, cancel: ButtonMark): void {
 		const { state, rects, position } = this;
 		const range = state.latestCycles - state.earliestCycles;
 		const offsetTenths = Math.trunc((state.latestCycles - state.positionCycles) * 10 / state.cpuHz);
 		if (offsetTenths !== this.offsetTenths) {
 			this.offsetTenths = offsetTenths;
-			position.items = offsetTenths === 0 ? 'NOW' : '-' + (offsetTenths / 10).toFixed(1) + 'S';
-			position.item_end = position.items.length;
+			setLabelText(position, offsetTenths === 0 ? 'NOW' : '-' + (offsetTenths / 10).toFixed(1) + 'S');
 		}
 		const trackLeft = left + 6, trackRight = right - 6, trackTop = top + 7;
 		write_rect_bounds(rects[TimelineRect.Panel].area, left, top, right, top + HostRewindTimeline.HEIGHT);
@@ -77,19 +73,19 @@ export class HostRewindTimeline {
 		write_rect_bounds(rects[TimelineRect.Cursor].area, cursor - 1, trackTop - 3, cursor + 2, trackTop + 6);
 		rects[TimelineRect.Cursor].color = state.seeking ? COLOR_ACCENT : COLOR_TEXT;
 		const buttonTop = trackTop + 8;
-		let buttonLeft = trackRight - BUTTON_ICONS.length * (BUTTON_WIDTH + BUTTON_GAP) + BUTTON_GAP;
-		for (let index = 0; index < BUTTON_ICONS.length; index += 1) {
-			const button = rects[TimelineRect.Buttons + index], icon = this.icons[index];
-			const image = hostSystemAtlasImage(icon.imgid), hovered = state.hoveredAction === TimelineAction.Resume + index;
-			write_rect_bounds(button.area, buttonLeft, buttonTop, buttonLeft + BUTTON_WIDTH, buttonTop + BUTTON_HEIGHT);
-			button.color = hovered ? COLOR_ACCENT : COLOR_BUTTON;
-			icon.pos.x = buttonLeft + (BUTTON_WIDTH - image.width) / 2;
-			icon.pos.y = buttonTop + (BUTTON_HEIGHT - image.height) / 2;
-			icon.colorize = hovered ? COLOR_ICON_HOVERED : COLOR_TEXT;
-			buttonLeft += BUTTON_WIDTH + BUTTON_GAP;
-		}
 		position.font = font;
 		position.x = trackLeft;
-		position.y = buttonTop + ((BUTTON_HEIGHT - font.lineHeight) >> 1);
+		position.y = buttonTop + ((HostMarkedButton.HEIGHT - font.lineHeight + 1) >> 1);
+		let buttonLeft = this.layoutButton(TimelineAction.Cancel, trackRight, buttonTop, font, cancel, 'BACK TO NOW', 'BACK TO NOW');
+		buttonLeft = this.layoutButton(TimelineAction.Resume, buttonLeft - BUTTON_GAP, buttonTop, font, resume, 'CONTINUE HERE', 'CONTINUE HERE');
+		// PLAY and PAUSE take the same room, so that the button does not move under the pointer.
+		this.layoutButton(TimelineAction.Playback, buttonLeft - BUTTON_GAP, buttonTop, font, playback, state.playing ? 'PAUSE' : 'PLAY', 'PAUSE');
+	}
+	private layoutButton(action: TimelineAction, right: number, top: number, font: BFont, mark: ButtonMark, text: string, widestText: string): number {
+		const index = action - TimelineAction.Playback, button = this.buttons[index];
+		const width = HostMarkedButton.width(font, mark, widestText), left = right - width;
+		button.layout(left, top, width, font, mark, text, this.state.hoveredAction === action);
+		button.queue(this.commandKinds, this.commandRefs, this.rects.length + 1 + index * HostMarkedButton.COMMANDS);
+		return left;
 	}
 }

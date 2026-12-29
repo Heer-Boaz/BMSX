@@ -38,7 +38,7 @@
 		{ "name": "ts-host-audio", "paths": ["hosts/common/audio_output.ts", "hosts/common/audio_device.ts"] },
 		{ "name": "ts-frontend-input", "paths": ["hosts/common/input/**"] },
 		{ "name": "ts-host-contracts", "paths": ["hosts/common/clock.ts", "hosts/common/frame_loop.ts", "hosts/common/log.ts", "hosts/common/clipboard.ts", "hosts/common/image.ts"] },
-		{ "name": "ts-host-ui", "paths": ["hosts/common/rewind_timeline.ts"] },
+		{ "name": "ts-host-ui", "paths": ["hosts/common/rewind_timeline.ts", "hosts/common/marked_button.ts", "hosts/common/confirm_dialog.ts"] },
 		{ "name": "ts-host-common", "paths": ["hosts/common/**"] },
 		{ "name": "ts-browser-host", "paths": ["hosts/browser/**"] },
 		{ "name": "ts-node-host", "paths": ["hosts/node/**"] },
@@ -68,7 +68,7 @@
 		{
 			"from": "ts-host-ui",
 			"deny": ["ts-studio", "ts-host-execution", "ts-host-common", "ts-host-presentation", "ts-machine", "ts-browser-host", "ts-node-host"],
-			"reason": "Shared timeline presentation consumes cycles, fonts and render contracts, not execution services or product composition."
+			"reason": "Shared timeline and dialog presentation consumes cycles, fonts and render contracts, not execution services or product composition."
 		},
 		{
 			"from": "ts-machine-spec",

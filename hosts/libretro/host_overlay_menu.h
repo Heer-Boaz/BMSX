@@ -3,6 +3,7 @@
 #include "common/primitives.h"
 #include "host_keyboard_interaction.h"
 #include "rewind_timeline.h"
+#include "confirm_dialog.h"
 #include "ui_input.h"
 #include "machine/devices/input/contracts.h"
 #include "render/host_overlay/commands.h"
@@ -120,7 +121,8 @@ private:
 	std::span<const HostMenuOptionDef> pageOptions() const;
 	void rebuildControls(HostMenuOptionDef selected);
 	void select(i32 index);
-	void setConfirming(bool confirming);
+	void ask(HostMenuInput action, std::string_view question, std::string_view acceptText);
+	HostMenuInput tickConfirmInput(HostRewind& rewind);
 	void moveSelection(i32 direction);
 	void changeSelected(VideoPresenter& presenter, i32 direction);
 	i32 optionIndex(const VideoPresenter& presenter, const HostMenuOptionDef& option) const;
@@ -147,8 +149,9 @@ private:
 	std::array<HostMenuOptionDef, OptionCapacity> m_controlsOptions{};
 	size_t m_controlsOptionCount = 0;
 	u32 m_playerDeviceRevision = 0;
-	// REBOOT CART and EXIT GAME take a second press.
-	bool m_confirming = false;
+	// The action that the dialog asks about, and Inactive while it is closed.
+	HostMenuInput m_askedAction = HostMenuInput::Inactive;
+	HostConfirmDialog m_confirmDialog;
 	bool m_dirtyText = true;
 	i32 m_layoutPicture = -1;
 	std::array<std::string, OptionCapacity> m_lineText;

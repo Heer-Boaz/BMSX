@@ -24,7 +24,6 @@ import { FIX16_ONE } from 'bmsx-machine/machine/common/numeric';
 import { IO_APU_ACTIVE_MASK, IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from 'bmsx-spec/bmsx/io';
 import { HistoryMode } from 'bmsx-machine/machine/runtime/history/history';
 import { observeReplay } from './observation';
-import { Host2DKind } from 'bmsx-machine/render/host_overlay/commands';
 
 async function main(): Promise<void> {
 	const [systemPath, cartPath, outputDirectory] = process.argv.slice(2);
@@ -113,39 +112,6 @@ async function main(): Promise<void> {
 		await frame();
 		assert.equal(menu.executionMode, HostMenuExecution.Rewind, 'releasing a long chord does not open the menu or take over');
 	};
-	const timelineIcon = (imgid: string) => {
-		menu.queueRenderCommands();
-		const bar = presenter.hostOverlayQueue.consumeHostMenuFrame();
-		for (let index = 0; index < bar.commandCount; index += 1) {
-			if (bar.commandKinds[index] !== Host2DKind.Img) continue;
-			const icon = bar.commandRefs[index] as import('bmsx-machine/render/shared/submissions').HostImageRenderSubmission;
-			if (icon.imgid === imgid) return { x: icon.pos.x, y: icon.pos.y, color: icon.colorize };
-		}
-		throw new Error(`no timeline button ${imgid}`);
-	};
-	const clickTimeline = async (imgid: string, heldFrames = 1) => {
-		const display = video.measureDisplay();
-		input.inputAxis2('pointer:0', 'pointer_position', display.left + 1, display.top + 1, clock.now());
-		await frame();
-		const idle = timelineIcon(imgid);
-		input.inputAxis2('pointer:0', 'pointer_position',
-			display.left + (idle.x + 3) * display.width / presenter.viewportSize.x,
-			display.top + (idle.y + 3) * display.height / presenter.viewportSize.y, clock.now());
-		await frame();
-		assert.notEqual(timelineIcon(imgid).color, idle.color, 'a button lights up under the pointer');
-		snapshot(`hover-${imgid}`);
-		input.inputAxis2('pointer:0', 'pointer_position', display.left + 1, display.top + 1, clock.now());
-		await frame();
-		assert.equal(timelineIcon(imgid).color, idle.color, 'and goes out when the pointer leaves');
-		input.inputAxis2('pointer:0', 'pointer_position',
-			display.left + (idle.x + 3) * display.width / presenter.viewportSize.x,
-			display.top + (idle.y + 3) * display.height / presenter.viewportSize.y, clock.now());
-		await frame();
-		input.inputButton('pointer:0', 'pointer_primary', true, 1, clock.now(), pressId++);
-		for (let index = 0; index < heldFrames; index += 1) await frame();
-		input.inputButton('pointer:0', 'pointer_primary', false, 0, clock.now(), pressId++);
-		await frame();
-	};
 	const openRewind = async () => {
 		await press('select', 'start');
 		await press('down');
@@ -217,8 +183,6 @@ async function main(): Promise<void> {
 	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'one press does not reboot');
 	await press('b');
 	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'B takes the question back, not the menu');
-	await press('a'); await press('down'); await press('up'); await press('a');
-	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'choosing another row takes the question back');
 	await press('select', 'start');
 	assert.equal(menu.executionMode, HostMenuExecution.Live);
 	assert.ok(runtime.machine.scheduler.currentNowCycles() >= bootedCycles, 'the cart was not rebooted');
@@ -480,7 +444,7 @@ async function main(): Promise<void> {
 	assert.ok(!rewind.playing && rewind.active, 'end of replay does not silently take live control');
 	assert.equal(history.inputJournal.endSequence, playbackSequence);
 	// B cancels the transport; it is not a navigation item in a second menu.
-	await clickTimeline('timeline_now'); await settle();
+	await press('b'); await settle();
 	for (let index = 0; index < 12; index += 1) await frame();
 	assert.equal(rewind.active, false);
 	assert.equal(history.mode, HistoryMode.Recording);
@@ -496,7 +460,7 @@ async function main(): Promise<void> {
 	assert.equal(rewind.playing, false, 'preview pauses without accepting');
 	const branchCycles = runtime.machine.scheduler.currentNowCycles();
 	const branchEnd = history.latestCycles;
-	await clickTimeline('timeline_continue', 5); await settle();
+	await press('a'); await settle();
 	for (let index = 0; index < 3; index += 1) await frame();
 	assert.equal(history.mode, HistoryMode.Recording);
 	assert.equal(rewind.active, false);

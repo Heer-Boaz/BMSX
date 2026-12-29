@@ -287,13 +287,13 @@ HostMenuInput HostOverlayMenu::tickInput(Runtime& runtime, VideoPresenter& prese
 HostMenuInput HostOverlayMenu::handleInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind) {
 	if (m_page == Page::Closed) return HostMenuInput::Inactive;
 	if (m_page == Page::Rewind) return tickTimelineInput(runtime, rewind);
+	if (m_askedAction != HostMenuInput::Inactive) return tickConfirmInput(rewind);
 	if (m_menuPage == MenuPage::Controls && m_playerDeviceRevision != m_input.playerDeviceRevision()) {
 		rebuildControls(m_controlsOptions[static_cast<size_t>(m_selected[static_cast<size_t>(m_menuPage)])]);
 	}
 	const bool pointerActivated = tickPointerInput();
 	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::B)) {
-		if (m_confirming) setConfirming(false);
-		else if (m_menuPage != MenuPage::Root) showPage(parentPage(m_menuPage), rewind);
+		if (m_menuPage != MenuPage::Root) showPage(parentPage(m_menuPage), rewind);
 		return HostMenuInput::Active;
 	}
 	if (pointerActivated) return activateSelected(presenter, rewind);
@@ -318,7 +318,7 @@ HostMenuInput HostOverlayMenu::tickTimelineInput(Runtime& runtime, HostRewind& r
 		transitionTo(Page::Closed, rewind, Outcome::Accept);
 		return HostMenuInput::Inactive;
 	}
-	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::X)) {
+	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::X) || pointerAction == TimelineAction::Playback) {
 		rewind.togglePlayback();
 	} else if (pointerAction == TimelineAction::Seek || (uiInput.pointerChanged && uiInput.pointerCapturedBy(static_cast<i32>(TimelineAction::Seek)))) {
 		rewind.seekTo(timeline.cyclesAt(uiInput.pointerX));
@@ -351,10 +351,11 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 		auto& state = timeline.state;
 		state.earliestCycles = runtime.history.earliestCycles(); state.latestCycles = runtime.history.latestCycles();
 		state.positionCycles = rewind.positionCycles(); state.cpuHz = runtime.timing.cpuHz;
-		state.seeking = rewind.seeking();
+		state.seeking = rewind.seeking(); state.playing = rewind.playing();
 		const auto& bounds = presenter.visibleViewportBounds;
 		timeline.update(static_cast<i32>(bounds.left + 6), static_cast<i32>(bounds.bottom) - HostRewindTimeline::HEIGHT - 6,
-			static_cast<i32>(bounds.right) - 6, timelineFont);
+			static_cast<i32>(bounds.right) - 6, timelineFont, uiInput.buttonMark(InputControllerGamepadButtonBit::X),
+			uiInput.buttonMark(InputControllerGamepadButtonBit::A), uiInput.buttonMark(InputControllerGamepadButtonBit::B));
 		if (!presenter.presentToBackbuffer) return;
 		const auto& commands = timeline.frame();
 		presenter.hostOverlayQueue.publishHostMenuFrame(HostOverlayFrame{
@@ -416,6 +417,9 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 		0.0f,
 	};
 	m_optionLineHeight = lineHeight;
+	if (m_askedAction != HostMenuInput::Inactive) {
+		m_confirmDialog.update(bounds, *font, uiInput.buttonMark(InputControllerGamepadButtonBit::A), uiInput.buttonMark(InputControllerGamepadButtonBit::B));
+	}
 	// Input uses the layout on the next poll, even if this frame is hidden.
 	if (!presenter.presentToBackbuffer) return;
 	m_panelRect.area = RectBounds{left, top - topBezel, left + boxWidth, boxTop + boxHeight, 920.0f};
@@ -439,6 +443,10 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 		const bool off = master != nullptr && optionIndex(presenter, *master) == 0;
 		items.color = off ? kOffColor : index == selected ? kTextColor : kDimColor;
 		queueCommand(itemsKind, Host2DRef{.glyphs = &items});
+	}
+	if (m_askedAction != HostMenuInput::Inactive) {
+		m_confirmDialog.queue(&m_commandKinds[m_commandCount], &m_commandRefs[m_commandCount]);
+		m_commandCount += HostConfirmDialog::COMMANDS;
 	}
 	publishRenderCommands(presenter);
 }
@@ -577,7 +585,7 @@ void HostOverlayMenu::transitionTo(Page next, HostRewind& rewind, Outcome outcom
 			break;
 	}
 	m_page = next;
-	m_confirming = false;
+	m_askedAction = HostMenuInput::Inactive;
 	const u8 sources = next == Page::Closed ? HostUiInputSource::None
 		: HostUiInputSource::Gamepad | HostUiInputSource::LeftStick | HostUiInputSource::Keyboard | HostUiInputSource::Pointer;
 	m_input.cancelControlShortcutGestures();
@@ -632,12 +640,28 @@ void HostOverlayMenu::rebuildControls(HostMenuOptionDef selected) {
 
 void HostOverlayMenu::select(i32 index) {
 	m_selected[static_cast<size_t>(m_menuPage)] = index;
-	setConfirming(false);
+	m_dirtyText = true;
 }
 
-void HostOverlayMenu::setConfirming(bool confirming) {
-	m_confirming = confirming;
-	m_dirtyText = true;
+void HostOverlayMenu::ask(HostMenuInput action, std::string_view question, std::string_view acceptText) {
+	m_askedAction = action;
+	m_confirmDialog.ask(question, acceptText);
+}
+
+// While the dialog asks, the menu under it gets no input.
+HostMenuInput HostOverlayMenu::tickConfirmInput(HostRewind& rewind) {
+	const ConfirmChoice pointerTarget = uiInput.pointerValid
+		? m_confirmDialog.selectAt(uiInput.pointerX, uiInput.pointerY) : ConfirmChoice::None;
+	const ConfirmChoice pointerChoice = uiInput.activatePointer(static_cast<i32>(pointerTarget)) ? pointerTarget : ConfirmChoice::None;
+	m_confirmDialog.hoveredChoice = pointerTarget;
+	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::B) || pointerChoice == ConfirmChoice::Cancel) {
+		m_askedAction = HostMenuInput::Inactive;
+	} else if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::A) || pointerChoice == ConfirmChoice::Accept) {
+		const HostMenuInput action = m_askedAction;
+		transitionTo(Page::Closed, rewind);
+		return action;
+	}
+	return HostMenuInput::Active;
 }
 
 void HostOverlayMenu::moveSelection(i32 direction) {
@@ -739,19 +763,11 @@ HostMenuInput HostOverlayMenu::activateSelected(VideoPresenter& presenter, HostR
 			transitionTo(Page::Keyboard, rewind);
 			return HostMenuInput::Inactive;
 		case HostMenuOptionId::RebootCart:
-			if (!m_confirming) {
-				setConfirming(true);
-				return HostMenuInput::Active;
-			}
-			transitionTo(Page::Closed, rewind);
-			return HostMenuInput::RebootCart;
+			ask(HostMenuInput::RebootCart, "REBOOT THE CART?", "REBOOT");
+			return HostMenuInput::Active;
 		case HostMenuOptionId::ExitGame:
-			if (!m_confirming) {
-				setConfirming(true);
-				return HostMenuInput::Active;
-			}
-			transitionTo(Page::Closed, rewind);
-			return HostMenuInput::ExitGame;
+			ask(HostMenuInput::ExitGame, "EXIT THE GAME?", "EXIT");
+			return HostMenuInput::Active;
 		default:
 			changeSelected(presenter, 1);
 			return HostMenuInput::Active;
@@ -794,8 +810,6 @@ void HostOverlayMenu::rebuildText(VideoPresenter& presenter) {
 			line += index == selected ? "  ← " : "    ";
 			line += option.values[optionIndex(presenter, option)];
 			line += index == selected ? " →" : "  ";
-		} else if (index == selected && m_confirming) {
-			line += '?';
 		}
 		GlyphRenderSubmission& items = m_optionGlyphs[static_cast<size_t>(index)];
 		items.items[0] = m_lineText[static_cast<size_t>(index)];

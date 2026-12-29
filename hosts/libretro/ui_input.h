@@ -2,12 +2,15 @@
 #include "button_repeat.h"
 #include "machine/devices/input/contracts.h"
 #include <array>
+#include <string>
 
 namespace bmsx {
 class LibretroInput;
 namespace HostUiInputSource {
 constexpr u8 None = 0, Keyboard = 1, Gamepad = 2, LeftStick = 4, Pointer = 8;
 }
+// How a button looks on the device: a coloured pad button, or a key.
+struct ButtonMark { std::string label; bool key; u32 color, labelColor; };
 class HostUiInput {
 public:
 	i32 pointerX = 0, pointerY = 0;
@@ -16,6 +19,8 @@ public:
 	void reset(u8 nextSources, u32 nextKeyboardButtons);
 	void update(f64 currentTimeMs);
 	bool buttonJustPressed(InputControllerGamepadButtonBit button) const;
+	// The button on the device that was used last: A, B or X.
+	const ButtonMark& buttonMark(InputControllerGamepadButtonBit button) const;
 	bool keyboardButtonPressed(InputControllerGamepadButtonBit button) const;
 	bool keyboardButtonJustPressed(InputControllerGamepadButtonBit button) const;
 	bool buttonRepeatEdge(InputControllerGamepadButtonBit button) const;
@@ -39,6 +44,7 @@ private:
 	i32 pointerTarget = -1;
 	u8 sources = HostUiInputSource::None;
 	u32 keyboardButtons = 0;
+	bool keyboardUsedLast = false;
 	u8 exitCapturedSources = HostUiInputSource::None;
 	std::array<u32, INPUT_CONTROLLER_PAD_COUNT> exitCapturedGamepadButtons{};
 	i64 frameId = 0;
