@@ -187,7 +187,12 @@ export class HostUiInput {
 	}
 	public gamepadButtonPressed(player: number, button: InputControllerGamepadButtonBit): boolean { return (this.buttons[player + 1] & (1 << button)) !== 0; }
 	public gamepadButtonJustPressed(player: number, button: InputControllerGamepadButtonBit): boolean { return (this.pressedEdges[player + 1] & (1 << button)) !== 0; }
-	public gamepadButtonsJustPressed(player: number): number { return this.pressedEdges[player + 1]; }
+	/** By any player. */
+	public gamepadButtonsJustPressed(): number {
+		let buttons = 0;
+		for (let player = 1; player < SOURCE_COUNT; player += 1) buttons |= this.pressedEdges[player];
+		return buttons;
+	}
 	public gamepadButtonRepeatEdge(player: number, button: InputControllerGamepadButtonBit): boolean { return (this.repeatEdges[player + 1] & (1 << button)) !== 0; }
 	public get pointerJustPressed(): boolean { return this.pointerPressed; }
 	public get pointerHeld(): boolean { return this.pointerDown; }

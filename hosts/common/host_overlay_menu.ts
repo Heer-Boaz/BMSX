@@ -1,17 +1,11 @@
 import { HostPauseReason, type HostExecutionControl } from './execution_control';
 import { RectRenderKind, type GlyphRenderSubmission, type RectRenderSubmission } from 'bmsx-machine/render/shared/submissions';
 import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
-import { Host2DKind, type Host2DRef } from 'bmsx-machine/render/host_overlay/commands';
+import { Host2DKind, type Host2DCommandList, type Host2DRef } from 'bmsx-machine/render/host_overlay/commands';
 import { Input } from './input/manager';
 import { HostUiInput, HostUiInputSource } from './input/ui';
-import { InputControllerGamepadButtonBit } from 'bmsx-machine/machine/devices/input/contracts';
-import {
-	GAMEPAD_REMAP_CONTROLS,
-	gamepadRemapChoiceIndex,
-	setGamepadRemapChoice,
-	setGamepadRemapSource,
-	type GamepadRemapControl,
-} from './input/gamepad_remap_controls';
+import { InputControllerGamepadAxis, InputControllerGamepadButtonBit } from 'bmsx-machine/machine/devices/input/contracts';
+import { GamepadViewTarget, HostGamepadView } from './gamepad_view';
 import {
 	ControlSource,
 	HOST_MENU_BUTTON,
@@ -21,6 +15,7 @@ import {
 } from './input/shortcuts';
 import { Font } from 'bmsx-machine/render/shared/bmsx_font';
 import { clamp } from 'bmsx-common/clamp';
+import { FIX16_ONE } from 'bmsx-machine/machine/common/numeric';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { HostRewind } from './rewind';
 import { HostRewindTimeline, TimelineAction } from './rewind_timeline';
@@ -79,12 +74,6 @@ type HostMenuPlayerOption = {
 	readonly playerIndex: number;
 };
 
-type HostMenuRemapOption = {
-	readonly kind: 'remap';
-	readonly label: string;
-	readonly control: GamepadRemapControl;
-};
-
 type HostMenuPageOption = {
 	readonly kind: 'page';
 	readonly label: string;
@@ -92,7 +81,7 @@ type HostMenuPageOption = {
 };
 
 type HostMenuCommandOption = {
-	readonly kind: 'continue' | 'keyboard' | 'rewind' | 'reset-remap' | 'back';
+	readonly kind: 'continue' | 'keyboard' | 'rewind' | 'back';
 	readonly label: string;
 };
 
@@ -104,12 +93,11 @@ type HostMenuOption =
 	| HostMenuValueOption
 	| HostMenuPlayerOption
 	| HostMenuActionOption
-	| HostMenuRemapOption
 	| HostMenuPageOption
 	| HostMenuCommandOption;
 
 type HostMenuPage = {
-	title: string;
+	readonly title: string;
 	readonly options: readonly HostMenuOption[];
 	/** Where BACK and B lead. */
 	readonly parent: HostMenuPage | null;
@@ -138,6 +126,9 @@ const MENU_KEYBOARD_BUTTONS = (1 << BUTTON_UP) | (1 << BUTTON_DOWN) | (1 << BUTT
 	| (1 << BUTTON_A) | (1 << BUTTON_B) | (1 << BUTTON_X) | (1 << BUTTON_LEFT_BUMPER) | (1 << BUTTON_RIGHT_BUMPER);
 
 const ON_SCREEN_KEYBOARD_BUTTONS = (1 << BUTTON_UP) | (1 << BUTTON_DOWN) | (1 << BUTTON_LEFT) | (1 << BUTTON_RIGHT) | (1 << BUTTON_A);
+
+const MENU_SOURCES = HostUiInputSource.Gamepad | HostUiInputSource.LeftStick | HostUiInputSource.Keyboard | HostUiInputSource.Pointer;
+const STICK_BUTTONS = (1 << InputControllerGamepadButtonBit.LeftStick) | (1 << InputControllerGamepadButtonBit.RightStick);
 
 const TITLE_TEXT = 'BMSX';
 const PART_INDENT = '  ';
@@ -186,6 +177,7 @@ const COLOR_USAGE_DANGER = 0xffff5134;
 const enum HostOverlayPage {
 	Closed,
 	Options,
+	Gamepad,
 	Keyboard,
 	Rewind,
 }
@@ -283,8 +275,6 @@ export class HostOverlayMenu {
 	private playerDeviceRevision = -1;
 	private pendingRequest = HostOverlayRequest.None;
 	private remapPlayerIndex = 1;
-	/** The selected remap row waits for the button to use. */
-	private remapWaiting = false;
 	/** The action that the dialog asks about, and Inactive while it is closed. */
 	private askedAction = HostMenuInput.Inactive;
 	private readonly confirmDialog = new HostConfirmDialog();
@@ -379,9 +369,9 @@ export class HostOverlayMenu {
 	private readonly rootPage: HostMenuPage;
 	private readonly controlsPage: HostMenuPage;
 	private readonly controlsOptions: HostMenuOption[] = [];
-	private readonly remapPage: HostMenuPage;
 	private menuPage: HostMenuPage;
 	private readonly timeline = new HostRewindTimeline();
+	private readonly gamepadView = new HostGamepadView();
 	private readonly timelineFont = new Font({ variant: 'tiny' });
 
 	public constructor(
@@ -418,10 +408,6 @@ export class HostOverlayMenu {
 			{ kind: 'action', label: 'REBOOT CART', action: HostMenuInput.RebootCart, question: 'REBOOT THE CART?', acceptText: 'REBOOT' },
 			{ kind: 'action', label: 'EXIT GAME', action: HostMenuInput.ExitGame, question: 'EXIT THE GAME?', acceptText: 'EXIT' },
 		);
-		const remapOptions: HostMenuOption[] = [];
-		for (const control of GAMEPAD_REMAP_CONTROLS) remapOptions.push({ kind: 'remap', label: control.label, control });
-		remapOptions.push({ kind: 'reset-remap', label: 'RESET BUTTONS' }, BACK_OPTION);
-		this.remapPage = { title: '', options: remapOptions, parent: this.controlsPage, selected: 0 };
 		this.menuPage = this.rootPage;
 		const shortcuts = input.getGlobalShortcutRegistry();
 		execution.onWillExecute(() => this.dismiss(HostOverlayOutcome.Discard));
@@ -449,7 +435,7 @@ export class HostOverlayMenu {
 	}
 
 	public get executionMode(): HostMenuExecution {
-		return this.page === HostOverlayPage.Options ? HostMenuExecution.Paused
+		return this.page === HostOverlayPage.Options || this.page === HostOverlayPage.Gamepad ? HostMenuExecution.Paused
 			: this.page === HostOverlayPage.Rewind ? HostMenuExecution.Rewind : HostMenuExecution.Live;
 	}
 
@@ -495,8 +481,8 @@ export class HostOverlayMenu {
 		if (this.page === HostOverlayPage.Rewind) {
 			return this.tickTimelineInput();
 		}
+		if (this.page === HostOverlayPage.Gamepad) return this.tickGamepadInput();
 		if (this.askedAction !== HostMenuInput.Inactive) return this.tickConfirmInput();
-		if (this.remapWaiting) return this.tickRemapInput();
 		if (this.playerDeviceRevision !== this.input.playerDeviceRevision) this.rebuildControls();
 		const pointerActivated = this.tickPointerInput();
 		if (this.uiInput.buttonJustPressed(BUTTON_B)) {
@@ -547,18 +533,50 @@ export class HostOverlayMenu {
 		return HostMenuInput.Active;
 	}
 
-	/** The next button of the player's gamepads takes the row; going back on the keyboard or a pointer press leaves it as it was. */
-	private tickRemapInput(): HostMenuInput {
-		const pressed = this.uiInput.gamepadButtonsJustPressed(this.remapPlayerIndex - 1);
-		if (pressed !== 0) {
-			const option = this.menuPage.options[this.menuPage.selected] as HostMenuRemapOption;
-			setGamepadRemapSource(this.input.gamepadPortRemaps[this.remapPlayerIndex - 1], option.control, 31 - Math.clz32(pressed & -pressed));
-		} else if (!this.uiInput.keyboardButtonJustPressed(BUTTON_B) && !this.uiInput.pointerJustPressed) {
+	/** A button on the picture changes places with the next one that is pressed; the two sticks with each other. */
+	private tickGamepadInput(): HostMenuInput {
+		const { uiInput: ui, gamepadView: view } = this;
+		const remap = this.input.gamepadPortRemaps[this.remapPlayerIndex - 1];
+		if (view.waiting) {
+			const pressed = ui.gamepadButtonsJustPressed() & ~STICK_BUTTONS;
+			// The same button again, going back on the keyboard or a pointer press leave it as it was.
+			if (pressed !== 0) remap.exchange(view.selected, 31 - Math.clz32(pressed & -pressed));
+			if (pressed !== 0 || ui.keyboardButtonJustPressed(BUTTON_B) || ui.pointerJustPressed) this.waitForGamepadButton(false);
 			return HostMenuInput.Active;
 		}
-		this.remapWaiting = false;
-		this.dirtyText = true;
+		const target = ui.pointerValid ? view.targetAt(ui.pointerPosition.x, ui.pointerPosition.y) : GamepadViewTarget.None;
+		const clicked = ui.activatePointer(target) ? target : GamepadViewTarget.None;
+		const pointsAtButton = target !== GamepadViewTarget.None && target < GamepadViewTarget.Reset;
+		view.hovered = target;
+		if (ui.pointerChanged && pointsAtButton) view.selected = target;
+		if (ui.buttonJustPressed(BUTTON_B) || clicked === GamepadViewTarget.Back) {
+			this.transitionTo(HostOverlayPage.Options);
+		} else if (ui.buttonJustPressed(BUTTON_X) || clicked === GamepadViewTarget.Reset) {
+			remap.reset();
+		} else if (ui.buttonJustPressed(BUTTON_A) || clicked !== GamepadViewTarget.None) {
+			if ((STICK_BUTTONS & (1 << view.selected)) !== 0) remap.exchange(InputControllerGamepadButtonBit.LeftStick, InputControllerGamepadButtonBit.RightStick);
+			else this.waitForGamepadButton(true);
+		} else if (ui.buttonRepeatEdge(BUTTON_UP)) view.move(0, -1);
+		else if (ui.buttonRepeatEdge(BUTTON_DOWN)) view.move(0, 1);
+		else if (ui.buttonRepeatEdge(BUTTON_LEFT)) view.move(-1, 0);
+		else if (ui.buttonRepeatEdge(BUTTON_RIGHT)) view.move(1, 0);
 		return HostMenuInput.Active;
+	}
+
+	/** The left stick works the menu as the d-pad does, but is not a press of it. */
+	private waitForGamepadButton(waiting: boolean): void {
+		this.gamepadView.wait(waiting);
+		this.uiInput.reset(waiting ? MENU_SOURCES & ~HostUiInputSource.LeftStick : MENU_SOURCES, MENU_KEYBOARD_BUTTONS);
+	}
+
+	/** What is down on the gamepads of the player, with a stick that is pushed away. */
+	private heldGamepadButtons(): number {
+		const gamepad = this.input.getPlayerInput(this.remapPlayerIndex).inputHandlers.gamepad;
+		const pushed = (axis: InputControllerGamepadAxis) => Math.abs(gamepad.physicalGamepadAxisWord(axis) | 0) >= FIX16_ONE / 2;
+		let held = gamepad.physicalGamepadButtonsWord();
+		if (pushed(InputControllerGamepadAxis.LeftX) || pushed(InputControllerGamepadAxis.LeftY)) held |= 1 << InputControllerGamepadButtonBit.LeftStick;
+		if (pushed(InputControllerGamepadAxis.RightX) || pushed(InputControllerGamepadAxis.RightY)) held |= 1 << InputControllerGamepadButtonBit.RightStick;
+		return held;
 	}
 
 	/** The selection stays on the same row when devices come or go. */
@@ -576,7 +594,8 @@ export class HostOverlayMenu {
 				setIndex: index => this.input.movePlayerDevice(device, index + 1),
 			});
 		}
-		options.push(...this.frontendOptions.controls, ...PLAYER_OPTIONS, BACK_OPTION);
+		options.push(...this.frontendOptions.controls,
+			...PLAYER_OPTIONS.filter(({ playerIndex }) => this.input.getPlayerInput(playerIndex).inputHandlers.gamepad.connected), BACK_OPTION);
 		page.selected = Math.max(0, options.findIndex(option => option.label === selected));
 		this.dirtyText = true;
 	}
@@ -620,12 +639,12 @@ export class HostOverlayMenu {
 		this.presenter.hostOverlayQueue.clearHostMenuFrame();
 	}
 
-	private publishRenderCommands(): void {
+	private publishRenderCommands({ commandKinds, commandRefs, commandCount }: Host2DCommandList): void {
 		this.renderFrame.logicalWidth = this.presenter.displayedViewportSize.x;
 		this.renderFrame.logicalHeight = this.presenter.displayedViewportSize.y;
-		this.renderFrame.commandKinds = this.commandKinds;
-		this.renderFrame.commandRefs = this.commandRefs;
-		this.renderFrame.commandCount = this.commandCount;
+		this.renderFrame.commandKinds = commandKinds;
+		this.renderFrame.commandRefs = commandRefs;
+		this.renderFrame.commandCount = commandCount;
 		this.presenter.hostOverlayQueue.publishHostMenuFrame(this.renderFrame);
 	}
 
@@ -653,11 +672,14 @@ export class HostOverlayMenu {
 			this.timeline.update(bounds.left + 6, bounds.bottom - HostRewindTimeline.HEIGHT - 6,
 				bounds.right - 6, this.timelineFont,
 				this.uiInput.buttonMark(BUTTON_X), this.uiInput.buttonMark(BUTTON_A));
-			const frame = this.renderFrame, commands = this.timeline.frame;
-			frame.logicalWidth = this.presenter.displayedViewportSize.x;
-			frame.logicalHeight = this.presenter.displayedViewportSize.y;
-			frame.commandKinds = commands.commandKinds; frame.commandRefs = commands.commandRefs; frame.commandCount = commands.commandCount;
-			this.presenter.hostOverlayQueue.publishHostMenuFrame(frame);
+			this.publishRenderCommands(this.timeline.frame);
+			return;
+		}
+		if (this.page === HostOverlayPage.Gamepad) {
+			this.gamepadView.update(this.presenter.visibleViewportBounds, this.presenter.default_font,
+				this.input.gamepadPortRemaps[this.remapPlayerIndex - 1], this.heldGamepadButtons(),
+				this.uiInput.buttonMark(BUTTON_X), this.uiInput.buttonMark(BUTTON_B));
+			this.publishRenderCommands(this.gamepadView.frame);
 			return;
 		}
 		this.clearRenderCommands();
@@ -743,7 +765,7 @@ export class HostOverlayMenu {
 			this.confirmDialog.queue(this.commandKinds, this.commandRefs, this.commandCount);
 			this.commandCount += HostConfirmDialog.COMMANDS;
 		}
-		this.publishRenderCommands();
+		this.publishRenderCommands({ commandKinds: this.commandKinds, commandRefs: this.commandRefs, commandCount: this.commandCount });
 	}
 
 	public queueFrameOverlayCommands(hostFps: number): boolean {
@@ -790,7 +812,7 @@ export class HostOverlayMenu {
 			queued = true;
 		}
 		if (queued) {
-			this.publishRenderCommands();
+			this.publishRenderCommands({ commandKinds: this.commandKinds, commandRefs: this.commandRefs, commandCount: this.commandCount });
 		}
 		return queued;
 	}
@@ -844,18 +866,6 @@ export class HostOverlayMenu {
 	private changeSelected(direction: number): void {
 		const option = this.menuPage.options[this.menuPage.selected];
 		switch (option.kind) {
-			case 'remap': {
-				const remap = this.input.gamepadPortRemaps[this.remapPlayerIndex - 1];
-				const choices = option.control.choices;
-				const next = (
-					gamepadRemapChoiceIndex(remap, option.control)
-					+ choices.length
-					+ direction
-				) % choices.length;
-				setGamepadRemapChoice(remap, option.control, next);
-				this.dirtyText = true;
-				return;
-			}
 			case 'value': {
 				const next = (option.getIndex() + option.values.length + direction) % option.values.length;
 				option.setIndex(next);
@@ -872,7 +882,9 @@ export class HostOverlayMenu {
 				this.openPage(option.page);
 				return HostMenuInput.Active;
 			case 'player':
-				this.openRemapPage(option);
+				this.remapPlayerIndex = option.playerIndex;
+				this.gamepadView.open(option.label);
+				this.transitionTo(HostOverlayPage.Gamepad);
 				return HostMenuInput.Active;
 			case 'rewind':
 				if (this.rewind.available) this.transitionTo(HostOverlayPage.Rewind);
@@ -890,27 +902,9 @@ export class HostOverlayMenu {
 			case 'back':
 				this.showPage(this.menuPage.parent!);
 				return HostMenuInput.Active;
-			case 'reset-remap':
-				this.input.gamepadPortRemaps[this.remapPlayerIndex - 1].reset();
-				this.dirtyText = true;
-				return HostMenuInput.Active;
-			case 'remap':
-				// A trigger or a stick has only a few sources to go through.
-				if (option.control.kind === 'button') {
-					this.remapWaiting = true;
-					this.dirtyText = true;
-					return HostMenuInput.Active;
-				}
-				break;
 		}
 		this.changeSelected(1);
 		return HostMenuInput.Active;
-	}
-
-	private openRemapPage(option: HostMenuPlayerOption): void {
-		this.remapPlayerIndex = option.playerIndex;
-		this.remapPage.title = option.label;
-		this.openPage(this.remapPage);
 	}
 
 	private openPage(page: HostMenuPage): void {
@@ -944,17 +938,18 @@ export class HostOverlayMenu {
 				break;
 			case HostOverlayPage.Closed:
 			case HostOverlayPage.Options:
+			case HostOverlayPage.Gamepad:
 				break;
 		}
 		this.page = next;
-		this.remapWaiting = false;
+		this.gamepadView.wait(false);
 		this.askedAction = HostMenuInput.Inactive;
 		const sources = next === HostOverlayPage.Closed ? HostUiInputSource.None
 			: next === HostOverlayPage.Keyboard ? HostUiInputSource.Gamepad | HostUiInputSource.LeftStick
 				// The physical keyboard types in Studio's editor, but over a game it works the on-screen keyboard.
 				| (this.input.playsGame ? HostUiInputSource.Keyboard : HostUiInputSource.None)
 				| (this.keyboardInteraction.bitmapView !== undefined ? HostUiInputSource.Pointer : HostUiInputSource.None)
-				: HostUiInputSource.Gamepad | HostUiInputSource.LeftStick | HostUiInputSource.Keyboard | HostUiInputSource.Pointer;
+				: MENU_SOURCES;
 		this.input.getGlobalShortcutRegistry().cancelControlShortcutGestures();
 		this.uiInput.reset(sources, next === HostOverlayPage.Keyboard ? ON_SCREEN_KEYBOARD_BUTTONS : MENU_KEYBOARD_BUTTONS);
 		this.input.setForegroundInput(this.uiInput, this.exclusiveInput);
@@ -980,13 +975,12 @@ export class HostOverlayMenu {
 	}
 
 	private rebuildText(): void {
-		const remap = this.input.gamepadPortRemaps[this.remapPlayerIndex - 1];
 		const { options, selected } = this.menuPage;
 		let labelWidth = 0;
 		for (let index = 0; index < options.length; index += 1) {
 			const option = options[index];
 			this.lineText[index] = option.kind === 'value' && option.master !== undefined ? PART_INDENT + option.label : option.label;
-			if (option.kind === 'remap' || option.kind === 'value') labelWidth = Math.max(labelWidth, this.lineText[index].length);
+			if (option.kind === 'value') labelWidth = Math.max(labelWidth, this.lineText[index].length);
 		}
 		for (let index = 0; index < options.length; index += 1) {
 			const option = options[index];
@@ -996,15 +990,9 @@ export class HostOverlayMenu {
 				case 'player':
 					line += '…';
 					break;
-				case 'remap':
 				case 'value': {
 					line = line.padEnd(labelWidth);
-					if (index === selected && this.remapWaiting) {
-						line += '    PRESS A BUTTON';
-						break;
-					}
-					const value = option.kind === 'value' ? option.values[option.getIndex()].label
-						: option.control.choices[gamepadRemapChoiceIndex(remap, option.control)].label;
+					const value = option.values[option.getIndex()].label;
 					line += index === selected ? `  ← ${value} →` : `    ${value}  `;
 					break;
 				}

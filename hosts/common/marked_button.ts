@@ -16,7 +16,7 @@ const COLOR_HOVERED_TEXT = 0xff070b10;
 function createRect(z: number): RectRenderSubmission {
 	return { kind: RectRenderKind.Fill, area: { ...create_rect_bounds(), z }, color: COLOR_BUTTON, layer: LAYER_2D_IDE };
 }
-function createIcon(z: number, imgid: HostImageRenderSubmission['imgid']): HostImageRenderSubmission {
+export function createIcon(z: number, imgid: HostImageRenderSubmission['imgid']): HostImageRenderSubmission {
 	return { imgid, pos: { x: 0, y: 0, z }, scale: { x: 1, y: 1 }, flip: { flip_h: false, flip_v: false },
 		colorize: COLOR_TEXT, ambient_affected: false, ambient_factor: 1, layer: LAYER_2D_IDE };
 }
