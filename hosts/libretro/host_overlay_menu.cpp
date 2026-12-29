@@ -55,6 +55,12 @@ constexpr u32 menuKeyboardButtons = (1u << static_cast<u32>(InputControllerGamep
 	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::LeftBumper))
 	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::RightBumper));
 
+constexpr u32 onScreenKeyboardButtons = (1u << static_cast<u32>(InputControllerGamepadButtonBit::Up))
+	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::Down))
+	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::Left))
+	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::Right))
+	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::A));
+
 constexpr u32 kPanelColor = 0xcc070707u;
 constexpr u32 kHighlightColor = 0xdb1e3f60u;
 constexpr u32 kTextColor = 0xffefefefu;
@@ -81,13 +87,13 @@ constexpr HostMenuOptionDef kRootOptions[] = {
 };
 constexpr HostMenuOptionDef kDisplayOptions[] = {
 	{HostMenuOptionId::Picture, "PICTURE", kPictureValues, std::size(kPictureValues)},
-	{HostMenuOptionId::CrtPage, "CRT…", nullptr, 0},
+	{HostMenuOptionId::CrtPage, "CRT FILTER…", nullptr, 0},
 	{HostMenuOptionId::DeviceQuantize, "COLORS", kDeviceQuantizeValues, 3},
 	{HostMenuOptionId::HostShowFps, "SHOW FPS", kToggleValues, 2},
 	{HostMenuOptionId::ShowUsageGizmo, "SHOW USAGE", kToggleValues, 2},
 	{HostMenuOptionId::Back, "BACK", nullptr, 0},
 };
-constexpr HostMenuOptionDef kCrtFilterOption{HostMenuOptionId::CrtPost, "CRT FILTER", kToggleValues, 2};
+constexpr HostMenuOptionDef kCrtFilterOption{HostMenuOptionId::CrtPost, "FILTER", kToggleValues, 2};
 constexpr HostMenuOptionDef kCrtOptions[] = {
 	kCrtFilterOption,
 	{HostMenuOptionId::CrtNoise, "NOISE", kToggleValues, 2, 0u, &kCrtFilterOption},
@@ -109,7 +115,7 @@ struct HostMenuPageDef {
 constexpr std::array<HostMenuPageDef, 4> kMenuPages{{
 	{"BMSX", kRootOptions},
 	{"DISPLAY", kDisplayOptions},
-	{"CRT", kCrtOptions},
+	{"CRT FILTER", kCrtOptions},
 	{"CONTROLS", {}},
 }};
 
@@ -580,10 +586,9 @@ void HostOverlayMenu::transitionTo(Page next, HostRewind& rewind, Outcome outcom
 	m_page = next;
 	m_confirming = false;
 	const u8 sources = next == Page::Closed ? HostUiInputSource::None
-		: next == Page::Keyboard ? HostUiInputSource::Gamepad | HostUiInputSource::LeftStick | HostUiInputSource::Pointer
-			: HostUiInputSource::Gamepad | HostUiInputSource::LeftStick | HostUiInputSource::Keyboard | HostUiInputSource::Pointer;
+		: HostUiInputSource::Gamepad | HostUiInputSource::LeftStick | HostUiInputSource::Keyboard | HostUiInputSource::Pointer;
 	m_input.cancelControlShortcutGestures();
-	uiInput.reset(sources, menuKeyboardButtons);
+	uiInput.reset(sources, next == Page::Keyboard ? onScreenKeyboardButtons : menuKeyboardButtons);
 	m_input.setGamepadHostShortcutTargets(next == Page::Keyboard ? keyboardHostShortcutTargets : HOST_GAMEPAD_SHORTCUT_TARGETS);
 	m_dirtyText = true;
 	switch (next) {

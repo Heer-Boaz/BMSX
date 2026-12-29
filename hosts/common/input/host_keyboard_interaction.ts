@@ -76,6 +76,7 @@ export class HostKeyboardInteraction {
 		if (ui.buttonRepeatEdge(Button.Down)) model.moveVertical(1);
 		if (ui.buttonRepeatEdge(Button.Left)) model.moveHorizontal(-1);
 		if (ui.buttonRepeatEdge(Button.Right)) model.moveHorizontal(1);
+		let activated = false;
 		for (let player = 0; player < Input.PLAYERS_MAX; player += 1) {
 			const sourceBase = player * INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
 			for (let button = 0; button < INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT; button += 1) {
@@ -84,10 +85,19 @@ export class HostKeyboardInteraction {
 			for (const binding of COMMAND_BINDINGS) {
 				if (ui.gamepadButtonJustPressed(player, binding.button)
 					&& ui.gamepadButtonPressed(player, Button.Select) === binding.requiresSelect) {
-					if (model.command(sourceBase + binding.button, binding.command) === OnScreenKeyboardAction.TogglePosition
-						&& view !== undefined) view.togglePosition();
+					if (binding.command === OnScreenKeyboardCommand.Activate) activated = true;
+					this.dispatchCommand(sourceBase + binding.button, binding.command);
 				}
 			}
 		}
+		// A frontend can send one key as a pad button too; that is a single press.
+		if (!ui.keyboardButtonPressed(Button.A)) model.releaseSource(OnScreenKeyboard.PHYSICAL_KEYBOARD_SOURCE);
+		if (!activated && ui.keyboardButtonJustPressed(Button.A)) {
+			this.dispatchCommand(OnScreenKeyboard.PHYSICAL_KEYBOARD_SOURCE, OnScreenKeyboardCommand.Activate);
+		}
+	}
+
+	private dispatchCommand(source: number, command: OnScreenKeyboardCommand): void {
+		if (this.model.command(source, command) === OnScreenKeyboardAction.TogglePosition) this.bitmapView?.togglePosition();
 	}
 }

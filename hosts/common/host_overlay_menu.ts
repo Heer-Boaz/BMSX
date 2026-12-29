@@ -134,6 +134,8 @@ const KEYBOARD_HOST_SHORTCUT_MASK = (1 << InputControllerGamepadButtonBit.X) | (
 const MENU_KEYBOARD_BUTTONS = (1 << BUTTON_UP) | (1 << BUTTON_DOWN) | (1 << BUTTON_LEFT) | (1 << BUTTON_RIGHT)
 	| (1 << BUTTON_A) | (1 << BUTTON_B) | (1 << BUTTON_X) | (1 << BUTTON_LEFT_BUMPER) | (1 << BUTTON_RIGHT_BUMPER);
 
+const ON_SCREEN_KEYBOARD_BUTTONS = (1 << BUTTON_UP) | (1 << BUTTON_DOWN) | (1 << BUTTON_LEFT) | (1 << BUTTON_RIGHT) | (1 << BUTTON_A);
+
 const TITLE_TEXT = 'BMSX';
 const PART_INDENT = '  ';
 const FPS_PREFIX = 'HOST: ';
@@ -284,7 +286,7 @@ export class HostOverlayMenu {
 	private confirming = false;
 	private readonly crtFilterOption: HostMenuValueOption = {
 		kind: 'value',
-		label: 'CRT FILTER',
+		label: 'FILTER',
 		values: TOGGLE_VALUES,
 		getIndex: () => boolIndex(this.presenter.crt_postprocessing_enabled),
 		setIndex: index => { this.presenter.crt_postprocessing_enabled = boolFromIndex(index); },
@@ -393,7 +395,7 @@ export class HostOverlayMenu {
 		const displayOptions: HostMenuOption[] = [];
 		this.rootPage = { title: TITLE_TEXT, options: rootOptions, parent: null, selected: 0 };
 		const displayPage: HostMenuPage = { title: 'DISPLAY', options: displayOptions, parent: this.rootPage, selected: 0 };
-		const crtPage: HostMenuPage = { title: 'CRT', options: this.crtOptions, parent: displayPage, selected: 0 };
+		const crtPage: HostMenuPage = { title: 'CRT FILTER', options: this.crtOptions, parent: displayPage, selected: 0 };
 		this.controlsPage = { title: 'CONTROLS', options: this.controlsOptions, parent: this.rootPage, selected: 0 };
 		displayOptions.push(
 			...frontendOptions.display,
@@ -447,7 +449,7 @@ export class HostOverlayMenu {
 			: this.page === HostOverlayPage.Rewind ? HostMenuExecution.Rewind : HostMenuExecution.Live;
 	}
 
-	/** Options and rewind own host input; the keyboard remains an editing producer. */
+	/** Options and rewind own host input; the on-screen keyboard still types into Studio's editor. */
 	public get exclusiveInput(): boolean {
 		return this.page !== HostOverlayPage.Closed && this.page !== HostOverlayPage.Keyboard;
 	}
@@ -936,10 +938,12 @@ export class HostOverlayMenu {
 		this.confirming = false;
 		const sources = next === HostOverlayPage.Closed ? HostUiInputSource.None
 			: next === HostOverlayPage.Keyboard ? HostUiInputSource.Gamepad | HostUiInputSource.LeftStick
+				// The physical keyboard types in Studio's editor, but over a game it works the on-screen keyboard.
+				| (this.input.playsGame ? HostUiInputSource.Keyboard : HostUiInputSource.None)
 				| (this.keyboardInteraction.bitmapView !== undefined ? HostUiInputSource.Pointer : HostUiInputSource.None)
 				: HostUiInputSource.Gamepad | HostUiInputSource.LeftStick | HostUiInputSource.Keyboard | HostUiInputSource.Pointer;
 		this.input.getGlobalShortcutRegistry().cancelControlShortcutGestures();
-		this.uiInput.reset(sources, MENU_KEYBOARD_BUTTONS);
+		this.uiInput.reset(sources, next === HostOverlayPage.Keyboard ? ON_SCREEN_KEYBOARD_BUTTONS : MENU_KEYBOARD_BUTTONS);
 		this.input.setForegroundInput(this.uiInput, this.exclusiveInput);
 		this.input.getGlobalShortcutRegistry().setGamepadControlShortcutMask(
 			next === HostOverlayPage.Keyboard ? KEYBOARD_HOST_SHORTCUT_MASK : null,

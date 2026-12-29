@@ -16,6 +16,8 @@ public:
 	void reset(u8 nextSources, u32 nextKeyboardButtons);
 	void update(f64 currentTimeMs);
 	bool buttonJustPressed(InputControllerGamepadButtonBit button) const;
+	bool keyboardButtonPressed(InputControllerGamepadButtonBit button) const;
+	bool keyboardButtonJustPressed(InputControllerGamepadButtonBit button) const;
 	bool buttonRepeatEdge(InputControllerGamepadButtonBit button) const;
 	bool gamepadButtonPressed(u8 player, InputControllerGamepadButtonBit button) const;
 	bool gamepadButtonJustPressed(u8 player, InputControllerGamepadButtonBit button) const;
@@ -29,7 +31,7 @@ private:
 	static constexpr size_t SourceCount = INPUT_CONTROLLER_PAD_COUNT + 1;
 	static constexpr size_t ButtonCount = INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
 	void updateButtons(size_t source, u32 physicalButtons, f64 now, f64 frameDurationMs, i64 frameId);
-	void consumeSources(u8 sources, u32 keyboardButtons) const;
+	void consumeSources(u8 sources) const;
 	void captureLeavingSources(u8 leaving);
 	void consumeExitCapturedInput();
 	LibretroInput& input;
@@ -38,7 +40,6 @@ private:
 	u8 sources = HostUiInputSource::None;
 	u32 keyboardButtons = 0;
 	u8 exitCapturedSources = HostUiInputSource::None;
-	u32 exitCapturedKeyboardKeys = 0;
 	std::array<u32, INPUT_CONTROLLER_PAD_COUNT> exitCapturedGamepadButtons{};
 	i64 frameId = 0;
 	std::array<u32, SourceCount> buttons{}, blocked{}, pressedEdges{}, repeatEdges{};

@@ -170,6 +170,14 @@ export class KeyboardInput implements KeyboardInputHandler {
 		routed[word] &= ~held;
 	}
 
+	/** The host UI owns every physical key that is down until its release; the guest sees none of them. */
+	public captureHeldPhysicalKeys(): void {
+		for (let word = 0; word < INPUT_CONTROLLER_KEY_WORD_COUNT; word += 1) {
+			this.uiPhysicalKeyUsageWords[word] |= this.physicalKeyUsageWords[word];
+			this.routedPhysicalKeyUsageWords[word] = 0;
+		}
+	}
+
 	/** Returns the physical-only console-control view used by host control chords. */
 	// disable-next-line single_line_method_pattern -- KeyboardInputHandler keeps hardware controls separate from merged typing state.
 	public getButtonState(button: string): ButtonState {

@@ -146,21 +146,14 @@ const char* OnScreenKeyboard::label(i16 key) const {
 bool OnScreenKeyboard::isKeyPressed(i16 key) const {
 	if (key == ON_SCREEN_KEYBOARD_POSITION_TARGET) return false;
 	const auto modifier = ON_SCREEN_KEY_DEFINITIONS[static_cast<size_t>(key)].modifier;
-	return modifier == kNoModifier ? m_keyCounts[static_cast<size_t>(key)] != 0 : (m_modifierPressed[static_cast<size_t>(modifier)]
-		|| (m_input.routedPhysicalModifierMask() & MODIFIER_HID_MASKS[static_cast<size_t>(modifier)]) != 0);
+	return modifier == kNoModifier ? m_keyCounts[static_cast<size_t>(key)] != 0 : m_modifierPressed[static_cast<size_t>(modifier)];
 }
 bool OnScreenKeyboard::isKeyHighlighted(i16 key) const {
 	return key != ON_SCREEN_KEYBOARD_POSITION_TARGET && (isKeyPressed(key) || m_feedbackUntilMs[static_cast<size_t>(key)] != 0);
 }
 void OnScreenKeyboard::updateFeedback(f64 currentTimeMs) {
 	m_feedbackTimeMs = currentTimeMs;
-	const u8 physicalModifiers = m_input.routedPhysicalModifierMask();
-	const bool modifiersChanged = physicalModifiers != m_displayedPhysicalModifiers;
-	m_displayedPhysicalModifiers = physicalModifiers;
-	if (currentTimeMs < m_nextFeedbackExpiryMs) {
-		if (modifiersChanged) ++m_revision;
-		return;
-	}
+	if (currentTimeMs < m_nextFeedbackExpiryMs) return;
 	f64 next = std::numeric_limits<f64>::infinity();
 	for (auto& expiry : m_feedbackUntilMs) { if (expiry <= currentTimeMs) expiry = 0; else next = std::min(next, expiry); }
 	m_nextFeedbackExpiryMs = next; ++m_revision;

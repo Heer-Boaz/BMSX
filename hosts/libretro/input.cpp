@@ -214,7 +214,9 @@ void LibretroInput::poll(
 	const i32 left = static_cast<i32>(visible.left), top = static_cast<i32>(visible.top);
 	const i32 right = static_cast<i32>(visible.right), bottom = static_cast<i32>(visible.bottom);
 	m_host_supervisor_request_high = m_supervisor_request_line();
-	m_routed_physical_keyboard_usage_words = m_keyboard_usage_words;
+	for (size_t word = 0u; word < m_keyboard_usage_words.size(); word += 1u) {
+		m_routed_physical_keyboard_usage_words[word] = m_keyboard_usage_words[word] & ~m_ui_physical_keyboard_usage_words[word];
+	}
 	m_polled_virtual_keyboard_usage_words = m_virtual_keyboard_usage_words;
 	u32 keyboardButtons = 0u;
 	if (keyUsagePressed(m_keyboard_usage_words, hid_key_usage::ControlRight)) {
@@ -441,6 +443,13 @@ void LibretroInput::consumePhysicalKeyboardUsage(u8 usage) {
 	const size_t word = static_cast<size_t>(usage) >> 5u;
 	m_routed_physical_keyboard_usage_words[word] &=
 		~(1u << (static_cast<u32>(usage) & 31u));
+}
+
+void LibretroInput::captureHeldPhysicalKeys() {
+	for (size_t word = 0u; word < m_keyboard_usage_words.size(); word += 1u) {
+		m_ui_physical_keyboard_usage_words[word] |= m_keyboard_usage_words[word];
+	}
+	m_routed_physical_keyboard_usage_words.fill(0u);
 }
 
 bool LibretroInput::gamepadButtonPressed(
@@ -703,6 +712,7 @@ void LibretroInput::postKeyboardEvent(unsigned keycode, bool down) {
 	m_keyboard_usage_words[word] = down
 		? m_keyboard_usage_words[word] | mask
 		: m_keyboard_usage_words[word] & ~mask;
+	if (!down) m_ui_physical_keyboard_usage_words[word] &= ~mask;
 }
 
 void LibretroInput::setVirtualKeyboardKey(u8 usage, bool down) {
@@ -725,6 +735,7 @@ void LibretroInput::reset() {
 	m_virtual_keyboard_usage_words.fill(0u);
 	m_polled_virtual_keyboard_usage_words.fill(0u);
 	m_routed_physical_keyboard_usage_words.fill(0u);
+	m_ui_physical_keyboard_usage_words.fill(0u);
 	m_physical_gamepad_buttons.fill(0u);
 	for (auto& axes : m_physical_gamepad_axes_q16) {
 		axes.fill(0u);

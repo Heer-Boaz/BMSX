@@ -494,6 +494,38 @@ int main(int argc, char** argv) {
 		snapshot("live");
 		press((1u << RETRO_DEVICE_ID_JOYPAD_SELECT) | menuKeyboard);
 		require(menu.executionMode() == HostMenuExecution::Live, "keyboard is a live host view");
+		// Over a game the physical keyboard works the on-screen keyboard, and only what that types reaches the cart.
+		using CartKeys = std::array<u32, INPUT_CONTROLLER_KEY_WORD_COUNT>;
+		const auto cartKeys = [&]() {
+			input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext::Normal);
+			CartKeys keys;
+			std::ranges::copy(guestInput.keyWords, keys.begin());
+			return keys;
+		};
+		const auto cartKeysWhile = [&](unsigned key) {
+			input.postKeyboardEvent(key, true); frame(); frame();
+			const CartKeys keys = cartKeys();
+			input.postKeyboardEvent(key, false); frame();
+			return keys;
+		};
+		const i16 firstKey = keyboard.selectedKey();
+		for (unsigned key : {RETROK_RIGHT, RETROK_q, RETROK_RETURN, RETROK_LSHIFT}) require(cartKeysWhile(key) == CartKeys{}, "the cart does not see the physical keys");
+		require(keyboard.selectedKey() != firstKey, "the arrows choose a key");
+		CartKeys typed{};
+		const u8 usage = ON_SCREEN_KEY_DEFINITIONS[static_cast<size_t>(keyboard.selectedKey())].usage;
+		typed[usage >> 5u] = 1u << (usage & 31u);
+		require(cartKeysWhile(RETROK_z) == typed, "A types the chosen key");
+		keyboard.selectKey(MODIFIER_KEY_INDICES[kModifierShift], keyboard.page());
+		tapPadKey(RETROK_z, menuAccept);
+		require(keyboard.shiftActive(), "a key that is also a pad button is one press");
+		tapPadKey(RETROK_z, menuAccept);
+		require(!keyboard.shiftActive(), "the next press takes shift back");
+		input.postKeyboardEvent(RETROK_q, true); frame();
+		tapKeys({RETROK_F10});
+		require(cartKeys() == CartKeys{}, "a key that is still down after closing is not a press in the cart");
+		input.postKeyboardEvent(RETROK_q, false); frame();
+		require(cartKeysWhile(RETROK_q) != CartKeys{}, "the next press is");
+		press((1u << RETRO_DEVICE_ID_JOYPAD_SELECT) | menuKeyboard);
 		snapshot("keyboard");
 		keyboardView.setNintendoLetters(true); frame();
 		snapshot("keyboard-nintendo");

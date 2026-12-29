@@ -67,6 +67,7 @@ export class HostUiInput {
 	}
 
 	public reset(nextSources: HostUiInputSource, nextKeyboardButtons: number): void {
+		if (((this.sources | nextSources) & HostUiInputSource.Keyboard) !== 0) this.input.getPlayerInput(1).inputHandlers.keyboard!.captureHeldPhysicalKeys();
 		this.captureLeavingSources(this.sources & ~nextSources);
 		this.consumeSources(this.sources | nextSources, this.keyboardButtons | nextKeyboardButtons);
 		this.sources = nextSources;
@@ -90,6 +91,7 @@ export class HostUiInput {
 		let keyboardButtons = 0;
 		if ((this.sources & HostUiInputSource.Keyboard) !== 0) {
 			const keyboard = clock.inputHandlers.keyboard!;
+			keyboard.captureHeldPhysicalKeys();
 			for (let index = 0; index < KEYBOARD_BINDINGS.length; index += 1) {
 				const binding = KEYBOARD_BINDINGS[index];
 				if ((this.keyboardButtons & binding.mask) !== 0 && keyboard.physicalKeyPressed(binding.code)) keyboardButtons |= binding.mask;
@@ -161,6 +163,7 @@ export class HostUiInput {
 		for (let source = 0; source < SOURCE_COUNT; source += 1) if ((this.pressedEdges[source] & mask) !== 0) return true;
 		return false;
 	}
+	public keyboardButtonPressed(button: InputControllerGamepadButtonBit): boolean { return (this.buttons[0] & (1 << button)) !== 0; }
 	public keyboardButtonJustPressed(button: InputControllerGamepadButtonBit): boolean { return (this.pressedEdges[0] & (1 << button)) !== 0; }
 	public buttonRepeatEdge(button: InputControllerGamepadButtonBit): boolean {
 		const mask = 1 << button;

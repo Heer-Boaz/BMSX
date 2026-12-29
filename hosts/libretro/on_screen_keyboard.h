@@ -15,7 +15,8 @@ class OnScreenKeyboard {
 public:
 	static constexpr size_t KeyCount = ON_SCREEN_KEY_DEFINITIONS.size();
 	static constexpr size_t PointerSource = INPUT_CONTROLLER_PAD_COUNT * INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
-	static constexpr size_t InitialSourceCount = PointerSource + 1;
+	static constexpr size_t PhysicalKeyboardSource = PointerSource + 1;
+	static constexpr size_t InitialSourceCount = PhysicalKeyboardSource + 1;
 	OnScreenKeyboard(LibretroInput& input, std::span<const OnScreenKeyboardPage> pages);
 	size_t page() const { return m_page; }
 	size_t pageCount() const { return m_pages.size(); }
@@ -51,7 +52,6 @@ private:
 	std::vector<u8> m_sourceModifierTapEligible;
 	std::vector<u64> m_sourceModifierTapGeneration;
 	std::vector<u64> m_sourcePhysicalTapGeneration;
-	u8 m_displayedPhysicalModifiers = 0;
 	size_t m_ordinaryHeldSources = 0;
 	u64 m_ordinaryPressGeneration = 0;
 	std::array<u32, KeyCount> m_keyCounts{};

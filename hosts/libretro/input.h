@@ -59,7 +59,6 @@ public:
 
 	size_t physicalOrdinaryHeldCount() const { return m_ordinary_held_count; }
 	u64 physicalOrdinaryPressGeneration() const { return m_ordinary_press_generation; }
-	u8 routedPhysicalModifierMask() const { return static_cast<u8>(m_routed_physical_keyboard_usage_words[hid_key_usage::ModifierFirstUsage >> 5] & 0xffu); }
 	bool physicalKeyboardUsagePressed(u8 usage) const;
 	bool playerDeviceConnected(u8 device) const {
 		return device == PLAYER_DEVICE_KEYBOARD || (m_connected_gamepad_mask & (1u << (device - PLAYER_DEVICE_FIRST_GAMEPAD))) != 0u;
@@ -69,6 +68,8 @@ public:
 	// Changes when a device comes, goes or moves to another player.
 	u32 playerDeviceRevision() const { return m_player_device_revision; }
 	void consumePhysicalKeyboardUsage(u8 usage);
+	// The host UI owns every physical key that is down until its release; the guest sees none of them.
+	void captureHeldPhysicalKeys();
 	bool gamepadButtonPressed(
 		u8 deviceSlot,
 		InputControllerGamepadButtonBit button) const;
@@ -138,6 +139,7 @@ private:
 	std::array<u32, INPUT_CONTROLLER_KEY_WORD_COUNT> m_virtual_keyboard_usage_words{};
 	std::array<u32, INPUT_CONTROLLER_KEY_WORD_COUNT> m_polled_virtual_keyboard_usage_words{};
 	std::array<u32, INPUT_CONTROLLER_KEY_WORD_COUNT> m_routed_physical_keyboard_usage_words{};
+	std::array<u32, INPUT_CONTROLLER_KEY_WORD_COUNT> m_ui_physical_keyboard_usage_words{};
 	std::array<u32, INPUT_CONTROLLER_PAD_COUNT> m_physical_gamepad_buttons{};
 	std::array<std::array<u32, INPUT_CONTROLLER_PAD_AXIS_COUNT>, INPUT_CONTROLLER_PAD_COUNT>
 		m_physical_gamepad_axes_q16{};

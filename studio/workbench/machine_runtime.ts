@@ -96,9 +96,7 @@ export async function prepareWorkbenchRuntime(
 		connectAssistant,
 		observeConversation,
 	);
-	ide.editor.onDidChangeActive(active => {
-		if (active) hostMenu.dismiss();
-	});
+	ide.editor.onDidChangeActive(() => hostMenu.dismiss());
 	const startup = ide.boots.start(startupSource).result!;
 	if (startup.status === 'rejected' || startup.status === 'failed') {
 		ide.editor.handleRuntimeTaskError(startup.error, 'Startup failed');

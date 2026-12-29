@@ -12,7 +12,8 @@ const RELEASE_FEEDBACK_MS = 120;
 /** Virtual keyboard source lifetimes, independent of bitmap or browser geometry. */
 export class OnScreenKeyboard {
 	public static readonly POINTER_SOURCE = Input.PLAYERS_MAX * INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
-	public static readonly INITIAL_SOURCE_COUNT = OnScreenKeyboard.POINTER_SOURCE + 1;
+	public static readonly PHYSICAL_KEYBOARD_SOURCE = OnScreenKeyboard.POINTER_SOURCE + 1;
+	public static readonly INITIAL_SOURCE_COUNT = OnScreenKeyboard.PHYSICAL_KEYBOARD_SOURCE + 1;
 	private sourceCount = OnScreenKeyboard.INITIAL_SOURCE_COUNT;
 	private sourceKeys = new Int16Array(this.sourceCount).fill(-1);
 	private sourceModifiers = new Uint8Array(this.sourceCount);

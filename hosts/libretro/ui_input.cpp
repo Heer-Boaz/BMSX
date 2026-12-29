@@ -31,8 +31,9 @@ u32 uiButtons(u32 buttons, bool nintendoLetters) {
 }
 HostUiInput::HostUiInput(LibretroInput& input) : input(input) {}
 void HostUiInput::reset(u8 nextSources, u32 nextKeyboardButtons) {
+	if (((sources | nextSources) & HostUiInputSource::Keyboard) != 0) input.captureHeldPhysicalKeys();
 	captureLeavingSources(sources & ~nextSources);
-	consumeSources(sources | nextSources, keyboardButtons | nextKeyboardButtons);
+	consumeSources(sources | nextSources);
 	sources = nextSources;
 	keyboardButtons = nextKeyboardButtons;
 	buttons.fill(0);
@@ -52,6 +53,7 @@ void HostUiInput::update(f64 currentTimeMs) {
 	++frameId;
 	u32 keyboard = 0, padKeys = 0;
 	if ((sources & HostUiInputSource::Keyboard) != 0) {
+		input.captureHeldPhysicalKeys();
 		for (const auto& binding : keyboardBindings) {
 			const u32 mask = 1u << static_cast<u32>(binding.button);
 			if ((keyboardButtons & mask) != 0 && input.physicalKeyboardUsagePressed(binding.usage)) (binding.padKey ? padKeys : keyboard) |= mask;
@@ -108,6 +110,8 @@ bool HostUiInput::buttonJustPressed(InputControllerGamepadButtonBit button) cons
 	for (u32 edges : pressedEdges) if ((edges & mask) != 0) return true;
 	return false;
 }
+bool HostUiInput::keyboardButtonPressed(InputControllerGamepadButtonBit button) const { return (buttons[0] & (1u << static_cast<u32>(button))) != 0; }
+bool HostUiInput::keyboardButtonJustPressed(InputControllerGamepadButtonBit button) const { return (pressedEdges[0] & (1u << static_cast<u32>(button))) != 0; }
 bool HostUiInput::buttonRepeatEdge(InputControllerGamepadButtonBit button) const {
 	const u32 mask = 1u << static_cast<u32>(button);
 	for (u32 edges : repeatEdges) if ((edges & mask) != 0) return true;
@@ -125,7 +129,7 @@ bool HostUiInput::activatePointer(i32 target) {
 }
 bool HostUiInput::pointerCapturedBy(i32 target) const { return pointerDown && pointerTarget == target; }
 void HostUiInput::consume() {
-	consumeSources(sources, keyboardButtons);
+	consumeSources(sources);
 	if (exitCapturedSources != HostUiInputSource::None) consumeExitCapturedInput();
 }
 void HostUiInput::captureLeavingSources(u8 leaving) {
@@ -134,13 +138,6 @@ void HostUiInput::captureLeavingSources(u8 leaving) {
 			exitCapturedGamepadButtons[player] |= input.physicalGamepadButtonsWord(player);
 			if (exitCapturedGamepadButtons[player] != 0) exitCapturedSources |= HostUiInputSource::Gamepad;
 		}
-	}
-	if ((leaving & HostUiInputSource::Keyboard) != 0) {
-		for (size_t index = 0; index < keyboardBindings.size(); ++index) {
-			const auto& binding = keyboardBindings[index];
-			if ((keyboardButtons & (1u << static_cast<u32>(binding.button))) != 0 && input.physicalKeyboardUsagePressed(binding.usage)) exitCapturedKeyboardKeys |= 1u << index;
-		}
-		if (exitCapturedKeyboardKeys != 0) exitCapturedSources |= HostUiInputSource::Keyboard;
 	}
 	if ((leaving & HostUiInputSource::Pointer) != 0 && input.pointerButtonPressed(INP_POINTER_BUTTON_PRIMARY)) exitCapturedSources |= HostUiInputSource::Pointer;
 }
@@ -157,31 +154,14 @@ void HostUiInput::consumeExitCapturedInput() {
 		}
 		if (retained == 0) exitCapturedSources &= ~HostUiInputSource::Gamepad;
 	}
-	if ((exitCapturedSources & HostUiInputSource::Keyboard) != 0) {
-		u32 keys = exitCapturedKeyboardKeys;
-		while (keys != 0) {
-			const auto index = std::countr_zero(keys);
-			const u32 mask = 1u << index;
-			keys &= keys - 1;
-			const auto& binding = keyboardBindings[index];
-			if (!input.physicalKeyboardUsagePressed(binding.usage)) exitCapturedKeyboardKeys &= ~mask;
-			else if ((sources & HostUiInputSource::Keyboard) == 0 || (keyboardButtons & (1u << static_cast<u32>(binding.button))) == 0) input.consumePhysicalKeyboardUsage(binding.usage);
-		}
-		if (exitCapturedKeyboardKeys == 0) exitCapturedSources &= ~HostUiInputSource::Keyboard;
-	}
 	if ((exitCapturedSources & HostUiInputSource::Pointer) != 0) {
 		if (!input.pointerButtonPressed(INP_POINTER_BUTTON_PRIMARY)) exitCapturedSources &= ~HostUiInputSource::Pointer;
 		else if ((sources & HostUiInputSource::Pointer) == 0) input.consumePointerButton(INP_POINTER_BUTTON_PRIMARY);
 	}
 }
-void HostUiInput::consumeSources(u8 sources, u32 keyboardButtons) const {
+void HostUiInput::consumeSources(u8 sources) const {
 	if ((sources & HostUiInputSource::Gamepad) != 0) {
 		for (u8 player = 0; player < INPUT_CONTROLLER_PAD_COUNT; ++player) input.consumeGamepadInput(player);
-	}
-	if ((sources & HostUiInputSource::Keyboard) != 0) {
-		for (const auto& binding : keyboardBindings) {
-			if ((keyboardButtons & (1u << static_cast<u32>(binding.button))) != 0) input.consumePhysicalKeyboardUsage(binding.usage);
-		}
 	}
 	if ((sources & HostUiInputSource::Pointer) != 0) input.consumePointerButton(INP_POINTER_BUTTON_PRIMARY);
 }

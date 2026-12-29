@@ -63,6 +63,7 @@ void HostKeyboardInteraction::tickInput(HostUiInput& ui, LibretroInput& input, f
 	if (ui.buttonRepeatEdge(InputControllerGamepadButtonBit::Down)) model.moveVertical(1);
 	if (ui.buttonRepeatEdge(InputControllerGamepadButtonBit::Left)) model.moveHorizontal(-1);
 	if (ui.buttonRepeatEdge(InputControllerGamepadButtonBit::Right)) model.moveHorizontal(1);
+	bool activated = false;
 	for (u8 player = 0; player < INPUT_CONTROLLER_PAD_COUNT; ++player) {
 		const size_t sourceBase = player * INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
 		for (u8 button = 0; button < INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT; ++button) {
@@ -71,9 +72,15 @@ void HostKeyboardInteraction::tickInput(HostUiInput& ui, LibretroInput& input, f
 		for (const auto& binding : kCommandBindings) {
 			if (ui.gamepadButtonJustPressed(player, binding.button)
 				&& ui.gamepadButtonPressed(player, InputControllerGamepadButtonBit::Select) == binding.requiresSelect) {
+				if (binding.command == OnScreenKeyboardCommand::Activate) activated = true;
 				dispatchCommand(sourceBase + static_cast<size_t>(binding.button), binding.command);
 			}
 		}
+	}
+	// A frontend can send one key as a pad button too; that is a single press.
+	if (!ui.keyboardButtonPressed(InputControllerGamepadButtonBit::A)) model.releaseSource(OnScreenKeyboard::PhysicalKeyboardSource);
+	if (!activated && ui.keyboardButtonJustPressed(InputControllerGamepadButtonBit::A)) {
+		dispatchCommand(OnScreenKeyboard::PhysicalKeyboardSource, OnScreenKeyboardCommand::Activate);
 	}
 }
 

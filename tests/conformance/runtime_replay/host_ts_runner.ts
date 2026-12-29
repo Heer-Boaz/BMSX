@@ -9,7 +9,8 @@ import { HostOverlayMenu, HostMenuExecution } from 'bmsx-hosts/common/host_overl
 import { HostOnScreenKeyboard } from 'bmsx-hosts/common/host_on_screen_keyboard';
 import { HostKeyboardInteraction } from 'bmsx-hosts/common/input/host_keyboard_interaction';
 import { OnScreenKeyboard } from 'bmsx-hosts/common/input/on_screen_keyboard';
-import { NATIVE_KEYBOARD_PAGES } from 'bmsx-hosts/common/input/on_screen_keyboard_keys';
+import { hidKeyUsageForCode } from 'bmsx-hosts/common/input/hid_keys';
+import { NATIVE_KEYBOARD_PAGES, ON_SCREEN_KEY_DEFINITIONS } from 'bmsx-hosts/common/input/on_screen_keyboard_keys';
 import { type AudioOutputPuller as Puller } from 'bmsx-hosts/common/audio_output';
 import { HostAudioDevice } from 'bmsx-hosts/common/audio_device';
 import { Input } from 'bmsx-hosts/common/input/manager';
@@ -343,6 +344,30 @@ async function main(): Promise<void> {
 	snapshot('live');
 	await press('select', 'x');
 	assert.equal(menu.executionMode, HostMenuExecution.Live, 'keyboard is a live host view');
+	// Over a game the physical keyboard works the on-screen keyboard, and only what that types reaches the cart.
+	const cartKeys = () => {
+		input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext.Normal);
+		return [...guestInput.keyWords];
+	};
+	const noKeys = cartKeys().map(() => 0);
+	const holdKey = (code: string, down: boolean) => input.inputButton('keyboard:0', code, down, +down, clock.now() + 1, pressId++);
+	const cartKeysWhile = async (code: string) => {
+		holdKey(code, true); await frame(); await frame();
+		const keys = cartKeys();
+		holdKey(code, false); await frame();
+		return keys;
+	};
+	const firstKey = keyboardModel.selectedKey;
+	for (const code of ['ArrowRight', 'KeyQ', 'Enter', 'ShiftLeft']) assert.deepEqual(await cartKeysWhile(code), noKeys, `the cart does not see ${code}`);
+	assert.notEqual(keyboardModel.selectedKey, firstKey, 'the arrows choose a key');
+	const typed = hidKeyUsageForCode(ON_SCREEN_KEY_DEFINITIONS[keyboardModel.selectedKey].code);
+	assert.deepEqual(await cartKeysWhile('KeyX'), noKeys.map((_, word) => word === typed >>> 5 ? 1 << (typed & 31) : 0), 'A types the chosen key');
+	holdKey('KeyQ', true); await frame();
+	await tapKeys('F10');
+	assert.deepEqual(cartKeys(), noKeys, 'a key that is still down after closing is not a press in the cart');
+	holdKey('KeyQ', false); await frame();
+	assert.notDeepEqual(await cartKeysWhile('KeyQ'), noKeys, 'the next press is');
+	await press('select', 'x');
 	snapshot('keyboard');
 	await holdMenuChord();
 	await holdMenuChord();
