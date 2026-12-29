@@ -11,6 +11,7 @@
 		"./browser/clipboard": "./browser/clipboard.ts",
 		"./browser/image": "./browser/image.ts",
 		"./browser/machine": "./browser/machine.ts",
+		"./browser/media": "./browser/media.ts",
 		"./browser/onscreen_keyboard_layout": "./browser/onscreen_keyboard_layout.ts",
 		"./browser/text_input": "./browser/text_input.ts",
 		"./common/audio_device": "./common/audio_device.ts",

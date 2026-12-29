@@ -20,9 +20,9 @@ import { BrowserProgramCheckEngine } from './program_check';
 import {
 	completeBrowserBoot,
 	prepareBrowserStartup,
-	browserCartridgePath, fetchBuffer, fetchCartridge,
 	showBrowserBootError,
 } from 'bmsx-hosts/browser/boot';
+import { browserCartridgePath, fetchBuffer, fetchCartridge } from 'bmsx-hosts/browser/media';
 import { BrowserClipboard } from 'bmsx-hosts/browser/clipboard';
 import { BrowserTextInput } from 'bmsx-hosts/browser/text_input';
 import { reportClipboardFailure } from '../input/clipboard';

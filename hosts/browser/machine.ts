@@ -4,7 +4,8 @@ import { createHostServices, createPresentedMachine } from '../common/host_machi
 import { HostOverlayMenu, HostOverlayOutcome } from '../common/host_overlay_menu';
 import { OnScreenKeyboard } from '../common/input/on_screen_keyboard';
 import { HostKeyboardInteraction } from '../common/input/host_keyboard_interaction';
-import type { BrowserBootMedia, BrowserStartup } from './boot';
+import type { BrowserStartup } from './boot';
+import type { BrowserBootMedia } from './media';
 import { BrowserOnscreenKeyboard } from './onscreen_keyboard';
 import { BrowserHostControls } from './host_controls';
 import { BROWSER_KEYBOARD_PAGES } from './onscreen_keyboard_layout';
