@@ -69,11 +69,11 @@ void HostUiInput::update(f64 currentTimeMs) {
 		}
 		keyboard |= menuButtons(padKeys, input.nintendoLetters());
 	}
-	updateButtons(0, keyboard, currentTimeMs, input.frameDurationMs(), frameId);
-	for (u8 player = 0; player < INPUT_CONTROLLER_PAD_COUNT; ++player) {
-		u32 physicalButtons = 0;
-		if ((sources & HostUiInputSource::Gamepad) != 0) {
-			physicalButtons = input.physicalGamepadButtonsWord(player);
+	updateButtons(Keyboard, keyboard, currentTimeMs, input.frameDurationMs(), frameId);
+	u32 physicalButtons = 0;
+	if ((sources & HostUiInputSource::Gamepad) != 0) {
+		for (u8 player = 0; player < INPUT_CONTROLLER_PAD_COUNT; ++player) {
+			physicalButtons |= input.physicalGamepadButtonsWord(player);
 			if ((sources & HostUiInputSource::LeftStick) != 0) {
 				const i32 x = toSignedWord(input.physicalGamepadAxisWord(player, InputControllerGamepadAxis::LeftX));
 				const i32 y = toSignedWord(input.physicalGamepadAxisWord(player, InputControllerGamepadAxis::LeftY));
@@ -83,8 +83,8 @@ void HostUiInput::update(f64 currentTimeMs) {
 				if (y >= 0x8000) physicalButtons |= 1u << static_cast<u32>(InputControllerGamepadButtonBit::Down);
 			}
 		}
-		updateButtons(player + 1, physicalButtons, currentTimeMs, input.frameDurationMs(), frameId);
 	}
+	updateButtons(Gamepads, physicalButtons, currentTimeMs, input.frameDurationMs(), frameId);
 	if ((sources & HostUiInputSource::Pointer) != 0) {
 		const i32 x = pointerX, y = pointerY;
 		const bool valid = pointerValid;
@@ -105,7 +105,7 @@ void HostUiInput::updateButtons(size_t source, u32 physicalButtons, f64 now, f64
 	u32 work = eligible | (buttons[source] & ~physicalButtons);
 	buttons[source] = physicalButtons;
 	pressedEdges[source] = edges;
-	if (edges != 0 && (source == 0 || pressedEdges[0] == 0)) keyboardUsedLast = source == 0;
+	if (edges != 0 && (source == Keyboard || pressedEdges[Keyboard] == 0)) keyboardUsedLast = source == Keyboard;
 	u32 repeating = 0;
 	while (work != 0) {
 		const auto button = std::countr_zero(work);
@@ -117,26 +117,22 @@ void HostUiInput::updateButtons(size_t source, u32 physicalButtons, f64 now, f64
 }
 bool HostUiInput::buttonJustPressed(InputControllerGamepadButtonBit button) const {
 	const u32 mask = 1u << static_cast<u32>(button);
-	if ((pressedEdges[0] & mask) != 0) return true;
-	const u32 padMask = menuButtons(mask, input.nintendoLetters());
-	for (size_t source = 1; source < SourceCount; ++source) if ((pressedEdges[source] & padMask) != 0) return true;
-	return false;
+	return (pressedEdges[Keyboard] & mask) != 0 || (pressedEdges[Gamepads] & menuButtons(mask, input.nintendoLetters())) != 0;
 }
 const ButtonMark& HostUiInput::buttonMark(InputControllerGamepadButtonBit button) const {
 	const ButtonMarks& marks = keyboardUsedLast ? (input.nintendoLetters() ? keyboardNintendoMarks : keyboardMarks)
 		: input.nintendoLetters() ? gamepadNintendoMarks : gamepadMarks;
 	return button == InputControllerGamepadButtonBit::A ? marks.a : button == InputControllerGamepadButtonBit::B ? marks.b : marks.x;
 }
-bool HostUiInput::keyboardButtonPressed(InputControllerGamepadButtonBit button) const { return (buttons[0] & (1u << static_cast<u32>(button))) != 0; }
-bool HostUiInput::keyboardButtonJustPressed(InputControllerGamepadButtonBit button) const { return (pressedEdges[0] & (1u << static_cast<u32>(button))) != 0; }
+bool HostUiInput::keyboardButtonPressed(InputControllerGamepadButtonBit button) const { return (buttons[Keyboard] & (1u << static_cast<u32>(button))) != 0; }
+bool HostUiInput::keyboardButtonJustPressed(InputControllerGamepadButtonBit button) const { return (pressedEdges[Keyboard] & (1u << static_cast<u32>(button))) != 0; }
 bool HostUiInput::buttonRepeatEdge(InputControllerGamepadButtonBit button) const {
 	const u32 mask = 1u << static_cast<u32>(button);
 	for (u32 edges : repeatEdges) if ((edges & mask) != 0) return true;
 	return false;
 }
-bool HostUiInput::gamepadButtonPressed(u8 player, InputControllerGamepadButtonBit button) const { return (buttons[player + 1] & (1u << static_cast<u32>(button))) != 0; }
-bool HostUiInput::gamepadButtonJustPressed(u8 player, InputControllerGamepadButtonBit button) const { return (pressedEdges[player + 1] & (1u << static_cast<u32>(button))) != 0; }
-bool HostUiInput::gamepadButtonRepeatEdge(u8 player, InputControllerGamepadButtonBit button) const { return (repeatEdges[player + 1] & (1u << static_cast<u32>(button))) != 0; }
+bool HostUiInput::gamepadButtonPressed(InputControllerGamepadButtonBit button) const { return (buttons[Gamepads] & (1u << static_cast<u32>(button))) != 0; }
+bool HostUiInput::gamepadButtonJustPressed(InputControllerGamepadButtonBit button) const { return (pressedEdges[Gamepads] & (1u << static_cast<u32>(button))) != 0; }
 bool HostUiInput::activatePointer(i32 target) {
 	if (pointerPressed) pointerTarget = target;
 	if (!pointerReleased) return false;

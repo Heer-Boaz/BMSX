@@ -128,7 +128,6 @@ const MENU_KEYBOARD_BUTTONS = (1 << BUTTON_UP) | (1 << BUTTON_DOWN) | (1 << BUTT
 const ON_SCREEN_KEYBOARD_BUTTONS = (1 << BUTTON_UP) | (1 << BUTTON_DOWN) | (1 << BUTTON_LEFT) | (1 << BUTTON_RIGHT) | (1 << BUTTON_A);
 
 const MENU_SOURCES = HostUiInputSource.Gamepad | HostUiInputSource.LeftStick | HostUiInputSource.Keyboard | HostUiInputSource.Pointer;
-const STICK_BUTTONS = (1 << InputControllerGamepadButtonBit.LeftStick) | (1 << InputControllerGamepadButtonBit.RightStick);
 
 const TITLE_TEXT = 'BMSX';
 const PART_INDENT = '  ';
@@ -533,29 +532,26 @@ export class HostOverlayMenu {
 		return HostMenuInput.Active;
 	}
 
-	/** A button on the picture changes places with the next one that is pressed; the two sticks with each other. */
 	private tickGamepadInput(): HostMenuInput {
 		const { uiInput: ui, gamepadView: view } = this;
 		const remap = this.input.gamepadPortRemaps[this.remapPlayerIndex - 1];
-		if (view.waiting) {
-			const pressed = ui.gamepadButtonsJustPressed() & ~STICK_BUTTONS;
-			// The same button again, going back on the keyboard or a pointer press leave it as it was.
+		const target = ui.pointerValid ? view.targetAt(ui.pointerPosition.x, ui.pointerPosition.y) : GamepadViewTarget.None;
+		const clicked = ui.activatePointer(target);
+		view.hovered = target;
+		if (view.asking) {
+			const pressed = ui.gamepadButtonsJustPressed() & view.exchangeable;
+			// The same button again leaves it as it was.
 			if (pressed !== 0) remap.exchange(view.selected, 31 - Math.clz32(pressed & -pressed));
-			if (pressed !== 0 || ui.keyboardButtonJustPressed(BUTTON_B) || ui.pointerJustPressed) this.waitForGamepadButton(false);
+			if (pressed !== 0 || clicked || ui.keyboardButtonJustPressed(BUTTON_B)) this.askGamepadButton(false);
 			return HostMenuInput.Active;
 		}
-		const target = ui.pointerValid ? view.targetAt(ui.pointerPosition.x, ui.pointerPosition.y) : GamepadViewTarget.None;
-		const clicked = ui.activatePointer(target) ? target : GamepadViewTarget.None;
-		const pointsAtButton = target !== GamepadViewTarget.None && target < GamepadViewTarget.Reset;
-		view.hovered = target;
-		if (ui.pointerChanged && pointsAtButton) view.selected = target;
-		if (ui.buttonJustPressed(BUTTON_B) || clicked === GamepadViewTarget.Back) {
+		if (ui.pointerChanged && target !== GamepadViewTarget.None) view.selected = target;
+		if (ui.buttonJustPressed(BUTTON_B)) {
 			this.transitionTo(HostOverlayPage.Options);
-		} else if (ui.buttonJustPressed(BUTTON_X) || clicked === GamepadViewTarget.Reset) {
-			remap.reset();
-		} else if (ui.buttonJustPressed(BUTTON_A) || clicked !== GamepadViewTarget.None) {
-			if ((STICK_BUTTONS & (1 << view.selected)) !== 0) remap.exchange(InputControllerGamepadButtonBit.LeftStick, InputControllerGamepadButtonBit.RightStick);
-			else this.waitForGamepadButton(true);
+		} else if (ui.buttonJustPressed(BUTTON_A) || clicked) {
+			if (view.selected === GamepadViewTarget.Back) this.transitionTo(HostOverlayPage.Options);
+			else if (view.selected === GamepadViewTarget.Reset) remap.reset();
+			else this.askGamepadButton(true);
 		} else if (ui.buttonRepeatEdge(BUTTON_UP)) view.move(0, -1);
 		else if (ui.buttonRepeatEdge(BUTTON_DOWN)) view.move(0, 1);
 		else if (ui.buttonRepeatEdge(BUTTON_LEFT)) view.move(-1, 0);
@@ -563,10 +559,10 @@ export class HostOverlayMenu {
 		return HostMenuInput.Active;
 	}
 
-	/** The left stick works the menu as the d-pad does, but is not a press of it. */
-	private waitForGamepadButton(waiting: boolean): void {
-		this.gamepadView.wait(waiting);
-		this.uiInput.reset(waiting ? MENU_SOURCES & ~HostUiInputSource.LeftStick : MENU_SOURCES, MENU_KEYBOARD_BUTTONS);
+	/** While the dialog asks, the left stick is no d-pad: it would answer. */
+	private askGamepadButton(asking: boolean): void {
+		this.gamepadView.asking = asking;
+		this.uiInput.reset(asking ? MENU_SOURCES & ~HostUiInputSource.LeftStick : MENU_SOURCES, MENU_KEYBOARD_BUTTONS);
 	}
 
 	/** What is down on the gamepads of the player, with a stick that is pushed away. */
@@ -677,8 +673,7 @@ export class HostOverlayMenu {
 		}
 		if (this.page === HostOverlayPage.Gamepad) {
 			this.gamepadView.update(this.presenter.visibleViewportBounds, this.presenter.default_font,
-				this.input.gamepadPortRemaps[this.remapPlayerIndex - 1], this.heldGamepadButtons(),
-				this.uiInput.buttonMark(BUTTON_X), this.uiInput.buttonMark(BUTTON_B));
+				this.input.gamepadPortRemaps[this.remapPlayerIndex - 1], this.heldGamepadButtons());
 			this.publishRenderCommands(this.gamepadView.frame);
 			return;
 		}
@@ -942,7 +937,6 @@ export class HostOverlayMenu {
 				break;
 		}
 		this.page = next;
-		this.gamepadView.wait(false);
 		this.askedAction = HostMenuInput.Inactive;
 		const sources = next === HostOverlayPage.Closed ? HostUiInputSource.None
 			: next === HostOverlayPage.Keyboard ? HostUiInputSource.Gamepad | HostUiInputSource.LeftStick

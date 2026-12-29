@@ -25,16 +25,16 @@ public:
 	bool keyboardButtonPressed(InputControllerGamepadButtonBit button) const;
 	bool keyboardButtonJustPressed(InputControllerGamepadButtonBit button) const;
 	bool buttonRepeatEdge(InputControllerGamepadButtonBit button) const;
-	bool gamepadButtonPressed(u8 player, InputControllerGamepadButtonBit button) const;
-	bool gamepadButtonJustPressed(u8 player, InputControllerGamepadButtonBit button) const;
-	bool gamepadButtonRepeatEdge(u8 player, InputControllerGamepadButtonBit button) const;
+	bool gamepadButtonPressed(InputControllerGamepadButtonBit button) const;
+	bool gamepadButtonJustPressed(InputControllerGamepadButtonBit button) const;
 	bool pointerJustPressed() const { return pointerPressed; }
 	bool pointerHeld() const { return pointerDown; }
 	bool activatePointer(i32 target);
 	bool pointerCapturedBy(i32 target) const;
 	void consume();
 private:
-	static constexpr size_t SourceCount = INPUT_CONTROLLER_PAD_COUNT + 1;
+	// The gamepads of all players work the UI as one, so a press that arrives by two of them counts once.
+	static constexpr size_t Keyboard = 0, Gamepads = 1, SourceCount = 2;
 	static constexpr size_t ButtonCount = INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
 	void updateButtons(size_t source, u32 physicalButtons, f64 now, f64 frameDurationMs, i64 frameId);
 	void consumeSources(u8 sources) const;

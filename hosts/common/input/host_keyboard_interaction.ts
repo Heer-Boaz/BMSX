@@ -77,17 +77,13 @@ export class HostKeyboardInteraction {
 		if (ui.buttonRepeatEdge(Button.Left)) model.moveHorizontal(-1);
 		if (ui.buttonRepeatEdge(Button.Right)) model.moveHorizontal(1);
 		let activated = false;
-		for (let player = 0; player < Input.PLAYERS_MAX; player += 1) {
-			const sourceBase = player * INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
-			for (let button = 0; button < INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT; button += 1) {
-				if (!ui.gamepadButtonPressed(player, button)) model.releaseSource(sourceBase + button);
-			}
-			for (const binding of COMMAND_BINDINGS) {
-				if (ui.gamepadButtonJustPressed(player, binding.button)
-					&& ui.gamepadButtonPressed(player, Button.Select) === binding.requiresSelect) {
-					if (binding.command === OnScreenKeyboardCommand.Activate) activated = true;
-					this.dispatchCommand(sourceBase + binding.button, binding.command);
-				}
+		for (let button = 0; button < INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT; button += 1) {
+			if (!ui.gamepadButtonPressed(button)) model.releaseSource(button);
+		}
+		for (const binding of COMMAND_BINDINGS) {
+			if (ui.gamepadButtonJustPressed(binding.button) && ui.gamepadButtonPressed(Button.Select) === binding.requiresSelect) {
+				if (binding.command === OnScreenKeyboardCommand.Activate) activated = true;
+				this.dispatchCommand(binding.button, binding.command);
 			}
 		}
 		// A frontend can send one key as a pad button too; that is a single press.

@@ -14,7 +14,7 @@ class LibretroInput;
 class OnScreenKeyboard {
 public:
 	static constexpr size_t KeyCount = ON_SCREEN_KEY_DEFINITIONS.size();
-	static constexpr size_t PointerSource = INPUT_CONTROLLER_PAD_COUNT * INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
+	static constexpr size_t PointerSource = INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
 	static constexpr size_t PhysicalKeyboardSource = PointerSource + 1;
 	static constexpr size_t InitialSourceCount = PhysicalKeyboardSource + 1;
 	OnScreenKeyboard(LibretroInput& input, std::span<const OnScreenKeyboardPage> pages);

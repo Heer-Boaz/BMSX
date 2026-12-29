@@ -5,7 +5,8 @@ import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { KeyInputEvent } from './text';
 
 export const enum HostUiInputSource { None = 0, Keyboard = 1, Gamepad = 2, LeftStick = 4, Pointer = 8 }
-const SOURCE_COUNT = Input.PLAYERS_MAX + 1;
+// The gamepads of all players work the UI as one, so a press that arrives by two of them counts once.
+const KEYBOARD = 0, GAMEPADS = 1, SOURCE_COUNT = 2;
 const BUTTON_COUNT = INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
 const ALL_BUTTONS = (1 << BUTTON_COUNT) - 1;
 // The keys that play the game work the UI too, next to the usual keys of a menu.
@@ -57,7 +58,6 @@ export class HostUiInput {
 	private readonly pressedEdges = new Uint32Array(SOURCE_COUNT);
 	private readonly repeatEdges = new Uint32Array(SOURCE_COUNT);
 	private keyboardUsedLast = false;
-	private playerDeviceRevision = 0;
 	private readonly repeats: ButtonRepeat[] = Array.from({ length: SOURCE_COUNT * BUTTON_COUNT }, () => new ButtonRepeat());
 
 	public constructor(private readonly input: Input, private readonly presenter: VideoPresenter) {}
@@ -109,19 +109,12 @@ export class HostUiInput {
 				if ((this.keyboardButtons & binding.mask) !== 0 && keyboard.physicalKeyPressed(binding.code)) keyboardButtons |= binding.mask;
 			}
 		}
-		this.updateButtons(0, keyboardButtons, currentTimeMs, clock.frameDurationMs, clock.pollFrame);
-		if (this.playerDeviceRevision !== this.input.playerDeviceRevision) {
-			// A pad that moves to another player keeps its held buttons; they are not presses there.
-			this.playerDeviceRevision = this.input.playerDeviceRevision;
-			let held = 0;
-			for (let player = 1; player < SOURCE_COUNT; player += 1) held |= this.buttons[player];
-			for (let player = 1; player < SOURCE_COUNT; player += 1) this.blocked[player] |= held;
-		}
-		for (let player = 1; player < SOURCE_COUNT; player += 1) {
-			const gamepad = this.input.getPlayerInput(player).inputHandlers.gamepad;
-			let buttons = 0;
-			if ((this.sources & HostUiInputSource.Gamepad) !== 0) {
-				buttons = gamepad.physicalGamepadButtonsWord();
+		this.updateButtons(KEYBOARD, keyboardButtons, currentTimeMs, clock.frameDurationMs, clock.pollFrame);
+		let buttons = 0;
+		if ((this.sources & HostUiInputSource.Gamepad) !== 0) {
+			for (let player = 1; player <= Input.PLAYERS_MAX; player += 1) {
+				const gamepad = this.input.getPlayerInput(player).inputHandlers.gamepad;
+				buttons |= gamepad.physicalGamepadButtonsWord();
 				if ((this.sources & HostUiInputSource.LeftStick) !== 0) {
 					const x = gamepad.physicalGamepadAxisWord(InputControllerGamepadAxis.LeftX) | 0;
 					const y = gamepad.physicalGamepadAxisWord(InputControllerGamepadAxis.LeftY) | 0;
@@ -131,8 +124,8 @@ export class HostUiInput {
 					if (y >= 0x8000) buttons |= 1 << InputControllerGamepadButtonBit.Down;
 				}
 			}
-			this.updateButtons(player, buttons, currentTimeMs, clock.frameDurationMs, clock.pollFrame);
 		}
+		this.updateButtons(GAMEPADS, buttons, currentTimeMs, clock.frameDurationMs, clock.pollFrame);
 		if ((this.sources & HostUiInputSource.Pointer) !== 0) {
 			const pointer = clock.inputHandlers.pointer!;
 			const x = this.pointerPosition.x;
@@ -160,7 +153,7 @@ export class HostUiInput {
 		let work = eligible | (this.buttons[source] & ~physicalButtons);
 		this.buttons[source] = physicalButtons;
 		this.pressedEdges[source] = edges;
-		if (edges !== 0 && (source === 0 || this.pressedEdges[0] === 0)) this.keyboardUsedLast = source === 0;
+		if (edges !== 0 && (source === KEYBOARD || this.pressedEdges[KEYBOARD] === 0)) this.keyboardUsedLast = source === KEYBOARD;
 		let repeats = 0;
 		while (work !== 0) {
 			const button = 31 - Math.clz32(work & -work);
@@ -178,22 +171,16 @@ export class HostUiInput {
 	}
 	/** The button on the device that was used last. */
 	public buttonMark(button: MarkedButton): ButtonMark { return (this.keyboardUsedLast ? KEYBOARD_MARKS : GAMEPAD_MARKS)[button]; }
-	public keyboardButtonPressed(button: InputControllerGamepadButtonBit): boolean { return (this.buttons[0] & (1 << button)) !== 0; }
-	public keyboardButtonJustPressed(button: InputControllerGamepadButtonBit): boolean { return (this.pressedEdges[0] & (1 << button)) !== 0; }
+	public keyboardButtonPressed(button: InputControllerGamepadButtonBit): boolean { return (this.buttons[KEYBOARD] & (1 << button)) !== 0; }
+	public keyboardButtonJustPressed(button: InputControllerGamepadButtonBit): boolean { return (this.pressedEdges[KEYBOARD] & (1 << button)) !== 0; }
 	public buttonRepeatEdge(button: InputControllerGamepadButtonBit): boolean {
 		const mask = 1 << button;
 		for (let source = 0; source < SOURCE_COUNT; source += 1) if ((this.repeatEdges[source] & mask) !== 0) return true;
 		return false;
 	}
-	public gamepadButtonPressed(player: number, button: InputControllerGamepadButtonBit): boolean { return (this.buttons[player + 1] & (1 << button)) !== 0; }
-	public gamepadButtonJustPressed(player: number, button: InputControllerGamepadButtonBit): boolean { return (this.pressedEdges[player + 1] & (1 << button)) !== 0; }
-	/** By any player. */
-	public gamepadButtonsJustPressed(): number {
-		let buttons = 0;
-		for (let player = 1; player < SOURCE_COUNT; player += 1) buttons |= this.pressedEdges[player];
-		return buttons;
-	}
-	public gamepadButtonRepeatEdge(player: number, button: InputControllerGamepadButtonBit): boolean { return (this.repeatEdges[player + 1] & (1 << button)) !== 0; }
+	public gamepadButtonPressed(button: InputControllerGamepadButtonBit): boolean { return (this.buttons[GAMEPADS] & (1 << button)) !== 0; }
+	public gamepadButtonJustPressed(button: InputControllerGamepadButtonBit): boolean { return (this.pressedEdges[GAMEPADS] & (1 << button)) !== 0; }
+	public gamepadButtonsJustPressed(): number { return this.pressedEdges[GAMEPADS]; }
 	public get pointerJustPressed(): boolean { return this.pointerPressed; }
 	public get pointerHeld(): boolean { return this.pointerDown; }
 
@@ -272,7 +259,7 @@ export class HostUiInput {
 
 	private consumeSources(sources: HostUiInputSource, keyboardButtons: number): void {
 		if ((sources & HostUiInputSource.Gamepad) !== 0) {
-			for (let player = 1; player < SOURCE_COUNT; player += 1) this.input.getPlayerInput(player).inputHandlers.gamepad.consumeAllInput();
+			for (let player = 1; player <= Input.PLAYERS_MAX; player += 1) this.input.getPlayerInput(player).inputHandlers.gamepad.consumeAllInput();
 		}
 		if ((sources & HostUiInputSource.Keyboard) !== 0) {
 			const keyboard = this.input.getPlayerInput(1).inputHandlers.keyboard!;
