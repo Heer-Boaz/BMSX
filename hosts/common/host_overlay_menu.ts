@@ -5,6 +5,7 @@ import { Host2DKind, type Host2DCommandList, type Host2DRef } from 'bmsx-machine
 import { Input } from './input/manager';
 import { HostUiInput, HostUiInputSource } from './input/ui';
 import { InputControllerGamepadButtonBit } from 'bmsx-machine/machine/devices/input/contracts';
+import { HostControlsAction, HostControlsView } from './controls_view';
 import { HostGamepadView } from './gamepad_view';
 import {
 	ControlSource,
@@ -65,13 +66,6 @@ type HostMenuActionOption = {
 	readonly acceptText: string;
 };
 
-/** Opens the buttons of one player's gamepads. */
-type HostMenuPlayerOption = {
-	readonly kind: 'player';
-	readonly label: string;
-	readonly playerIndex: number;
-};
-
 type HostMenuPageOption = {
 	readonly kind: 'page';
 	readonly label: string;
@@ -79,7 +73,7 @@ type HostMenuPageOption = {
 };
 
 type HostMenuCommandOption = {
-	readonly kind: 'continue' | 'keyboard' | 'rewind' | 'back';
+	readonly kind: 'continue' | 'keyboard' | 'rewind' | 'controls' | 'back';
 	readonly label: string;
 };
 
@@ -89,7 +83,6 @@ type HostMenuCommandOption = {
  */
 type HostMenuOption =
 	| HostMenuValueOption
-	| HostMenuPlayerOption
 	| HostMenuActionOption
 	| HostMenuPageOption
 	| HostMenuCommandOption;
@@ -102,10 +95,11 @@ type HostMenuPage = {
 	selected: number;
 };
 
-/** Options that only one frontend has, for the page they belong to. */
+/** Options that only one frontend has. */
 export type HostMenuFrontendOptions = {
 	readonly display: readonly HostMenuValueOption[];
-	readonly controls: readonly HostMenuValueOption[];
+	/** What the touch controls look like, while there are any. */
+	readonly touch: HostMenuValueOption | null;
 };
 
 type HostMenuButton = InputControllerGamepadButtonBit;
@@ -146,9 +140,6 @@ const FPS_TEXT_TENTHS_INVALID = -1;
 const HOST_MENU_COMMAND_CAPACITY = 128;
 
 const TOGGLE_VALUES: readonly HostMenuValue[] = [{ label: 'OFF' }, { label: 'ON' }];
-const PLAYER_VALUES: readonly HostMenuValue[] = Array.from({ length: Input.PLAYERS_MAX }, (_, index) => ({ label: `PLAYER ${index + 1}` }));
-const PLAYER_OPTIONS: readonly HostMenuPlayerOption[] = PLAYER_VALUES.map(({ label }, index) => (
-	{ kind: 'player', label: `${label} BUTTONS`, playerIndex: index + 1 }));
 const BACK_OPTION: HostMenuCommandOption = { kind: 'back', label: 'BACK' };
 
 const COLOR_PANEL = 0xcc070707;
@@ -167,6 +158,7 @@ const COLOR_USAGE_DANGER = 0xffff5134;
 const enum HostOverlayPage {
 	Closed,
 	Options,
+	Controls,
 	Gamepad,
 	Keyboard,
 	Rewind,
@@ -262,7 +254,6 @@ export class HostOverlayMenu {
 	private fpsTextTenths = FPS_TEXT_TENTHS_INVALID;
 	private fpsTextWidth = 0;
 	private showFps = false;
-	private playerDeviceRevision = -1;
 	private pendingRequest = HostOverlayRequest.None;
 	private remapPlayerIndex = 1;
 	/** The action that the dialog asks about, and Inactive while it is closed. */
@@ -350,10 +341,9 @@ export class HostOverlayMenu {
 		setIndex: index => { this.presenter.show_resource_usage_gizmo = boolFromIndex(index); },
 	};
 	private readonly rootPage: HostMenuPage;
-	private readonly controlsPage: HostMenuPage;
-	private readonly controlsOptions: HostMenuOption[] = [];
 	private menuPage: HostMenuPage;
 	private readonly timeline = new HostRewindTimeline();
+	private readonly controlsView: HostControlsView;
 	private readonly gamepadView = new HostGamepadView();
 	private readonly timelineFont = new Font({ variant: 'tiny' });
 
@@ -364,16 +354,16 @@ export class HostOverlayMenu {
 		private readonly rewind: HostRewind,
 		private readonly execution: HostExecutionControl,
 		private readonly keyboardInteraction: HostKeyboardInteraction,
-		private readonly frontendOptions: HostMenuFrontendOptions = { display: [], controls: [] },
+		frontendOptions: HostMenuFrontendOptions = { display: [], touch: null },
 	) {
 		this.presenter = presenter;
 		this.uiInput = new HostUiInput(input, presenter);
+		this.controlsView = new HostControlsView(input, frontendOptions.touch);
 		const rootOptions: HostMenuOption[] = [];
 		const displayOptions: HostMenuOption[] = [];
 		this.rootPage = { title: TITLE_TEXT, options: rootOptions, parent: null, selected: 0 };
 		const displayPage: HostMenuPage = { title: 'DISPLAY', options: displayOptions, parent: this.rootPage, selected: 0 };
 		const crtPage: HostMenuPage = { title: 'CRT FILTER', options: this.crtOptions, parent: displayPage, selected: 0 };
-		this.controlsPage = { title: 'CONTROLS', options: this.controlsOptions, parent: this.rootPage, selected: 0 };
 		displayOptions.push(
 			...frontendOptions.display,
 			{ kind: 'page', label: crtPage.title, page: crtPage },
@@ -385,7 +375,7 @@ export class HostOverlayMenu {
 			{ kind: 'continue', label: 'CONTINUE' },
 			{ kind: 'rewind', label: 'REWIND' },
 			{ kind: 'keyboard', label: 'ON-SCREEN KEYBOARD' },
-			{ kind: 'page', label: this.controlsPage.title, page: this.controlsPage },
+			{ kind: 'controls', label: 'CONTROLS…' },
 			{ kind: 'page', label: displayPage.title, page: displayPage },
 			{ kind: 'action', label: 'REBOOT CART', action: HostMenuInput.RebootCart, question: 'REBOOT THE CART?', acceptText: 'REBOOT' },
 			{ kind: 'action', label: 'EXIT GAME', action: HostMenuInput.ExitGame, question: 'EXIT THE GAME?', acceptText: 'EXIT' },
@@ -417,7 +407,7 @@ export class HostOverlayMenu {
 	}
 
 	public get executionMode(): HostMenuExecution {
-		return this.page === HostOverlayPage.Options || this.page === HostOverlayPage.Gamepad ? HostMenuExecution.Paused
+		return this.page === HostOverlayPage.Options || this.page === HostOverlayPage.Controls || this.page === HostOverlayPage.Gamepad ? HostMenuExecution.Paused
 			: this.page === HostOverlayPage.Rewind ? HostMenuExecution.Rewind : HostMenuExecution.Live;
 	}
 
@@ -463,9 +453,9 @@ export class HostOverlayMenu {
 		if (this.page === HostOverlayPage.Rewind) {
 			return this.tickTimelineInput();
 		}
+		if (this.page === HostOverlayPage.Controls) return this.tickControlsInput();
 		if (this.page === HostOverlayPage.Gamepad) return this.tickGamepadInput();
 		if (this.askedAction !== HostMenuInput.Inactive) return this.tickConfirmInput();
-		if (this.playerDeviceRevision !== this.input.playerDeviceRevision) this.rebuildControls();
 		const pointerActivated = this.tickPointerInput();
 		if (this.uiInput.buttonJustPressed(BUTTON_B)) {
 			const { parent } = this.menuPage;
@@ -515,6 +505,19 @@ export class HostOverlayMenu {
 		return HostMenuInput.Active;
 	}
 
+	private tickControlsInput(): HostMenuInput {
+		const { controlsView: view } = this;
+		switch (view.tickInput(this.uiInput)) {
+			case HostControlsAction.Stay: break;
+			case HostControlsAction.Back: this.transitionTo(HostOverlayPage.Options); break;
+			case HostControlsAction.Buttons:
+				this.remapPlayerIndex = view.selectedPlayer;
+				this.gamepadView.open(`PLAYER ${this.remapPlayerIndex} BUTTONS`);
+				this.transitionTo(HostOverlayPage.Gamepad);
+		}
+		return HostMenuInput.Active;
+	}
+
 	private tickGamepadInput(): HostMenuInput {
 		const { uiInput: ui, gamepadView: view } = this;
 		const target = ui.pointerValid ? view.targetAt(ui.pointerPosition.x, ui.pointerPosition.y) : -1;
@@ -527,29 +530,11 @@ export class HostOverlayMenu {
 		else if (ui.buttonRepeatEdge(BUTTON_DOWN)) view.move(0, 1);
 		else if (ui.buttonRepeatEdge(BUTTON_LEFT)) view.move(-1, 0);
 		else if (ui.buttonRepeatEdge(BUTTON_RIGHT)) view.move(1, 0);
-		if (!stays) this.transitionTo(HostOverlayPage.Options);
-		return HostMenuInput.Active;
-	}
-
-	/** The selection stays on the same row when devices come or go. */
-	private rebuildControls(): void {
-		this.playerDeviceRevision = this.input.playerDeviceRevision;
-		const { controlsPage: page, controlsOptions: options } = this;
-		const selected = options[page.selected]?.label;
-		options.length = 0;
-		for (const device of this.input.playerDevices) {
-			options.push({
-				kind: 'value',
-				label: device.label,
-				values: PLAYER_VALUES,
-				getIndex: () => device.playerIndex - 1,
-				setIndex: index => this.input.movePlayerDevice(device, index + 1),
-			});
+		if (!stays) {
+			this.controlsView.open(this.remapPlayerIndex);
+			this.transitionTo(HostOverlayPage.Controls);
 		}
-		options.push(...this.frontendOptions.controls,
-			...PLAYER_OPTIONS.filter(({ playerIndex }) => this.input.getPlayerInput(playerIndex).inputHandlers.gamepad.connected), BACK_OPTION);
-		page.selected = Math.max(0, options.findIndex(option => option.label === selected));
-		this.dirtyText = true;
+		return HostMenuInput.Active;
 	}
 
 	private tickTimelineInput(): HostMenuInput {
@@ -625,6 +610,11 @@ export class HostOverlayMenu {
 				bounds.right - 6, this.timelineFont,
 				this.uiInput.buttonMark(BUTTON_X), this.uiInput.buttonMark(BUTTON_A));
 			this.publishRenderCommands(this.timeline.frame);
+			return;
+		}
+		if (this.page === HostOverlayPage.Controls) {
+			this.controlsView.update(this.presenter.visibleViewportBounds, this.presenter.default_font);
+			this.publishRenderCommands(this.controlsView.frame);
 			return;
 		}
 		if (this.page === HostOverlayPage.Gamepad) {
@@ -832,10 +822,9 @@ export class HostOverlayMenu {
 			case 'page':
 				this.openPage(option.page);
 				return HostMenuInput.Active;
-			case 'player':
-				this.remapPlayerIndex = option.playerIndex;
-				this.gamepadView.open(option.label);
-				this.transitionTo(HostOverlayPage.Gamepad);
+			case 'controls':
+				this.controlsView.open();
+				this.transitionTo(HostOverlayPage.Controls);
 				return HostMenuInput.Active;
 			case 'rewind':
 				if (this.rewind.available) this.transitionTo(HostOverlayPage.Rewind);
@@ -889,6 +878,7 @@ export class HostOverlayMenu {
 				break;
 			case HostOverlayPage.Closed:
 			case HostOverlayPage.Options:
+			case HostOverlayPage.Controls:
 			case HostOverlayPage.Gamepad:
 				break;
 		}
@@ -912,9 +902,6 @@ export class HostOverlayMenu {
 				this.menuPage = this.rootPage;
 				this.rootPage.selected = 0;
 				break;
-			case HostOverlayPage.Options:
-				if (this.playerDeviceRevision !== this.input.playerDeviceRevision) this.rebuildControls();
-				break;
 			case HostOverlayPage.Keyboard:
 				this.keyboardInteraction.open();
 				break;
@@ -937,7 +924,6 @@ export class HostOverlayMenu {
 			let line = this.lineText[index];
 			switch (option.kind) {
 				case 'page':
-				case 'player':
 					line += '…';
 					break;
 				case 'value': {

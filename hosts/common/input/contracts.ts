@@ -24,7 +24,8 @@ interface InputDeviceIdentity {
 export interface GamepadDevice extends InputDeviceIdentity {
 	kind: 'gamepad';
 	gamepadIndex: number;
-	label: string;
+	/** The picture of the device in the menu. */
+	icon: 'device_gamepad' | 'device_touch';
 	vibrationInitialization: VibrationInitialization | null;
 	supportsVibration: boolean;
 	setVibration(durationMs: number, intensity: number): void;

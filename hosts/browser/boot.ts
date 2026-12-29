@@ -78,15 +78,12 @@ function createBrowserStartup(gamescreen: HTMLCanvasElement, videoBackend: GPUBa
 	const controlView = onscreenGamepad
 		? new BrowserOnscreenGamepadView(gamescreen.ownerDocument, window, onscreenGamepad)
 		: null;
-	const controls: HostMenuValueOption[] = [];
-	if (onscreenGamepad) {
-		controls.push({
-			kind: 'value', label: 'TOUCH CONTROL',
-			values: [{ label: 'D-PAD' }, { label: 'LEFT STICK' }],
-			getIndex: () => onscreenGamepad.directionalMode === 'dpad' ? 0 : 1,
-			setIndex: index => onscreenGamepad.setDirectionalMode(index === 0 ? 'dpad' : 'stick'),
-		});
-	}
+	const touch: HostMenuValueOption | null = onscreenGamepad ? {
+		kind: 'value', label: 'TOUCH CONTROL',
+		values: [{ label: 'D-PAD' }, { label: 'LEFT STICK' }],
+		getIndex: () => onscreenGamepad.directionalMode === 'dpad' ? 0 : 1,
+		setIndex: index => onscreenGamepad.setDirectionalMode(index === 0 ? 'dpad' : 'stick'),
+	} : null;
 	const videoOutput = new BrowserVideoOutput(gamescreen, controlView);
 	videoOutput.refreshLayout();
 	const display: HostMenuValueOption[] = [{
@@ -126,7 +123,7 @@ function createBrowserStartup(gamescreen: HTMLCanvasElement, videoBackend: GPUBa
 		controlView,
 		videoBackend,
 		logOutput: new ConsoleLogOutput(),
-		menuOptions: { display, controls },
+		menuOptions: { display, touch },
 	};
 }
 

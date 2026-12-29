@@ -85,7 +85,8 @@ export function makeButtonState(partialState?: Partial<ButtonState>): ButtonStat
 
 /** A device that plays for one player. A player can have several; every connected one has a player. */
 export type PlayerDevice = {
-	readonly label: string;
+	/** Its picture in the menu. */
+	readonly icon: GamepadDevice['icon'] | 'device_keyboard';
 	/** Null for the keyboard, which the host keeps reading itself. */
 	readonly gamepad: GamepadSource | null;
 	playerIndex: number;
@@ -145,11 +146,9 @@ export class Input implements InputControllerInputSource, InputEventSink {
 	 * The player that the physical keyboard plays in the guest. Player 1 owns the console's keyboard;
 	 * for another player the keys drive that player's pad. Host controls keep reading the keyboard itself.
 	 */
-	private readonly keyboardDevice: PlayerDevice = { label: 'KEYBOARD', gamepad: null, playerIndex: Input.DEFAULT_KEYBOARD_PLAYER_INDEX };
+	private readonly keyboardDevice: PlayerDevice = { icon: 'device_keyboard', gamepad: null, playerIndex: Input.DEFAULT_KEYBOARD_PLAYER_INDEX };
 	/** Every device that plays, in the order of connection. */
 	public readonly playerDevices: PlayerDevice[] = [this.keyboardDevice];
-	/** Changes when a player device comes, goes or moves to another player. */
-	public playerDeviceRevision = 0;
 	public readonly gamepadPortRemaps: readonly GamepadPortRemap[] = [
 		new GamepadPortRemap(),
 		new GamepadPortRemap(),
@@ -573,14 +572,13 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		switch (device.kind) {
 			case 'gamepad': {
 				const free = this.playerInputs.findIndex(player => !player.inputHandlers.gamepad.connected);
-				const playerDevice = { label: device.label, gamepad: new GamepadSource(device), playerIndex: free < 0 ? Input.PLAYERS_MAX : free + 1 };
+				const playerDevice = { icon: device.icon, gamepad: new GamepadSource(device), playerIndex: free < 0 ? Input.PLAYERS_MAX : free + 1 };
 				this.deviceBindings.set(device.id, { source: 'gamepad', playerDevice });
 				this.playerDevices.push(playerDevice);
 				this.getPlayerInput(playerDevice.playerIndex).inputHandlers.gamepad.attach(playerDevice.gamepad);
 				if (device.vibrationInitialization) {
 					this.pendingVibrationDevices.push(device);
 				}
-				this.playerDeviceRevision += 1;
 				return;
 			}
 			case 'keyboard':
@@ -615,7 +613,6 @@ export class Input implements InputControllerInputSource, InputEventSink {
 				if (vibrationIndex >= 0) {
 					this.pendingVibrationDevices.splice(vibrationIndex, 1);
 				}
-				this.playerDeviceRevision += 1;
 				return;
 			}
 			case 'pointer':
@@ -736,7 +733,6 @@ export class Input implements InputControllerInputSource, InputEventSink {
 			target.resetGamepadRepeats();
 		}
 		device.playerIndex = playerIndex;
-		this.playerDeviceRevision += 1;
 	}
 
 	private detachGamepad(gamepad: GamepadSource, playerIndex: number): void {

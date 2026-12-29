@@ -171,6 +171,8 @@ export class HostUiInput {
 	}
 	/** The button on the device that was used last. */
 	public buttonMark(button: MarkedButton): ButtonMark { return (this.keyboardUsedLast ? KEYBOARD_MARKS : GAMEPAD_MARKS)[button]; }
+	/** The menu buttons whose keys are down. */
+	public get keyboardButtonsWord(): number { return this.buttons[KEYBOARD]; }
 	public keyboardButtonPressed(button: InputControllerGamepadButtonBit): boolean { return (this.buttons[KEYBOARD] & (1 << button)) !== 0; }
 	public keyboardButtonJustPressed(button: InputControllerGamepadButtonBit): boolean { return (this.pressedEdges[KEYBOARD] & (1 << button)) !== 0; }
 	public buttonRepeatEdge(button: InputControllerGamepadButtonBit): boolean {

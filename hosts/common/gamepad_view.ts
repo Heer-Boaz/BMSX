@@ -1,11 +1,12 @@
-import { create_rect_bounds, point_in_rect, write_rect_bounds, type Polygon, type RectBounds } from 'bmsx-common/rect';
+import { point_in_rect, write_rect_bounds, type Polygon, type RectBounds } from 'bmsx-common/rect';
 import { INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT, InputControllerGamepadButtonBit as Button } from 'bmsx-machine/machine/devices/input/contracts';
 import { Host2DKind, type Host2DCommandList, type Host2DRef } from 'bmsx-machine/render/host_overlay/commands';
 import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
-import { RectRenderKind, type GlyphRenderSubmission, type HostImageRenderSubmission, type PolyRenderSubmission, type RectRenderSubmission } from 'bmsx-machine/render/shared/submissions';
+import type { GlyphRenderSubmission, HostImageRenderSubmission, PolyRenderSubmission } from 'bmsx-machine/render/shared/submissions';
 import type { GamepadPortRemap } from './input/gamepad_port_remap';
 import { createIcon, createLabel, ICON_SIZE, setLabelText, textWidth } from './marked_button';
+import { createRect, TextButton } from './text_button';
 
 const BUTTON_COUNT = INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
 /** The ring lies around the image, two pixels wide. */
@@ -20,7 +21,7 @@ const SIDE_ARM: Shape = { imgid: 'pad_arm_side', ring: 'pad_arm_side_ring', widt
 
 const COLOR_PANEL = 0xe8070b10, COLOR_TITLE = 0xff5bc6ff, COLOR_WHITE = 0xffffffff, COLOR_TEXT = 0xffefefef;
 const COLOR_DARK = 0xff070b10, COLOR_BUTTON = 0xff54586a, COLOR_HUB = 0xff4a4e5e;
-const COLOR_SELECTED = 0xff5bc6ff, COLOR_TEXT_BUTTON = 0xff46525e, COLOR_CHANGED = 0xffffa020, COLOR_LINE = 0xffc8ccd8;
+const COLOR_SELECTED = 0xff5bc6ff, COLOR_CHANGED = 0xffffa020, COLOR_LINE = 0xffc8ccd8;
 
 /** Where each button is on the gamepad, by its middle, and what it is called. */
 type PadButton = {
@@ -105,9 +106,6 @@ function nearestPlace(places: readonly Place[], from: number, stepX: number, ste
 	return nearest;
 }
 
-function createRect(z: number, kind: RectRenderKind, color: number): RectRenderSubmission {
-	return { kind, area: { ...create_rect_bounds(), z }, color, layer: LAYER_2D_IDE };
-}
 function placeImage(image: HostImageRenderSubmission, x: number, y: number): void {
 	image.pos.x = x; image.pos.y = y;
 }
@@ -163,39 +161,16 @@ class PadButtonDrawing {
 	}
 }
 
-class TextButton {
-	public static readonly HEIGHT = 15;
-	private static readonly PADDING = 6;
-	public readonly rect: RectRenderSubmission;
-	public readonly label: GlyphRenderSubmission;
-
-	/** Takes the layers z and z + 1. */
-	public constructor(z: number, text: string) {
-		this.rect = createRect(z, RectRenderKind.Fill, COLOR_TEXT_BUTTON);
-		this.label = createLabel(z + 1, COLOR_TEXT);
-		setLabelText(this.label, text);
-	}
-	public width(font: BFont): number { return textWidth(font, this.label.items as string) + 2 * TextButton.PADDING; }
-	public layout(left: number, top: number, font: BFont, selected: boolean): void {
-		const { rect, label } = this;
-		write_rect_bounds(rect.area, left, top, left + this.width(font), top + TextButton.HEIGHT);
-		rect.color = selected ? COLOR_SELECTED : COLOR_TEXT_BUTTON;
-		label.font = font;
-		label.color = selected ? COLOR_DARK : COLOR_TEXT;
-		label.x = left + TextButton.PADDING; label.y = top + ((TextButton.HEIGHT - font.lineHeight + 1) >> 1);
-	}
-}
-
 /** The gamepad of one player as it is, with next to it what each button does in the game. A dialog lets a button do something else. */
 export class HostGamepadView {
 	/** An index in PLACES. */
 	private selected = 0;
 	/** An index in CHOICE_PLACES, or -1 while the dialog is closed. */
 	private choice = -1;
-	private readonly panel = createRect(920, RectRenderKind.Fill, COLOR_PANEL);
+	private readonly panel = createRect(920, COLOR_PANEL);
 	private readonly title = createLabel(921, COLOR_TITLE);
 	private readonly halves = [createIcon(921, 'pad_half'), createIcon(921, 'pad_half')];
-	private readonly hub = createRect(922, RectRenderKind.Fill, COLOR_HUB);
+	private readonly hub = createRect(922, COLOR_HUB);
 	private readonly lines = Array.from({ length: BUTTON_COUNT }, (_, button): PolyRenderSubmission => (
 		{ points: new Array(CALLOUTS[button as Button].line.length).fill(0), z: 922, color: COLOR_LINE, thickness: 1, layer: LAYER_2D_IDE }));
 	private readonly buttons = Array.from({ length: BUTTON_COUNT }, () => new PadButtonDrawing(923));
@@ -206,8 +181,8 @@ export class HostGamepadView {
 	private readonly selectedActionRing = createIcon(925, FACE.ring);
 	private readonly reset = new TextButton(921, 'RESET');
 	private readonly back = new TextButton(921, 'BACK');
-	private readonly dialogBorder = createRect(926, RectRenderKind.Fill, COLOR_SELECTED);
-	private readonly dialogPanel = createRect(927, RectRenderKind.Fill, COLOR_DARK);
+	private readonly dialogBorder = createRect(926, COLOR_SELECTED);
+	private readonly dialogPanel = createRect(927, COLOR_DARK);
 	private readonly dialogTitle = createLabel(928, COLOR_TITLE);
 	private readonly choices = CHOICES.map(() => new PadButtonDrawing(928));
 	private readonly choiceRing = createIcon(930, FACE.ring);

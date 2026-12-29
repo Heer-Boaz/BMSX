@@ -26,7 +26,7 @@ async function main(): Promise<void> {
 	const [systemPath, cartPath, outputDirectory] = process.argv.slice(2);
 	const clock = new VirtualHeadlessClock();
 	const input = new Input(clock, new HeadlessInputHub(), -1);
-	input.connectInputDevice({ id: 'gamepad:0', kind: 'gamepad', gamepadIndex: 0, label: 'CONFORMANCE PAD', vibrationInitialization: null, supportsVibration: false, setVibration() {} });
+	input.connectInputDevice({ id: 'gamepad:0', kind: 'gamepad', gamepadIndex: 0, icon: 'device_gamepad', vibrationInitialization: null, supportsVibration: false, setVibration() {} });
 	const backend = new HeadlessGPUBackend(PSX_MACHINE_SPEC.gxGpuVramBytes);
 	let vramCaptures = 0;
 	let restores = 0;
