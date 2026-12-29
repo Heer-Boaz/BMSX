@@ -69,8 +69,7 @@ end
 
 -- The colour the GPU holds at a framebuffer position, once all sent work is done.
 local pixel<const> = function(target, x, y)
-	dma.wait0_idle()
-	dma.wait1_idle()
+	dma.wait()
 	*gp0_port = 0xc0000000
 	*gp0_port = ((target & 0xffff) + x) | (((target >> 16) + y) << 16)
 	*gp0_port = 1 | (1 << 16)

@@ -54,7 +54,7 @@ return {
 				record.placement.page = pages + i * sizeof(gx_page)
 				atlas.load(id)
 			end
-			dma.wait1_idle()
+			dma.wait_image()
 			local revision<const> = atlas.placement_revision
 			for i = 0, 5 do
 				local id<const> = textures + i * sizeof(atlas_test_texture)
@@ -97,7 +97,7 @@ return {
 			assert((row.uv_words[4] & 0xffff) == gp0.uv(12, 134))
 			atlas.release_cached()
 			atlas.load(textures + sizeof(atlas_test_texture))
-			dma.wait1_idle()
+			dma.wait_image()
 			row_packets.refresh_packets(rows, 1)
 			assert(row.uv_words[1] == pages[1].clut + sprite.uv0)
 			assert(row.uv_words[4] == pages[1].clut + gp0.uv(12, 38))

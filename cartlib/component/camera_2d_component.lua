@@ -11,6 +11,7 @@
 local affine2<const> = require('cartlib/math/affine2')
 local resolve<const> = require('cartlib/world/spatial_hierarchy').resolve
 local visual_component<const> = require('cartlib/component/visual_component')
+local command_list<const> = require('cartlib/gx/command_list')
 local zoom<const> = require('cartlib/gx/zoom')
 local shallow_copy<const> = table.copy
 
@@ -45,7 +46,8 @@ end
 function camera_2d_component:look(draw)
 	local spatial<const>, rate<const> = self.owner, self.rate
 	resolve(spatial)
-	if draw.magnify then zoom.finish(draw) end
+	-- The GPU can draw the layers before this one while the CPU does this one.
+	if draw.magnify then zoom.finish(draw) else command_list.send(draw) end
 	draw:origin(self.shift_x - spatial.wox * rate, self.shift_y - spatial.woy * rate)
 	if self.zoom ~= 1 then zoom.begin(draw, self.zoom, self.focus_x, self.focus_y) end
 end

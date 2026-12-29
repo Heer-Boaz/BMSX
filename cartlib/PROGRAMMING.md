@@ -249,6 +249,11 @@ holds its packets until it is submitted or `command_list.discard` drops them.
 After a discard the GPU no longer holds what the list assumes: `begin` the
 list again before drawing.
 
+`world.render` does not wait for the GPU: its packets can still be on their way
+when it returns. All of `cartlib/dma` and the uploads of the library wait for
+them. Only a program that writes to the GP0 port or to the registers of DMA0
+itself has to call `dma.wait()` first.
+
 `atlas.allocate` and `atlas.release_cached` only change who owns which part of
 VRAM; they upload nothing and are not refused. `atlas.allocate` hands out a
 surface that the cart fills with its own GP0 uploads, and may evict textures
@@ -414,7 +419,7 @@ This step neither copies samples nor programs the APU. `apu.play` and
    callbacks rather than defining a competing global `irq`. Library DMA waits
    require CPU interrupt acceptance and the enabled DMA completion sources.
 2. **Prepare the source bytes.** `apu.upload` starts transport without waiting.
-   Keep its source unchanged until `dma.wait0_idle()` returns, then separately
+   Keep its source unchanged until `dma.wait()` returns, then separately
    wait for STATUS.TRANSFER_BUSY to clear before playback or a mode change.
    DMA DONE is not the final sample-RAM commit. For download, DMA completion
    instead marks receipt of the requested words; select transfer STOP afterward
@@ -720,7 +725,7 @@ The upload waits are deliberately separate. After download, STOP cancels extra p
 ```lua
 -- 2. Upload goes through FIFO to private RAM: DMA DONE is not final commit.
 apu.upload(pcm, 0, sizeof(i16[32]) // 4)
-dma.wait0_idle()
+dma.wait()
 result.upload_dma_status = *dma_status
 result.upload_apu_status = *status
 while (*status & 0x00000400) ~= 0 do
@@ -728,7 +733,7 @@ end
 result.upload_committed_status = *status
 result.transfer_address = *transfer_address
 apu.download(&result.transferred[0], 0, 16)
-dma.wait0_idle()
+dma.wait()
 result.download_dma_status = *dma_status
 result.download_apu_status = *status
 *transfer_control = 0
@@ -1992,10 +1997,15 @@ list.submit_fenced(frame)
 `new` runs once for a block. `begin` starts a frame for a target page that the
 GPU already draws to (`gpu.draw_target`). `submit` sends the packets and empties
 the list, which then continues from the GPU state they leave; `submit_fenced`
-also returns only once the GPU has run them. The packet functions do not check
-for room: code that can fill the block compares `word_count` with
-`word_capacity` and submits first. A visual gets the world's list as the
-argument of its `draw`.
+also returns only once the GPU has run them. `send` gives the GPU what the list
+holds so far and returns at once, so that it draws while the CPU fills the rest
+of the list. Leave the words that were sent as they are until
+`dma.wait()` returns; `begin` and `submit` wait for that themselves. The
+packet functions do not check for room: code that can fill the block compares
+`word_count` with `word_capacity` and submits first. A visual gets the world's
+list as the argument of its `draw`. The world sends it at every 2D camera and at
+the end of the frame. With two pages, the interrupt at the end of the packets
+shows the page that they drew.
 
 The shapes are methods of the list: `frame:rect(...)`, `frame:quad(...)`,
 `frame:line(...)`. `frame:mode(draw_mode)` and `gp0.polygon_mode(frame,

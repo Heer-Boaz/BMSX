@@ -1,15 +1,24 @@
 local dma<const> = require('cartlib/dma')
 local gp0<const> = require('cartlib/gx/gp0')
 local round<const> = require('cartlib/gx/round')
+local gx_display<const> = require('cartlib/gx/display')
 local gx_gpu<const> = require('cartlib/gx/gpu')
 local gx_vram<const> = require('cartlib/gx/vram')
 local irq<const> = require('cartlib/irq')
 local irq_source<const> = require('cartlib/irq/source')
 
+local stream_to_gp0<const>, wait<const> = dma.stream_to_gp0, dma.wait
+
 local gpu_completion_sequence = 0
+-- The page that the display shows as soon as the GPU has drawn it.
+local coming_page
 
 local on_gpu_irq<const> = function()
 	gpu_completion_sequence = gpu_completion_sequence + 1
+	if coming_page then
+		gx_display.origin(coming_page)
+		coming_page = nil
+	end
 	gx_gpu.ack_irq()
 end
 
@@ -83,17 +92,26 @@ local fixed_blit_commands<const> = {
 	[gp0.rectangle_size_16x16] = gp0.draw_raw_textured_rectangle_16x16 | neutral_texture_color,
 }
 
+-- Gives the GPU what the list holds so far and does not wait, so that it draws while the CPU goes on. What
+-- follows comes behind it in the list.
+function command_list.send(draw)
+	-- What a camera sees larger or smaller; see zoom.lua.
+	if draw.magnify then return draw:magnify() end
+	local words<const>: *word = draw.words
+	stream_to_gp0(words + draw.sent_count * sizeof(word), words + draw.word_count * sizeof(word))
+	draw.sent_count = draw.word_count
+end
+
+-- Sends the list and waits until it can be filled from its start again.
 function command_list.submit(draw)
 	if draw.word_count == 0 then
 		return
 	end
-	-- What a camera sees larger or smaller; see zoom.lua.
 	if draw.magnify then return draw:magnify() end
-	dma.wait0_idle()
-	dma.wait1_idle()
-	dma.copy_to_gp0(draw.words, draw.word_count)
-	dma.wait0_idle()
-	draw.word_count = 0
+	local words<const>: *word = draw.words
+	stream_to_gp0(words + draw.sent_count * sizeof(word), words + draw.word_count * sizeof(word))
+	wait()
+	draw.word_count, draw.sent_count = 0, 0
 end
 
 -- The caller owns the packet storage capacity. DMA may split the ordered
@@ -103,6 +121,7 @@ function command_list.new(words, word_capacity)
 		words = words,
 		word_capacity = word_capacity,
 		word_count = 0,
+		sent_count = 0,
 		draw_mode = gp0.draw_mode_blend_half,
 	}, draw_list)
 	lists[words] = draw
@@ -113,7 +132,7 @@ end
 -- holds, which would then draw from the uploaded texture's VRAM.
 function command_list.unsent()
 	for _, draw in pairs(lists) do
-		if draw.word_count ~= 0 then return true end
+		if draw.word_count ~= draw.sent_count then return true end
 	end
 	return false
 end
@@ -121,13 +140,15 @@ end
 -- Drops the packets that were not sent. What the GPU holds is then no longer
 -- what the list assumes: begin it again before drawing.
 function command_list.discard(draw)
-	draw.word_count = 0
+	draw.word_count = draw.sent_count
 end
 
 function command_list.begin(draw, draw_mode, target_origin)
+	-- The packets of the frame before can still be on their way.
+	if draw.sent_count ~= 0 then wait() end
 	local words<const>: *word = draw.words
 	words[0] = gp0.draw_mode | draw_mode
-	draw.word_count = 1
+	draw.word_count, draw.sent_count = 1, 0
 	draw.draw_mode = draw_mode
 	draw.magnify = nil
 	local target_x<const> = target_origin & 0x0000ffff
@@ -177,9 +198,34 @@ function command_list.submit_fenced(draw)
 	local words<const>: *word = draw.words
 	words[index] = gp0.irq_request
 	draw.word_count = index + 1
+	-- The interrupt of a page would end the wait below too early.
+	while coming_page do
+		await interrupt
+	end
 	local completion_sequence<const> = gpu_completion_sequence
 	command_list.submit(draw)
 	while gpu_completion_sequence == completion_sequence do
+		await interrupt
+	end
+end
+
+-- Sends the last packets of `page`. The display shows it once the GPU has drawn it, and what is sent after it goes to
+-- `next_page`: call wait_page before that.
+function command_list.send_page(draw, page, next_page, page_size)
+	if draw.word_count + 4 > draw.word_capacity then
+		command_list.submit(draw)
+	end
+	local index<const> = draw.word_count
+	local words<const>: *word = draw.words
+	words[index] = gp0.irq_request
+	words[index + 1], words[index + 2], words[index + 3] = gx_gpu.target_words(next_page, page_size)
+	draw.word_count = index + 4
+	coming_page = page
+	command_list.send(draw)
+end
+
+function command_list.wait_page()
+	while coming_page do
 		await interrupt
 	end
 end
@@ -907,9 +953,8 @@ function command_list.append_fixed_tile_tape(draw, body, count, final_draw_mode,
 			source = source + sizeof(word)
 			count = count - 1
 		end
-		dma.wait0_idle()
 		dma.copy_ram_words(source, cursor, count)
-		dma.wait0_idle()
+		wait()
 		cursor = cursor + count * sizeof(word)
 		draw.draw_mode = final_draw_mode
 	end

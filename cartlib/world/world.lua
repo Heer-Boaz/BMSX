@@ -1289,15 +1289,15 @@ end
 function world.render()
 	open_mutation_barrier()
 	local target_page<const> = draw_page
+	-- The GPU draws while the game goes on. Only here does it have to be ready with the frame before.
+	if display_page ~= nil then command_list.wait_page() end
 	build_render_commands(target_page)
 	if display_page == nil then
-		command_list.submit(draw_commands)
+		command_list.send(draw_commands)
 	else
-		command_list.submit_fenced(draw_commands)
-		gx_display.origin(target_page)
 		draw_page = display_page
 		display_page = target_page
-		gx_gpu.draw_target(draw_page, page_size)
+		command_list.send_page(draw_commands, target_page, draw_page, page_size)
 	end
 	commit_mutation_barrier()
 	publish_mutation_boundary()

@@ -11,7 +11,7 @@ function image.acquire(draw, address)
 	if not atlas.residents[id] then
 		command_list.submit(draw)
 		atlas.load(id)
-		dma.wait1_idle()
+		dma.wait_image()
 	else
 		atlas.load(id)
 	end

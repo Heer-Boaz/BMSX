@@ -30,7 +30,7 @@ local draw<const> = commands.new(packets, #packets)
 
 -- The color that the GPU holds at a place on the screen: 001f is red, 03e0 green and 7c00 blue.
 local pixel<const> = function(x, y)
-	dma.wait0_idle()
+	dma.wait()
 	*gp0_port = 0xc0000000
 	*gp0_port = ((target & 0xffff) + x) | (((target >> 16) + y) << 16)
 	*gp0_port = 1 | (1 << 16)

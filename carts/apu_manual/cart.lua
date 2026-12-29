@@ -100,12 +100,12 @@ fade(2)
 result.completed_phase = 1
 
 apu.upload(pcm, 0, 16)
-dma.wait0_idle()
+dma.wait()
 result.upload_dma_status = *dma_status
 while (port[8] & 4) ~= 0 do end
 result.upload_sequence = port[29]
 apu.download(&result.transferred[0], 0, 16)
-dma.wait0_idle()
+dma.wait()
 result.download_dma_status = *dma_status
 result.download_sequence = port[29]
 result.ram_active_mask = play(3, apu.sample_ram_base, false)

@@ -57,12 +57,10 @@ end
 
 local send<const> = function(from, stop)
 	if from == stop then return end
-	dma.wait0_idle()
 	dma.copy_to_gp0(from, (stop - from) >> 2)
 end
 
 local magnify<const> = function(draw)
-	dma.wait1_idle()
 	load_scale(draw.zoom_scale)
 	place(draw, draw.zoom_offset)
 	local source: *word = draw.words
@@ -127,7 +125,7 @@ local magnify<const> = function(draw)
 					quad = quads
 				elseif quad == quads_end then
 					send(quads, quad)
-					dma.wait0_idle()
+					dma.wait()
 					quad = quads
 				end
 				local texture<const>, across<const>, down<const> = source[2], (size & 0xffff) - 1, (size >> 16) - 1
@@ -166,7 +164,7 @@ local magnify<const> = function(draw)
 	end
 	send(quads, quad)
 	send(run, stop)
-	dma.wait0_idle()
+	dma.wait()
 	draw.word_count = 0
 	draw.zoom_mode, draw.zoom_offset = draw.draw_mode, draw.drawing_offset
 end

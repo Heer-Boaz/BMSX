@@ -7,8 +7,7 @@ local control<const>: *word = 0x0801040c
 local gp0<const>: *word = 0x0801023c
 
 function imgdec.upload(source, source_word_count, texture_word_count, clut_word_count, destination, size, clut_destination, clut_size)
-	dma.wait0_idle()
-	dma.wait1_idle()
+	dma.wait()
 	*gp0 = 0xa0000000
 	*gp0 = destination
 	*gp0 = size
@@ -18,7 +17,7 @@ function imgdec.upload(source, source_word_count, texture_word_count, clut_word_
 	dma.copy_to_imgdec(source, source_word_count)
 	*control = 1
 	if clut_word_count ~= 0 then
-		dma.wait1_idle()
+		dma.wait_image()
 		*gp0 = 0xa0000000
 		*gp0 = clut_destination
 		*gp0 = clut_size

@@ -14,14 +14,16 @@ end
 -- Contiguous, already packed VRAM halfwords (e.g. CLUTs and indexed pages).
 -- The GP0 header uses halfwords for width; channel 0 transfers 32-bit words.
 function upload.packed16(source_addr, x, y, width, height)
+	dma.wait()
 	*gp0 = gp0_cpu_to_vram
 	*gp0 = (x & 0x0000ffff) | (y << 16)
 	*gp0 = (width & 0x0000ffff) | (height << 16)
 	dma.copy_to_gp0(source_addr, (width * height + 1) >> 1)
-	dma.wait0_idle()
+	dma.wait()
 end
 
 function upload.rgba8888_to_direct16_stride(source_addr, source_x, source_y, source_stride, target_x, target_y, width, height)
+	dma.wait()
 	*gp0 = gp0_cpu_to_vram
 	*gp0 = (target_x & 0x0000ffff) | ((target_y & 0x0000ffff) << 16)
 	*gp0 = (width & 0x0000ffff) | ((height & 0x0000ffff) << 16)

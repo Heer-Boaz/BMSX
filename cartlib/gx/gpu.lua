@@ -5,14 +5,22 @@ local gx_registers<const> = require('bmsx/gx_registers')
 local gp0_register<const>: *word = 0x0801023c
 local gp1<const>: *word = 0x08010240
 
-local draw_target<const> = function(origin_word, size_word)
+-- The three words that make GP0 draw on this page, with 0, 0 at its top left.
+local target_words<const> = function(origin_word, size_word)
 	local x<const> = origin_word & 0x0000ffff
 	local y<const> = origin_word >> 16
 	local width<const> = size_word & 0x0000ffff
 	local height<const> = size_word >> 16
-	*gp0_register = gp0.drawing_area_top_left | x | (y << 10)
-	*gp0_register = gp0.drawing_area_bottom_right | (x + width - 1) | ((y + height - 1) << 10)
-	*gp0_register = gp0.drawing_offset | (x & 0x000007ff) | ((y & 0x000007ff) << 11)
+	return gp0.drawing_area_top_left | x | (y << 10),
+		gp0.drawing_area_bottom_right | (x + width - 1) | ((y + height - 1) << 10),
+		gp0.drawing_offset | (x & 0x000007ff) | ((y & 0x000007ff) << 11)
+end
+
+local draw_target<const> = function(origin_word, size_word)
+	local top_left<const>, bottom_right<const>, offset<const> = target_words(origin_word, size_word)
+	*gp0_register = top_left
+	*gp0_register = bottom_right
+	*gp0_register = offset
 end
 
 local ack_irq<const> = function()
@@ -176,6 +184,7 @@ local draw_palette4_textured_quad_color<const> = function(
 end
 
 return {
+	target_words = target_words,
 	draw_target = draw_target,
 	ack_irq = ack_irq,
 	clear_color = clear_color,
