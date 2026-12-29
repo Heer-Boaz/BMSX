@@ -40,7 +40,7 @@ enum class HostMenuOptionId : i32 {
 	CrtPage,
 	ControlsPage,
 	Back,
-	Player,
+	Continue,
 	PlayerDevice,
 	ShowUsageGizmo,
 	CrtPost,
@@ -104,8 +104,8 @@ public:
 
 private:
 	static constexpr size_t MenuPageCount = 4;
-	// The controls page with every device: the players, the keyboard, their gamepads and BACK.
-	static constexpr size_t OptionCapacity = INPUT_CONTROLLER_PAD_COUNT * 2 + 2;
+	// The CRT page is the longest.
+	static constexpr size_t OptionCapacity = 9;
 	static constexpr i32 UsageBarCount = 3;
 	static constexpr size_t CommandCapacity = 128;
 
@@ -116,11 +116,12 @@ private:
 	HostMenuInput tickTimelineInput(Runtime& runtime, HostRewind& rewind);
 	HostMenuInput handleInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind);
 	std::span<const HostMenuOptionDef> pageOptions() const;
-	void rebuildControls(HostMenuOptionId selectedId, u8 selectedDevice);
+	void rebuildControls(HostMenuOptionDef selected);
+	void select(i32 index);
 	void moveSelection(i32 direction);
-	void changeSelected(VideoPresenter& presenter, HostRewind& rewind, i32 direction);
-	i32 optionIndex(const VideoPresenter& presenter, HostMenuOptionId option) const;
-	void setOptionIndex(VideoPresenter& presenter, HostMenuOptionId option, i32 value);
+	void changeSelected(VideoPresenter& presenter, i32 direction);
+	i32 optionIndex(const VideoPresenter& presenter, const HostMenuOptionDef& option) const;
+	void setOptionIndex(VideoPresenter& presenter, const HostMenuOptionDef& option, i32 value);
 	static MenuPage parentPage(MenuPage page) { return page == MenuPage::Crt ? MenuPage::Display : MenuPage::Root; }
 	void openPage(MenuPage page, HostRewind& rewind);
 	void showPage(MenuPage page, HostRewind& rewind);

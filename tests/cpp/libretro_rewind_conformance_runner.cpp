@@ -197,7 +197,7 @@ bmsx::RuntimeSaveState capture() {
 
 void openRewind() {
 	press((1u << RETRO_DEVICE_ID_JOYPAD_SELECT) | (1u << RETRO_DEVICE_ID_JOYPAD_START));
-	for (int index = 0; index < 3; ++index) press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
+	press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
 	buttons = menuAccept; frame();
 	const auto heldCycles = capture().machineState.schedulerNowCycles;
 	for (int index = 0; index < 3; ++index) frame();
@@ -269,9 +269,8 @@ void checkPicturePresentation() {
 	frame();
 	require(width == 320 && height == 228 && geometry.aspect_ratio > 1.40f && geometry.aspect_ratio < 1.41f,
 		"wide output uses the side bars rather than cropping both axes");
-	press(1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
-	press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
-	press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
+	for (int count = 0; count < 4; ++count) press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
+	press(menuAccept);
 	press(1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
 	require(std::strcmp(picture, "overscan_5") == 0 && width == 320 && height == 216,
 		"changing the picture in the paused menu updates the core option live");
@@ -554,7 +553,7 @@ int main(int argc, char** argv) {
 			&& replayed.schedulerNowCycles <= suspended.schedulerNowCycles
 			&& suspended.schedulerNowCycles - replayed.schedulerNowCycles < bmsx::PSX_MACHINE_SPEC.cpuFreqHz / 10,
 			"playing the recording arrives at the suspended tick and stays there");
-		press(1u << RETRO_DEVICE_ID_JOYPAD_START);
+		press(menuAccept);
 		for (int index = 0; index < 4; ++index) frame();
 		require(!audioSuspended && capture().machineState.schedulerNowCycles > suspended.schedulerNowCycles, "accepting at the end continues live");
 		retro_unload_game(); retro_deinit();

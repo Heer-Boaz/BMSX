@@ -8,11 +8,15 @@ export const enum HostUiInputSource { None = 0, Keyboard = 1, Gamepad = 2, LeftS
 const SOURCE_COUNT = Input.PLAYERS_MAX + 1;
 const BUTTON_COUNT = INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
 const ALL_BUTTONS = (1 << BUTTON_COUNT) - 1;
-// UI actions use physical keys, independently of the guest's console mapping.
+// The keys that play the game work the UI too, next to the usual keys of a menu.
 const KEYBOARD_BINDINGS = [
+	{ mask: 1 << InputControllerGamepadButtonBit.A, code: 'KeyX' },
 	{ mask: 1 << InputControllerGamepadButtonBit.A, code: 'Enter' },
 	{ mask: 1 << InputControllerGamepadButtonBit.A, code: 'NumpadEnter' },
+	{ mask: 1 << InputControllerGamepadButtonBit.B, code: 'KeyC' },
+	{ mask: 1 << InputControllerGamepadButtonBit.B, code: 'Escape' },
 	{ mask: 1 << InputControllerGamepadButtonBit.B, code: 'Backspace' },
+	{ mask: 1 << InputControllerGamepadButtonBit.X, code: 'KeyZ' },
 	{ mask: 1 << InputControllerGamepadButtonBit.X, code: 'Space' },
 	{ mask: 1 << InputControllerGamepadButtonBit.LeftBumper, code: 'ShiftLeft' },
 	{ mask: 1 << InputControllerGamepadButtonBit.RightBumper, code: 'ShiftRight' },
@@ -170,6 +174,7 @@ export class HostUiInput {
 	}
 	public gamepadButtonPressed(player: number, button: InputControllerGamepadButtonBit): boolean { return (this.buttons[player + 1] & (1 << button)) !== 0; }
 	public gamepadButtonJustPressed(player: number, button: InputControllerGamepadButtonBit): boolean { return (this.pressedEdges[player + 1] & (1 << button)) !== 0; }
+	public gamepadButtonsJustPressed(player: number): number { return this.pressedEdges[player + 1]; }
 	public gamepadButtonRepeatEdge(player: number, button: InputControllerGamepadButtonBit): boolean { return (this.repeatEdges[player + 1] & (1 << button)) !== 0; }
 	public get pointerJustPressed(): boolean { return this.pointerPressed; }
 	public get pointerHeld(): boolean { return this.pointerDown; }

@@ -137,7 +137,7 @@ async function main(): Promise<void> {
 	};
 	const openRewind = async () => {
 		await press('select', 'start');
-		for (let index = 0; index < 3; index += 1) await press('up');
+		await press('down');
 		const id = pressId++;
 		input.inputButton('gamepad:0', 'a', true, 1, clock.now() + 1, id);
 		await frame();
@@ -184,17 +184,17 @@ async function main(): Promise<void> {
 	};
 	await tapKeys('ControlRight', 'AltRight');
 	assert.equal(menu.executionMode, HostMenuExecution.Paused);
-	await tapKeys('Escape');
-	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'Escape belongs to the frontend');
 	await tapKeys('ControlRight', 'AltRight');
 	assert.equal(menu.executionMode, HostMenuExecution.Live);
 	await press('select', 'start');
 	assert.equal(menu.executionMode, HostMenuExecution.Paused);
 	await press('select', 'start');
 	assert.equal(menu.executionMode, HostMenuExecution.Live);
-	await tapKeys('ControlRight', 'AltRight');
-	await tapKeys('Backspace');
-	assert.equal(menu.executionMode, HostMenuExecution.Live, 'Backspace closes the options page');
+	for (const key of ['Escape', 'KeyC', 'Backspace']) {
+		await tapKeys('ControlRight', 'AltRight');
+		await tapKeys(key);
+		assert.equal(menu.executionMode, HostMenuExecution.Live, `${key} goes back, from the first page to the game`);
+	}
 	const guestInput = createInputControllerSnapshot();
 	const menuKeyId = pressId++;
 	input.inputButton('keyboard:0', 'F10', true, 1, clock.now() + 1, menuKeyId);
@@ -208,9 +208,10 @@ async function main(): Promise<void> {
 	await frame();
 	assert.equal(menu.executionMode, HostMenuExecution.Paused);
 
-	// Submenus: right enters, the cancel button returns one page at a time.
-	await press('right'); snapshot('display-options');
-	await press('right'); snapshot('crt-options');
+	// Submenus: A enters, B returns one page at a time.
+	for (let count = 0; count < 4; count += 1) await press('down');
+	await press('a'); snapshot('display-options');
+	await press('a'); snapshot('crt-options');
 	await press('down');
 	const crtNoise = presenter.enable_noise;
 	await press('right');
@@ -221,13 +222,16 @@ async function main(): Promise<void> {
 	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'cancel returns to the root page');
 	snapshot('options');
 
-	// The controls page lists every device below its player; left and right move a device to another player.
+	// The controls page lists every device with its player; left and right choose another player.
 	input.connectInputDevice({ id: 'gamepad:1', kind: 'gamepad', gamepadIndex: 1, label: 'SECOND PAD', vibrationInitialization: null, supportsVibration: false, setVibration() {} });
 	const devicePlayers = () => input.playerDevices.map(device => device.playerIndex);
-	const openControls = async () => { await press('down'); await press('right'); };
+	const openControls = async () => {
+		for (let count = 0; count < 3; count += 1) await press('down');
+		await press('a');
+	};
 	assert.deepEqual(devicePlayers(), [1, 1, 2], 'the first pad joins the keyboard at player 1, the next pad takes a free player');
-	await openControls(); snapshot('controls');
-	await press('down'); await press('down');
+	await press('up'); await press('a'); snapshot('controls');
+	await press('down');
 	const heldId = pressId++;
 	input.inputButton('gamepad:0', 'right', true, 1, clock.now() + 1, heldId);
 	for (let count = 0; count < 40; count += 1) await frame();
@@ -236,9 +240,20 @@ async function main(): Promise<void> {
 	assert.deepEqual(devicePlayers(), [1, 2, 2], 'a pad that holds the direction moves itself once');
 	await press('left');
 	assert.deepEqual(devicePlayers(), [1, 1, 2], 'the moved pad still works the menu, and the selection followed it');
-	await press('down'); await press('down'); await press('left');
+	await press('down'); await press('left');
 	assert.deepEqual(devicePlayers(), [1, 1, 1], 'one player can have the keyboard and two pads');
 	snapshot('controls-shared');
+
+	// A button of the pad is assigned by pressing it.
+	const source = () => input.gamepadPortRemaps[0].buttonSource(InputControllerGamepadButtonBit.A);
+	await press('down'); await press('a');
+	await press('a'); snapshot('remap');
+	await press('x');
+	assert.equal(source(), InputControllerGamepadButtonBit.X, 'the button that is pressed plays A');
+	await press('a'); await tapKeys('Backspace');
+	assert.equal(source(), InputControllerGamepadButtonBit.X, 'Backspace leaves the button as it was');
+	await press('a'); await press('a');
+	assert.equal(source(), InputControllerGamepadButtonBit.A);
 	await tapKeys('F10');
 
 	const pads = () => {
@@ -267,7 +282,7 @@ async function main(): Promise<void> {
 	// The keyboard can play for player 3, who has no pad, while the host keeps its keys.
 	await tapKeys('F10');
 	await openControls();
-	await press('down'); await press('right'); await press('right');
+	await press('right'); await press('right');
 	assert.deepEqual(devicePlayers(), [3, 1]);
 	await tapKeys('F10');
 	assert.equal(menu.executionMode, HostMenuExecution.Live, 'F10 closes the menu');
@@ -287,7 +302,6 @@ async function main(): Promise<void> {
 	await tapKeys('F10');
 	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'the keyboard of another player still opens the menu');
 	await openControls();
-	for (let count = 0; count < 4; count += 1) await press('down');
 	await press('left'); await press('left');
 	assert.deepEqual(devicePlayers(), [1, 1]);
 	await tapKeys('F10');
@@ -312,8 +326,6 @@ async function main(): Promise<void> {
 	snapshot('keyboard');
 	await holdMenuChord();
 	await holdMenuChord();
-	await press('a');
-	assert.equal(menu.executionMode, HostMenuExecution.Rewind, 'south alone never takes over rewind');
 	await press('b'); await settle();
 	assert.equal(menu.executionMode, HostMenuExecution.Live, 'east cancels rewind to ordinary live execution');
 	await assertOptionsPause();
@@ -465,8 +477,6 @@ async function main(): Promise<void> {
 	const intendedBoundary = history.inputJournal.cycleAt(intendedSequence - 1);
 	assert.equal(tasks.ready, false);
 	await press('a');
-	assert.ok(rewind.active, 'south is normal menu confirm, not rewind commit');
-	await press('start');
 	assert.equal(rewind.positionCycles, intended, 'accept must not replace the pending target with the recorded end');
 	releaseResume();
 	await settle();

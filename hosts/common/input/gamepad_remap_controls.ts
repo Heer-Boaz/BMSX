@@ -174,6 +174,11 @@ export function gamepadRemapChoiceIndex(
 	}
 }
 
+/** The choices of a button are NONE and then every button by its bit. */
+export function setGamepadRemapSource(remap: GamepadPortRemap, control: GamepadRemapControl, button: InputControllerGamepadButtonBit): void {
+	setGamepadRemapChoice(remap, control, button + 1);
+}
+
 export function setGamepadRemapChoice(
 	remap: GamepadPortRemap,
 	control: GamepadRemapControl,

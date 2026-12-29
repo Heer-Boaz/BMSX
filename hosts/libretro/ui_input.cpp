@@ -5,12 +5,16 @@
 
 namespace bmsx {
 namespace {
-// UI actions use physical keys, independently of the guest's console mapping.
+// The keys that play the game work the UI too, next to the usual keys of a menu.
 struct KeyboardBinding { InputControllerGamepadButtonBit button; u8 usage; };
 constexpr auto keyboardBindings = std::to_array<KeyboardBinding>({
+	{InputControllerGamepadButtonBit::A, hid_key_usage::X},
 	{InputControllerGamepadButtonBit::A, hid_key_usage::Enter},
 	{InputControllerGamepadButtonBit::A, hid_key_usage::NumpadEnter},
+	{InputControllerGamepadButtonBit::B, hid_key_usage::C},
+	{InputControllerGamepadButtonBit::B, hid_key_usage::Escape},
 	{InputControllerGamepadButtonBit::B, hid_key_usage::Backspace},
+	{InputControllerGamepadButtonBit::X, hid_key_usage::Z},
 	{InputControllerGamepadButtonBit::X, hid_key_usage::Space},
 	{InputControllerGamepadButtonBit::LeftBumper, hid_key_usage::ShiftLeft},
 	{InputControllerGamepadButtonBit::RightBumper, hid_key_usage::ShiftRight},

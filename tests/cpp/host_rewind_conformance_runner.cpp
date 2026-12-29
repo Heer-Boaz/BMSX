@@ -288,7 +288,7 @@ int main(int argc, char** argv) {
 		};
 		const auto openRewind = [&]() {
 			press(menuChord);
-			for (int index = 0; index < 3; ++index) press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
+			press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
 			buttons = menuAccept; frame();
 			const auto held = runtime.machine.scheduler.currentNowCycles();
 			for (int index = 0; index < 3; ++index) frame();
@@ -316,17 +316,17 @@ int main(int argc, char** argv) {
 		};
 		tapKeys({RETROK_RCTRL, RETROK_RALT});
 		require(menu.executionMode() == HostMenuExecution::Paused, "keyboard chord opens menu");
-		tapKeys({RETROK_ESCAPE});
-		require(menu.executionMode() == HostMenuExecution::Paused, "Escape belongs to the frontend");
 		tapKeys({RETROK_RCTRL, RETROK_RALT});
 		require(menu.executionMode() == HostMenuExecution::Live, "keyboard chord closes menu");
 		press(menuChord);
 		require(menu.executionMode() == HostMenuExecution::Paused, "pad chord opens menu");
 		press(menuChord);
 		require(menu.executionMode() == HostMenuExecution::Live, "pad chord closes menu");
-		tapKeys({RETROK_RCTRL, RETROK_RALT});
-		tapKeys({RETROK_BACKSPACE});
-		require(menu.executionMode() == HostMenuExecution::Live, "Backspace closes the options page");
+		for (unsigned key : {RETROK_ESCAPE, RETROK_c, RETROK_BACKSPACE}) {
+			tapKeys({RETROK_RCTRL, RETROK_RALT});
+			tapKeys({key});
+			require(menu.executionMode() == HostMenuExecution::Live, "Escape, C and Backspace go back, from the first page to the game");
+		}
 		InputControllerSnapshot guestInput;
 		input.postKeyboardEvent(RETROK_F10, true);
 		for (int count = 0; count < 6; ++count) {
@@ -339,12 +339,13 @@ int main(int argc, char** argv) {
 		frame();
 		require(menu.executionMode() == HostMenuExecution::Paused, "releasing F10 leaves the menu open");
 
-		// Submenus: right enters, the cancel button returns one page at a time.
+		// Submenus: A enters, B returns one page at a time.
 		constexpr u16 menuRight = 1u << RETRO_DEVICE_ID_JOYPAD_RIGHT;
 		constexpr u16 menuLeft = 1u << RETRO_DEVICE_ID_JOYPAD_LEFT;
 		constexpr u16 menuDown = 1u << RETRO_DEVICE_ID_JOYPAD_DOWN;
-		press(menuRight); snapshot("display-options");
-		press(menuRight); snapshot("crt-options");
+		for (int count = 0; count < 4; ++count) press(menuDown);
+		press(menuAccept); snapshot("display-options");
+		press(menuDown); press(menuAccept); snapshot("crt-options");
 		press(menuDown);
 		const bool crtNoise = presenter.applyNoise;
 		press(menuRight);
@@ -355,7 +356,7 @@ int main(int argc, char** argv) {
 		require(menu.executionMode() == HostMenuExecution::Paused, "cancel returns to the root page");
 		snapshot("options");
 
-		// The controls page lists every device below its player; left and right move a device to another player.
+		// The controls page lists every device with its player; left and right choose another player.
 		const auto devicePlayers = [&]() {
 			std::vector<int> players;
 			for (u8 device = 0; device < PLAYER_DEVICE_COUNT; ++device)
@@ -363,9 +364,12 @@ int main(int argc, char** argv) {
 			return players;
 		};
 		const auto playersAre = [&](std::initializer_list<int> players) { return devicePlayers() == std::vector<int>(players); };
-		const auto openControls = [&]() { press(menuDown); press(menuAccept); };
+		const auto openControls = [&]() {
+			for (int count = 0; count < 3; ++count) press(menuDown);
+			press(menuAccept);
+		};
 		require(playersAre({1, 1, 2}), "a frontend port plays for its own player, and a port without a gamepad is not a device");
-		openControls(); snapshot("controls");
+		press(1u << RETRO_DEVICE_ID_JOYPAD_UP); press(menuAccept); snapshot("controls");
 		press(menuAccept);
 		require(playersAre({2, 1, 2}), "the accept button moves a device too");
 		press(menuLeft);
@@ -459,8 +463,6 @@ int main(int argc, char** argv) {
 		snapshot("keyboard");
 		holdMenuChord();
 		holdMenuChord();
-		press(menuAccept);
-		require(menu.executionMode() == HostMenuExecution::Rewind, "south alone never takes over rewind");
 		press(menuCancel); returnLive();
 		require(menu.executionMode() == HostMenuExecution::Live, "east cancels rewind to ordinary live execution");
 		openRewind();
@@ -555,10 +557,10 @@ int main(int argc, char** argv) {
 		require(menu.executionMode() == HostMenuExecution::Rewind, "rewind hold remains available after a keyboard transition");
 		press(1u << RETRO_DEVICE_ID_JOYPAD_LEFT); settle();
 		const i64 startBranch = runtime.machine.scheduler.currentNowCycles();
-		press(1u << RETRO_DEVICE_ID_JOYPAD_START); returnLive();
+		press(menuAccept); returnLive();
 		require(!rewind.active && menu.executionMode() == HostMenuExecution::Live
 			&& history.checkpointCycles(history.checkpointCount() - 1) == startBranch,
-			"START takes over the exact selected point, independently of pointer acceptance");
+			"A takes over the exact selected point, independently of pointer acceptance");
 		checkHeldScanout(runtime.machine, presenter);
 		require(software.framebuffer()[0] == 0xff0000ff && software.framebuffer()[1] == 0xff00ff00,
 			"the final hidden commit leaves the visible hold on the backbuffer");
