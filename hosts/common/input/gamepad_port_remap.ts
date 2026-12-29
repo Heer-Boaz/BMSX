@@ -6,9 +6,11 @@ import {
 	type InputControllerPadSnapshot,
 } from 'bmsx-machine/machine/devices/input/contracts';
 
+const STICK_AXES = [InputControllerGamepadAxis.LeftX, InputControllerGamepadAxis.LeftY, InputControllerGamepadAxis.RightX, InputControllerGamepadAxis.RightY] as const;
+
 /**
  * What the buttons of one player's gamepads do in the game. Two buttons only ever change places, so none of them
- * is lost. A stick is its click with both axes, and changes places with the other stick only.
+ * is lost. A stick is only the button under it here: its movement stays its own.
  * Host controls use the buttons as they are on the gamepad.
  */
 export class GamepadPortRemap {
@@ -26,11 +28,11 @@ export class GamepadPortRemap {
 		return this.targets[button];
 	}
 
-	public exchange(first: InputControllerGamepadButtonBit, second: InputControllerGamepadButtonBit): void {
+	/** The button that did it until now takes over what this one did. */
+	public assign(button: InputControllerGamepadButtonBit, action: InputControllerGamepadButtonBit): void {
 		const { targets } = this;
-		const target = targets[first];
-		targets[first] = targets[second];
-		targets[second] = target;
+		targets[targets.indexOf(action)] = targets[button];
+		targets[button] = action;
 		this.changed();
 	}
 
@@ -60,13 +62,7 @@ export class GamepadPortRemap {
 			if (isTrigger(action)) targetAxes[triggerAxis(action)] = isTrigger(button) ? sourceAxes[triggerAxis(button)] : down * FIX16_ONE;
 		}
 		target.buttons = buttons >>> 0;
-		const sticksExchanged = targets[InputControllerGamepadButtonBit.LeftStick] !== InputControllerGamepadButtonBit.LeftStick;
-		const left = sticksExchanged ? InputControllerGamepadAxis.RightX : InputControllerGamepadAxis.LeftX;
-		const right = sticksExchanged ? InputControllerGamepadAxis.LeftX : InputControllerGamepadAxis.RightX;
-		targetAxes[InputControllerGamepadAxis.LeftX] = sourceAxes[left];
-		targetAxes[InputControllerGamepadAxis.LeftY] = sourceAxes[left + 1];
-		targetAxes[InputControllerGamepadAxis.RightX] = sourceAxes[right];
-		targetAxes[InputControllerGamepadAxis.RightY] = sourceAxes[right + 1];
+		for (const axis of STICK_AXES) targetAxes[axis] = sourceAxes[axis];
 	}
 }
 

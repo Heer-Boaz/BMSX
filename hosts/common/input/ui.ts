@@ -180,7 +180,6 @@ export class HostUiInput {
 	}
 	public gamepadButtonPressed(button: InputControllerGamepadButtonBit): boolean { return (this.buttons[GAMEPADS] & (1 << button)) !== 0; }
 	public gamepadButtonJustPressed(button: InputControllerGamepadButtonBit): boolean { return (this.pressedEdges[GAMEPADS] & (1 << button)) !== 0; }
-	public gamepadButtonsJustPressed(): number { return this.pressedEdges[GAMEPADS]; }
 	public get pointerJustPressed(): boolean { return this.pointerPressed; }
 	public get pointerHeld(): boolean { return this.pointerDown; }
 
