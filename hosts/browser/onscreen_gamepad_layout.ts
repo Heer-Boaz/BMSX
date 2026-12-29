@@ -162,8 +162,7 @@ export class OnscreenGamepadLayout {
 		this.rightOuter = Math.asin((this.faceRadius + this.margin - this.shoulderPaintRadius - this.halfWidth) / this.rightRing);
 		this.leftSplit = (this.leftInner - this.leftOuter) / 2 + BUMPER_SWEEP_ADVANTAGE;
 		this.rightSplit = (this.rightInner - this.rightOuter) / 2 + BUMPER_SWEEP_ADVANTAGE;
-		this.shoulderReach = Math.max(this.leftRing * Math.cos(Math.max(0, this.leftGap - Math.abs(this.leftSplit))),
-			this.rightRing * Math.cos(Math.max(0, this.rightGap - Math.abs(this.rightSplit)))) + this.halfWidth;
+		this.shoulderReach = Math.max(this.leftRing, this.rightRing) + this.halfWidth;
 	}
 
 	/** One footer per hand: host action, stick click and menu key, all with true circle clearance. */

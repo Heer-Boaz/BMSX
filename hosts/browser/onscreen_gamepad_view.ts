@@ -24,6 +24,11 @@ const ACTIONS = [
 /** The host's shortcuts and the BIOS need these in every game, with the directional pad. */
 const HOST_BUTTONS = (1 << InputControllerGamepadButtonBit.Select) | (1 << InputControllerGamepadButtonBit.Start);
 
+const LEFT_BUMPER = 1 << InputControllerGamepadButtonBit.LeftBumper;
+const RIGHT_BUMPER = 1 << InputControllerGamepadButtonBit.RightBumper;
+const LEFT_TRIGGER = 1 << InputControllerGamepadButtonBit.LeftTrigger;
+const RIGHT_TRIGGER = 1 << InputControllerGamepadButtonBit.RightTrigger;
+
 const PAD_DIRECTIONS = [
 	{ id: 'd-pad-u', buttons: 1 << InputControllerGamepadButtonBit.Up },
 	{ id: 'd-pad-d', buttons: 1 << InputControllerGamepadButtonBit.Down },
@@ -75,6 +80,7 @@ export class BrowserOnscreenGamepadView {
 	private readonly layoutObserver: BrowserInputDiagnostics | undefined;
 	private readonly unsubscribeView: () => void;
 	private animationFrameId = 0;
+	private shownButtons = -1;
 	private renderedButtons = 0;
 	private renderedMode: OnscreenDirectionalMode = 'dpad';
 	private renderedStickX = 0;
@@ -225,22 +231,6 @@ export class BrowserOnscreenGamepadView {
 		this.hostMenuControl.style.height = `${hostSize}px`;
 		this.hostMenuControl.style.transform = `translate(${left + metrics.rightHostX - hostSize / 2}px, ${menuY - hostSize / 2}px)`;
 		this.hostMenuControl.hidden = false;
-		// Bumpers occupy each ring's outer half, triggers its inner half, above
-		// both hand banks in portrait and landscape alike.
-		// The centerline chord between the inner round caps reserves the true
-		// gap; both halves share a center, radius and radial target thickness.
-		const halfWidth = metrics.halfWidth;
-		const leftShoulderRadius = metrics.leftRing;
-		const rightShoulderRadius = metrics.rightRing;
-		const upward = -Math.PI / 2;
-		this.placeShoulder(ActionSurfaceIndex.LeftBumper, padX, primaryY,
-			leftShoulderRadius, halfWidth, upward - metrics.leftOuter, upward + metrics.leftSplit - metrics.leftGap);
-		this.placeShoulder(ActionSurfaceIndex.RightBumper, faceCenterX, faceCenterY,
-			rightShoulderRadius, halfWidth, upward - metrics.rightSplit + metrics.rightGap, upward + metrics.rightOuter);
-		this.placeShoulder(ActionSurfaceIndex.LeftTrigger, padX, primaryY,
-			leftShoulderRadius, halfWidth, upward + metrics.leftSplit + metrics.leftGap, upward + metrics.leftInner);
-		this.placeShoulder(ActionSurfaceIndex.RightTrigger, faceCenterX, faceCenterY,
-			rightShoulderRadius, halfWidth, upward - metrics.rightInner, upward - metrics.rightSplit - metrics.rightGap);
 		// Phone shoulders retain physical target and caption sizes independently
 		// of the face bank. Overlay captions retain their existing quiet scale.
 		const shoulderLabelScale = phonePortrait ? 1 : viewportScale;
@@ -254,6 +244,7 @@ export class BrowserOnscreenGamepadView {
 		geometry.faceX = faceCenterX;
 		geometry.faceY = faceCenterY;
 		geometry.faceRadius = faceSurface.artworkWidth * faceScale / 2;
+		this.placeShoulders();
 		for (let index = 0; index < this.nominalActions.length; index += 1) {
 			const surface = this.actionSurfaces[ACTIONS[index].surface];
 			const nominal = this.nominalActions[index];
@@ -266,9 +257,11 @@ export class BrowserOnscreenGamepadView {
 		this.padSurface.hidden = false;
 	}
 
-	/** Leaves out the buttons a cartridge does not use; the others keep their place. */
+	/** Leaves out the buttons a cartridge does not use; a shoulder button without its partner takes both places. */
 	public showButtons(buttons: number): void {
 		const shown = buttons | HOST_BUTTONS;
+		this.shownButtons = shown;
+		this.placeShoulders();
 		for (let index = 0; index < ACTIONS.length; index += 1) {
 			this.buttonShapes[index].parentElement.style.visibility = (ACTIONS[index].buttons & shown) !== 0 ? '' : 'hidden';
 		}
@@ -293,6 +286,24 @@ export class BrowserOnscreenGamepadView {
 		this.hostKeyboardControl.hidden = true;
 		this.hostMenuControl.hidden = true;
 		for (const surface of this.actionSurfaces) surface.element.hidden = true;
+	}
+
+	/** Bumpers occupy each ring's outer half, triggers its inner half, above both hand banks. */
+	private placeShoulders(): void {
+		// The centerline chord between the inner round caps reserves the true
+		// gap; both halves share a center, radius and radial target thickness.
+		const { leftRing, rightRing, halfWidth, leftOuter, rightOuter, leftInner, rightInner, leftSplit, rightSplit, leftGap, rightGap } = this.metrics;
+		const { padX, padY, faceX, faceY } = this.geometry;
+		const shown = this.shownButtons;
+		const upward = -Math.PI / 2;
+		this.placeShoulder(ActionSurfaceIndex.LeftBumper, padX, padY, leftRing, halfWidth,
+			upward - leftOuter, upward + ((shown & LEFT_TRIGGER) !== 0 ? leftSplit - leftGap : leftInner));
+		this.placeShoulder(ActionSurfaceIndex.RightBumper, faceX, faceY, rightRing, halfWidth,
+			upward - ((shown & RIGHT_TRIGGER) !== 0 ? rightSplit - rightGap : rightInner), upward + rightOuter);
+		this.placeShoulder(ActionSurfaceIndex.LeftTrigger, padX, padY, leftRing, halfWidth,
+			upward + ((shown & LEFT_BUMPER) !== 0 ? leftSplit + leftGap : -leftOuter), upward + leftInner);
+		this.placeShoulder(ActionSurfaceIndex.RightTrigger, faceX, faceY, rightRing, halfWidth,
+			upward - rightInner, upward - ((shown & RIGHT_BUMPER) !== 0 ? rightSplit + rightGap : -rightOuter));
 	}
 
 	private placeActionSurface(index: ActionSurfaceIndex, left: number, top: number, scale: number): void {
