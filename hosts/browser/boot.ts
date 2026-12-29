@@ -1,5 +1,6 @@
 // IMPORTANT: IMPORTS TO `bmsx/blabla` ARE NOT ALLOWED!!!!!! THIS WILL CAUSE PROBLEMS WITH .GLSL FILES BEING INCLUDED AND THE ROMPACKER CANNOT HANDLE THIS!!!!!
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
+import { CART_ROM_HEADER_DATA_LENGTH_OFFSET, CART_ROM_HEADER_DATA_OFFSET } from 'bmsx-spec/bmsx/rom_package';
 import { Input } from '../common/input/manager';
 import { BrowserVibration } from './vibration';
 import { HOST_SUPERVISOR_KEY_CODE } from '../common/input/shortcuts';
@@ -51,23 +52,20 @@ export async function loadBrowserMedia(systemRomPath: string, defaultRom: string
 	return { systemRom, cartridgeRom };
 }
 
-/** Loading and shader compilation overlap. The bar follows the download, then runs without an end until the video is ready. */
+/** Loading and shader compilation overlap. The bar follows the download. */
 export async function prepareBrowserStartup<T>(debug: boolean, pendingMedia: Promise<T>): Promise<[T, BrowserStartup]> {
 	const gamescreen = document.getElementById('gamescreen');
 	if (!(gamescreen instanceof HTMLCanvasElement)) {
 		throw new Error('#gamescreen must be a <canvas> to construct the browser host.');
 	}
-	const progress = document.getElementById('boot-progress') as HTMLProgressElement;
 	const loading = document.getElementById('loading');
 	const [media, videoBackend] = await Promise.all([
 		pendingMedia.then(loaded => {
-			progress.removeAttribute('value');
 			loading.textContent = 'Compiling shaders...';
 			return loaded;
 		}),
 		createBrowserBackend(gamescreen, PSX_MACHINE_SPEC.gxGpuVramBytes),
 	]);
-	progress.value = progress.max;
 	createAudioContext(audioState);
 	if (debug) {
 		armAudioUnlock();
@@ -242,10 +240,14 @@ export async function fetchBuffer(url: string): Promise<Uint8Array> {
 export async function fetchCartridge(url: string): Promise<Uint8Array> {
 	const progress = document.getElementById('boot-progress') as HTMLProgressElement;
 	const response = await fetchRom(url);
-	progress.max = Number(response.headers.get('Content-Length'));
 	let received = 0;
 	const counted = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
 		transform(chunk, controller) {
+			// The ROM states its own size; Content-Length is that of the compressed transfer.
+			if (received === 0) {
+				const header = new DataView(chunk.buffer, chunk.byteOffset);
+				progress.max = header.getUint32(CART_ROM_HEADER_DATA_OFFSET, true) + header.getUint32(CART_ROM_HEADER_DATA_LENGTH_OFFSET, true);
+			}
 			received += chunk.length;
 			progress.value = received;
 			controller.enqueue(chunk);
