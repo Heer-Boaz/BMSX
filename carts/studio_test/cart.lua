@@ -49,7 +49,6 @@ root_scene.register()
 require('scenes/space')
 require('scenes/textured')
 input.add_player(1)
-input.push_context(1, 'studio_test', { textured = { 'KeyT' } }, {}, {}, 0, true)
 local boolean_scene<const> = require('scenes/boolean')
 boolean_scene.register()
 local text_scene<const> = require('scenes/text')
@@ -89,8 +88,8 @@ studio_test_ready = true
 studio_test_rendered_frames = 0
 while true do
 	world.update()
-	-- T selects the independent model/render fixture; ordinary test boot stays unchanged.
-	if input.is_action_just_pressed(1, clock.frame, 'textured') then
+	-- Y selects the independent model/render fixture; ordinary test boot stays unchanged.
+	if input.is_action_just_pressed(1, clock.frame, 'y') then
 		world.clear()
 		scene_library.instantiate('studio_test.textured')
 	end

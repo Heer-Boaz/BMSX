@@ -1,16 +1,14 @@
-import { getPressedState, Input, makeButtonState } from './manager';
-import { inputBindingId, type ButtonState, type KeyboardButtonId, type KeyboardInputHandler, type KeyOrButtonId2ButtonState } from './models';
+import { getPressedState, makeButtonState } from './manager';
+import { type ButtonState, type KeyboardButtonId, type KeyboardInputHandler, type KeyOrButtonId2ButtonState } from './models';
 import type { HostClock } from '../clock';
 import {
 	INPUT_CONTROLLER_KEY_WORD_COUNT,
-	InputControllerGamepadAxis,
-	InputControllerGamepadButtonBit,
 	type InputControllerPadSnapshot,
 } from 'bmsx-machine/machine/devices/input/contracts';
-import { FIX16_ONE } from 'bmsx-machine/machine/common/numeric';
 import { HID_MODIFIER_FIRST_USAGE, HID_MODIFIER_MASK_ALT, HID_MODIFIER_MASK_CONTROL, HID_MODIFIER_MASK_SHIFT, hidKeyUsageForCode } from './hid_keys';
 import { KeyInputSource, KeyModifier } from './text';
-
+import { KeyboardRemap } from './keyboard_remap';
+import { HOST_CONTROL_KEYS } from './shortcuts';
 
 /** Retains the combined keyboard state of every keyboard source assigned to player one. */
 export class KeyboardInput implements KeyboardInputHandler {
@@ -25,7 +23,9 @@ export class KeyboardInput implements KeyboardInputHandler {
 	private polledPhysicalKeyStates: KeyOrButtonId2ButtonState = {};
 	private polledVirtualKeyStates: KeyOrButtonId2ButtonState = {};
 	private polledKeyStates: KeyOrButtonId2ButtonState = {};
-	private mappedButtonStates: KeyOrButtonId2ButtonState = {};
+	private hostControlStates: KeyOrButtonId2ButtonState = {};
+	/** The keys that play a pad in the game. */
+	public readonly remap = new KeyboardRemap();
 	private readonly keyCodes: string[] = [];
 	private readonly physicalKeyCodes: string[] = [];
 	private readonly virtualKeyCodes: string[] = [];
@@ -68,11 +68,10 @@ export class KeyboardInput implements KeyboardInputHandler {
 		this.polledPhysicalKeyStates = {};
 		this.polledVirtualKeyStates = {};
 		this.polledKeyStates = {};
-		this.mappedButtonStates = {};
-		// The fixed one-key console bindings are views of the same physical state,
-		// not copies rebuilt on every poll.
-		for (const code in Input.KEYBOARDKEY2GAMEPADBUTTON) {
-			this.mappedButtonStates[Input.KEYBOARDKEY2GAMEPADBUTTON[code]] = getPressedState(this.polledPhysicalKeyStates, code);
+		this.hostControlStates = {};
+		// The host controls are views of the same physical state, not copies rebuilt on every poll.
+		for (const button in HOST_CONTROL_KEYS) {
+			this.hostControlStates[button] = getPressedState(this.polledPhysicalKeyStates, HOST_CONTROL_KEYS[button]);
 		}
 		this.pressedKeysBySource.clear();
 		this.keySourceCounts = {};
@@ -96,24 +95,15 @@ export class KeyboardInput implements KeyboardInputHandler {
 	}
 
 	/**
-	 * Consumes a mapped console control and its physical keyboard bindings for
-	 * every later owner in the current host frame.
+	 * Consumes a host control and its physical key for every later owner in the
+	 * current host frame.
 	 *
-	 * @param button - The mapped console control to consume.
+	 * @param button - The host control to consume.
 	 * @returns void
 	 */
 	public consumeButton(button: string): void {
-		const state = this.mappedButtonStates[button];
-		if (state) {
-			state.consumed = true;
-		}
-		const bindings = Input.DEFAULT_INPUT_MAPPING.keyboard[button];
-		if (bindings) {
-			for (let index = 0; index < bindings.length; index += 1) {
-				const code = inputBindingId(bindings[index]);
-				this.consumePhysicalKey(code);
-			}
-		}
+		const code = HOST_CONTROL_KEYS[button];
+		if (code !== undefined) this.consumePhysicalKey(code);
 	}
 
 	/** Removes only hardware contributions, preserving virtual typing of the same key. */
@@ -181,7 +171,7 @@ export class KeyboardInput implements KeyboardInputHandler {
 	/** Returns the physical-only console-control view used by host control chords. */
 	// disable-next-line single_line_method_pattern -- KeyboardInputHandler keeps hardware controls separate from merged typing state.
 	public getButtonState(button: string): ButtonState {
-		return getPressedState(this.mappedButtonStates, button);
+		return getPressedState(this.hostControlStates, button);
 	}
 
 	/** Returns the polled aggregate key view used by keyboard-oriented host UI. */
@@ -196,16 +186,20 @@ export class KeyboardInput implements KeyboardInputHandler {
 		}
 	}
 
-	/** The physical keys play a pad through the console mapping; only typed keys remain keyboard input. */
-	public writeInputControllerPadPlay(keyWords: Uint32Array, pad: InputControllerPadSnapshot): void {
-		keyWords.set(this.routedVirtualKeyUsageWords);
-		let buttons = 0;
-		for (const { usage, mask } of Input.KEYBOARD_PAD_BINDINGS) {
-			if ((this.routedPhysicalKeyUsageWords[usage >>> 5] & (1 << (usage & 31))) !== 0) buttons |= mask;
-		}
-		pad.buttons = (pad.buttons | buttons) >>> 0;
-		if ((buttons & (1 << InputControllerGamepadButtonBit.LeftTrigger)) !== 0) pad.axesQ16[InputControllerGamepadAxis.LeftTrigger] = FIX16_ONE;
-		if ((buttons & (1 << InputControllerGamepadButtonBit.RightTrigger)) !== 0) pad.axesQ16[InputControllerGamepadAxis.RightTrigger] = FIX16_ONE;
+	/** The physical keys play a pad too; the keys of the on-screen keyboard only type. */
+	public writeInputControllerPadSnapshot(pad: InputControllerPadSnapshot): void {
+		this.remap.apply(this.routedPhysicalKeyUsageWords, pad);
+	}
+
+	/** The buttons of the pad whose keys are down, whoever uses them. */
+	public physicalPadButtonsWord(): number {
+		return this.remap.buttons(this.physicalKeyUsageWords);
+	}
+
+	/** The HID usage of a key that went down since the last poll, or -1. */
+	public physicalUsageJustPressed(): number {
+		const code = this.physicalKeyCodes.find(code => this.polledPhysicalKeyStates[code].justpressed);
+		return code === undefined ? -1 : hidKeyUsageForCode(code);
 	}
 
 	public pollInput(): void {

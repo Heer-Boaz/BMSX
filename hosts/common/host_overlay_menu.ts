@@ -2,7 +2,9 @@ import { HostPauseReason, type HostExecutionControl } from './execution_control'
 import { RectRenderKind, type GlyphRenderSubmission, type RectRenderSubmission } from 'bmsx-machine/render/shared/submissions';
 import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
 import { Host2DKind, type Host2DCommandList, type Host2DRef } from 'bmsx-machine/render/host_overlay/commands';
-import { Input } from './input/manager';
+import { Input, type PlayerDevice } from './input/manager';
+import { KEY_NAMES } from './input/key_names';
+import { hidKeyUsageForCode } from './input/hid_keys';
 import { HostUiInput, HostUiInputSource } from './input/ui';
 import { InputControllerGamepadButtonBit } from 'bmsx-machine/machine/devices/input/contracts';
 import { HostControlsAction, HostControlsView } from './controls_view';
@@ -165,6 +167,10 @@ const COLOR_USAGE_OK = 0xff04d413;
 const COLOR_USAGE_WARN = 0xffe2d204;
 const COLOR_USAGE_DANGER = 0xffff5134;
 
+const BUTTONS_TITLES = { device_gamepad: 'GAMEPAD BUTTONS', device_touch: 'TOUCH BUTTONS', device_keyboard: 'KEYBOARD BUTTONS' } as const;
+/** The key that closes the dialog that waits for one. */
+const CANCEL_USAGE = hidKeyUsageForCode('Escape');
+
 const enum HostOverlayPage {
 	Closed,
 	Options,
@@ -267,7 +273,8 @@ export class HostOverlayMenu {
 	private fpsTextWidth = 0;
 	private showFps = false;
 	private pendingRequest = HostOverlayRequest.None;
-	private remapPlayerIndex = 1;
+	/** Whose buttons the page shows. */
+	private buttonsDevice!: PlayerDevice;
 	/** The action that the dialog asks about, and Inactive while it is closed. */
 	private askedAction = HostMenuInput.Inactive;
 	private readonly confirmDialog = new HostConfirmDialog();
@@ -535,8 +542,8 @@ export class HostOverlayMenu {
 			case HostControlsAction.Back: this.transitionTo(HostOverlayPage.Options); break;
 			case HostControlsAction.Touch: this.changeOption(this.frontendOptions.touch!, 1); break;
 			case HostControlsAction.Buttons:
-				this.remapPlayerIndex = view.buttonsPlayer;
-				this.gamepadView.open(`PLAYER ${this.remapPlayerIndex} BUTTONS`);
+				this.buttonsDevice = view.buttonsDevice;
+				this.gamepadView.open(BUTTONS_TITLES[this.buttonsDevice.icon], (this.buttonsDevice.gamepad ?? this.input.keyboardInput).remap);
 				this.transitionTo(HostOverlayPage.Gamepad);
 		}
 		return HostMenuInput.Active;
@@ -548,8 +555,12 @@ export class HostOverlayMenu {
 		const clicked = ui.activatePointer(target);
 		if (ui.pointerChanged && target >= 0) view.select(target);
 		let stays = true;
-		if (ui.buttonJustPressed(BUTTON_B)) stays = view.goBack();
-		else if (ui.buttonJustPressed(BUTTON_A) || clicked) stays = view.activate(this.input.gamepadPortRemaps[this.remapPlayerIndex - 1]);
+		if (view.asksKey) {
+			const usage = this.input.keyboardInput.physicalUsageJustPressed();
+			if (clicked || usage === CANCEL_USAGE || ui.gamepadButtonJustPressed(BUTTON_A) || ui.gamepadButtonJustPressed(BUTTON_B)) view.goBack();
+			else if (KEY_NAMES.has(usage)) view.assignKey(usage);
+		} else if (ui.buttonJustPressed(BUTTON_B)) stays = view.goBack();
+		else if (ui.buttonJustPressed(BUTTON_A) || clicked) stays = view.activate();
 		else if (ui.buttonRepeatEdge(BUTTON_UP)) view.move(0, -1);
 		else if (ui.buttonRepeatEdge(BUTTON_DOWN)) view.move(0, 1);
 		else if (ui.buttonRepeatEdge(BUTTON_LEFT)) view.move(-1, 0);
@@ -643,7 +654,7 @@ export class HostOverlayMenu {
 		}
 		if (this.page === HostOverlayPage.Gamepad) {
 			this.gamepadView.update(this.presenter.visibleViewportBounds, this.presenter.default_font,
-				this.input.gamepadPortRemaps[this.remapPlayerIndex - 1], this.input.getPlayerInput(this.remapPlayerIndex).inputHandlers.gamepad.physicalGamepadButtonsWord());
+				this.buttonsDevice.gamepad?.buttons ?? this.input.keyboardInput.physicalPadButtonsWord());
 			this.publishRenderCommands(this.gamepadView.frame);
 			return;
 		}

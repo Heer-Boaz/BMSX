@@ -36,6 +36,7 @@ class GamepadDevice implements HostGamepadDevice {
 	readonly id: string;
 	readonly kind = 'gamepad';
 	readonly gamepadIndex: number;
+	readonly model: string;
 	readonly icon = 'device_gamepad';
 	private readonly mappedButtonCount: number;
 	private readonly mappedAxisCount: number;
@@ -75,6 +76,7 @@ class GamepadDevice implements HostGamepadDevice {
 	constructor(source: Gamepad, private readonly clock: HostClock) {
 		this.gamepadIndex = source.index;
 		this.id = 'gamepad:' + this.gamepadIndex;
+		this.model = source.id;
 		const sonyProductId = sonyGamepadProductId(source.id);
 		this.mappedButtonCount = Math.min(
 			source.buttons.length,

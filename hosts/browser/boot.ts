@@ -1,6 +1,8 @@
 // IMPORTANT: IMPORTS TO `bmsx/blabla` ARE NOT ALLOWED!!!!!! THIS WILL CAUSE PROBLEMS WITH .GLSL FILES BEING INCLUDED AND THE ROMPACKER CANNOT HANDLE THIS!!!!!
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { Input } from '../common/input/manager';
+import type { GamepadRemap } from '../common/input/gamepad_remap';
+import type { KeyboardRemap } from '../common/input/keyboard_remap';
 import { BrowserVibration } from './vibration';
 import { HOST_SUPERVISOR_KEY_CODE } from '../common/input/shortcuts';
 import { WorkerStreamingAudioSink } from './worker_audio';
@@ -133,7 +135,7 @@ function createBrowserStartup(gamescreen: HTMLCanvasElement, videoBackend: GPUBa
 		onscreenGamepad ? onscreenGamepad.gamepadIndex : startingGamepadIndex,
 	);
 	const storage = openStorage();
-	if (storage !== null) rememberGamepadButtons(input, storage);
+	if (storage !== null) rememberButtons(input, storage);
 	window.bmsxInputTrace?.setCommonGamepad(input.getPlayerInput(1).inputHandlers.gamepad);
 	inputHub.setKeyboardCapture(input.shouldCaptureKey);
 	return {
@@ -171,13 +173,17 @@ function storedSettings(storage: Storage): HostMenuSettings {
 	};
 }
 
-function rememberGamepadButtons(input: Input, storage: Storage): void {
-	input.gamepadPortRemaps.forEach((remap, player) => {
-		const key = `bmsx.gamepad.${player + 1}`;
+/** The buttons belong to the device, whichever player it plays for. */
+function rememberButtons(input: Input, storage: Storage): void {
+	const remember = (key: string, remap: GamepadRemap | KeyboardRemap, table: Uint8Array): void => {
 		const saved = storage.getItem(key);
 		if (saved !== null) remap.restore(JSON.parse(saved));
-		remap.onChange = () => storage.setItem(key, JSON.stringify([...remap.targets]));
-	});
+		remap.onChange = () => storage.setItem(key, JSON.stringify([...table]));
+	};
+	const { remap } = input.keyboardInput;
+	remember('bmsx.keyboard', remap, remap.usages);
+	input.onGamepadConnected = ({ device, remap }) => remember(`bmsx.gamepad.${device.model}`, remap, remap.targets);
+	for (const { gamepad } of input.playerDevices) if (gamepad !== null) input.onGamepadConnected(gamepad);
 }
 
 export function completeBrowserBoot(): void {

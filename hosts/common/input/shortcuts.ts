@@ -14,6 +14,8 @@ export const HOST_IDE_BUTTON: BGamepadButton = 'rb';
 export const HOST_MENU_BUTTON: BGamepadButton = 'start';
 export const HOST_ON_SCREEN_KEYBOARD_BUTTON: BGamepadButton = 'x';
 export const HOST_MENU_HOLD_MS = 500;
+/** The keys of the keyboard for the buttons that work the host. What the keys play in the game does not change them. */
+export const HOST_CONTROL_KEYS: Readonly<Record<string, string>> = { select: 'ControlRight', start: 'AltRight', lb: 'ShiftLeft', rb: 'ShiftRight' };
 export const HOST_SUPERVISOR_KEY_CODE = 'ScrollLock';
 export const HOST_MENU_KEY_CODE = 'F10';
 

@@ -37,8 +37,7 @@ export class HostControlsView {
 	private hovered = -1;
 	/** The pointer took the device to another player, so its release is no click. */
 	private dragged = false;
-	/** The player of the device that was used last. */
-	private lastPlayer = 1;
+	private lastDevice: PlayerDevice;
 	/** The buttons that are down on each device. One that is held when the page opens or the device joins does nothing. */
 	private readonly held = new Map<PlayerDevice, number>();
 	private readonly panel = createRect(920, COLOR_PANEL);
@@ -60,10 +59,11 @@ export class HostControlsView {
 
 	public constructor(private readonly input: Input, private readonly touchOption: HostMenuValueOption | null) {
 		setLabelText(this.title, 'CONTROLS');
+		this.lastDevice = input.playerDevices[0];
 	}
 
-	/** The player whose buttons HostControlsAction.Buttons opens. */
-	public get buttonsPlayer(): number { return this.lastPlayer; }
+	/** The device that was used last, whose buttons HostControlsAction.Buttons opens. */
+	public get buttonsDevice(): PlayerDevice { return this.lastDevice; }
 
 	public open(): void {
 		this.held.clear();
@@ -78,11 +78,10 @@ export class HostControlsView {
 		playerDevices.forEach((device, index) => {
 			if (ui.pointerCapturedBy(FIRST_DEVICE + index) && this.move(device, this.playerAt(ui.pointerPosition.x))) this.dragged = true;
 		});
-		if (clicked && target >= FIRST_DEVICE) this.lastPlayer = playerDevices[target - FIRST_DEVICE].playerIndex;
+		if (clicked && target >= FIRST_DEVICE) this.lastDevice = playerDevices[target - FIRST_DEVICE];
 		if (ui.buttonJustPressed(Button.B) || clicked && target === BACK) return HostControlsAction.Back;
 		if (this.touchOption !== null && (ui.buttonJustPressed(Button.X) || clicked && target === TOUCH)) return HostControlsAction.Touch;
-		const asksButtons = ui.buttonJustPressed(Button.A) || clicked && (target === BUTTONS || target >= FIRST_DEVICE);
-		return asksButtons && this.hasGamepad(this.lastPlayer) ? HostControlsAction.Buttons : HostControlsAction.Stay;
+		return ui.buttonJustPressed(Button.A) || clicked && (target === BUTTONS || target >= FIRST_DEVICE) ? HostControlsAction.Buttons : HostControlsAction.Stay;
 	}
 
 	private tickDevices(ui: HostUiInput): void {
@@ -92,7 +91,7 @@ export class HostControlsView {
 			this.held.set(device, now);
 			if ((pressed & LEFT) !== 0) this.move(device, device.playerIndex - 1);
 			if ((pressed & RIGHT) !== 0) this.move(device, device.playerIndex + 1);
-			if ((before === undefined ? now : pressed) !== 0) this.lastPlayer = device.playerIndex;
+			if ((before === undefined ? now : pressed) !== 0) this.lastDevice = device;
 		}
 	}
 
@@ -102,15 +101,13 @@ export class HostControlsView {
 		return true;
 	}
 
-	private hasGamepad(player: number): boolean { return this.input.getPlayerInput(player).inputHandlers.gamepad.connected; }
-
 	private playerAt(x: number): number {
 		return Math.min(Input.PLAYERS_MAX, Math.max(1, Math.floor((x - this.columns[0].area.left) / COLUMN_STEP) + 1));
 	}
 	private targetAt(x: number, y: number): number {
 		if (point_in_rect(x, y, this.back.area)) return BACK;
 		if (this.touchOption !== null && point_in_rect(x, y, this.touch.area)) return TOUCH;
-		if (this.hasGamepad(this.lastPlayer) && point_in_rect(x, y, this.buttons.area)) return BUTTONS;
+		if (point_in_rect(x, y, this.buttons.area)) return BUTTONS;
 		if (!point_in_rect(x, y, this.panel.area)) return -1;
 		const row = Math.floor((y - this.devicesTop) / ROW_HEIGHT);
 		return row >= 0 && this.input.playerDevices[row]?.playerIndex === this.playerAt(x) ? FIRST_DEVICE + row : -1;
@@ -145,11 +142,9 @@ export class HostControlsView {
 		const backLeft = left + AREA_WIDTH - HostMarkedButton.width(font, backMark, textWidth(font, 'BACK'));
 		this.back.layoutText(backLeft, rowTop, font, backMark, 'BACK', hovered === BACK);
 		this.queueButton(this.back);
-		if (this.hasGamepad(this.lastPlayer)) {
-			const buttonsLeft = backLeft - GAP - HostMarkedButton.width(font, buttonsMark, textWidth(font, 'BUTTONS'));
-			this.buttons.layoutText(buttonsLeft, rowTop, font, buttonsMark, 'BUTTONS', hovered === BUTTONS);
-			this.queueButton(this.buttons);
-		}
+		const buttonsLeft = backLeft - GAP - HostMarkedButton.width(font, buttonsMark, textWidth(font, 'BUTTONS'));
+		this.buttons.layoutText(buttonsLeft, rowTop, font, buttonsMark, 'BUTTONS', hovered === BUTTONS);
+		this.queueButton(this.buttons);
 		if (touchOption !== null) {
 			this.touch.layoutText(left, rowTop, font, ui.buttonMark(Button.X), `${touchOption.label}: ${touchOption.values[touchOption.getIndex()].label}`, hovered === TOUCH);
 			this.queueButton(this.touch);

@@ -127,7 +127,7 @@ public:
 		f64 intensity) override;
 
 private:
-	void writeKeyboardPadPlay(InputControllerSnapshot& snapshot, InputControllerPadSnapshot& pad) const;
+	void writeKeyboardPad(InputControllerPadSnapshot& pad) const;
 	bool setRumbleStrength(unsigned port, u16 strength);
 	void stopRumble(unsigned port);
 
@@ -175,8 +175,8 @@ private:
 	BmsxHostShortcutState m_keyboard_shortcuts{};
 	u32 m_gamepad_host_shortcut_targets = 0u;
 	bool m_menu_key_down = false;
-	// The player that each device plays for in the guest. Player 1 owns the console's keyboard; for another
-	// player the keys drive that player's pad. Host controls keep reading the devices themselves.
+	// The player whose pad each device plays. The console's own keyboard belongs to no player: the game reads the
+	// same keys there, wherever this device goes. Host controls keep reading the devices themselves.
 	std::array<u8, PLAYER_DEVICE_COUNT> m_device_players{0u, 0u, 1u, 2u, 3u};
 	u32 m_player_device_revision = 0u;
 	u32 m_just_pressed_host_shortcuts = 0u;

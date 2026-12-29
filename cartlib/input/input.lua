@@ -1,6 +1,7 @@
 -- cartlib/input/input.lua
 -- Cart-owned player input: action mappings and action-expression state built from
--- raw ICU snapshot reads (keyboard bitmap, pad button/axis words, pointer words).
+-- raw ICU snapshot reads (pad button/axis words, pointer words). The host lets the
+-- keyboard play a pad; its own bitmap only serves typed command sequences here.
 -- Edge detection (just_pressed/just_released) is derived here from latched levels.
 -- Physical edges receive one monotone id. Frame and gameplay clock states retain
 -- independent previous-id boundaries, so each clock observes an edge once even
@@ -16,10 +17,8 @@ local key<const> = require('cartlib/input/keys')
 
 local input<const> = {}
 
-local source_keyboard<const> = 1
-local source_gamepad<const> = 2
-local source_pointer<const> = 3
-local keys<const> = key.usage_by_code
+local source_gamepad<const> = 1
+local source_pointer<const> = 2
 local pointer_buttons<const>: *word = icu.pointer_buttons_address
 local pointer_position_x_q16<const>: *word = icu.pointer_x_q16_address
 local pointer_position_y_q16<const>: *word = icu.pointer_y_q16_address
@@ -62,27 +61,6 @@ local requirement_just_pressed<const> = evaluation_requirement.just_pressed | ev
 local requirement_just_released<const> = evaluation_requirement.just_released | evaluation_requirement.consumed
 local requirement_value_q16<const> = evaluation_requirement.value_q16
 local requirement_vector_q16<const> = evaluation_requirement.vector_q16
-
-local default_keyboard<const> = {
-	a = { 'KeyX' },
-	b = { 'KeyC' },
-	x = { 'KeyZ' },
-	y = { 'KeyS' },
-	lb = { 'ShiftLeft' },
-	rb = { 'ShiftRight' },
-	lt = { 'ControlLeft' },
-	rt = { 'AltLeft' },
-	select = { 'ControlRight' },
-	start = { 'AltRight' },
-	ls = { 'KeyQ' },
-	rs = { 'KeyE' },
-	up = { 'ArrowUp' },
-	down = { 'ArrowDown' },
-	left = { 'ArrowLeft' },
-	right = { 'ArrowRight' },
-	home = { 'Escape' },
-	touch = { 'Space' },
-}
 
 local default_gamepad<const> = {
 	a = { 'a' },
@@ -151,7 +129,7 @@ local new_binding_state<const> = function()
 	}
 end
 
-local resolve_non_keyboard_binding<const> = function(player, source_index, binding, state)
+local resolve_binding<const> = function(player, source_index, binding, state)
 	if source_index == source_gamepad then
 		local pad_base<const> = icu.gamepad_base_address + (player.index - 1) * icu.gamepad_stride
 		if type(binding) == 'table' then
@@ -200,7 +178,6 @@ local new_action_state<const> = function(action, clock_state)
 		action = action,
 		clock_state = clock_state,
 		source_lists = {
-			{ source_index = source_keyboard },
 			{ source_index = source_gamepad },
 			{ source_index = source_pointer },
 		},
@@ -361,12 +338,11 @@ local sample_new_binding_state<const> = function(player, state, frame)
 	sample_value_binding(player, state, frame)
 end
 
--- Address lookup remains source-local while new word groups and value-bearing
--- states join dense sampling lists. `dirty` makes the next sample initialise a
+-- New word groups and value-bearing states join dense sampling lists. `dirty` makes the next sample initialise a
 -- button added to an existing group.
-local register_binding_sampling<const> = function(player, source_index, state)
+local register_binding_sampling<const> = function(player, state)
 	if state.level_addr ~= 0 then
-		local by_addr<const> = player.word_by_addr[source_index]
+		local by_addr<const> = player.word_by_addr
 		local group = by_addr[state.level_addr]
 		if not group then
 			group = { addr = state.level_addr, prev = 0, dirty = true, states = {} }
@@ -412,37 +388,33 @@ local register_binding_sampling<const> = function(player, source_index, state)
 end
 
 local track_keyboard_usage<const> = function(player, usage)
-	local source_bindings<const> = player.binding_states[source_keyboard]
-	local state = source_bindings[usage]
+	local key_states<const> = player.key_states
+	local state = key_states[usage]
 	if state then
 		return state
 	end
 	state = new_binding_state()
 	state.level_addr = icu.keyboard_bitmap_address + ((usage >> 5) << 2)
 	state.level_mask = 1 << (usage & 31)
-	source_bindings[usage] = state
-	register_binding_sampling(player, source_keyboard, state)
+	key_states[usage] = state
+	register_binding_sampling(player, state)
 	return state
 end
 
 local track_binding<const> = function(player, source_index, binding)
-	if source_index == source_keyboard then
-		return track_keyboard_usage(player, keys[binding])
-	end
 	local source_bindings<const> = player.binding_states[source_index]
 	local state = source_bindings[binding]
 	if state then
 		return state
 	end
 	state = new_binding_state()
-	resolve_non_keyboard_binding(player, source_index, binding, state)
+	resolve_binding(player, source_index, binding, state)
 	source_bindings[binding] = state
-	register_binding_sampling(player, source_index, state)
+	register_binding_sampling(player, state)
 	return state
 end
 
 local source_mapping<const> = function(ctx, source_index)
-	if source_index == source_keyboard then return ctx.keyboard end
 	if source_index == source_gamepad then return ctx.gamepad end
 	return ctx.pointer
 end
@@ -483,7 +455,7 @@ end
 
 local rebuild_action_bindings<const> = function(player, state)
 	local source_lists<const> = state.source_lists
-	for index = source_keyboard, source_pointer do
+	for index = source_gamepad, source_pointer do
 		local list<const> = source_lists[index]
 		build_resolved_source(player, state.action, list.source_index, list)
 	end
@@ -491,7 +463,7 @@ local rebuild_action_bindings<const> = function(player, state)
 	-- consumption never visit absent device sources.
 	local sources<const> = state.resolved_sources
 	local active_count = 0
-	for index = source_keyboard, source_pointer do
+	for index = source_gamepad, source_pointer do
 		local list<const> = source_lists[index]
 		if #list > 0 then
 			active_count = active_count + 1
@@ -574,18 +546,15 @@ local new_player<const> = function(index)
 	local player<const> = {
 		index = index,
 		binding_states = {
-			[source_keyboard] = {},
 			[source_gamepad] = {},
 			[source_pointer] = {},
 		},
+		-- The typed keys of command sequences, by HID usage.
+		key_states = {},
 		-- Digital buttons grouped by the level word they share, so sampling diffs
 		-- one MMIO word per group instead of iterating every button each frame.
 		word_groups = {},
-		word_by_addr = {
-			[source_keyboard] = {},
-			[source_gamepad] = {},
-			[source_pointer] = {},
-		},
+		word_by_addr = {},
 		-- Directional axis bindings share one raw word read per admitted axis.
 		axis_groups = {},
 		axis_by_addr = {},
@@ -603,15 +572,13 @@ local new_player<const> = function(index)
 		},
 		clock_state_list = { gameplay_clock_state, frame_clock_state },
 	}
-	-- Every player has a pad; the one keyboard and pointer are player 1's.
-	local owns_console_devices<const> = index == 1
 	push_context_record(player, {
 		id = '__default',
 		priority = 0,
 		enabled = true,
-		keyboard = owns_console_devices and default_keyboard or {},
 		gamepad = default_gamepad,
-		pointer = owns_console_devices and default_pointer or {},
+		-- Every player has a pad; the one pointer is player 1's.
+		pointer = index == 1 and default_pointer or {},
 	})
 	return player
 end
@@ -813,12 +780,11 @@ function input.synchronize_gameplay_clock()
 	end
 end
 
-function input.push_context(player_index, id, keyboard, gamepad, pointer, priority, enabled)
+function input.push_context(player_index, id, gamepad, pointer, priority, enabled)
 	push_context_record(players[player_index], {
 		id = id,
 		priority = priority or 100,
 		enabled = enabled or enabled == nil,
-		keyboard = keyboard or {},
 		gamepad = gamepad or {},
 		pointer = pointer or {},
 	})
@@ -967,9 +933,7 @@ function input.bind_keyboard_sequence(player_index, clock_source, definition, ow
 			for state_index = 1, state_count do
 				local state<const> = states[state_index]
 				local press_edge_id<const> = state.press_edge_id
-				if press_edge_id > cursor
-				and press_edge_id < next_edge_id
-				and state.consumed_press_id ~= press_edge_id then
+				if press_edge_id > cursor and press_edge_id < next_edge_id then
 					next_edge_id = press_edge_id
 					next_usage = state_index + first_usage - 1
 				end

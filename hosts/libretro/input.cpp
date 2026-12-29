@@ -40,19 +40,19 @@ constexpr u32 kHostShortcutModifier =
 constexpr u32 kKeyboardHostShortcutTargets = kTerminalShortcutMask
 	| kMenuShortcutMask;
 
-// The console mapping of the physical keyboard, as in cartlib's default for player 1.
+// The key for each button of the pad that the physical keyboard plays.
 struct KeyboardPadBinding { InputControllerGamepadButtonBit button; u8 usage; };
 constexpr auto kKeyboardPadBindings = std::to_array<KeyboardPadBinding>({
 	{InputControllerGamepadButtonBit::A, hid_key_usage::X},
 	{InputControllerGamepadButtonBit::B, hid_key_usage::C},
 	{InputControllerGamepadButtonBit::X, hid_key_usage::Z},
 	{InputControllerGamepadButtonBit::Y, hid_key_usage::S},
-	{InputControllerGamepadButtonBit::LeftBumper, hid_key_usage::ShiftLeft},
-	{InputControllerGamepadButtonBit::RightBumper, hid_key_usage::ShiftRight},
+	{InputControllerGamepadButtonBit::LeftBumper, hid_key_usage::A},
+	{InputControllerGamepadButtonBit::RightBumper, hid_key_usage::D},
 	{InputControllerGamepadButtonBit::LeftTrigger, hid_key_usage::ControlLeft},
 	{InputControllerGamepadButtonBit::RightTrigger, hid_key_usage::AltLeft},
 	{InputControllerGamepadButtonBit::Select, hid_key_usage::ControlRight},
-	{InputControllerGamepadButtonBit::Start, hid_key_usage::AltRight},
+	{InputControllerGamepadButtonBit::Start, hid_key_usage::Enter},
 	{InputControllerGamepadButtonBit::LeftStick, hid_key_usage::Q},
 	{InputControllerGamepadButtonBit::RightStick, hid_key_usage::E},
 	{InputControllerGamepadButtonBit::Up, hid_key_usage::ArrowUp},
@@ -587,16 +587,12 @@ void LibretroInput::sampleInputControllerSnapshot(
 		const InputControllerPadSnapshot source = snapshot.pads[player];
 		remap.apply(source, snapshot.pads[player]);
 	}
-	// The supervisor's terminal always types on the keyboard.
-	const u8 keyboardPlayer = m_device_players[PLAYER_DEVICE_KEYBOARD];
-	if (context != InputControllerSampleContext::Supervisor && keyboardPlayer != 0u) {
-		writeKeyboardPadPlay(snapshot, snapshot.pads[keyboardPlayer]);
-	}
+	// Who types in the supervisor's terminal presses no buttons.
+	if (context != InputControllerSampleContext::Supervisor) writeKeyboardPad(snapshot.pads[m_device_players[PLAYER_DEVICE_KEYBOARD]]);
 }
 
-// The physical keys play a pad through the console mapping; only typed keys remain keyboard input.
-void LibretroInput::writeKeyboardPadPlay(InputControllerSnapshot& snapshot, InputControllerPadSnapshot& pad) const {
-	snapshot.keyWords = m_polled_virtual_keyboard_usage_words;
+// The physical keys play a pad too; the keys of the on-screen keyboard only type.
+void LibretroInput::writeKeyboardPad(InputControllerPadSnapshot& pad) const {
 	u32 buttons = 0u;
 	for (const auto& binding : kKeyboardPadBindings) {
 		if (keyUsagePressed(m_routed_physical_keyboard_usage_words, binding.usage)) buttons |= 1u << static_cast<u32>(binding.button);

@@ -2,8 +2,6 @@ import { GamepadSource } from './gamepad';
 import type {
 	ButtonId,
 	ButtonState,
-	InputMap,
-	KeyboardInputMapping,
 	KeyOrButtonId2ButtonState,
 } from './models';
 import { KeyboardInput } from './keyboard';
@@ -16,7 +14,6 @@ import {
 
 import { PlayerInput } from './player';
 import { PointerInput, PointerInputContribution } from './pointer';
-import { GamepadPortRemap } from './gamepad_port_remap';
 import type { HostClock } from '../clock';
 import type {
 	GamepadDevice,
@@ -26,10 +23,8 @@ import type {
 	VibrationInitialization,
 } from './contracts';
 import {
-	INPUT_CONTROLLER_PAD_AXIS_COUNT,
 	INPUT_CONTROLLER_PAD_COUNT,
 	type InputControllerInputSource,
-	type InputControllerPadSnapshot,
 	InputControllerSampleContext,
 	type InputControllerSnapshot,
 } from 'bmsx-machine/machine/devices/input/contracts';
@@ -37,8 +32,6 @@ import type { InputControllerPlayback } from './controller_playback';
 import type { InputRecipient } from './channel';
 import { KeyInputEvent, KeyInputSource, KeyModifier, type TextInputHost } from './text';
 import { CHARACTER_MAP } from './character_map';
-import { inputControllerGamepadButtonBit } from './gamepad_buttons';
-import { hidKeyUsageForCode } from './hid_keys';
 import type { HostUiInput } from './ui';
 
 const EMPTY_BUTTON_STATE_PATCH: Readonly<Partial<ButtonState>> = Object.freeze({});
@@ -87,7 +80,7 @@ export function makeButtonState(partialState?: Partial<ButtonState>): ButtonStat
 export type PlayerDevice = {
 	/** Its picture in the menu. */
 	readonly icon: GamepadDevice['icon'] | 'device_keyboard';
-	/** Null for the keyboard, which the host keeps reading itself. */
+	/** Null for the keyboard. */
 	readonly gamepad: GamepadSource | null;
 	playerIndex: number;
 };
@@ -136,29 +129,21 @@ export class Input implements InputControllerInputSource, InputEventSink {
 	private playerInputs: PlayerInput[] = [];
 
 	private readonly deviceBindings = new Map<string, DeviceBinding>();
-	private readonly keyboardInput: KeyboardInput;
+	public readonly keyboardInput: KeyboardInput;
 	private editingInput: TextInputHost | undefined;
 	private foregroundInput: HostUiInput | undefined;
 	private foregroundExclusive = false;
 	private readonly editingInputListeners = new Set<() => void>();
 	private readonly inputControllerPointerHandlers: PointerInput[] = [];
 	/**
-	 * The player that the physical keyboard plays in the guest. Player 1 owns the console's keyboard;
-	 * for another player the keys drive that player's pad. Host controls keep reading the keyboard itself.
+	 * The player whose pad the physical keyboard plays. The console's own keyboard belongs to no player: the game
+	 * reads the same keys there, wherever this device goes.
 	 */
 	private readonly keyboardDevice: PlayerDevice = { icon: 'device_keyboard', gamepad: null, playerIndex: Input.DEFAULT_KEYBOARD_PLAYER_INDEX };
 	/** Every device that plays, in the order of connection. */
 	public readonly playerDevices: PlayerDevice[] = [this.keyboardDevice];
-	public readonly gamepadPortRemaps: readonly GamepadPortRemap[] = [
-		new GamepadPortRemap(),
-		new GamepadPortRemap(),
-		new GamepadPortRemap(),
-		new GamepadPortRemap(),
-	];
-	private readonly remapSourceSnapshot: InputControllerPadSnapshot = {
-		buttons: 0,
-		axesQ16: new Uint32Array(INPUT_CONTROLLER_PAD_AXIS_COUNT),
-	};
+	/** Tells the frontend of a gamepad that joins, so it can restore what its buttons do. */
+	public onGamepadConnected: (gamepad: GamepadSource) => void = () => {};
 
 	private readonly unsubscribeHostInput: () => void;
 	private readonly pendingVibrationDevices: GamepadDevice[] = [];
@@ -279,54 +264,6 @@ export class Input implements InputControllerInputSource, InputEventSink {
 			this.playerInputs[index].setFrameDurationMs(frameDurationMs);
 		}
 	}
-
-	private static createKeyboardToGamepadMap(keyboard: KeyboardInputMapping): Record<string, string> {
-		const inverse: Record<string, string> = {};
-		for (const action in keyboard) {
-			const bindings = keyboard[action];
-			for (let index = 0; index < bindings.length; index += 1) {
-				const binding = bindings[index]!;
-				const id = typeof binding === 'string' ? binding : binding.id;
-				inverse[id] = action;
-			}
-		}
-		return inverse;
-	}
-
-	public static readonly DEFAULT_INPUT_MAPPING: InputMap = Object.freeze({
-		keyboard: Object.freeze({
-			a: ['KeyX'], b: ['KeyC'], x: ['KeyZ'], y: ['KeyS'],
-			lb: ['ShiftLeft'], rb: ['ShiftRight'], lt: ['ControlLeft'], rt: ['AltLeft'],
-			select: ['ControlRight'], start: ['AltRight'], ls: ['KeyQ'], rs: ['KeyE'],
-			up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],
-			home: ['Escape'], touch: ['Space'],
-		}),
-		gamepad: Object.freeze({
-			a: ['a'], b: ['b'], x: ['x'], y: ['y'],
-			lb: ['lb'], rb: ['rb'], lt: ['lt'], rt: ['rt'],
-			select: ['select'], start: ['start'], ls: ['ls'], rs: ['rs'],
-			up: ['up'], down: ['down'], left: ['left'], right: ['right'],
-			home: ['home'], touch: ['touch'],
-		}),
-		pointer: Object.freeze({
-			pointer_primary: ['pointer_primary'], pointer_secondary: ['pointer_secondary'],
-			pointer_aux: ['pointer_aux'], pointer_back: ['pointer_back'],
-			pointer_forward: ['pointer_forward'], pointer_delta: ['pointer_delta'],
-			pointer_position: ['pointer_position'], pointer_wheel: ['pointer_wheel'],
-		}),
-	});
-
-	public static readonly KEYBOARDKEY2GAMEPADBUTTON = Object.freeze(Input.createKeyboardToGamepadMap(Input.DEFAULT_INPUT_MAPPING.keyboard));
-
-	public static readonly KEYBOARD_PAD_BINDINGS = Object.entries(Input.KEYBOARDKEY2GAMEPADBUTTON).map(([code, button]) => ({
-		usage: hidKeyUsageForCode(code), mask: 1 << inputControllerGamepadButtonBit(button),
-	}));
-
-	/**
-	 * Prevents the default action of a UI event based on the key pressed, except for certain keys when the game is running or not paused.
-	 * @param e The UI event to prevent the default action of.
-	 * @param key The key pressed that triggered the event.
-	 */
 
 	public constructor(
 		private readonly clock: HostClock,
@@ -576,6 +513,7 @@ export class Input implements InputControllerInputSource, InputEventSink {
 				this.deviceBindings.set(device.id, { source: 'gamepad', playerDevice });
 				this.playerDevices.push(playerDevice);
 				this.getPlayerInput(playerDevice.playerIndex).inputHandlers.gamepad.attach(playerDevice.gamepad);
+				this.onGamepadConnected(playerDevice.gamepad);
 				if (device.vibrationInitialization) {
 					this.pendingVibrationDevices.push(device);
 				}
@@ -683,11 +621,8 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		for (let pad = 0; pad < INPUT_CONTROLLER_PAD_COUNT; pad += 1) {
 			this.samplePadSnapshot(pad, snapshot, captured);
 		}
-		// The supervisor's terminal always types on the keyboard.
-		const keyboardPlayerIndex = this.keyboardDevice.playerIndex;
-		if (!captured && !supervisor && keyboardPlayerIndex !== Input.DEFAULT_KEYBOARD_PLAYER_INDEX) {
-			this.keyboardInput.writeInputControllerPadPlay(snapshot.keyWords, snapshot.pads[keyboardPlayerIndex - 1]);
-		}
+		// Who types in the supervisor's terminal presses no buttons.
+		if (!captured && !supervisor) this.keyboardInput.writeInputControllerPadSnapshot(snapshot.pads[this.keyboardDevice.playerIndex - 1]);
 	}
 
 	public setInputControllerPlayback(playback: InputControllerPlayback | null): void {
@@ -701,23 +636,13 @@ export class Input implements InputControllerInputSource, InputEventSink {
 	private samplePadSnapshot(pad: number, snapshot: InputControllerSnapshot, captured: boolean): void {
 		const padSnapshot = snapshot.pads[pad];
 		padSnapshot.buttons = 0;
-		for (let axis = 0; axis < INPUT_CONTROLLER_PAD_AXIS_COUNT; axis += 1) {
-			padSnapshot.axesQ16[axis] = 0;
-		}
+		padSnapshot.axesQ16.fill(0);
 		const handler = this.playerInputs[pad].inputHandlers.gamepad;
 		if (handler.supportsVibrationEffect) {
 			snapshot.rumbleSupportMask = (snapshot.rumbleSupportMask | (1 << pad)) >>> 0;
 		}
 		// UI focus captures player actions, not the connected device's capabilities.
-		if (captured) return;
-		const remap = this.gamepadPortRemaps[pad];
-		if (remap.isIdentity) {
-			handler.writeInputControllerPadSnapshot(padSnapshot);
-			return;
-		}
-		const sourceSnapshot = this.remapSourceSnapshot;
-		handler.writeInputControllerPadSnapshot(sourceSnapshot);
-		remap.apply(sourceSnapshot, padSnapshot);
+		if (!captured) handler.writeInputControllerPadSnapshot(padSnapshot);
 	}
 
 	public getGlobalShortcutRegistry(): GlobalShortcutRegistry {

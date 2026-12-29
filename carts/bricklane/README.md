@@ -24,9 +24,9 @@ See [Building and running a cart](../README.md) for the other commands.
 
 ## Test
 
-`keyboard_assert.lua` holds the scenario
-`keyboard_moves_paddle_releases_and_serves`: it holds Right, releases it and
-presses Space, then checks that the paddle moved, stopped and a game was
+`paddle_assert.lua` holds the scenario
+`moves_paddle_releases_and_serves`: it holds right, releases it and
+presses the touchpad button, then checks that the paddle moved, stopped and a game was
 served. Open **Scenario Lab** and run it there; each run uses its own
 machine. The scenario is read from the workspace, not the ROM.
 

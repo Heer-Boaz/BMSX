@@ -2,6 +2,7 @@ import { getPressedState } from './manager';
 import type { ButtonState, GamepadInputHandler, KeyOrButtonId2ButtonState } from './models';
 import { GAMEPAD_BUTTON_IDS, inputControllerGamepadButtonBit } from './gamepad_buttons';
 import type { HostClock } from '../clock';
+import { GamepadRemap } from './gamepad_remap';
 import type { GamepadDevice } from './contracts';
 import {
 	INPUT_CONTROLLER_PAD_AXIS_COUNT,
@@ -14,12 +15,27 @@ import { encodeSignedFix16 } from 'bmsx-machine/machine/common/numeric';
 export class GamepadSource {
 	public buttons = 0;
 	public readonly axes = new Float64Array(INPUT_CONTROLLER_PAD_AXIS_COUNT);
+	/** What the game gets this frame: the host keeps back what it uses itself. */
+	public routedButtons = 0;
+	public readonly routedAxesQ16 = new Uint32Array(INPUT_CONTROLLER_PAD_AXIS_COUNT);
+	public readonly remap = new GamepadRemap();
 
 	public constructor(public readonly device: GamepadDevice) {}
+
+	public poll(): void {
+		this.routedButtons = this.buttons;
+		for (let axis = 0; axis < INPUT_CONTROLLER_PAD_AXIS_COUNT; axis += 1) this.routedAxesQ16[axis] = encodeSignedFix16(this.axes[axis]);
+	}
+
+	public consume(): void {
+		this.routedButtons = 0;
+		this.routedAxesQ16.fill(0);
+	}
 
 	public reset(): void {
 		this.buttons = 0;
 		this.axes.fill(0);
+		this.consume();
 	}
 }
 
@@ -30,8 +46,6 @@ export class GamepadInput implements GamepadInputHandler {
 	private readonly buttonStates: KeyOrButtonId2ButtonState = {};
 	private inputControllerButtons = 0;
 	private readonly inputControllerAxesQ16 = new Uint32Array(INPUT_CONTROLLER_PAD_AXIS_COUNT);
-	private routedInputControllerButtons = 0;
-	private readonly routedInputControllerAxesQ16 = new Uint32Array(INPUT_CONTROLLER_PAD_AXIS_COUNT);
 	private readonly leftAxis: [number, number] = [0, 0];
 	private readonly rightAxis: [number, number] = [0, 0];
 	// Publication ownership is independent of event timestamps: a new event can
@@ -113,8 +127,7 @@ export class GamepadInput implements GamepadInputHandler {
 
 	public pollInput(): void {
 		const now = this.clock.now();
-		this.routedInputControllerButtons = this.inputControllerButtons;
-		this.routedInputControllerAxesQ16.set(this.inputControllerAxesQ16);
+		for (const source of this.sources) source.poll();
 
 		for (const key in this.buttonStates) {
 			const state = this.buttonStates[key];
@@ -141,9 +154,9 @@ export class GamepadInput implements GamepadInputHandler {
 	public physicalGamepadButtonsWord(): number { return this.inputControllerButtons; }
 	public physicalGamepadAxisWord(axis: InputControllerGamepadAxis): number { return this.inputControllerAxesQ16[axis]; }
 
+	/** Adds the gamepads to a pad that is still at rest. */
 	public writeInputControllerPadSnapshot(snapshot: InputControllerPadSnapshot): void {
-		snapshot.buttons = this.routedInputControllerButtons;
-		snapshot.axesQ16.set(this.routedInputControllerAxesQ16);
+		for (const source of this.sources) source.remap.apply(source.routedButtons, source.routedAxesQ16, snapshot);
 	}
 
 	public ingestButton(source: GamepadSource, code: string, down: boolean, value: number, timestamp: number, pressId: number): void {
@@ -227,30 +240,30 @@ export class GamepadInput implements GamepadInputHandler {
 			state.consumed = true;
 		}
 		const bit = inputControllerGamepadButtonBit(button);
-		if (bit >= 0) {
-			this.routedInputControllerButtons = (this.routedInputControllerButtons & ~(1 << bit)) >>> 0;
-		}
-		switch (button) {
-			case 'lt':
-				this.routedInputControllerAxesQ16[InputControllerGamepadAxis.LeftTrigger] = 0;
-				break;
-			case 'rt':
-				this.routedInputControllerAxesQ16[InputControllerGamepadAxis.RightTrigger] = 0;
-				break;
-			case 'ls':
-				this.routedInputControllerAxesQ16[InputControllerGamepadAxis.LeftX] = 0;
-				this.routedInputControllerAxesQ16[InputControllerGamepadAxis.LeftY] = 0;
-				break;
-			case 'rs':
-				this.routedInputControllerAxesQ16[InputControllerGamepadAxis.RightX] = 0;
-				this.routedInputControllerAxesQ16[InputControllerGamepadAxis.RightY] = 0;
-				break;
+		for (const source of this.sources) {
+			if (bit >= 0) source.routedButtons = (source.routedButtons & ~(1 << bit)) >>> 0;
+			switch (button) {
+				case 'lt':
+					source.routedAxesQ16[InputControllerGamepadAxis.LeftTrigger] = 0;
+					break;
+				case 'rt':
+					source.routedAxesQ16[InputControllerGamepadAxis.RightTrigger] = 0;
+					break;
+				case 'ls':
+					source.routedAxesQ16[InputControllerGamepadAxis.LeftX] = 0;
+					source.routedAxesQ16[InputControllerGamepadAxis.LeftY] = 0;
+					break;
+				case 'rs':
+					source.routedAxesQ16[InputControllerGamepadAxis.RightX] = 0;
+					source.routedAxesQ16[InputControllerGamepadAxis.RightY] = 0;
+					break;
+			}
 		}
 	}
 
 	/** Consume physical button bits without also capturing independent axis datapaths. */
 	public consumeGamepadButtons(buttons: number): void {
-		this.routedInputControllerButtons = (this.routedInputControllerButtons & ~buttons) >>> 0;
+		for (const source of this.sources) source.routedButtons = (source.routedButtons & ~buttons) >>> 0;
 		while (buttons !== 0) {
 			const bit = 31 - Math.clz32(buttons & -buttons);
 			buttons &= buttons - 1;
@@ -262,8 +275,7 @@ export class GamepadInput implements GamepadInputHandler {
 		for (const key in this.buttonStates) {
 			this.buttonStates[key].consumed = true;
 		}
-		this.routedInputControllerButtons = 0;
-		this.routedInputControllerAxesQ16.fill(0);
+		for (const source of this.sources) source.consume();
 	}
 
 	public reset(): void {
@@ -274,8 +286,6 @@ export class GamepadInput implements GamepadInputHandler {
 		}
 		this.inputControllerButtons = 0;
 		this.inputControllerAxesQ16.fill(0);
-		this.routedInputControllerButtons = 0;
-		this.routedInputControllerAxesQ16.fill(0);
 		this.leftAxis[0] = 0;
 		this.leftAxis[1] = 0;
 		this.rightAxis[0] = 0;

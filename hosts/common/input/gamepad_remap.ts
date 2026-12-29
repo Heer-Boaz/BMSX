@@ -6,17 +6,14 @@ import {
 	type InputControllerPadSnapshot,
 } from 'bmsx-machine/machine/devices/input/contracts';
 
-const STICK_AXES = [InputControllerGamepadAxis.LeftX, InputControllerGamepadAxis.LeftY, InputControllerGamepadAxis.RightX, InputControllerGamepadAxis.RightY] as const;
-
 /**
- * What the buttons of one player's gamepads do in the game. Two buttons only ever change places, so none of them
- * is lost. A stick is only the button under it here: its movement stays its own.
+ * What the buttons of one gamepad do in the game, whichever player it plays for. Two buttons only ever change
+ * places, so none of them is lost. A stick is only the button under it here: its movement stays its own.
  * Host controls use the buttons as they are on the gamepad.
  */
-export class GamepadPortRemap {
+export class GamepadRemap {
 	/** Per button of the gamepad the button of the game that it works. */
 	public readonly targets = new Uint8Array(INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT);
-	public isIdentity = true;
 	public onChange: () => void = () => {};
 
 	public constructor() {
@@ -28,45 +25,54 @@ export class GamepadPortRemap {
 		return this.targets[button];
 	}
 
+	public isChanged(button: InputControllerGamepadButtonBit): boolean {
+		return this.targets[button] !== button;
+	}
+
 	/** The button that did it until now takes over what this one did. */
 	public assign(button: InputControllerGamepadButtonBit, action: InputControllerGamepadButtonBit): void {
 		const { targets } = this;
 		targets[targets.indexOf(action)] = targets[button];
 		targets[button] = action;
-		this.changed();
+		this.onChange();
 	}
 
 	public reset(): void {
 		for (let button = 0; button < this.targets.length; button += 1) this.targets[button] = button;
-		this.changed();
+		this.onChange();
 	}
 
 	public restore(targets: readonly number[]): void {
 		this.targets.set(targets);
-		this.changed();
-	}
-
-	private changed(): void {
-		this.isIdentity = this.targets.every((value, button) => value === button);
 		this.onChange();
 	}
 
-	public apply(source: InputControllerPadSnapshot, target: InputControllerPadSnapshot): void {
+	/** Adds the gamepad to the pad of its player. Of several gamepads the stick or trigger that is pushed furthest counts. */
+	public apply(buttons: number, axes: Uint32Array, pad: InputControllerPadSnapshot): void {
 		const { targets } = this;
-		const sourceAxes = source.axesQ16, targetAxes = target.axesQ16;
-		let buttons = 0;
 		for (let button = 0; button < targets.length; button += 1) {
-			const down = (source.buttons >>> button) & 1, action = targets[button];
-			buttons |= down << action;
+			const down = (buttons >>> button) & 1, action = targets[button];
+			pad.buttons = (pad.buttons | down << action) >>> 0;
 			// A button in the place of a trigger pulls it all the way.
-			if (isTrigger(action)) targetAxes[triggerAxis(action)] = isTrigger(button) ? sourceAxes[triggerAxis(button)] : down * FIX16_ONE;
+			if (isTrigger(action)) pullTrigger(pad, action, isTrigger(button) ? axes[triggerAxis(button)] : down * FIX16_ONE);
 		}
-		target.buttons = buttons >>> 0;
-		for (const axis of STICK_AXES) targetAxes[axis] = sourceAxes[axis];
+		mergeStick(pad.axesQ16, axes, InputControllerGamepadAxis.LeftX);
+		mergeStick(pad.axesQ16, axes, InputControllerGamepadAxis.RightX);
 	}
 }
 
-function isTrigger(button: number): boolean {
+export function pullTrigger(pad: InputControllerPadSnapshot, trigger: number, valueQ16: number): void {
+	const axis = triggerAxis(trigger);
+	pad.axesQ16[axis] = Math.max(pad.axesQ16[axis], valueQ16);
+}
+
+function mergeStick(target: Uint32Array, source: Uint32Array, xAxis: InputControllerGamepadAxis): void {
+	if (Math.hypot(source[xAxis] | 0, source[xAxis + 1] | 0) <= Math.hypot(target[xAxis] | 0, target[xAxis + 1] | 0)) return;
+	target[xAxis] = source[xAxis];
+	target[xAxis + 1] = source[xAxis + 1];
+}
+
+export function isTrigger(button: number): boolean {
 	return button === InputControllerGamepadButtonBit.LeftTrigger || button === InputControllerGamepadButtonBit.RightTrigger;
 }
 

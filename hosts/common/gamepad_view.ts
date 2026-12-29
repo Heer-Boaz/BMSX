@@ -4,7 +4,9 @@ import { Host2DKind, type Host2DCommandList, type Host2DRef } from 'bmsx-machine
 import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
 import type { GlyphRenderSubmission, HostImageRenderSubmission, PolyRenderSubmission } from 'bmsx-machine/render/shared/submissions';
-import type { GamepadPortRemap } from './input/gamepad_port_remap';
+import type { GamepadRemap } from './input/gamepad_remap';
+import { KEY_NAMES } from './input/key_names';
+import { KeyboardRemap } from './input/keyboard_remap';
 import { createIcon, createLabel, ICON_SIZE, setLabelText, textWidth } from './marked_button';
 import { createRect, TextButton } from './text_button';
 
@@ -21,7 +23,7 @@ const SIDE_ARM: Shape = { imgid: 'pad_arm_side', ring: 'pad_arm_side_ring', widt
 
 const COLOR_PANEL = 0xe8070b10, COLOR_TITLE = 0xff5bc6ff, COLOR_WHITE = 0xffffffff, COLOR_TEXT = 0xffefefef;
 const COLOR_DARK = 0xff070b10, COLOR_BUTTON = 0xff54586a, COLOR_HUB = 0xff4a4e5e;
-const COLOR_SELECTED = 0xff5bc6ff, COLOR_CHANGED = 0xffffa020, COLOR_LINE = 0xffc8ccd8;
+const COLOR_SELECTED = 0xff5bc6ff, COLOR_CHANGED = 0xffffa020, COLOR_LINE = 0xffc8ccd8, COLOR_KEY = 0xffefefef;
 
 /** Where each button is on the gamepad, by its middle, and what it is called. */
 type PadButton = {
@@ -161,11 +163,47 @@ class PadButtonDrawing {
 	}
 }
 
-/** The gamepad of one player as it is, with next to it what each button does in the game. A dialog lets a button do something else. */
+/** The key that plays a button, in the place where a gamepad shows what the button does. */
+class KeyDrawing {
+	public static readonly HEIGHT = 11;
+	private static readonly PADDING = 3;
+	public readonly rect = createRect(923, COLOR_KEY);
+	private readonly border = createRect(922, COLOR_CHANGED);
+	private readonly label = createLabel(924, COLOR_DARK);
+	private showsBorder = false;
+
+	/** In the column of the callout. Returns the side of the key that faces the gamepad. */
+	public layout(name: string, callout: Callout, left: number, top: number, font: BFont, held: boolean, border: number): number {
+		const { rect, label } = this;
+		setLabelText(label, name);
+		const width = textWidth(font, name) + 2 * KeyDrawing.PADDING, x = callout.x;
+		const keyLeft = left + (x === AREA_WIDTH / 2 ? x - (width >> 1) : x < AREA_WIDTH / 2 ? 0 : AREA_WIDTH - width), keyTop = top + callout.y - (KeyDrawing.HEIGHT >> 1);
+		write_rect_bounds(rect.area, keyLeft, keyTop, keyLeft + width, keyTop + KeyDrawing.HEIGHT);
+		rect.color = held ? COLOR_SELECTED : COLOR_KEY;
+		label.font = font;
+		label.x = keyLeft + KeyDrawing.PADDING; label.y = keyTop + ((KeyDrawing.HEIGHT - font.lineHeight + 1) >> 1);
+		this.showsBorder = border !== 0;
+		write_rect_bounds(this.border.area, keyLeft - RING, keyTop - RING, keyLeft + width + RING, keyTop + KeyDrawing.HEIGHT + RING);
+		this.border.color = border;
+		return x < AREA_WIDTH / 2 ? keyLeft + width : keyLeft;
+	}
+	public queue(kinds: Host2DKind[], refs: Host2DRef[], at: number): number {
+		if (this.showsBorder) { kinds[at] = Host2DKind.Rect; refs[at++] = this.border; }
+		kinds[at] = Host2DKind.Rect; refs[at++] = this.rect;
+		kinds[at] = Host2DKind.Glyphs; refs[at++] = this.label;
+		return at;
+	}
+}
+
+/**
+ * A gamepad, with next to each button what it does in the game. A dialog lets the button do something else.
+ * For the keyboard it is the gamepad that the keys play, with next to each button its key.
+ */
 export class HostGamepadView {
+	private remap!: GamepadRemap | KeyboardRemap;
 	/** An index in PLACES. */
 	private selected = 0;
-	/** An index in CHOICE_PLACES, or -1 while the dialog is closed. */
+	/** An index in CHOICE_PLACES, or -1 while the dialog is closed. The keyboard's dialog only has CANCEL. */
 	private choice = -1;
 	private readonly panel = createRect(920, COLOR_PANEL);
 	private readonly title = createLabel(921, COLOR_TITLE);
@@ -175,6 +213,7 @@ export class HostGamepadView {
 		{ points: new Array(CALLOUTS[button as Button].line.length).fill(0), z: 922, color: COLOR_LINE, thickness: 1, layer: LAYER_2D_IDE }));
 	private readonly buttons = Array.from({ length: BUTTON_COUNT }, () => new PadButtonDrawing(923));
 	private readonly actions = Array.from({ length: BUTTON_COUNT }, () => new PadButtonDrawing(923));
+	private readonly keys = Array.from({ length: BUTTON_COUNT }, () => new KeyDrawing());
 	/** Around what a changed button does. */
 	private readonly changedRings = Array.from({ length: BUTTON_COUNT }, () => createIcon(923, FACE.ring));
 	private readonly selectedRing = createIcon(925, FACE.ring);
@@ -197,13 +236,18 @@ export class HostGamepadView {
 		this.halves[1].flip.flip_h = true;
 	}
 
-	public open(title: string): void {
+	/** The dialog waits for a key. */
+	public get asksKey(): boolean { return this.choice >= 0 && this.remap instanceof KeyboardRemap; }
+
+	public open(title: string, remap: GamepadRemap | KeyboardRemap): void {
 		setLabelText(this.title, title);
+		this.remap = remap;
 		this.selected = Button.A;
 		this.choice = -1;
 	}
 
 	public move(stepX: number, stepY: number): void {
+		if (this.asksKey) return;
 		const asking = this.choice >= 0;
 		const next = nearestPlace(asking ? CHOICE_PLACES : PLACES, asking ? this.choice : this.selected, stepX, stepY);
 		if (next >= 0) this.select(next);
@@ -216,14 +260,21 @@ export class HostGamepadView {
 	}
 
 	/** Does what the selection says. False leaves the page. */
-	public activate(remap: GamepadPortRemap): boolean {
+	public activate(): boolean {
+		const { remap } = this;
 		if (this.choice >= 0) {
 			if (this.choice !== CANCEL) remap.assign(this.selected, CHOICES[this.choice]);
 			this.choice = -1;
 		} else if (this.selected === BACK) return false;
 		else if (this.selected === RESET) remap.reset();
-		else this.choice = CHOICES.indexOf(remap.target(this.selected));
+		else this.choice = remap instanceof KeyboardRemap ? CANCEL : CHOICES.indexOf(remap.target(this.selected));
 		return true;
+	}
+
+	/** Gives the button the key that the dialog waits for. */
+	public assignKey(usage: number): void {
+		this.remap.assign(this.selected, usage);
+		this.choice = -1;
 	}
 
 	/** Closes the dialog. False leaves the page. */
@@ -236,16 +287,18 @@ export class HostGamepadView {
 	/** What can be selected there, or -1. */
 	public targetAt(x: number, y: number): number {
 		if (this.choice >= 0) {
-			return point_in_rect(x, y, this.cancel.rect.area) ? CANCEL : this.choices.findIndex(({ image }) => covers(image, FACE, x, y));
+			if (point_in_rect(x, y, this.cancel.rect.area)) return CANCEL;
+			return this.asksKey ? -1 : this.choices.findIndex(({ image }) => covers(image, FACE, x, y));
 		}
 		if (point_in_rect(x, y, this.reset.rect.area)) return RESET;
 		if (point_in_rect(x, y, this.back.rect.area)) return BACK;
-		return this.buttons.findIndex(({ image }, button) => covers(image, PAD_BUTTONS[button as Button].shape, x, y) || covers(this.actions[button].image, FACE, x, y));
+		return this.buttons.findIndex(({ image }, button) => covers(image, PAD_BUTTONS[button as Button].shape, x, y) || (this.remap instanceof KeyboardRemap
+			? point_in_rect(x, y, this.keys[button].rect.area) : covers(this.actions[button].image, FACE, x, y)));
 	}
 
-	/** `held` are the buttons that are down on the gamepad. */
-	public update(bounds: Readonly<RectBounds>, font: BFont, remap: GamepadPortRemap, held: number): void {
-		const { title, panel, selected } = this;
+	/** `held` are the buttons that are down on the device. */
+	public update(bounds: Readonly<RectBounds>, font: BFont, held: number): void {
+		const { title, panel, selected, remap } = this;
 		const width = AREA_WIDTH + 2 * PADDING;
 		const height = font.lineHeight + AREA_HEIGHT + TextButton.HEIGHT + 2 * GAP + 2 * PADDING;
 		const panelLeft = (bounds.left + bounds.right - width) >> 1, panelTop = (bounds.top + bounds.bottom - height) >> 1;
@@ -267,8 +320,8 @@ export class HostGamepadView {
 		for (const half of this.halves) this.queue(Host2DKind.Img, half);
 		this.queue(Host2DKind.Rect, this.hub);
 		for (let button = 0; button < BUTTON_COUNT; button += 1) {
-			const place = PAD_BUTTONS[button as Button], action = remap.target(button), callout = CALLOUTS[button as Button], down = (held & (1 << button)) !== 0;
-			const line = this.lines[button], changed = action !== button;
+			const place = PAD_BUTTONS[button as Button], callout = CALLOUTS[button as Button], down = (held & (1 << button)) !== 0;
+			const line = this.lines[button], changed = remap.isChanged(button);
 			for (let at = 0; at < callout.line.length; at += 2) {
 				line.points[at] = left + callout.line[at];
 				line.points[at + 1] = top + callout.line[at + 1];
@@ -276,6 +329,14 @@ export class HostGamepadView {
 			line.color = button === selected ? COLOR_SELECTED : changed ? COLOR_CHANGED : COLOR_LINE;
 			this.queue(Host2DKind.Poly, line);
 			this.queueButton(this.buttons[button], place, place.shape, padLeft + place.x, padTop + place.y, font, down);
+			if (remap instanceof KeyboardRemap) {
+				const key = this.keys[button];
+				const side = key.layout(KEY_NAMES.get(remap.usages[button])!, callout, left, top, font, down, button === selected ? COLOR_SELECTED : changed ? COLOR_CHANGED : 0);
+				if (callout.x !== AREA_WIDTH / 2) line.points[0] = side + (callout.x < AREA_WIDTH / 2 ? RING : -RING);
+				this.frame.commandCount = key.queue(this.commandKinds, this.commandRefs, this.frame.commandCount);
+				continue;
+			}
+			const action = remap.target(button);
 			this.queueButton(this.actions[button], PAD_BUTTONS[action], FACE, left + callout.x, top + callout.y, font, down);
 			if (changed) this.queueRing(this.changedRings[button], place, FACE, left + callout.x, top + callout.y, COLOR_CHANGED);
 		}
@@ -284,15 +345,16 @@ export class HostGamepadView {
 		if (selected < BUTTON_COUNT) {
 			const place = PAD_BUTTONS[selected as Button], callout = CALLOUTS[selected as Button];
 			this.queueRing(this.selectedRing, place, place.shape, padLeft + place.x, padTop + place.y, COLOR_SELECTED);
-			this.queueRing(this.selectedActionRing, place, FACE, left + callout.x, top + callout.y, COLOR_SELECTED);
+			if (!(remap instanceof KeyboardRemap)) this.queueRing(this.selectedActionRing, place, FACE, left + callout.x, top + callout.y, COLOR_SELECTED);
 			if (this.choice >= 0) this.queueDialog(bounds, font, place);
 		}
 	}
 
 	private queueDialog(bounds: Readonly<RectBounds>, font: BFont, button: PadButton): void {
-		const { dialogBorder, dialogPanel, dialogTitle, choiceName, cancel, choice } = this;
+		const { dialogBorder, dialogPanel, dialogTitle, choiceName, cancel, choice, asksKey } = this;
+		const choicesHeight = asksKey ? 0 : CHOICES_HEIGHT;
 		const width = CHOICES_WIDTH + 2 * PADDING;
-		const height = font.lineHeight + CHOICES_HEIGHT + TextButton.HEIGHT + 2 * GAP + 2 * PADDING;
+		const height = font.lineHeight + choicesHeight + TextButton.HEIGHT + 2 * GAP + 2 * PADDING;
 		// On the other side than the button, which stays in sight.
 		const panelLeft = button.x < HALF_WIDTH ? bounds.right - width - GAP : bounds.left + GAP, panelTop = (bounds.top + bounds.bottom - height) >> 1;
 		write_rect_bounds(dialogBorder.area, panelLeft - 1, panelTop - 1, panelLeft + width + 1, panelTop + height + 1);
@@ -300,15 +362,15 @@ export class HostGamepadView {
 		this.queue(Host2DKind.Rect, dialogBorder);
 		this.queue(Host2DKind.Rect, dialogPanel);
 		const left = panelLeft + PADDING, top = panelTop + PADDING + font.lineHeight + GAP;
-		setLabelText(dialogTitle, `CHANGE ${button.name} TO`);
+		setLabelText(dialogTitle, asksKey ? `PRESS A KEY FOR ${button.name}` : `CHANGE ${button.name} TO`);
 		dialogTitle.font = font;
 		dialogTitle.x = left; dialogTitle.y = panelTop + PADDING;
 		this.queue(Host2DKind.Glyphs, dialogTitle);
-		for (let index = 0; index < CHOICES.length; index += 1) {
+		if (!asksKey) for (let index = 0; index < CHOICES.length; index += 1) {
 			const { x, y } = CHOICE_PLACES[index];
 			this.queueButton(this.choices[index], PAD_BUTTONS[CHOICES[index]], FACE, left + x, top + y, font, false);
 		}
-		cancel.layout(left + CHOICES_WIDTH - cancel.width(font), top + CHOICES_HEIGHT + GAP, font, choice === CANCEL);
+		cancel.layout(left + CHOICES_WIDTH - cancel.width(font), top + choicesHeight + GAP, font, choice === CANCEL);
 		this.queueTextButton(cancel);
 		if (choice === CANCEL) return;
 		this.queueRing(this.choiceRing, button, FACE, left + CHOICE_PLACES[choice].x, top + CHOICE_PLACES[choice].y, COLOR_SELECTED);
