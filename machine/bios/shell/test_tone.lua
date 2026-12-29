@@ -1,6 +1,7 @@
--- The test tone: a warm chord that swells and fades, four bells that climb over it and the echo of
--- a hall. It uses looped samples from ROM, volume ramps, panning and the reverb. The whole tune goes
--- into the APU's command queue at once; the APU plays each part at its time.
+-- The test tone: a deep boom that sinks in pitch, a rough low chord that comes up behind it, three
+-- bells and the echo of a hall. It uses looped samples from ROM, pitch changes, volume ramps, panning
+-- and the reverb. The whole tune goes into the APU's command queue at once; the APU plays each part
+-- at its time.
 local test_tone<const> = {}
 local port<const>: *word = 0x08000120
 
@@ -12,10 +13,15 @@ end
 
 local lead_samples<const> = 128
 local setup_samples<const> = 32
-local strings_rise<const> = 12000
-local strings_fall<const> = 19000
-local bell_first<const> = 4000
-local bell_interval<const> = 4200
+local boom_samples<const> = 20000
+local boom_steps<const> = 9
+local boom_step_samples<const> = 500
+local synth_rise<const> = 4500
+local synth_fall_start<const> = 15000
+local synth_fall<const> = 14000
+local bell_count<const> = 3
+local bell_first<const> = 6000
+local bell_interval<const> = 4000
 local bell_samples<const> = 14000
 local overtone_samples<const> = 4000
 local voices_end<const> = 31000
@@ -24,7 +30,8 @@ local tune_end<const> = 39000
 local source_control<const> = 0x8b000000
 local source_enable<const> = 32
 local rate_one<const> = 0x10000
-local send_strings<const> = 0x18000000
+local send_boom<const> = 0x10000000
+local send_synth<const> = 0x14000000
 local send_bell<const> = 0x30000000
 local volume_both<const> = 0x40004000
 local volume_left<const> = 0x10004000
@@ -46,38 +53,41 @@ rodata sine: i16[18] = {
 	0, -3135, -5793, -7568, -8192, -7568, -5793, -3135,
 	0, 0,
 }
-rodata strings_wave: i16[66] = {
-	6396, 8465, 9049, 8911, 9287, 10579, 11994, 12381,
-	11258, 9000, 6266, 3542, 1288, 171, 706, 2528,
-	4303, 4753, 3907, 3176, 3990, 6355, 8851, 10048,
-	9741, 8689, 7360, 5324, 2089, -1718, -4468, -5102,
-	-4448, -4646, -7098, -11081, -14502, -15982, -16000, -15963,
-	-16384, -16294, -14515, -11296, -8415, -7587, -8852, -10568,
-	-10919, -9352, -6678, -4052, -2007, -326, 1433, 3433,
-	5389, 6694, 6712, 5240, 2934, 1200, 1335, 3479,
-	6396, 0,
+rodata synth_wave: i16[66] = {
+	4134, 3828, 2958, 6882, 10276, 7767, 6398, 5224,
+	4376, 2626, 2675, 8228, 8566, 6963, 6616, 4753,
+	4118, -620, -1106, 3638, 3605, 4995, 5085, 5540,
+	7526, 1977, -1876, -1678, -3011, -2643, -3766, -4459,
+	547, 3893, 2588, 2848, 2522, 2011, 3733, -481,
+	-6322, -6851, -8203, -9526, -9978, -13485, -16384, -13507,
+	-10403, -10959, -9651, -9559, -10747, -6567, -1737, -973,
+	-1679, -620, -703, -778, 4394, 7174, 5449, 4360,
+	4134, 0,
 }
 
--- D2, then D3 and A3 twice, slightly out of tune with each other, then E4 and F#4.
-rodata strings: tone_note[7] = {
-	{ hz = 4699, gain = 0x300, volume = volume_both },
-	{ hz = 9370, gain = 0x200, volume = volume_left },
-	{ hz = 9425, gain = 0x200, volume = volume_right },
-	{ hz = 14118, gain = 0x180, volume = volume_right },
-	{ hz = 14042, gain = 0x180, volume = volume_left },
-	{ hz = 21096, gain = 0x140, volume = volume_left },
-	{ hz = 23680, gain = 0x140, volume = volume_right },
+-- D1, then D2 and A2 twice, slightly out of tune with each other, then D3 and E4.
+rodata synths: tone_note[7] = {
+	{ hz = 2349, gain = 0x600, volume = volume_both },
+	{ hz = 4684, gain = 0x700, volume = volume_left },
+	{ hz = 4713, gain = 0x700, volume = volume_right },
+	{ hz = 7055, gain = 0x500, volume = volume_right },
+	{ hz = 7025, gain = 0x500, volume = volume_left },
+	{ hz = 9397, gain = 0x400, volume = volume_left },
+	{ hz = 21096, gain = 0x180, volume = volume_right },
 }
--- F#5, A5, C#6 and E6. Each bell has an overtone, just under two octaves up, that dies away sooner.
-rodata bells: tone_note[4] = {
-	{ hz = 11840, gain = 0x800, volume = volume_left },
-	{ hz = 14080, gain = 0x800, volume = volume_right },
-	{ hz = 17740, gain = 0x700, volume = volume_left },
-	{ hz = 21096, gain = 0x700, volume = volume_right },
+-- D5, A5 and E6. Each bell has an overtone, just under two octaves up, that dies away sooner.
+rodata bells: tone_note[bell_count] = {
+	{ hz = 9397, gain = 0x700, volume = volume_left },
+	{ hz = 14080, gain = 0x600, volume = volume_right },
+	{ hz = 21096, gain = 0x500, volume = volume_both },
 }
-local strings_mask<const> = 0x7f
-local bell_voice<const> = 7
-local voice_count<const> = 15
+-- The boom starts at 160 Hz and ends below 50 Hz.
+local boom_hz<const> = 2560
+local boom_gain<const> = 0x1000
+local synths_mask<const> = 0x7f
+local boom_voice<const> = 7
+local bell_voice<const> = 8
+local voice_count<const> = 14
 
 -- Effect registers 2 to 16: the reverb's level, its all-pass filter, the delays of its four echoes
 -- and of the all-pass, the feedback and damping of the echoes, and the input filter. The upper half
@@ -116,13 +126,16 @@ function test_tone.play()
 	for index = 0, 14 do
 		write(reverb_first + index, reverb[index])
 	end
-	for voice = 0, bell_voice - 1 do
-		local note<const>: *tone_note = &strings[voice]
-		prepare(voice, setup, strings_wave, 64, note->hz, 0, note->volume, send_strings)
+	for voice = 0, boom_voice - 1 do
+		local note<const>: *tone_note = &synths[voice]
+		prepare(voice, setup, synth_wave, 64, note->hz, 0, note->volume, send_synth)
 		write((voice << 5) + 18, note->gain)
-		write((voice << 5) + 20, strings_rise)
+		write((voice << 5) + 20, synth_rise)
 	end
-	for index = 0, 3 do
+	prepare(boom_voice, setup, sine, 16, boom_hz, boom_gain, volume_both, send_boom)
+	write((boom_voice << 5) + 18, 0)
+	write((boom_voice << 5) + 20, boom_samples)
+	for index = 0, bell_count - 1 do
 		local note<const>: *tone_note = &bells[index]
 		local voice<const> = bell_voice + index * 2
 		prepare(voice, setup, sine, 16, note->hz, note->gain, note->volume, send_bell)
@@ -135,19 +148,26 @@ function test_tone.play()
 
 	local first<const> = setup + setup_samples
 	port[0] = first
-	write(voices_on, strings_mask)
-	write(voices_ramp, strings_mask)
-	for index = 0, 3 do
+	write(voices_on, synths_mask | (1 << boom_voice))
+	write(voices_ramp, synths_mask | (1 << boom_voice))
+	local rate = rate_one
+	for step = 1, boom_steps do
+		rate = rate - (rate >> 3)
+		port[0] = first + step * boom_step_samples
+		write((boom_voice << 5) + 6, rate)
+	end
+	for index = 0, bell_count - 1 do
 		local bell<const> = 3 << (bell_voice + index * 2)
 		port[0] = first + bell_first + index * bell_interval
 		write(voices_on, bell)
 		write(voices_ramp, bell)
 	end
-	port[0] = first + strings_fall
-	for voice = 0, bell_voice - 1 do
+	port[0] = first + synth_fall_start
+	for voice = 0, boom_voice - 1 do
 		write((voice << 5) + 18, 0)
+		write((voice << 5) + 20, synth_fall)
 	end
-	write(voices_ramp, strings_mask)
+	write(voices_ramp, synths_mask)
 	port[0] = first + voices_end
 	write(voices_kill, (1 << voice_count) - 1)
 	port[0] = first + tune_end
