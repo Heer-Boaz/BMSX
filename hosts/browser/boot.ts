@@ -112,6 +112,7 @@ function createBrowserStartup(gamescreen: HTMLCanvasElement, videoBackend: GPUBa
 		inputHub,
 		onscreenGamepad ? onscreenGamepad.gamepadIndex : startingGamepadIndex,
 	);
+	rememberGamepadButtons(input);
 	window.bmsxInputTrace?.setCommonGamepad(input.getPlayerInput(1).inputHandlers.gamepad);
 	inputHub.setKeyboardCapture(input.shouldCaptureKey);
 	return {
@@ -127,6 +128,23 @@ function createBrowserStartup(gamescreen: HTMLCanvasElement, videoBackend: GPUBa
 		logOutput: new ConsoleLogOutput(),
 		menuOptions: { display, controls },
 	};
+}
+
+/** The games of a site share its storage, so a gamepad keeps its buttons in all of them. */
+function rememberGamepadButtons(input: Input): void {
+	let storage: Storage;
+	try {
+		storage = window.localStorage;
+	} catch {
+		// The visitor blocks storage: the game runs, and forgets the buttons.
+		return;
+	}
+	input.gamepadPortRemaps.forEach((remap, player) => {
+		const key = `bmsx.gamepad.${player + 1}`;
+		const saved = storage.getItem(key);
+		if (saved !== null) remap.restore(JSON.parse(saved));
+		remap.onChange = () => storage.setItem(key, JSON.stringify([...remap.targets]));
+	});
 }
 
 export function completeBrowserBoot(): void {

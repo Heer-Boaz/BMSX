@@ -12,8 +12,10 @@ import {
  * Host controls use the buttons as they are on the gamepad.
  */
 export class GamepadPortRemap {
-	private readonly targets = new Uint8Array(INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT);
+	/** Per button of the gamepad the button of the game that it works. */
+	public readonly targets = new Uint8Array(INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT);
 	public isIdentity = true;
+	public onChange: () => void = () => {};
 
 	public constructor() {
 		this.reset();
@@ -29,12 +31,22 @@ export class GamepadPortRemap {
 		const target = targets[first];
 		targets[first] = targets[second];
 		targets[second] = target;
-		this.isIdentity = targets.every((value, button) => value === button);
+		this.changed();
 	}
 
 	public reset(): void {
 		for (let button = 0; button < this.targets.length; button += 1) this.targets[button] = button;
-		this.isIdentity = true;
+		this.changed();
+	}
+
+	public restore(targets: readonly number[]): void {
+		this.targets.set(targets);
+		this.changed();
+	}
+
+	private changed(): void {
+		this.isIdentity = this.targets.every((value, button) => value === button);
+		this.onChange();
 	}
 
 	public apply(source: InputControllerPadSnapshot, target: InputControllerPadSnapshot): void {
