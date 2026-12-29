@@ -18,10 +18,12 @@ local value_offset<const> = 10
 local frames_per_test<const> = 25
 
 -- The pictures by their number, in the first column, then the others in the second.
-local test_names<const> = { 'LINES', 'RECTANGLE', 'SHADING', 'TEXTURE', 'BLENDING', 'INTEGER', 'FLOAT', 'SOUND' }
+local test_names<const> = { 'LINES', 'RECTANGLE', 'SHADING', 'TEXTURE', 'BLENDING', 'INTEGER', 'FLOAT', 'PITCH', 'VOICES', 'REVERB' }
 local test_integer<const> = 6
 local test_float<const> = 7
-local test_sound<const> = 8
+local test_pitch<const> = 8
+local test_voices<const> = 9
+local test_reverb<const> = 10
 
 bss test_bootable: word
 bss test_frame: word
@@ -57,13 +59,38 @@ local run_picture<const> = function(number)
 	report(number, test_picture.checksum())
 end
 
--- A tune that is still playing, such as the boot screen's, is the same one.
-local play_tone<const> = function()
+local show_tone<const> = function(palette)
+	for test = test_pitch, test_reverb do
+		show_name(test, palette)
+	end
+end
+
+local await_tone<const> = function()
 	*test_sounding = 1
-	show_name(test_sound, terminal.palette_accent)
-	if test_tone.idle() then
+	show_tone(terminal.palette_accent)
+end
+
+local play_tone<const> = function()
+	if *test_sounding == 0 then
+		await_tone()
 		test_tone.play()
 	end
+end
+
+local report_tone<const> = function()
+	*test_sounding = 0
+	show_tone(terminal.palette_ghost)
+	print(string.format('SOUND LATE %d DROPPED %d FAULT %d', test_tone.errors()))
+	report(test_pitch, test_tone.pitch())
+	local voices = 0
+	for part = 1, #test_tone.part_names do
+		local recording<const> = test_tone.recording(part)
+		print(string.format('VOICES %s %08XH', test_tone.part_names[part], recording))
+		voices = voices * 31 + recording
+	end
+	report(test_voices, voices)
+	report(test_reverb, test_tone.reverb())
+	test_tone.close()
 end
 
 function test_screen.open(bootable)
@@ -87,9 +114,7 @@ function test_screen.update(pressed)
 		*test_leaving = 1
 	end
 	if *test_sounding ~= 0 and test_tone.idle() then
-		*test_sounding = 0
-		show_name(test_sound, terminal.palette_ghost)
-		report(test_sound, test_tone.checksum())
+		report_tone()
 	end
 	-- The cartridge gets a silent APU.
 	if *test_leaving ~= 0 then
@@ -100,7 +125,12 @@ function test_screen.update(pressed)
 		if frame == 0 then
 			report(test_integer, test_cpu.integers())
 			report(test_float, test_cpu.floats())
-			play_tone()
+			-- With a cartridge the boot screen has started the tune.
+			if *test_bootable ~= 0 then
+				await_tone()
+			else
+				play_tone()
+			end
 		end
 		if frame % frames_per_test == 0 then
 			run_picture(frame // frames_per_test + 1)

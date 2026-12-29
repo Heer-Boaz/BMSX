@@ -130,11 +130,14 @@ test('the monitor capitalizes code on screen, not strings, comments or output', 
 });
 
 test('the test screen gives the same results in TypeScript and C++, and boots the cart on Enter', () => {
-	// Tab opens it during the countdown; it runs every test once and Tab then repeats one picture.
+	// Tab opens it during the countdown; it runs every test once and Tab then repeats the sound.
 	const script = new ConsoleScript().wait(10).key('Tab', 160).key('Tab', 60).key('Enter', 60);
 	const transcript = consoleSession('dist/monitor_test.rom', script);
-	const tests = new Map([...after(transcript, 'TEST SCREEN').matchAll(/^([A-Z]+) ([0-9A-F]{8}H)$/gm)].map(([, name, value]) => [name, value]));
-	assert.deepEqual([...tests.keys()].sort(), ['BLENDING', 'FLOAT', 'INTEGER', 'LINES', 'RECTANGLE', 'SHADING', 'SOUND', 'TEXTURE']);
+	const results = [...after(transcript, 'TEST SCREEN').matchAll(/^([A-Z]+) ([0-9A-F]{8}H)$/gm)].map(([, name, value]) => [name, value] as const);
+	const tests = new Map(results);
+	assert.deepEqual([...tests.keys()].sort(), ['BLENDING', 'FLOAT', 'INTEGER', 'LINES', 'PITCH', 'RECTANGLE', 'REVERB', 'SHADING', 'TEXTURE', 'VOICES']);
+	assert.equal(results.length, tests.size + 3, 'the sound ran twice');
+	assert.ok(results.every(([name, value]) => tests.get(name) === value), 'the second run gives the same results');
 	assert.equal(new Set(tests.values()).size, tests.size, 'every test has its own result');
 	assert.match(transcript, /\nMONITOR TEST RUNNING\n$/);
 });

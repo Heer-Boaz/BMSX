@@ -8,7 +8,7 @@ export type FixtureBudgets = {
 
 export const DEFAULT_FIXTURE_BUDGETS: FixtureBudgets = {
 	quantumCycles: 65536,
-	bootCycles: 67_737_600,
+	bootCycles: 101_606_400,
 	phaseCycles: 33_868_800,
 	cleanupCycles: 33_868_800,
 };

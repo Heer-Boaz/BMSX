@@ -193,8 +193,8 @@ test('runtime and Terminal tools on a running cart', async t => {
 		const rebooted = await tool('studio_reboot_runtime', { target });
 		assert.equal(rebooted.kind, 'reboot'); assert.equal(rebooted.result.reset, true);
 		assert.equal(cycles(), 0, 'the reset machine waits at its first instruction');
-		// The BIOS counts down 50 frames before it starts the cart.
-		await tool('studio_step_frames', { target, direction: 'forward', count: 60 });
+		// The BIOS counts down 100 frames before it starts the cart.
+		await tool('studio_step_frames', { target, direction: 'forward', count: 110 });
 		assert.deepEqual([cart('edit_restart_module_probe'), cart('edit_restart_init_count'), cart('edit_restart_new_game_count')], [7, 1, 1], 'the cart started again from the saved source');
 	});
 
@@ -205,7 +205,7 @@ test('runtime and Terminal tools on a running cart', async t => {
 		const edited = file.contents.replace('return 7', 'return 8');
 		f.files.records.set(path, { contents: edited, updatedAt: file.updatedAt });
 		await tool('studio_reboot_runtime', { target });
-		await tool('studio_step_frames', { target, direction: 'forward', count: 60 });
+		await tool('studio_step_frames', { target, direction: 'forward', count: 110 });
 		assert.equal(cart('edit_restart_module_probe'), 8);
 		assert.equal(model.buffer.getText(), edited);
 		assert.equal(model.dirty, false);
@@ -213,7 +213,7 @@ test('runtime and Terminal tools on a running cart', async t => {
 		model.pushEditOperations([{ offset: edited.indexOf('return 8'), deleteLength: 'return 8'.length, text: 'return 9' }]);
 		f.files.records.set(path, file);
 		await tool('studio_reboot_runtime', { target });
-		await tool('studio_step_frames', { target, direction: 'forward', count: 60 });
+		await tool('studio_step_frames', { target, direction: 'forward', count: 110 });
 		assert.equal(cart('edit_restart_module_probe'), 9);
 		assert.equal(model.dirty, true);
 	});
