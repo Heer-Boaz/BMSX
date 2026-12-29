@@ -1,6 +1,7 @@
--- The test screen: it runs every test once, holds the last picture, and then shows the picture
--- that is asked for. Each result is a checksum that is the same on every correct machine. It
--- also goes to the print port, so a run without a display can be compared line by line.
+-- The test screen: it runs every test once, holds the last picture, and then repeats the
+-- pictures and the sound one by one. Each result is a checksum that is the same on every
+-- correct machine. It also goes to the print port, so a run without a display can be compared
+-- line by line.
 local terminal<const> = require('tty/terminal')
 local test_controls<const> = require('shell/test_controls')
 local test_cpu<const> = require('shell/test_cpu')
@@ -9,14 +10,14 @@ local test_tone<const> = require('shell/test_tone')
 
 local test_screen<const> = {}
 local text_column<const> = test_picture.panel_column + 2
-local result_row<const> = test_picture.panel_row + 3
+local result_row<const> = test_picture.panel_row + 2
 local controls_row<const> = test_picture.panel_row + 8
 local hint_row<const> = test_picture.panel_row + 14
 local column_width<const> = 21
 local value_offset<const> = 10
 local frames_per_test<const> = 25
 
--- Pictures 1 to 5, then the others.
+-- The pictures by their number, in the first column, then the others in the second.
 local test_names<const> = { 'LINES', 'RECTANGLE', 'SHADING', 'TEXTURE', 'BLENDING', 'INTEGER', 'FLOAT', 'SOUND' }
 local test_integer<const> = 6
 local test_float<const> = 7
@@ -28,16 +29,22 @@ bss test_picture_number: word
 bss test_sounding: word
 bss test_leaving: word
 
+local write_test<const> = function(test, offset, text, palette)
+	if test <= test_picture.count then
+		terminal.write_at(result_row + test - 1, text_column + offset, text, palette)
+	else
+		terminal.write_at(result_row + test - 1 - test_picture.count, text_column + column_width + offset, text, palette)
+	end
+end
+
 local show_name<const> = function(test, palette)
-	local index<const> = test - 1
-	terminal.write_at(result_row + (index >> 1), text_column + (index & 1) * column_width, test_names[test], palette)
+	write_test(test, 0, test_names[test], palette)
 end
 
 local report<const> = function(test, value)
-	local index<const> = test - 1
 	local text<const> = string.format('%08XH', value)
 	print(test_names[test] .. ' ' .. text)
-	terminal.write_at(result_row + (index >> 1), text_column + (index & 1) * column_width + value_offset, text, terminal.palette_text)
+	write_test(test, value_offset, text, terminal.palette_text)
 end
 
 local run_picture<const> = function(number)
@@ -100,8 +107,14 @@ function test_screen.update(pressed)
 		end
 		*test_frame = frame + 1
 	elseif (pressed & test_controls.next) ~= 0 then
-		run_picture(*test_picture_number % test_picture.count + 1)
-		play_tone()
+		-- The sound comes after the last picture.
+		if *test_picture_number < test_picture.count then
+			run_picture(*test_picture_number + 1)
+		else
+			show_name(*test_picture_number, terminal.palette_ghost)
+			*test_picture_number = 0
+			play_tone()
+		end
 	end
 	test_controls.update(controls_row, text_column)
 	return false

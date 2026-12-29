@@ -21,8 +21,8 @@ test_controls.next = 1
 test_controls.start = 2
 
 -- By pad button bit.
-local button_labels<const> = { 'A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'SE', 'ST', 'LS', 'RS', '^', 'v', '<', '>' }
-rodata button_columns: u8[16] = { 4, 5, 6, 7, 9, 12, 15, 18, 21, 24, 27, 30, 0, 1, 2, 3 }
+local button_labels<const> = { 'A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'SE', 'ST', 'LS', 'RS', '\x18', '\x19', '\x1b', '\x1a' }
+rodata button_columns: u8[16] = { 8, 9, 10, 11, 13, 16, 19, 22, 25, 28, 31, 34, 0, 2, 4, 6 }
 
 bss held_controls: word
 bss shown_buttons: word[pad_count]

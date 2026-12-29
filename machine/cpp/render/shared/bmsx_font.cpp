@@ -96,6 +96,10 @@ GlyphMap buildMsxCharMap() {
 	map[0x2014] = withPrefix("ctrl_etb"); // etb = "extended dash/break" and the associated ASCII control code is 0x17
 	// map[0x2022] = withPrefix("ctrl_bel");
 	map[0x00A1] = withPrefix("code_0x80");
+	map[0x2190] = withPrefix("arrow_left");
+	map[0x2191] = withPrefix("arrow_up");
+	map[0x2192] = withPrefix("arrow_right");
+	map[0x2193] = withPrefix("arrow_down");
 
 	addDigitAndLetterGlyphs(map, prefix);
 
@@ -131,6 +135,10 @@ GlyphMap buildTinyCharMap() {
 	map[0x00B5] = withPrefix("euler");
 	map[0x0133] = withPrefix("low_ij");
 	map[0x0132] = withPrefix("ij");
+	map[0x2191] = withPrefix("code_0x18");
+	map[0x2193] = withPrefix("code_0x19");
+	map[0x2192] = withPrefix("code_0x1a");
+	map[0x2190] = withPrefix("code_0x1b");
 
 	return map;
 }

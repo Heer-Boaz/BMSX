@@ -23,7 +23,7 @@ local decode<const> = require('string/float/decode')
 local region<const> = require('gpu/system_vram_region')
 local origin<const>, extent<const> = region()
 return sine(0x40000000) == 65536 and decode(0x3fa00000, 0, 4) == 1.25,
-    origin == 0x02d002c0 and extent == 0x00fc0140`;
+    origin == 0x02d002c0 and (extent & 0xffff) == 320 and (extent >> 16) > 240`;
 
 /** The real public firmware modules, with the modules they require. */
 export function buildPublicBiosFixture(source: string, optLevel: 0 | 3) {

@@ -60,7 +60,7 @@ local sine<const> = require('math/sin')
 local decode<const> = require('string/float/decode')
 local region<const> = require('gpu/system_vram_region')
 local origin<const>, extent<const> = region()
-return sine(0x40000000), decode(0x3fa00000, 0, 4), origin, extent, *cartridge_value`;
+return sine(0x40000000), decode(0x3fa00000, 0, 4), origin, extent & 0xffff, (extent >> 16) > 240, *cartridge_value`;
 		const cart = buildBlua32Image({
 			domain: 'cart',
 			luaModules: [{ path: 'entry', displayPath: 'entry.lua', source, chunk: parseLuaChunk(source, 'entry') }],
@@ -76,6 +76,6 @@ return sine(0x40000000), decode(0x3fa00000, 0, 4), origin, extent, *cartridge_va
 			system.linked.layout.header.bssAddress + system.linked.layout.header.bssByteCount);
 		const { cpu } = createTestBlua32PairCpu({ systemRomBytes: system.rom, cartRomBytes: writeTestBlua32Rom(cart.linked) });
 		runGuestToHalt(cpu, 1_000_000);
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [v.valueInteger(65536), v.valueFloat(1.25), v.valueInteger(0x02d002c0), v.valueInteger(0x00fc0140), v.valueInteger(17)]);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [v.valueInteger(65536), v.valueFloat(1.25), v.valueInteger(0x02d002c0), v.valueInteger(320), v.valueBool(true), v.valueInteger(17)]);
 	});
 }

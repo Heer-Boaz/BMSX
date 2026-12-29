@@ -88,6 +88,10 @@ function buildMsxCharMap(): GlyphMap {
 		// 'Ĳ': withPrefix('ij'),
 		'█': withPrefix('code_0xc8'),
 		'—': withPrefix('ctrl_etb'), // etb = "extended dash/break" and the associated ASCII control code is 0x17
+		'←': withPrefix('arrow_left'),
+		'↑': withPrefix('arrow_up'),
+		'→': withPrefix('arrow_right'),
+		'↓': withPrefix('arrow_down'),
 	};
 	addAsciiAlphaNumericGlyphs(map, withPrefix);
 	return map;
@@ -110,6 +114,10 @@ function buildTinyCharMap(): GlyphMap {
 		'µ': withPrefix('euler'),
 		'ĳ': withPrefix('low_ij'),
 		'Ĳ': withPrefix('ij'),
+		'↑': withPrefix('code_0x18'),
+		'↓': withPrefix('code_0x19'),
+		'→': withPrefix('code_0x1a'),
+		'←': withPrefix('code_0x1b'),
 	};
 	for (let codepoint = 0x20; codepoint <= 0x7e; codepoint += 1) {
 		map[String.fromCharCode(codepoint)] = withPrefix(`code_0x${codepoint.toString(16).padStart(2, '0')}`);
