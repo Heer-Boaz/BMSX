@@ -5,33 +5,23 @@
 #include "render/shared/bmsx_font.h"
 #include "render/shared/submissions.h"
 #include <array>
-#include <string_view>
 
 namespace bmsx {
 
-enum class TimelineAction { None = -1, Seek, Previous, Playback, Next, Present, Resume, Cancel };
-enum class TimelineStatus { Live, Paused, Replay, Seeking, Stopped };
+enum class TimelineAction { None = -1, Seek, Resume, Cancel };
+
+// Published owner state in machine cycles; this view never runs or restores the machine.
 struct TimelineState {
 	i64 earliestCycles = 0, latestCycles = 0, positionCycles = 0, cpuHz = 1;
-	TimelineStatus status = TimelineStatus::Paused;
-	u32 enabledActions = 0;
-	TimelineAction hoveredAction = TimelineAction::None, focusedAction = TimelineAction::None;
-};
-struct TimelineStyle {
-	u32 panel = 0xe8070b10u, track = 0xff46525eu, accent = 0xff5bc6ffu, text = 0xffefefefu, disabled = 0xff7d8790u;
-	u32 highlight = 0xff46525eu, highlightText = 0xffefefefu;
-	i32 z = 920;
-	std::array<std::string_view, 6> actions{"<|", ">", "|>", "", "CONTINUE HERE", "BACK TO NOW"};
-	std::string_view pauseLabel = "||";
-	u32 visibleActions = (1u << static_cast<u32>(TimelineAction::Seek))
-		| (1u << static_cast<u32>(TimelineAction::Resume)) | (1u << static_cast<u32>(TimelineAction::Cancel));
+	bool seeking = false;
+	TimelineAction hoveredAction = TimelineAction::None;
 };
 
-// Passive presentation. Neither host execution nor runtime objects belong here.
+// The timeline and its two mouse buttons: play on from here, and back to now.
 class HostRewindTimeline final {
 public:
-	explicit HostRewindTimeline(const TimelineStyle& style = {});
-	static i32 height(const BFont& font) { return font.lineHeight() + 22; }
+	static constexpr i32 HEIGHT = 32;
+	HostRewindTimeline();
 	TimelineAction selectAt(i32 x, i32 y) const;
 	i64 cyclesAt(i32 x) const;
 	TimelineState state;
@@ -39,18 +29,14 @@ public:
 	const Host2DCommandList& frame() const { return renderFrame; }
 
 private:
-	TimelineStyle style;
-	std::array<RectBounds, 7> hitRects{};
-	BFont* font = nullptr;
-	std::array<RectRenderSubmission, 4> rects;
-	std::array<GlyphRenderSubmission, 7> labels;
-	std::array<i32, 7> labelWidths{};
-	std::array<Host2DKind, 11> commandKinds;
-	std::array<Host2DRef, 11> commandRefs;
+	RectBounds seekHitRect;
+	std::array<RectRenderSubmission, 6> rects;
+	std::array<HostImageRenderSubmission, 2> icons;
+	GlyphRenderSubmission position;
+	std::array<Host2DKind, 9> commandKinds;
+	std::array<Host2DRef, 9> commandRefs;
 	Host2DCommandList renderFrame{commandKinds.data(), commandRefs.data(), commandKinds.size()};
 	i64 offsetTenths = -1;
-	bool playing = false;
-	void setLabel(size_t index, std::string_view text);
 };
 
 } // namespace bmsx

@@ -1,39 +1,59 @@
 #include "rewind_timeline.h"
+#include "render/host_overlay/atlas.h"
 #include <algorithm>
 #include <cstdio>
 
 namespace bmsx {
 namespace {
-enum TimelineRect { Panel, Track, Fill, Cursor };
-enum TimelineLabel { Position, Previous, Playback, Next, Present, Resume, Cancel };
+enum TimelineRect { Panel, Track, Fill, Cursor, Buttons };
+
+constexpr std::array<const char*, 2> kButtonIcons{"timeline_continue", "timeline_now"};
+constexpr i32 kButtonWidth = 23, kButtonHeight = 13, kButtonGap = 5;
+
+constexpr u32 kPanelColor = 0xe8070b10u;
+constexpr u32 kTrackColor = 0xff46525eu;
+constexpr u32 kAccentColor = 0xff5bc6ffu;
+constexpr u32 kTextColor = 0xffefefefu;
+constexpr u32 kButtonColor = 0xff46525eu;
+constexpr u32 kHoveredIconColor = 0xff070b10u;
+constexpr std::array<u32, 6> kRectColors{kPanelColor, kTrackColor, kAccentColor, kTextColor, kButtonColor, kButtonColor};
 }
 
-HostRewindTimeline::HostRewindTimeline(const TimelineStyle& style) : style(style) {
+HostRewindTimeline::HostRewindTimeline() {
+	size_t command = 0;
 	for (size_t index = 0; index < rects.size(); ++index) {
 		auto& rect = rects[index];
 		rect.kind = RectRenderKind::Fill;
-		rect.area.z = static_cast<f32>(style.z + index);
+		rect.area.z = static_cast<f32>(920 + std::min<size_t>(index, 3));
+		rect.color = kRectColors[index];
 		rect.layer = Layer2D::IDE;
-		commandKinds[index] = Host2DKind::Rect;
-		commandRefs[index].rect = &rect;
+		commandKinds[command] = Host2DKind::Rect;
+		commandRefs[command++].rect = &rect;
 	}
-	for (size_t index = 0; index < labels.size(); ++index) {
-		auto& label = labels[index];
-		label.items.emplace_back(index < Previous ? std::string_view{} : style.actions[index - Previous]);
-		label.items[0].reserve(32);
-		label.item_end = static_cast<i32>(label.items[0].size());
-		label.z = static_cast<f32>(style.z + 4);
-		label.color = style.text;
-		label.background_color = style.track;
-		label.layer = Layer2D::IDE;
-		commandKinds[rects.size() + index] = Host2DKind::Glyphs;
-		commandRefs[rects.size() + index].glyphs = &label;
+	for (size_t index = 0; index < icons.size(); ++index) {
+		auto& icon = icons[index];
+		icon.imgid = kButtonIcons[index];
+		icon.pos.z = 924.0f;
+		icon.colorize = kTextColor;
+		icon.layer = Layer2D::IDE;
+		commandKinds[command] = Host2DKind::Img;
+		commandRefs[command++].img = &icon;
 	}
+	position.items.emplace_back();
+	position.items[0].reserve(32);
+	position.z = 924.0f;
+	position.color = kTextColor;
+	position.layer = Layer2D::IDE;
+	commandKinds[command] = Host2DKind::Glyphs;
+	commandRefs[command].glyphs = &position;
 }
 
 TimelineAction HostRewindTimeline::selectAt(i32 x, i32 y) const {
-	for (size_t index = 0; index < hitRects.size(); ++index) {
-		if ((state.enabledActions & (1u << index)) != 0 && point_in_rect(static_cast<f32>(x), static_cast<f32>(y), hitRects[index])) return static_cast<TimelineAction>(index);
+	if (point_in_rect(static_cast<f32>(x), static_cast<f32>(y), seekHitRect)) return TimelineAction::Seek;
+	for (size_t index = 0; index < icons.size(); ++index) {
+		if (point_in_rect(static_cast<f32>(x), static_cast<f32>(y), rects[Buttons + index].area)) {
+			return static_cast<TimelineAction>(static_cast<size_t>(TimelineAction::Resume) + index);
+		}
 	}
 	return TimelineAction::None;
 }
@@ -44,69 +64,44 @@ i64 HostRewindTimeline::cyclesAt(i32 x) const {
 	return state.earliestCycles + (state.latestCycles - state.earliestCycles) * offset / static_cast<i32>(track.right - track.left);
 }
 
-void HostRewindTimeline::setLabel(size_t index, std::string_view text) {
-	auto& label = labels[index];
-	if (label.items[0] == text) return;
-	label.items[0] = text; label.item_end = static_cast<i32>(text.size());
-	if (font != nullptr) labelWidths[index] = font->measure(label.items[0]);
-}
-
 void HostRewindTimeline::update(i32 left, i32 top, i32 right, BFont& font) {
-	if (this->font != &font) {
-		this->font = &font;
-		for (size_t index = 0; index < labels.size(); ++index) {
-			labels[index].font = &font; labelWidths[index] = font.measure(labels[index].items[0]);
-		}
-	}
 	const i64 range = state.latestCycles - state.earliestCycles;
 	const i64 offsetTenths = (state.latestCycles - state.positionCycles) * 10 / state.cpuHz;
-	char text[32];
 	if (offsetTenths != this->offsetTenths) {
 		this->offsetTenths = offsetTenths;
-		if (offsetTenths == 0) setLabel(Position, "NOW");
+		auto& text = position.items[0];
+		if (offsetTenths == 0) text = "NOW";
 		else {
-			std::snprintf(text, sizeof(text), "-%lld.%lldS", static_cast<long long>(offsetTenths / 10), static_cast<long long>(offsetTenths % 10));
-			setLabel(Position, text);
+			char offset[32];
+			std::snprintf(offset, sizeof(offset), "-%lld.%lldS", static_cast<long long>(offsetTenths / 10), static_cast<long long>(offsetTenths % 10));
+			text = offset;
 		}
+		position.item_end = static_cast<i32>(text.size());
 	}
-	const bool playing = state.status == TimelineStatus::Live || state.status == TimelineStatus::Replay;
-	if (playing != this->playing) { this->playing = playing; setLabel(Playback, playing ? style.pauseLabel : style.actions[1]); }
-	const i32 bottom = top + height(font), trackLeft = left + 6, trackRight = right - 6;
-	write_rect_bounds(rects[Panel].area, left, top, right, bottom);
-	const i32 trackTop = top + 7;
+	const i32 trackLeft = left + 6, trackRight = right - 6, trackTop = top + 7;
+	write_rect_bounds(rects[Panel].area, left, top, right, top + HEIGHT);
 	write_rect_bounds(rects[Track].area, trackLeft, trackTop, trackRight, trackTop + 3);
-	write_rect_bounds(hitRects[0], trackLeft - 3, trackTop - 3, trackRight + 3, trackTop + 6);
+	write_rect_bounds(seekHitRect, trackLeft - 3, trackTop - 3, trackRight + 3, trackTop + 6);
 	const i32 cursor = range == 0 ? trackRight : trackLeft + static_cast<i32>((state.positionCycles - state.earliestCycles) * (trackRight - trackLeft) / range);
 	write_rect_bounds(rects[Fill].area, trackLeft, trackTop, cursor, trackTop + 3);
 	write_rect_bounds(rects[Cursor].area, cursor - 1, trackTop - 3, cursor + 2, trackTop + 6);
-	rects[Panel].color = style.panel; rects[Track].color = style.track; rects[Fill].color = style.accent;
-	rects[Cursor].color = state.status == TimelineStatus::Seeking ? style.accent : style.text;
-	const i32 actionTop = trackTop + 8;
-	i32 actionRight = trackRight;
-	for (i32 action = 6; action >= 4; --action) {
-		const size_t index = Previous + action - 1;
-		const i32 width = (style.visibleActions & (1u << action)) == 0 ? 0 : labelWidths[index] + 4;
-		labels[index].x = actionRight - width + 2;
-		if (width != 0) actionRight -= width + 6;
+	rects[Cursor].color = state.seeking ? kAccentColor : kTextColor;
+	const i32 buttonTop = trackTop + 8;
+	i32 buttonLeft = trackRight - static_cast<i32>(icons.size()) * (kButtonWidth + kButtonGap) + kButtonGap;
+	for (size_t index = 0; index < icons.size(); ++index) {
+		auto& button = rects[Buttons + index];
+		auto& icon = icons[index];
+		const auto& image = hostSystemAtlasImage(icon.imgid);
+		const bool hovered = static_cast<size_t>(state.hoveredAction) == static_cast<size_t>(TimelineAction::Resume) + index;
+		write_rect_bounds(button.area, buttonLeft, buttonTop, buttonLeft + kButtonWidth, buttonTop + kButtonHeight);
+		button.color = hovered ? kAccentColor : kButtonColor;
+		icon.pos.x = static_cast<f32>(buttonLeft + (kButtonWidth - static_cast<i32>(image.width)) / 2);
+		icon.pos.y = static_cast<f32>(buttonTop + (kButtonHeight - static_cast<i32>(image.height)) / 2);
+		icon.colorize = hovered ? kHoveredIconColor : kTextColor;
+		buttonLeft += kButtonWidth + kButtonGap;
 	}
-	i32 actionLeft = trackLeft;
-	for (i32 action = 1; action <= 6; ++action) {
-		const size_t index = Previous + action - 1;
-		auto& label = labels[index]; label.y = actionTop; label.item_end = static_cast<i32>(label.items[0].size());
-		if (action <= 3 && (style.visibleActions & (1u << action)) != 0) {
-			label.x = actionLeft + 2; actionLeft += labelWidths[index] + 10;
-		}
-		const bool enabled = (state.enabledActions & (1u << action)) != 0;
-		const bool highlighted = enabled && (static_cast<TimelineAction>(action) == state.hoveredAction || static_cast<TimelineAction>(action) == state.focusedAction);
-		label.color = highlighted ? style.highlightText : enabled ? style.text : style.disabled; label.background_color = style.highlight;
-		label.has_background_color = highlighted;
-		if ((style.visibleActions & (1u << action)) == 0) { label.item_end = 0; hitRects[action] = {}; }
-		else write_rect_bounds(hitRects[action], label.x - 2, actionTop - 2, label.x + labelWidths[index] + 2, bottom);
-	}
-	auto& position = labels[Position];
-	position.x = actionLeft == trackLeft ? trackLeft : (actionLeft + actionRight - labelWidths[Position]) / 2;
-	position.y = actionTop; position.color = style.text;
-	position.item_end = position.x >= actionLeft && position.x + labelWidths[Position] <= actionRight - 4
-		? static_cast<i32>(position.items[0].size()) : 0;
+	position.font = &font;
+	position.x = static_cast<f32>(trackLeft);
+	position.y = static_cast<f32>(buttonTop + ((kButtonHeight - static_cast<i32>(font.lineHeight())) >> 1));
 }
 } // namespace bmsx

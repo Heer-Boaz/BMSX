@@ -567,9 +567,10 @@ export class HostOverlayMenu {
 	}
 
 	private tickTimelineInput(): HostMenuInput {
-		const pointerActivated = this.tickPointerInput();
-		const pointerAction = pointerActivated
+		const pointerTarget = this.uiInput.pointerValid
 			? this.timeline.selectAt(this.uiInput.pointerPosition.x, this.uiInput.pointerPosition.y) : TimelineAction.None;
+		const pointerAction = this.uiInput.activatePointer(pointerTarget) ? pointerTarget : TimelineAction.None;
+		this.timeline.state.hoveredAction = this.uiInput.pointerCapturedBy(TimelineAction.Seek) ? TimelineAction.Seek : pointerTarget;
 		let result = HostMenuInput.Active;
 		if (this.uiInput.buttonJustPressed(BUTTON_B) || pointerAction === TimelineAction.Cancel) {
 			this.transitionTo(HostOverlayPage.Closed);
@@ -582,11 +583,9 @@ export class HostOverlayMenu {
 			this.rewind.togglePlayback();
 		} else if (pointerAction === TimelineAction.Seek || this.uiInput.pointerChanged && this.uiInput.pointerCapturedBy(TimelineAction.Seek)) {
 			this.rewind.seekTo(this.timeline.cyclesAt(this.uiInput.pointerPosition.x));
-		} else if (pointerAction === TimelineAction.Present) {
-			this.rewind.seekTo(this.runtime.history.latestCycles);
 		} else {
-			const leftBumper = this.uiInput.buttonRepeatEdge(BUTTON_LEFT_BUMPER) || pointerAction === TimelineAction.Previous;
-			const rightBumper = this.uiInput.buttonRepeatEdge(BUTTON_RIGHT_BUMPER) || pointerAction === TimelineAction.Next;
+			const leftBumper = this.uiInput.buttonRepeatEdge(BUTTON_LEFT_BUMPER);
+			const rightBumper = this.uiInput.buttonRepeatEdge(BUTTON_RIGHT_BUMPER);
 			const left = this.uiInput.buttonRepeatEdge(BUTTON_LEFT);
 			const right = this.uiInput.buttonRepeatEdge(BUTTON_RIGHT);
 			if (leftBumper !== rightBumper && !this.rewind.seeking && !this.rewind.playing) {
@@ -635,15 +634,9 @@ export class HostOverlayMenu {
 			const state = this.timeline.state, history = this.runtime.history;
 			state.earliestCycles = history.earliestCycles; state.latestCycles = history.latestCycles;
 			state.positionCycles = this.rewind.positionCycles; state.cpuHz = this.runtime.timing.cpuHz;
-			state.status = this.rewind.stopped ? 'STOPPED' : this.rewind.seeking ? 'SEEKING' : this.rewind.playing ? 'REPLAY' : 'PAUSED';
-			state.enabledActions = (1 << TimelineAction.Seek) | (1 << TimelineAction.Playback)
-				| (1 << TimelineAction.Present) | (1 << TimelineAction.Resume) | (1 << TimelineAction.Cancel);
-			if (!this.rewind.seeking && !this.rewind.playing) {
-				if (this.rewind.frameStepCycles(-1) < state.positionCycles) state.enabledActions |= 1 << TimelineAction.Previous;
-				if (this.rewind.frameStepCycles(1) > state.positionCycles) state.enabledActions |= 1 << TimelineAction.Next;
-			}
+			state.seeking = this.rewind.seeking;
 			const bounds = this.presenter.visibleViewportBounds;
-			this.timeline.update(bounds.left + 6, bounds.bottom - HostRewindTimeline.height(this.timelineFont) - 6,
+			this.timeline.update(bounds.left + 6, bounds.bottom - HostRewindTimeline.HEIGHT - 6,
 				bounds.right - 6, this.timelineFont);
 			const frame = this.renderFrame, commands = this.timeline.frame;
 			frame.logicalWidth = this.presenter.displayedViewportSize.x;
@@ -961,8 +954,7 @@ export class HostOverlayMenu {
 				this.keyboardInteraction.open();
 				break;
 			case HostOverlayPage.Rewind:
-				this.timeline.state.enabledActions = 0;
-				this.timeline.state.focusedAction = TimelineAction.Resume;
+				this.timeline.state.hoveredAction = TimelineAction.None;
 				break;
 		}
 	}
@@ -1017,9 +1009,6 @@ export class HostOverlayMenu {
 	}
 
 	private selectPointerTargetAt(x: number, y: number): number {
-		if (this.page === HostOverlayPage.Rewind) {
-			return this.timeline.selectAt(x, y);
-		}
 		if (!point_in_rect(x, y, this.optionHitRect)) {
 			return -1;
 		}

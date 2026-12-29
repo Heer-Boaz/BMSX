@@ -45,7 +45,7 @@ void HostRewind::stepFrame(i32 direction) {
 	else {
 		requestedCycles = cycles; request = RewindRequest::Step;
 		afterSeek = RewindRequest::None; playbackActive = false;
-		presentationPending = false; stopped = false;
+		presentationPending = false;
 	}
 }
 
@@ -74,7 +74,6 @@ void HostRewind::seekTo(i64 cycles) {
 	presentationPending = false;
 	stepTargetTick = 0;
 	active = true;
-	stopped = false;
 }
 
 void HostRewind::returnToPresent() {
@@ -121,7 +120,6 @@ void HostRewind::service(bool collect, HistoryRead read) {
 		playbackActive = false;
 		presentationPending = false;
 		stepTargetTick = 0;
-		stopped = false;
 		return;
 	}
 	if (history.mode == HistoryMode::Disabled) {
@@ -131,7 +129,6 @@ void HostRewind::service(bool collect, HistoryRead read) {
 		playbackActive = false;
 		presentationPending = false;
 		stepTargetTick = 0;
-		stopped = false;
 		history.start(options);
 	}
 	while (gpu.backendServicePending()) {
@@ -163,7 +160,6 @@ void HostRewind::service(bool collect, HistoryRead read) {
 			playbackTimeResetPending = true;
 			requestedCycles = runtime.machine.scheduler.currentNowCycles();
 			stepTargetTick = 0;
-			stopped = false;
 			return;
 		case RewindRequest::Step:
 			request = RewindRequest::None;
@@ -212,7 +208,6 @@ void HostRewind::service(bool collect, HistoryRead read) {
 				history.cancelSeek();
 				history.targetCycles = runtime.machine.scheduler.currentNowCycles();
 				requestedCycles = history.targetCycles;
-				stopped = true;
 				stepTargetTick = 0;
 				afterSeek = RewindRequest::None;
 			}

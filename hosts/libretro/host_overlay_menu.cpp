@@ -306,9 +306,10 @@ HostMenuInput HostOverlayMenu::handleInput(Runtime& runtime, VideoPresenter& pre
 }
 
 HostMenuInput HostOverlayMenu::tickTimelineInput(Runtime& runtime, HostRewind& rewind) {
-	const bool pointerActivated = tickPointerInput();
-	const TimelineAction pointerAction = pointerActivated
+	const TimelineAction pointerTarget = uiInput.pointerValid
 		? timeline.selectAt(uiInput.pointerX, uiInput.pointerY) : TimelineAction::None;
+	const TimelineAction pointerAction = uiInput.activatePointer(static_cast<i32>(pointerTarget)) ? pointerTarget : TimelineAction::None;
+	timeline.state.hoveredAction = uiInput.pointerCapturedBy(static_cast<i32>(TimelineAction::Seek)) ? TimelineAction::Seek : pointerTarget;
 	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::B) || pointerAction == TimelineAction::Cancel) {
 		transitionTo(Page::Closed, rewind);
 		return HostMenuInput::Inactive;
@@ -321,11 +322,9 @@ HostMenuInput HostOverlayMenu::tickTimelineInput(Runtime& runtime, HostRewind& r
 		rewind.togglePlayback();
 	} else if (pointerAction == TimelineAction::Seek || (uiInput.pointerChanged && uiInput.pointerCapturedBy(static_cast<i32>(TimelineAction::Seek)))) {
 		rewind.seekTo(timeline.cyclesAt(uiInput.pointerX));
-	} else if (pointerAction == TimelineAction::Present) {
-		rewind.seekTo(runtime.history.latestCycles());
 	} else {
-		const bool leftBumper = uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::LeftBumper) || pointerAction == TimelineAction::Previous;
-		const bool rightBumper = uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::RightBumper) || pointerAction == TimelineAction::Next;
+		const bool leftBumper = uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::LeftBumper);
+		const bool rightBumper = uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::RightBumper);
 		const bool left = uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::Left);
 		const bool right = uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::Right);
 		if (leftBumper != rightBumper && !rewind.seeking() && !rewind.playing()) {
@@ -352,15 +351,9 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 		auto& state = timeline.state;
 		state.earliestCycles = runtime.history.earliestCycles(); state.latestCycles = runtime.history.latestCycles();
 		state.positionCycles = rewind.positionCycles(); state.cpuHz = runtime.timing.cpuHz;
-		state.status = rewind.stopped ? TimelineStatus::Stopped : rewind.seeking() ? TimelineStatus::Seeking : rewind.playing() ? TimelineStatus::Replay : TimelineStatus::Paused;
-		state.enabledActions = (1u << static_cast<u32>(TimelineAction::Seek)) | (1u << static_cast<u32>(TimelineAction::Playback))
-			| (1u << static_cast<u32>(TimelineAction::Present)) | (1u << static_cast<u32>(TimelineAction::Resume)) | (1u << static_cast<u32>(TimelineAction::Cancel));
-		if (!rewind.seeking() && !rewind.playing()) {
-			if (rewind.frameStepCycles(-1) < state.positionCycles) state.enabledActions |= 1u << static_cast<u32>(TimelineAction::Previous);
-			if (rewind.frameStepCycles(1) > state.positionCycles) state.enabledActions |= 1u << static_cast<u32>(TimelineAction::Next);
-		}
+		state.seeking = rewind.seeking();
 		const auto& bounds = presenter.visibleViewportBounds;
-		timeline.update(static_cast<i32>(bounds.left + 6), static_cast<i32>(bounds.bottom) - HostRewindTimeline::height(timelineFont) - 6,
+		timeline.update(static_cast<i32>(bounds.left + 6), static_cast<i32>(bounds.bottom) - HostRewindTimeline::HEIGHT - 6,
 			static_cast<i32>(bounds.right) - 6, timelineFont);
 		if (!presenter.presentToBackbuffer) return;
 		const auto& commands = timeline.frame();
@@ -602,8 +595,7 @@ void HostOverlayMenu::transitionTo(Page next, HostRewind& rewind, Outcome outcom
 			m_keyboard.open(m_input);
 			break;
 		case Page::Rewind:
-			timeline.state.enabledActions = 0;
-			timeline.state.focusedAction = TimelineAction::Resume;
+			timeline.state.hoveredAction = TimelineAction::None;
 			break;
 	}
 }
@@ -773,9 +765,6 @@ bool HostOverlayMenu::tickPointerInput() {
 }
 
 i32 HostOverlayMenu::selectPointerTargetAt(i32 x, i32 y) {
-	if (m_page == Page::Rewind) {
-		return static_cast<i32>(timeline.selectAt(x, y));
-	}
 	if (!point_in_rect(static_cast<f32>(x), static_cast<f32>(y), m_optionHitRect)) {
 		return -1;
 	}

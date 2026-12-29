@@ -260,29 +260,32 @@ int main(int argc, char** argv) {
 			for (unsigned count = 0; count < 4000 && rewind.active; ++count) frame();
 			require(!rewind.active && history.mode == HistoryMode::Recording, "controller must rejoin live recording");
 		};
-		const auto clickTimeline = [&](std::string_view labelText, int heldFrames = 1) {
+		struct TimelineIcon { i32 x, y; u32 color; };
+		const auto timelineIcon = [&](std::string_view imgid) -> TimelineIcon {
+			menu.queueRenderCommands(runtime, presenter, rewind);
+			const auto bar = presenter.hostOverlayQueue.consumeHostMenuFrame();
+			for (size_t index = 0; index < bar.commandCount; ++index) {
+				if (bar.commandKinds[index] != Host2DKind::Img) continue;
+				const auto& icon = *bar.commandRefs[index].img;
+				if (icon.imgid == imgid) return {static_cast<i32>(icon.pos.x), static_cast<i32>(icon.pos.y), icon.colorize};
+			}
+			throw std::runtime_error("no such timeline button");
+		};
+		const auto clickTimeline = [&](std::string_view imgid, int heldFrames = 1) {
 			// Absolute POINTER has no hover when not pressed; enter pointer UI with a real mouse move.
 			i32 mouseX = 0, mouseY = 0;
 			input.mousePosition(mouseX, mouseY);
 			mouseDeltaX = mouseX == 0 ? 1 : -1;
 			frame();
-			menu.queueRenderCommands(runtime, presenter, rewind);
-			const auto bar = presenter.hostOverlayQueue.consumeHostMenuFrame();
-			bool found = false;
-			for (size_t index = 0; index < bar.commandCount; ++index) {
-				if (bar.commandKinds[index] != Host2DKind::Glyphs) continue;
-				const auto& label = *bar.commandRefs[index].glyphs;
-				if (label.items[0] != labelText) continue;
-				found = true;
-				const i32 x = static_cast<i32>(label.x) + label.font->measure(label.items[0]) / 2;
-				const i32 y = static_cast<i32>(label.y) + 3;
-				pointerX = static_cast<i16>(x * 65534 / (static_cast<i32>(presenter.viewportSize.x) - 1) - 32767);
-				pointerY = static_cast<i16>(y * 65534 / (static_cast<i32>(presenter.viewportSize.y) - 1) - 32767);
-			}
-			require(found, "visible pointer transport button");
+			const TimelineIcon idle = timelineIcon(imgid);
+			pointerX = static_cast<i16>((idle.x + 3) * 65534 / (static_cast<i32>(presenter.viewportSize.x) - 1) - 32767);
+			pointerY = static_cast<i16>((idle.y + 3) * 65534 / (static_cast<i32>(presenter.viewportSize.y) - 1) - 32767);
 			frame();
 			pointerPressed = true;
-			for (int index = 0; index < heldFrames; ++index) frame();
+			for (int index = 0; index < heldFrames; ++index) {
+				frame();
+				require(timelineIcon(imgid).color != idle.color, "a button lights up under the pointer");
+			}
 			pointerPressed = false;
 			frame();
 		};
@@ -599,7 +602,7 @@ int main(int argc, char** argv) {
 		require(!menu.active() && rewind.active && runtime.machine.scheduler.currentNowCycles() == retained
 			&& history.latestCycles() == latest, "external view navigation retains selected state and recorded future");
 		openRewind();
-		clickTimeline("BACK TO NOW"); returnLive();
+		clickTimeline("timeline_now"); returnLive();
 		for (int index = 0; index < 12; ++index) frame();
 		require(runtime.machine.scheduler.currentNowCycles() >= latest, "cancel preserves the recorded future");
 		openRewind();
@@ -612,7 +615,7 @@ int main(int argc, char** argv) {
 		press(menuKeyboard);
 		require(!rewind.playing(), "preview pauses without accepting");
 		const i64 branch = runtime.machine.scheduler.currentNowCycles();
-		clickTimeline("CONTINUE HERE", 5); returnLive();
+		clickTimeline("timeline_continue", 5); returnLive();
 		for (int index = 0; index < 20; ++index) frame();
 		require(runtime.machine.scheduler.currentNowCycles() > branch && history.latestCycles() < branchEnd, "accept branches at the selected position");
 		require(history.checkpointCycles(history.checkpointCount() - 1) == branch, "takeover captures the exact paused playback position, not a nearby checkpoint");

@@ -16,7 +16,6 @@ class HostRewind final {
 public:
 	HostRewind(Runtime& runtime, VideoPresenter& presenter, RenderPresentationState& presentation);
 	bool active = false;
-	bool stopped = false;
 	bool available() const;
 	bool seeking() const;
 	bool playing() const;
