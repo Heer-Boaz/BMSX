@@ -63,19 +63,17 @@ async function playOutside(t, cart, manifest, build, repositoryBuild) {
 	run('npx', ['bmsx-web', `dist/${cart}.rom`], project);
 	const site = join(project, 'dist/site');
 	assert.ok((await readFile(join(site, 'index.html'), 'utf8')).includes(`href="${cart}/"`));
-	for (const file of [`${cart}.rom`, 'system/bmsx-bios.rom']) {
-		assert.deepEqual(await readFile(join(site, cart, file)), await readFile(join(project, 'dist', file)));
-	}
-	const published = join(site, cart);
+	assert.deepEqual(await readFile(join(site, cart, `${cart}.rom`)), await readFile(join(project, `dist/${cart}.rom`)));
+	assert.deepEqual(await readFile(join(site, 'system/bmsx-bios.rom')), await readFile(join(project, 'dist/system/bmsx-bios.rom')));
 	const kit = join(project, 'node_modules/bmsx-player/dist');
-	const page = await readFile(join(published, 'index.html'), 'utf8');
-	assert.match(page, /<script type="module" src="engine.js"/);
-	const engine = await readFile(join(published, 'engine.js'), 'utf8');
+	const page = await readFile(join(site, cart, 'index.html'), 'utf8');
+	assert.match(page, /<script type="module" src="\.\.\/engine.js"/);
+	const engine = await readFile(join(site, 'engine.js'), 'utf8');
 	assert.equal(engine, await readFile(join(kit, 'engine.js'), 'utf8'));
 	const chunks = Array.from(engine.matchAll(/"\.\/(player-[\w-]+\.js)"/g), match => match[1]);
 	assert.ok(chunks.length);
 	for (const chunk of chunks) {
-		assert.deepEqual(await readFile(join(published, chunk)), await readFile(join(kit, chunk)));
+		assert.deepEqual(await readFile(join(site, chunk)), await readFile(join(kit, chunk)));
 	}
 	if (cart === 'cartlib_test') {
 		await t.test('installed Studio serves the cart and builds and starts it through MCP', () => buildWithStudio(project, cart));

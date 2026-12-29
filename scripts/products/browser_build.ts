@@ -8,7 +8,7 @@ import { assertPlayerBundleBoundary, assertStudioBundleBoundary } from '../analy
 import { BROWSER_ICONS } from './browser_icons';
 import { expandBrowserKeyboardTemplate } from './browser_keyboard';
 import { applyTemplateValues } from './html_template';
-import { PLAYER_CARTRIDGE_SLOT, PLAYER_INPUT_TRACE_SCRIPT, PLAYER_MANIFEST, PLAYER_SYSTEM_ROM_SLOT, PLAYER_TITLE_SLOT } from './player_page';
+import { PLAYER_CARTRIDGE_SLOT, PLAYER_INPUT_TRACE_SCRIPT, PLAYER_MANIFEST, PLAYER_ROOT_SLOT, PLAYER_SYSTEM_ROM, PLAYER_TITLE_SLOT } from './player_page';
 import { productNeedsRebuild } from './rebuild';
 import { javascriptProductFilename } from './targets';
 import { renderStudioPage, STANDALONE_STUDIO_CONFIGURATION, STUDIO_CONFIGURATION_ELEMENT, STUDIO_PAGES } from 'studio/browser/studio_page';
@@ -219,13 +219,13 @@ async function writeBrowserManifest(directory: string, file: string, title: stri
 
 export async function buildBrowserPlayerPackage({ directory, debug, module }: { directory: string; debug: boolean; module: boolean }): Promise<void> {
 	const inputs = await loadBrowserPageInputs();
-	const script = `<script${module ? ' type="module"' : ''} src="${javascriptProductFilename('browser-player', debug)}" crossorigin="anonymous"></script>`;
-	const html = renderBrowserPage(inputs, 'BMSX', PLAYER_MANIFEST, script, '', 'system/bmsx-bios.rom', '');
+	const script = (root: string) => `<script${module ? ' type="module"' : ''} src="${root}${javascriptProductFilename('browser-player', debug)}" crossorigin="anonymous"></script>`;
+	const html = renderBrowserPage(inputs, 'BMSX', PLAYER_MANIFEST, script(''), '', PLAYER_SYSTEM_ROM, '');
 	await writeFile(`${directory}/index.html`, html);
 	const suffix = debug ? '.debug' : '';
 	for (const trace of [false, true]) {
-		const page = renderBrowserPage(inputs, PLAYER_TITLE_SLOT, PLAYER_MANIFEST, script, PLAYER_CARTRIDGE_SLOT, PLAYER_SYSTEM_ROM_SLOT, '',
-			trace ? `<script src="${PLAYER_INPUT_TRACE_SCRIPT}" crossorigin="anonymous"></script>` : '');
+		const page = renderBrowserPage(inputs, PLAYER_TITLE_SLOT, PLAYER_MANIFEST, script(PLAYER_ROOT_SLOT), PLAYER_CARTRIDGE_SLOT, PLAYER_ROOT_SLOT + PLAYER_SYSTEM_ROM, '',
+			trace ? `<script src="${PLAYER_ROOT_SLOT}${PLAYER_INPUT_TRACE_SCRIPT}" crossorigin="anonymous"></script>` : '');
 		await writeFile(`${directory}/player${trace ? '.input-trace' : ''}${suffix}.template.html`, page);
 	}
 	await writeBrowserManifest(directory, PLAYER_MANIFEST, 'BMSX', 'BMSX', './', 'any');

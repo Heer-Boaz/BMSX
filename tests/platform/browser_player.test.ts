@@ -12,7 +12,7 @@ import { openBrowserTestPage, pressStudioChord, waitForBrowserFrame } from '../h
 const ISOLATED = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 const SERVED: Readonly<Record<string, string>> = {
 	'engine.js': 'dist/engine.js',
-	'bmsx-bios.rom': 'dist/system/bmsx-bios.rom',
+	'system/bmsx-bios.rom': 'dist/system/bmsx-bios.rom',
 	'host_smoke.rom': 'dist/host_smoke.rom',
 };
 
@@ -36,7 +36,7 @@ async function servePlayer(page: Page) {
 	await page.route('http://localhost/player/**', async route => {
 		const name = new URL(route.request().url()).pathname.slice('/player/'.length);
 		if (name === '') return route.fulfill({ contentType: 'text/html', headers: ISOLATED,
-			body: renderPlayerPage(template, 'Host Smoke', 'host_smoke.rom', 'bmsx-bios.rom') });
+			body: renderPlayerPage(template, 'Host Smoke', 'host_smoke.rom', '') });
 		const file = SERVED[name];
 		return file === undefined ? route.fulfill({ status: 404 }) : route.fulfill({ headers: ISOLATED, body: await readFile(file) });
 	});

@@ -297,6 +297,7 @@ What a ROM was linked from is recorded beside its index, in `<cart>.d/inputs`. A
 fails leaves the previous one in `dist/`. The ROM inspectors read the index beside a ROM and inspect
 a ROM alone without it. `bmsx-web dist/<cart>.rom ...` (in this checkout: `npm run build:site -- dist/<cart>.rom ...`)
 replaces the local site with the specified cartridges, using their attached `<cart>.d/artwork/cover.png`.
+The games of a site share one player and one BIOS, the one beside the first cartridge.
 Publishing is a separate step owned by the website, not the SDK.
 
 `npm test -- release` builds and plays `cpu_manual` and `cartlib_test` outside the repository.
