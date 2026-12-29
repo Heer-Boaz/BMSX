@@ -121,8 +121,8 @@ does not stream video. Choose either mode in the window:
   binding and press a key to change it. Bindings are saved on the PC in
   `${XDG_CONFIG_HOME:-~/.config}/bmsx/snesmini-keys.json`.
 - **Keyboard:** supported physical keys, including F1–F15 and the numeric
-  keypad, are sent to BMSX as keyboard keys; they do not also press gamepad
-  buttons. This sends key positions, not composed text or input-method events.
+  keypad, are sent to BMSX as keyboard keys. As on every host they also play the
+  pad of the keyboard's player, with the keys of CONTROLS in the menu. This sends key positions, not composed text or input-method events.
   Scroll Lock remains the host's supervisor input.
 
 Use **Ctrl+F1** to switch modes without clicking. Switching modes, closing the
