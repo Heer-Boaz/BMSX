@@ -7,8 +7,8 @@ import type { HostMenuValueOption } from './host_overlay_menu';
 import type { GamepadSource } from './input/gamepad';
 import { Input, type PlayerDevice } from './input/manager';
 import type { HostUiInput } from './input/ui';
-import { createIcon, createLabel, setLabelText, textWidth } from './marked_button';
-import { createRect, TextButton } from './text_button';
+import { createIcon, createLabel, HostMarkedButton, setLabelText, textWidth } from './marked_button';
+import { createRect } from './text_button';
 
 const COLOR_PANEL = 0xe8070b10, COLOR_COLUMN = 0xff141c28, COLOR_TITLE = 0xff5bc6ff, COLOR_DEVICE = 0xffefefef, COLOR_HELD = 0xff5bc6ff;
 const COLOR_DIM = 0xff6c6c6c, COLOR_ARROW = 0xffefefef;
@@ -16,10 +16,8 @@ const PADDING = 6, GAP = 5, COLUMN_WIDTH = 57, COLUMN_STEP = 61, AREA_WIDTH = (I
 const DEVICE_WIDTH = 25, DEVICE_HEIGHT = 13, ROW_HEIGHT = 16, ARROW_MARGIN = 4;
 const LEFT = 1 << Button.Left, RIGHT = 1 << Button.Right;
 
-/** What can be selected: the devices as a whole, then the buttons of each player by number, and the row below. */
-const DEVICES = 0, TOUCH = Input.PLAYERS_MAX + 1, BACK = TOUCH + 1;
-/** The pointer takes hold of one device. */
-const FIRST_DEVICE = BACK + 1;
+/** What the pointer can be on: a button of the row below, or one of the devices. */
+const BUTTONS = 0, TOUCH = 1, BACK = 2, FIRST_DEVICE = 3;
 
 export const enum HostControlsAction { Stay, Back, Buttons, Touch }
 
@@ -28,10 +26,18 @@ function gamepadButtons({ buttons, axes }: GamepadSource): number {
 	return buttons | (x <= -0.5 ? LEFT : 0) | (x >= 0.5 ? RIGHT : 0);
 }
 
-/** A column for every player, with the devices that play for them. Left and right on a device move that device. */
+function createArrow(text: string): GlyphRenderSubmission {
+	const label = createLabel(922, COLOR_ARROW);
+	setLabelText(label, text);
+	return label;
+}
+
+/** A column for every player, with the devices that play for them. Every device works for itself: left and right move it, A opens its buttons. */
 export class HostControlsView {
-	private selected = DEVICES;
-	/** The player of the device that was used last, whose buttons are the nearest ones below. */
+	private hovered = -1;
+	/** The pointer took the device to another player, so its release is no click. */
+	private dragged = false;
+	/** The player of the device that was used last. */
 	private lastPlayer = 1;
 	/** The buttons that are down on each device. One that is held when the page opens or the device joins does nothing. */
 	private readonly held = new Map<PlayerDevice, number>();
@@ -43,10 +49,10 @@ export class HostControlsView {
 		setLabelText(label, `PLAYER ${index + 1}`);
 		return label;
 	});
-	private readonly buttons = Array.from({ length: Input.PLAYERS_MAX }, () => new TextButton(922, 'BUTTONS'));
 	private readonly devices: { icon: HostImageRenderSubmission; left: GlyphRenderSubmission; right: GlyphRenderSubmission }[] = [];
-	private readonly touch = new TextButton(921, '');
-	private readonly back = new TextButton(921, 'BACK');
+	private readonly buttons = new HostMarkedButton(921);
+	private readonly touch = new HostMarkedButton(921);
+	private readonly back = new HostMarkedButton(921);
 	private devicesTop = 0;
 	private readonly commandKinds: Host2DKind[] = [];
 	private readonly commandRefs: Host2DRef[] = [];
@@ -57,104 +63,64 @@ export class HostControlsView {
 	}
 
 	/** The player whose buttons HostControlsAction.Buttons opens. */
-	public get selectedPlayer(): number { return this.selected; }
+	public get buttonsPlayer(): number { return this.lastPlayer; }
 
-	/** From the menu, or back from the buttons of a player. */
-	public open(selectedPlayer = DEVICES): void {
-		this.selected = selectedPlayer;
+	public open(): void {
 		this.held.clear();
 	}
 
 	public tickInput(ui: HostUiInput): HostControlsAction {
+		const { playerDevices } = this.input;
 		this.tickDevices(ui);
-		const target = ui.pointerValid ? this.targetAt(ui.pointerPosition.x, ui.pointerPosition.y) : -1;
-		const clicked = ui.activatePointer(target);
-		if (target >= 0 && ui.pointerChanged) this.selected = target < FIRST_DEVICE ? target : DEVICES;
-		this.input.playerDevices.forEach((device, index) => {
-			if (ui.pointerCapturedBy(FIRST_DEVICE + index)) this.move(device, this.playerAt(ui.pointerPosition.x));
+		const target = this.hovered = ui.pointerValid ? this.targetAt(ui.pointerPosition.x, ui.pointerPosition.y) : -1;
+		if (ui.pointerJustPressed) this.dragged = false;
+		const clicked = ui.activatePointer(target) && !this.dragged;
+		playerDevices.forEach((device, index) => {
+			if (ui.pointerCapturedBy(FIRST_DEVICE + index) && this.move(device, this.playerAt(ui.pointerPosition.x))) this.dragged = true;
 		});
-		if (this.selected >= 1 && this.selected <= Input.PLAYERS_MAX && !this.hasGamepad(this.selected)) this.selected = DEVICES;
-		if (ui.buttonJustPressed(Button.B)) return HostControlsAction.Back;
-		if (ui.buttonRepeatEdge(Button.Up)) this.selectUp();
-		if (ui.buttonRepeatEdge(Button.Down)) this.selectDown();
-		if (this.selected !== DEVICES) {
-			if (ui.buttonRepeatEdge(Button.Left)) this.selectBeside(-1);
-			if (ui.buttonRepeatEdge(Button.Right)) this.selectBeside(1);
-		}
-		if (clicked) this.selected = target < FIRST_DEVICE ? target : DEVICES;
-		else if (!ui.buttonJustPressed(Button.A)) return HostControlsAction.Stay;
-		if (this.selected === DEVICES) return HostControlsAction.Stay;
-		if (this.selected === BACK) return HostControlsAction.Back;
-		return this.selected === TOUCH ? HostControlsAction.Touch : HostControlsAction.Buttons;
+		if (clicked && target >= FIRST_DEVICE) this.lastPlayer = playerDevices[target - FIRST_DEVICE].playerIndex;
+		if (ui.buttonJustPressed(Button.B) || clicked && target === BACK) return HostControlsAction.Back;
+		if (this.touchOption !== null && (ui.buttonJustPressed(Button.X) || clicked && target === TOUCH)) return HostControlsAction.Touch;
+		const asksButtons = ui.buttonJustPressed(Button.A) || clicked && (target === BUTTONS || target >= FIRST_DEVICE);
+		return asksButtons && this.hasGamepad(this.lastPlayer) ? HostControlsAction.Buttons : HostControlsAction.Stay;
 	}
 
-	/** The devices of all players work the page together, but each one only moves itself. */
 	private tickDevices(ui: HostUiInput): void {
 		for (const device of this.input.playerDevices) {
 			const now = device.gamepad === null ? ui.keyboardButtonsWord : gamepadButtons(device.gamepad);
-			const pressed = now & ~(this.held.get(device) ?? now);
+			const before = this.held.get(device), pressed = now & ~(before ?? now);
 			this.held.set(device, now);
-			if (pressed === 0) continue;
-			if (this.selected === DEVICES) {
-				if ((pressed & LEFT) !== 0) this.move(device, device.playerIndex - 1);
-				if ((pressed & RIGHT) !== 0) this.move(device, device.playerIndex + 1);
-			}
-			this.lastPlayer = device.playerIndex;
+			if ((pressed & LEFT) !== 0) this.move(device, device.playerIndex - 1);
+			if ((pressed & RIGHT) !== 0) this.move(device, device.playerIndex + 1);
+			if ((before === undefined ? now : pressed) !== 0) this.lastPlayer = device.playerIndex;
 		}
 	}
 
-	private move(device: PlayerDevice, player: number): void {
-		if (player >= 1 && player <= Input.PLAYERS_MAX && player !== device.playerIndex) this.input.movePlayerDevice(device, player);
+	private move(device: PlayerDevice, player: number): boolean {
+		if (player < 1 || player > Input.PLAYERS_MAX || player === device.playerIndex) return false;
+		this.input.movePlayerDevice(device, player);
+		return true;
 	}
 
 	private hasGamepad(player: number): boolean { return this.input.getPlayerInput(player).inputHandlers.gamepad.connected; }
-
-	/** The player with a gamepad who is nearest to this one, or DEVICES. */
-	private nearestPlayer(from: number): number {
-		for (let distance = 0; distance < Input.PLAYERS_MAX; distance += 1) {
-			if (from - distance >= 1 && this.hasGamepad(from - distance)) return from - distance;
-			if (from + distance <= Input.PLAYERS_MAX && this.hasGamepad(from + distance)) return from + distance;
-		}
-		return DEVICES;
-	}
-	private selectUp(): void {
-		this.selected = this.selected >= TOUCH ? this.nearestPlayer(Input.PLAYERS_MAX) : DEVICES;
-	}
-	private selectDown(): void {
-		const player = this.selected === DEVICES ? this.nearestPlayer(this.lastPlayer) : DEVICES;
-		if (player !== DEVICES) this.selected = player;
-		else if (this.selected < TOUCH) this.selected = BACK;
-	}
-	private selectBeside(step: number): void {
-		if (this.selected >= TOUCH) {
-			this.selected = step < 0 && this.touchOption !== null ? TOUCH : BACK;
-			return;
-		}
-		for (let player = this.selected + step; player >= 1 && player <= Input.PLAYERS_MAX; player += step) {
-			if (!this.hasGamepad(player)) continue;
-			this.selected = player;
-			return;
-		}
-	}
 
 	private playerAt(x: number): number {
 		return Math.min(Input.PLAYERS_MAX, Math.max(1, Math.floor((x - this.columns[0].area.left) / COLUMN_STEP) + 1));
 	}
 	private targetAt(x: number, y: number): number {
-		if (point_in_rect(x, y, this.back.rect.area)) return BACK;
-		if (this.touchOption !== null && point_in_rect(x, y, this.touch.rect.area)) return TOUCH;
+		if (point_in_rect(x, y, this.back.area)) return BACK;
+		if (this.touchOption !== null && point_in_rect(x, y, this.touch.area)) return TOUCH;
+		if (this.hasGamepad(this.lastPlayer) && point_in_rect(x, y, this.buttons.area)) return BUTTONS;
 		if (!point_in_rect(x, y, this.panel.area)) return -1;
-		const player = this.playerAt(x);
-		if (this.hasGamepad(player) && point_in_rect(x, y, this.buttons[player - 1].rect.area)) return player;
 		const row = Math.floor((y - this.devicesTop) / ROW_HEIGHT);
-		return row >= 0 && row < this.input.playerDevices.length ? FIRST_DEVICE + row : -1;
+		return row >= 0 && this.input.playerDevices[row]?.playerIndex === this.playerAt(x) ? FIRST_DEVICE + row : -1;
 	}
 
-	public update(bounds: Readonly<RectBounds>, font: BFont): void {
-		const { title, panel, touch, back, selected, touchOption } = this;
+	public update(bounds: Readonly<RectBounds>, font: BFont, ui: HostUiInput): void {
+		const { title, panel, hovered, touchOption } = this;
 		const { playerDevices } = this.input;
-		const columnHeight = GAP + font.lineHeight + playerDevices.length * ROW_HEIGHT + TextButton.HEIGHT + 2 * GAP;
-		const width = AREA_WIDTH + 2 * PADDING, height = font.lineHeight + columnHeight + TextButton.HEIGHT + 2 * GAP + 2 * PADDING;
+		const columnHeight = GAP + font.lineHeight + playerDevices.length * ROW_HEIGHT + GAP;
+		const width = AREA_WIDTH + 2 * PADDING, height = font.lineHeight + columnHeight + HostMarkedButton.HEIGHT + 2 * GAP + 2 * PADDING;
 		const panelLeft = (bounds.left + bounds.right - width) >> 1, panelTop = (bounds.top + bounds.bottom - height) >> 1;
 		write_rect_bounds(panel.area, panelLeft, panelTop, panelLeft + width, panelTop + height);
 		const left = panelLeft + PADDING, columnsTop = panelTop + PADDING + font.lineHeight + GAP, columnsBottom = columnsTop + columnHeight;
@@ -166,39 +132,39 @@ export class HostControlsView {
 		this.queue(Host2DKind.Rect, panel);
 		this.queue(Host2DKind.Glyphs, title);
 		for (let index = 0; index < Input.PLAYERS_MAX; index += 1) {
-			const columnLeft = left + index * COLUMN_STEP, column = this.columns[index], player = this.players[index], buttons = this.buttons[index];
+			const columnLeft = left + index * COLUMN_STEP, column = this.columns[index], player = this.players[index];
 			write_rect_bounds(column.area, columnLeft, columnsTop, columnLeft + COLUMN_WIDTH, columnsBottom);
 			player.font = font;
 			player.color = playerDevices.some(({ playerIndex }) => playerIndex === index + 1) ? COLOR_TITLE : COLOR_DIM;
 			player.x = columnLeft + ((COLUMN_WIDTH - textWidth(font, player.items as string)) >> 1); player.y = columnsTop + GAP;
 			this.queue(Host2DKind.Rect, column);
 			this.queue(Host2DKind.Glyphs, player);
-			if (!this.hasGamepad(index + 1)) continue;
-			buttons.layout(columnLeft + ((COLUMN_WIDTH - buttons.width(font)) >> 1), columnsBottom - GAP - TextButton.HEIGHT, font, selected === index + 1);
-			this.queueTextButton(buttons);
 		}
 		playerDevices.forEach((device, index) => this.queueDevice(device, index, left, font));
-		const rowTop = columnsBottom + GAP;
-		if (touchOption !== null) {
-			setLabelText(touch.label, `${touchOption.label}: ${touchOption.values[touchOption.getIndex()].label}`);
-			touch.layout(left, rowTop, font, selected === TOUCH);
-			this.queueTextButton(touch);
+		const rowTop = columnsBottom + GAP, backMark = ui.buttonMark(Button.B), buttonsMark = ui.buttonMark(Button.A);
+		const backLeft = left + AREA_WIDTH - HostMarkedButton.width(font, backMark, textWidth(font, 'BACK'));
+		this.back.layoutText(backLeft, rowTop, font, backMark, 'BACK', hovered === BACK);
+		this.queueButton(this.back);
+		if (this.hasGamepad(this.lastPlayer)) {
+			const buttonsLeft = backLeft - GAP - HostMarkedButton.width(font, buttonsMark, textWidth(font, 'BUTTONS'));
+			this.buttons.layoutText(buttonsLeft, rowTop, font, buttonsMark, 'BUTTONS', hovered === BUTTONS);
+			this.queueButton(this.buttons);
 		}
-		back.layout(left + AREA_WIDTH - back.width(font), rowTop, font, selected === BACK);
-		this.queueTextButton(back);
+		if (touchOption !== null) {
+			this.touch.layoutText(left, rowTop, font, ui.buttonMark(Button.X), `${touchOption.label}: ${touchOption.values[touchOption.getIndex()].label}`, hovered === TOUCH);
+			this.queueButton(this.touch);
+		}
 	}
 
 	/** The arrows show where the device can go. */
 	private queueDevice(device: PlayerDevice, index: number, left: number, font: BFont): void {
 		const { icon, left: leftArrow, right: rightArrow } = this.devices[index] ??= {
-			icon: createIcon(922, 'device_gamepad'), left: createLabel(922, COLOR_ARROW), right: createLabel(922, COLOR_ARROW) };
+			icon: createIcon(922, 'device_gamepad'), left: createArrow('←'), right: createArrow('→') };
 		const columnLeft = left + (device.playerIndex - 1) * COLUMN_STEP, top = this.devicesTop + index * ROW_HEIGHT + ((ROW_HEIGHT - DEVICE_HEIGHT + 1) >> 1);
 		icon.imgid = device.icon;
-		icon.colorize = (this.held.get(device) ?? 0) !== 0 ? COLOR_HELD : COLOR_DEVICE;
+		icon.colorize = (this.held.get(device) ?? 0) !== 0 || this.hovered === FIRST_DEVICE + index ? COLOR_HELD : COLOR_DEVICE;
 		icon.pos.x = columnLeft + ((COLUMN_WIDTH - DEVICE_WIDTH) >> 1); icon.pos.y = top;
 		this.queue(Host2DKind.Img, icon);
-		if (this.selected !== DEVICES) return;
-		setLabelText(leftArrow, '←'); setLabelText(rightArrow, '→');
 		leftArrow.font = rightArrow.font = font;
 		leftArrow.y = rightArrow.y = top + ((DEVICE_HEIGHT - font.lineHeight + 1) >> 1);
 		leftArrow.x = columnLeft + ARROW_MARGIN; rightArrow.x = columnLeft + COLUMN_WIDTH - ARROW_MARGIN - textWidth(font, '→');
@@ -210,8 +176,8 @@ export class HostControlsView {
 		const at = this.frame.commandCount++;
 		this.commandKinds[at] = kind; this.commandRefs[at] = ref;
 	}
-	private queueTextButton(button: TextButton): void {
-		this.queue(Host2DKind.Rect, button.rect);
-		this.queue(Host2DKind.Glyphs, button.label);
+	private queueButton(button: HostMarkedButton): void {
+		button.queue(this.commandKinds, this.commandRefs, this.frame.commandCount);
+		this.frame.commandCount += HostMarkedButton.COMMANDS;
 	}
 }

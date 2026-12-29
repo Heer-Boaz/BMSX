@@ -81,8 +81,8 @@ function createBrowserStartup(gamescreen: HTMLCanvasElement, videoBackend: GPUBa
 		? new BrowserOnscreenGamepadView(gamescreen.ownerDocument, window, onscreenGamepad)
 		: null;
 	const touch: HostMenuValueOption | null = onscreenGamepad ? {
-		kind: 'value', label: 'TOUCH CONTROL', setting: 'touch',
-		values: [{ label: 'D-PAD' }, { label: 'LEFT STICK' }],
+		kind: 'value', label: 'TOUCH', setting: 'touch',
+		values: [{ label: 'D-PAD' }, { label: 'STICK' }],
 		getIndex: () => onscreenGamepad.directionalMode === 'dpad' ? 0 : 1,
 		setIndex: index => onscreenGamepad.setDirectionalMode(index === 0 ? 'dpad' : 'stick'),
 	} : null;

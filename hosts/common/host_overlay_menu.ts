@@ -535,7 +535,7 @@ export class HostOverlayMenu {
 			case HostControlsAction.Back: this.transitionTo(HostOverlayPage.Options); break;
 			case HostControlsAction.Touch: this.changeOption(this.frontendOptions.touch!, 1); break;
 			case HostControlsAction.Buttons:
-				this.remapPlayerIndex = view.selectedPlayer;
+				this.remapPlayerIndex = view.buttonsPlayer;
 				this.gamepadView.open(`PLAYER ${this.remapPlayerIndex} BUTTONS`);
 				this.transitionTo(HostOverlayPage.Gamepad);
 		}
@@ -555,7 +555,7 @@ export class HostOverlayMenu {
 		else if (ui.buttonRepeatEdge(BUTTON_LEFT)) view.move(-1, 0);
 		else if (ui.buttonRepeatEdge(BUTTON_RIGHT)) view.move(1, 0);
 		if (!stays) {
-			this.controlsView.open(this.remapPlayerIndex);
+			this.controlsView.open();
 			this.transitionTo(HostOverlayPage.Controls);
 		}
 		return HostMenuInput.Active;
@@ -637,7 +637,7 @@ export class HostOverlayMenu {
 			return;
 		}
 		if (this.page === HostOverlayPage.Controls) {
-			this.controlsView.update(this.presenter.visibleViewportBounds, this.presenter.default_font);
+			this.controlsView.update(this.presenter.visibleViewportBounds, this.presenter.default_font, this.uiInput);
 			this.publishRenderCommands(this.controlsView.frame);
 			return;
 		}
