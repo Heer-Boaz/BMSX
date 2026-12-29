@@ -16,8 +16,6 @@ const KEYBOARD_BINDINGS = [
 	{ mask: 1 << InputControllerGamepadButtonBit.B, code: 'Backspace' },
 	{ mask: 1 << InputControllerGamepadButtonBit.X, code: 'KeyZ' },
 	{ mask: 1 << InputControllerGamepadButtonBit.X, code: 'Space' },
-	{ mask: 1 << InputControllerGamepadButtonBit.Start, code: 'Enter' },
-	{ mask: 1 << InputControllerGamepadButtonBit.Start, code: 'NumpadEnter' },
 	{ mask: 1 << InputControllerGamepadButtonBit.LeftBumper, code: 'ShiftLeft' },
 	{ mask: 1 << InputControllerGamepadButtonBit.RightBumper, code: 'ShiftRight' },
 	{ mask: 1 << InputControllerGamepadButtonBit.Up, code: 'ArrowUp' },
@@ -33,7 +31,6 @@ export class HostUiInput {
 	public readonly pointerPosition = { x: 0, y: 0 };
 	public pointerValid = false;
 	public pointerChanged = false;
-	public activeSource = HostUiInputSource.Keyboard;
 	private pointerDown = false;
 	private pointerPressed = false;
 	private pointerReleased = false;
@@ -139,12 +136,10 @@ export class HostUiInput {
 			this.pointerReleased = !down && this.pointerDown;
 			this.pointerDown = down;
 			this.pointerChanged = valid !== this.pointerValid || x !== this.pointerPosition.x || y !== this.pointerPosition.y || this.pointerPressed || this.pointerReleased;
-			if (this.pointerChanged && this.pointerValid && !down) this.activeSource = HostUiInputSource.Pointer;
 		}
 	}
 
 	private updateButtons(source: number, physicalButtons: number, now: number, frameDurationMs: number, frameId: number): void {
-		if ((physicalButtons & ~this.buttons[source]) !== 0) this.activeSource = source === 0 ? HostUiInputSource.Keyboard : HostUiInputSource.Gamepad;
 		this.blocked[source] &= physicalButtons;
 		const eligible = physicalButtons & ~this.blocked[source];
 		const edges = eligible & ~this.buttons[source];

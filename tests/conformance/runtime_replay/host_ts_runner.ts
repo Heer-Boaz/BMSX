@@ -166,8 +166,8 @@ async function main(): Promise<void> {
 		assert.equal(audioFrames, pausedAudio, 'quick menu does not consume queued guest audio');
 		assert.equal(vramCaptures, pausedCaptures, 'quick menu does not service history checkpoints');
 		execution.setPauseReason(HostPauseReason.HostSuspended, true);
-		await press('b');
-		assert.equal(puller, null, 'closing the menu retains an independent host mute');
+		await press('a');
+		assert.equal(puller, null, 'closing the menu with CONTINUE retains an independent host mute');
 		execution.setPauseReason(HostPauseReason.HostSuspended, false);
 		await frame();
 		await settle();
@@ -190,19 +190,13 @@ async function main(): Promise<void> {
 	assert.equal(menu.executionMode, HostMenuExecution.Paused);
 	await press('select', 'start');
 	assert.equal(menu.executionMode, HostMenuExecution.Live);
-	for (const key of ['Escape', 'KeyC', 'Backspace', 'Enter', 'NumpadEnter']) {
-		await tapKeys('ControlRight', 'AltRight');
-		await tapKeys(key);
-		assert.equal(menu.executionMode, HostMenuExecution.Live, `${key} leads from the first page to the game`);
-	}
-	// Start goes back to the game from any page and changes nothing on the way.
+	// Only CONTINUE and the shortcut that opens the menu lead back to the game.
 	await press('select', 'start');
-	for (let count = 0; count < 4; count += 1) await press('down');
-	await press('a'); await press('down');
-	const colors = presenter.deviceQuantizeMode;
-	await press('start');
-	assert.equal(menu.executionMode, HostMenuExecution.Live, 'Start closes the menu from a submenu');
-	assert.equal(presenter.deviceQuantizeMode, colors);
+	for (const key of ['Escape', 'KeyC', 'Backspace', 'Enter', 'NumpadEnter']) await tapKeys(key);
+	await press('b'); await press('start');
+	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'no other button closes the menu');
+	await press('a');
+	assert.equal(menu.executionMode, HostMenuExecution.Live, 'CONTINUE closes the menu');
 
 	// REBOOT CART asks first.
 	const bootedCycles = runtime.machine.scheduler.currentNowCycles();
@@ -212,8 +206,10 @@ async function main(): Promise<void> {
 	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'one press does not reboot');
 	await press('b');
 	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'B takes the question back, not the menu');
-	await press('a'); await press('down'); await press('up'); await press('b');
-	assert.equal(menu.executionMode, HostMenuExecution.Live, 'choosing another row takes the question back');
+	await press('a'); await press('down'); await press('up'); await press('a');
+	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'choosing another row takes the question back');
+	await press('select', 'start');
+	assert.equal(menu.executionMode, HostMenuExecution.Live);
 	assert.ok(runtime.machine.scheduler.currentNowCycles() >= bootedCycles, 'the cart was not rebooted');
 	const guestInput = createInputControllerSnapshot();
 	const menuKeyId = pressId++;
@@ -238,6 +234,10 @@ async function main(): Promise<void> {
 	assert.equal(presenter.enable_noise, !crtNoise, 'the CRT options have their own page under the display options');
 	await press('left');
 	assert.equal(presenter.enable_noise, crtNoise);
+	assert.equal(presenter.crt_postprocessing_enabled, false, 'a part can be set while the filter is off');
+	await press('up'); await press('right'); snapshot('crt-on');
+	assert.equal(presenter.crt_postprocessing_enabled, true);
+	await press('left');
 	await press('b'); await press('b');
 	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'cancel returns to the root page');
 	snapshot('options');
@@ -445,7 +445,7 @@ async function main(): Promise<void> {
 	assert.ok(!rewind.playing && rewind.active, 'end of replay does not silently take live control');
 	assert.equal(history.inputJournal.endSequence, playbackSequence);
 	// B cancels the transport; it is not a navigation item in a second menu.
-	await clickTimeline('BACK'); await settle();
+	await clickTimeline('BACK TO NOW'); await settle();
 	for (let index = 0; index < 12; index += 1) await frame();
 	assert.equal(rewind.active, false);
 	assert.equal(history.mode, HistoryMode.Recording);
@@ -461,7 +461,7 @@ async function main(): Promise<void> {
 	assert.equal(rewind.playing, false, 'preview pauses without accepting');
 	const branchCycles = runtime.machine.scheduler.currentNowCycles();
 	const branchEnd = history.latestCycles;
-	await clickTimeline('OK', 5); await settle();
+	await clickTimeline('CONTINUE HERE', 5); await settle();
 	for (let index = 0; index < 3; index += 1) await frame();
 	assert.equal(history.mode, HistoryMode.Recording);
 	assert.equal(rewind.active, false);

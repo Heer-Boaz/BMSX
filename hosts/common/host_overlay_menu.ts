@@ -44,6 +44,8 @@ export type HostMenuValueOption = {
 	readonly kind: 'value';
 	readonly label: string;
 	readonly values: readonly HostMenuValue[];
+	/** The switch this option is a part of: it has no effect while that is off, but can still be set. */
+	readonly master?: HostMenuValueOption;
 	getIndex(): number;
 	setIndex(index: number): void;
 };
@@ -92,8 +94,8 @@ type HostMenuCommandOption = {
 };
 
 /**
- * Up and down choose a row, left and right change its value, A does what it says and B goes back.
- * Start, or Enter, goes back to the game from every page.
+ * Up and down choose a row, left and right change its value, A does what it says and B leaves a page.
+ * CONTINUE, or the shortcut that opened the menu, goes back to the game.
  */
 type HostMenuOption =
 	| HostMenuValueOption
@@ -106,7 +108,7 @@ type HostMenuOption =
 type HostMenuPage = {
 	title: string;
 	readonly options: readonly HostMenuOption[];
-	/** Where BACK and B lead; the root page closes the menu. */
+	/** Where BACK and B lead. */
 	readonly parent: HostMenuPage | null;
 	selected: number;
 };
@@ -126,15 +128,14 @@ const BUTTON_RIGHT: HostMenuButton = InputControllerGamepadButtonBit.Right;
 const BUTTON_A: HostMenuButton = InputControllerGamepadButtonBit.A;
 const BUTTON_B: HostMenuButton = InputControllerGamepadButtonBit.B;
 const BUTTON_X: HostMenuButton = InputControllerGamepadButtonBit.X;
-const BUTTON_START: HostMenuButton = InputControllerGamepadButtonBit.Start;
-const BUTTON_SELECT: HostMenuButton = InputControllerGamepadButtonBit.Select;
 const BUTTON_LEFT_BUMPER: HostMenuButton = InputControllerGamepadButtonBit.LeftBumper;
 const BUTTON_RIGHT_BUMPER: HostMenuButton = InputControllerGamepadButtonBit.RightBumper;
 const KEYBOARD_HOST_SHORTCUT_MASK = (1 << InputControllerGamepadButtonBit.X) | (1 << InputControllerGamepadButtonBit.Start);
 const MENU_KEYBOARD_BUTTONS = (1 << BUTTON_UP) | (1 << BUTTON_DOWN) | (1 << BUTTON_LEFT) | (1 << BUTTON_RIGHT)
-	| (1 << BUTTON_A) | (1 << BUTTON_B) | (1 << BUTTON_X) | (1 << BUTTON_START) | (1 << BUTTON_LEFT_BUMPER) | (1 << BUTTON_RIGHT_BUMPER);
+	| (1 << BUTTON_A) | (1 << BUTTON_B) | (1 << BUTTON_X) | (1 << BUTTON_LEFT_BUMPER) | (1 << BUTTON_RIGHT_BUMPER);
 
 const TITLE_TEXT = 'BMSX';
+const PART_INDENT = '  ';
 const FPS_PREFIX = 'HOST: ';
 const USAGE_BAR_COUNT = 3;
 const USAGE_LABEL_WIDTH = 28;
@@ -168,6 +169,7 @@ const COLOR_PANEL = 0xcc070707;
 const COLOR_HIGHLIGHT = 0xdb1e3f60;
 const COLOR_TEXT = 0xffefefef;
 const COLOR_DIM = 0xffb2b2b2;
+const COLOR_OFF = 0xff6c6c6c;
 const COLOR_TITLE = 0xff5bc6ff;
 const COLOR_USAGE_PANEL = 0xff000000;
 const COLOR_USAGE_TEXT = 0xffffffff;
@@ -280,18 +282,20 @@ export class HostOverlayMenu {
 	private remapWaiting = false;
 	/** REBOOT CART and EXIT GAME take a second press. */
 	private confirming = false;
+	private readonly crtFilterOption: HostMenuValueOption = {
+		kind: 'value',
+		label: 'CRT FILTER',
+		values: TOGGLE_VALUES,
+		getIndex: () => boolIndex(this.presenter.crt_postprocessing_enabled),
+		setIndex: index => { this.presenter.crt_postprocessing_enabled = boolFromIndex(index); },
+	};
 	private readonly crtOptions: readonly HostMenuOption[] = [
-		{
-			kind: 'value',
-			label: 'EFFECTS',
-			values: TOGGLE_VALUES,
-			getIndex: () => boolIndex(this.presenter.crt_postprocessing_enabled),
-			setIndex: index => { this.presenter.crt_postprocessing_enabled = boolFromIndex(index); },
-		},
+		this.crtFilterOption,
 		{
 			kind: 'value',
 			label: 'NOISE',
 			values: TOGGLE_VALUES,
+			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_noise),
 			setIndex: index => { this.presenter.enable_noise = boolFromIndex(index); },
 		},
@@ -299,6 +303,7 @@ export class HostOverlayMenu {
 			kind: 'value',
 			label: 'COLOR BLEED',
 			values: TOGGLE_VALUES,
+			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_colorbleed),
 			setIndex: index => { this.presenter.enable_colorbleed = boolFromIndex(index); },
 		},
@@ -306,6 +311,7 @@ export class HostOverlayMenu {
 			kind: 'value',
 			label: 'SCANLINES',
 			values: TOGGLE_VALUES,
+			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_scanlines),
 			setIndex: index => { this.presenter.enable_scanlines = boolFromIndex(index); },
 		},
@@ -313,6 +319,7 @@ export class HostOverlayMenu {
 			kind: 'value',
 			label: 'BLUR',
 			values: TOGGLE_VALUES,
+			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_blur),
 			setIndex: index => { this.presenter.enable_blur = boolFromIndex(index); },
 		},
@@ -320,6 +327,7 @@ export class HostOverlayMenu {
 			kind: 'value',
 			label: 'GLOW',
 			values: TOGGLE_VALUES,
+			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_glow),
 			setIndex: index => { this.presenter.enable_glow = boolFromIndex(index); },
 		},
@@ -327,6 +335,7 @@ export class HostOverlayMenu {
 			kind: 'value',
 			label: 'FRINGING',
 			values: TOGGLE_VALUES,
+			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_fringing),
 			setIndex: index => { this.presenter.enable_fringing = boolFromIndex(index); },
 		},
@@ -334,6 +343,7 @@ export class HostOverlayMenu {
 			kind: 'value',
 			label: 'APERTURE',
 			values: TOGGLE_VALUES,
+			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_aperture),
 			setIndex: index => { this.presenter.enable_aperture = boolFromIndex(index); },
 		},
@@ -383,7 +393,7 @@ export class HostOverlayMenu {
 		const displayOptions: HostMenuOption[] = [];
 		this.rootPage = { title: TITLE_TEXT, options: rootOptions, parent: null, selected: 0 };
 		const displayPage: HostMenuPage = { title: 'DISPLAY', options: displayOptions, parent: this.rootPage, selected: 0 };
-		const crtPage: HostMenuPage = { title: 'CRT EFFECTS', options: this.crtOptions, parent: displayPage, selected: 0 };
+		const crtPage: HostMenuPage = { title: 'CRT', options: this.crtOptions, parent: displayPage, selected: 0 };
 		this.controlsPage = { title: 'CONTROLS', options: this.controlsOptions, parent: this.rootPage, selected: 0 };
 		displayOptions.push(
 			...frontendOptions.display,
@@ -482,22 +492,11 @@ export class HostOverlayMenu {
 		if (this.remapWaiting) return this.tickRemapInput();
 		if (this.playerDeviceRevision !== this.input.playerDeviceRevision) this.rebuildControls();
 		const pointerActivated = this.tickPointerInput();
-		if (this.startJustPressed()) {
-			this.transitionTo(HostOverlayPage.Closed);
-			return HostMenuInput.Inactive;
-		}
 		if (this.uiInput.buttonJustPressed(BUTTON_B)) {
-			if (this.confirming) {
-				this.setConfirming(false);
-				return HostMenuInput.Active;
-			}
 			const { parent } = this.menuPage;
-			if (parent !== null) {
-				this.showPage(parent);
-				return HostMenuInput.Active;
-			}
-			this.transitionTo(HostOverlayPage.Closed);
-			return HostMenuInput.Inactive;
+			if (this.confirming) this.setConfirming(false);
+			else if (parent !== null) this.showPage(parent);
+			return HostMenuInput.Active;
 		}
 		if (pointerActivated) {
 			return this.activateSelected();
@@ -519,15 +518,6 @@ export class HostOverlayMenu {
 		return this.uiInput.buttonJustPressed(BUTTON_A)
 			? this.activateSelected()
 			: HostMenuInput.Active;
-	}
-
-	/** Start with Select held belongs to the menu shortcut. */
-	private startJustPressed(): boolean {
-		if (this.uiInput.keyboardButtonJustPressed(BUTTON_START)) return true;
-		for (let player = 0; player < Input.PLAYERS_MAX; player += 1) {
-			if (this.uiInput.gamepadButtonJustPressed(player, BUTTON_START) && !this.uiInput.gamepadButtonPressed(player, BUTTON_SELECT)) return true;
-		}
-		return false;
 	}
 
 	private select(index: number): void {
@@ -582,7 +572,7 @@ export class HostOverlayMenu {
 		if (this.uiInput.buttonJustPressed(BUTTON_B) || pointerAction === TimelineAction.Cancel) {
 			this.transitionTo(HostOverlayPage.Closed);
 			result = HostMenuInput.Inactive;
-		} else if (this.uiInput.buttonJustPressed(BUTTON_A) || this.startJustPressed() || pointerAction === TimelineAction.Resume) {
+		} else if (this.uiInput.buttonJustPressed(BUTTON_A) || pointerAction === TimelineAction.Resume) {
 			this.transitionTo(HostOverlayPage.Closed, HostOverlayOutcome.Accept);
 			result = HostMenuInput.Inactive;
 		} else if (this.uiInput.buttonJustPressed(BUTTON_X)) {
@@ -640,9 +630,6 @@ export class HostOverlayMenu {
 			return;
 		}
 		if (this.page === HostOverlayPage.Rewind) {
-			const source = this.uiInput.activeSource;
-			this.timeline.setActionLabel(TimelineAction.Resume, source === HostUiInputSource.Gamepad ? 'A OK' : source === HostUiInputSource.Keyboard ? 'ENTER OK' : 'OK');
-			this.timeline.setActionLabel(TimelineAction.Cancel, source === HostUiInputSource.Gamepad ? 'B BACK' : source === HostUiInputSource.Keyboard ? 'BACKSPACE' : 'BACK');
 			const state = this.timeline.state, history = this.runtime.history;
 			state.earliestCycles = history.earliestCycles; state.latestCycles = history.latestCycles;
 			state.positionCycles = this.rewind.positionCycles; state.cpuHz = this.runtime.timing.cpuHz;
@@ -736,7 +723,9 @@ export class HostOverlayMenu {
 			line.font = font;
 			line.x = left + padding;
 			line.y = y;
-			line.color = index === page.selected ? COLOR_TEXT : COLOR_DIM;
+			const option = page.options[index];
+			const off = option.kind === 'value' && option.master?.getIndex() === 0;
+			line.color = off ? COLOR_OFF : index === page.selected ? COLOR_TEXT : COLOR_DIM;
 			this.queueCommand(Host2DKind.Glyphs, line);
 		}
 		this.publishRenderCommands();
@@ -969,6 +958,7 @@ export class HostOverlayMenu {
 				break;
 			case HostOverlayPage.Rewind:
 				this.timeline.state.enabledActions = 0;
+				this.timeline.state.focusedAction = TimelineAction.Resume;
 				break;
 		}
 	}
@@ -977,12 +967,14 @@ export class HostOverlayMenu {
 		const remap = this.input.gamepadPortRemaps[this.remapPlayerIndex - 1];
 		const { options, selected } = this.menuPage;
 		let labelWidth = 0;
-		for (const option of options) {
-			if (option.kind === 'remap' || option.kind === 'value') labelWidth = Math.max(labelWidth, option.label.length);
+		for (let index = 0; index < options.length; index += 1) {
+			const option = options[index];
+			this.lineText[index] = option.kind === 'value' && option.master !== undefined ? PART_INDENT + option.label : option.label;
+			if (option.kind === 'remap' || option.kind === 'value') labelWidth = Math.max(labelWidth, this.lineText[index].length);
 		}
 		for (let index = 0; index < options.length; index += 1) {
 			const option = options[index];
-			let line = option.label;
+			let line = this.lineText[index];
 			switch (option.kind) {
 				case 'page':
 				case 'player':

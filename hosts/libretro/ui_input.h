@@ -12,12 +12,10 @@ class HostUiInput {
 public:
 	i32 pointerX = 0, pointerY = 0;
 	bool pointerValid = false, pointerChanged = false;
-	u8 activeSource = HostUiInputSource::Keyboard;
 	explicit HostUiInput(LibretroInput& input);
 	void reset(u8 nextSources, u32 nextKeyboardButtons);
 	void update(f64 currentTimeMs);
 	bool buttonJustPressed(InputControllerGamepadButtonBit button) const;
-	bool keyboardButtonJustPressed(InputControllerGamepadButtonBit button) const;
 	bool buttonRepeatEdge(InputControllerGamepadButtonBit button) const;
 	bool gamepadButtonPressed(u8 player, InputControllerGamepadButtonBit button) const;
 	bool gamepadButtonJustPressed(u8 player, InputControllerGamepadButtonBit button) const;

@@ -23,7 +23,7 @@ export type TimelineStyle = {
 export const HOST_TIMELINE_STYLE: TimelineStyle = {
 	panel: 0xe8070b10, track: 0xff46525e, accent: 0xff5bc6ff, text: 0xffefefef, disabled: 0xff7d8790,
 	highlight: 0xff46525e, highlightText: 0xffefefef,
-	z: 920, actions: ['<|', '>', '|>', '', 'OK', 'BACK'], pauseLabel: '||',
+	z: 920, actions: ['<|', '>', '|>', '', 'CONTINUE HERE', 'BACK TO NOW'], pauseLabel: '||',
 	visibleActions: (1 << TimelineAction.Seek) | (1 << TimelineAction.Resume) | (1 << TimelineAction.Cancel),
 };
 
@@ -71,7 +71,6 @@ export class HostRewindTimeline {
 		label.items = text; label.item_end = text.length;
 		if (this.font !== undefined) this.labelWidths[index] = this.font.measure(text);
 	}
-	public setActionLabel(action: TimelineAction, text: string): void { this.setLabel(action, text); }
 	public update(left: number, top: number, right: number, font: BFont): void {
 		const state = this.state;
 		const fontChanged = this.font !== font;

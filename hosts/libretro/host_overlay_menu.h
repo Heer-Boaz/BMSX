@@ -66,6 +66,8 @@ struct HostMenuOptionDef {
 	const char* const* values;
 	i32 valueCount;
 	u8 device = 0u;
+	// The switch this option is a part of: it has no effect while that is off, but can still be set.
+	const HostMenuOptionDef* master = nullptr;
 };
 
 // Captured by the machine owner; live overlays never inspect the running Runtime.
@@ -119,7 +121,6 @@ private:
 	void rebuildControls(HostMenuOptionDef selected);
 	void select(i32 index);
 	void setConfirming(bool confirming);
-	bool startJustPressed() const;
 	void moveSelection(i32 direction);
 	void changeSelected(VideoPresenter& presenter, i32 direction);
 	i32 optionIndex(const VideoPresenter& presenter, const HostMenuOptionDef& option) const;

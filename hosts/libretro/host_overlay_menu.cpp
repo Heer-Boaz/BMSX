@@ -12,7 +12,6 @@
 #include <array>
 #include <algorithm>
 #include <cstdio>
-#include <cstring>
 #include <span>
 
 namespace bmsx {
@@ -28,6 +27,7 @@ constexpr std::array<const char*, INPUT_CONTROLLER_PAD_COUNT> kPlayerValues{"PLA
 constexpr std::array<const char*, PLAYER_DEVICE_COUNT> kPlayerDeviceLabels{
 	"KEYBOARD", "GAMEPAD 1", "GAMEPAD 2", "GAMEPAD 3", "GAMEPAD 4"};
 constexpr const char* kFpsPrefix = "HOST: ";
+constexpr const char* kPartIndent = "  ";
 constexpr i32 kUsageLabelWidth = 28;
 constexpr i32 kUsageBarWidth = 54;
 constexpr i32 kUsageBarHeight = 5;
@@ -52,7 +52,6 @@ constexpr u32 menuKeyboardButtons = (1u << static_cast<u32>(InputControllerGamep
 	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::A))
 	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::B))
 	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::X))
-	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::Start))
 	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::LeftBumper))
 	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::RightBumper));
 
@@ -60,6 +59,7 @@ constexpr u32 kPanelColor = 0xcc070707u;
 constexpr u32 kHighlightColor = 0xdb1e3f60u;
 constexpr u32 kTextColor = 0xffefefefu;
 constexpr u32 kDimColor = 0xffb2b2b2u;
+constexpr u32 kOffColor = 0xff6c6c6cu;
 constexpr u32 kTitleColor = 0xff5bc6ffu;
 constexpr u32 kUsagePanelColor = 0xff000000u;
 constexpr u32 kUsageTextColor = 0xffffffffu;
@@ -68,8 +68,8 @@ constexpr u32 kUsageOkColor = 0xff04d413u;
 constexpr u32 kUsageWarnColor = 0xffe2d204u;
 constexpr u32 kUsageDangerColor = 0xffff5134u;
 
-// Up and down choose a row, left and right change its value, A does what it says and B goes back.
-// Start, or Enter, goes back to the game from every page.
+// Up and down choose a row, left and right change its value, A does what it says and B leaves a page.
+// CONTINUE, or the shortcut that opened the menu, goes back to the game.
 constexpr HostMenuOptionDef kRootOptions[] = {
 	{HostMenuOptionId::Continue, "CONTINUE", nullptr, 0},
 	{HostMenuOptionId::Rewind, "REWIND", nullptr, 0},
@@ -81,21 +81,22 @@ constexpr HostMenuOptionDef kRootOptions[] = {
 };
 constexpr HostMenuOptionDef kDisplayOptions[] = {
 	{HostMenuOptionId::Picture, "PICTURE", kPictureValues, std::size(kPictureValues)},
-	{HostMenuOptionId::CrtPage, "CRT EFFECTS…", nullptr, 0},
+	{HostMenuOptionId::CrtPage, "CRT…", nullptr, 0},
 	{HostMenuOptionId::DeviceQuantize, "COLORS", kDeviceQuantizeValues, 3},
 	{HostMenuOptionId::HostShowFps, "SHOW FPS", kToggleValues, 2},
 	{HostMenuOptionId::ShowUsageGizmo, "SHOW USAGE", kToggleValues, 2},
 	{HostMenuOptionId::Back, "BACK", nullptr, 0},
 };
+constexpr HostMenuOptionDef kCrtFilterOption{HostMenuOptionId::CrtPost, "CRT FILTER", kToggleValues, 2};
 constexpr HostMenuOptionDef kCrtOptions[] = {
-	{HostMenuOptionId::CrtPost, "EFFECTS", kToggleValues, 2},
-	{HostMenuOptionId::CrtNoise, "NOISE", kToggleValues, 2},
-	{HostMenuOptionId::CrtColorBleed, "COLOR BLEED", kToggleValues, 2},
-	{HostMenuOptionId::CrtScanlines, "SCANLINES", kToggleValues, 2},
-	{HostMenuOptionId::CrtBlur, "BLUR", kToggleValues, 2},
-	{HostMenuOptionId::CrtGlow, "GLOW", kToggleValues, 2},
-	{HostMenuOptionId::CrtFringing, "FRINGING", kToggleValues, 2},
-	{HostMenuOptionId::CrtAperture, "APERTURE", kToggleValues, 2},
+	kCrtFilterOption,
+	{HostMenuOptionId::CrtNoise, "NOISE", kToggleValues, 2, 0u, &kCrtFilterOption},
+	{HostMenuOptionId::CrtColorBleed, "COLOR BLEED", kToggleValues, 2, 0u, &kCrtFilterOption},
+	{HostMenuOptionId::CrtScanlines, "SCANLINES", kToggleValues, 2, 0u, &kCrtFilterOption},
+	{HostMenuOptionId::CrtBlur, "BLUR", kToggleValues, 2, 0u, &kCrtFilterOption},
+	{HostMenuOptionId::CrtGlow, "GLOW", kToggleValues, 2, 0u, &kCrtFilterOption},
+	{HostMenuOptionId::CrtFringing, "FRINGING", kToggleValues, 2, 0u, &kCrtFilterOption},
+	{HostMenuOptionId::CrtAperture, "APERTURE", kToggleValues, 2, 0u, &kCrtFilterOption},
 	{HostMenuOptionId::Back, "BACK", nullptr, 0},
 };
 
@@ -108,7 +109,7 @@ struct HostMenuPageDef {
 constexpr std::array<HostMenuPageDef, 4> kMenuPages{{
 	{"BMSX", kRootOptions},
 	{"DISPLAY", kDisplayOptions},
-	{"CRT EFFECTS", kCrtOptions},
+	{"CRT", kCrtOptions},
 	{"CONTROLS", {}},
 }};
 
@@ -284,21 +285,10 @@ HostMenuInput HostOverlayMenu::handleInput(Runtime& runtime, VideoPresenter& pre
 		rebuildControls(m_controlsOptions[static_cast<size_t>(m_selected[static_cast<size_t>(m_menuPage)])]);
 	}
 	const bool pointerActivated = tickPointerInput();
-	if (startJustPressed()) {
-		transitionTo(Page::Closed, rewind);
-		return HostMenuInput::Inactive;
-	}
 	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::B)) {
-		if (m_confirming) {
-			setConfirming(false);
-			return HostMenuInput::Active;
-		}
-		if (m_menuPage != MenuPage::Root) {
-			showPage(parentPage(m_menuPage), rewind);
-			return HostMenuInput::Active;
-		}
-		transitionTo(Page::Closed, rewind);
-		return HostMenuInput::Inactive;
+		if (m_confirming) setConfirming(false);
+		else if (m_menuPage != MenuPage::Root) showPage(parentPage(m_menuPage), rewind);
+		return HostMenuInput::Active;
 	}
 	if (pointerActivated) return activateSelected(presenter, rewind);
 	if (uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::Up)) moveSelection(-1);
@@ -309,16 +299,6 @@ HostMenuInput HostOverlayMenu::handleInput(Runtime& runtime, VideoPresenter& pre
 	return uiInput.buttonJustPressed(InputControllerGamepadButtonBit::A) ? activateSelected(presenter, rewind) : HostMenuInput::Active;
 }
 
-// Start with Select held belongs to the menu shortcut.
-bool HostOverlayMenu::startJustPressed() const {
-	if (uiInput.keyboardButtonJustPressed(InputControllerGamepadButtonBit::Start)) return true;
-	for (u8 player = 0; player < INPUT_CONTROLLER_PAD_COUNT; ++player) {
-		if (uiInput.gamepadButtonJustPressed(player, InputControllerGamepadButtonBit::Start)
-			&& !uiInput.gamepadButtonPressed(player, InputControllerGamepadButtonBit::Select)) return true;
-	}
-	return false;
-}
-
 HostMenuInput HostOverlayMenu::tickTimelineInput(Runtime& runtime, HostRewind& rewind) {
 	const bool pointerActivated = tickPointerInput();
 	const TimelineAction pointerAction = pointerActivated
@@ -327,7 +307,7 @@ HostMenuInput HostOverlayMenu::tickTimelineInput(Runtime& runtime, HostRewind& r
 		transitionTo(Page::Closed, rewind);
 		return HostMenuInput::Inactive;
 	}
-	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::A) || startJustPressed() || pointerAction == TimelineAction::Resume) {
+	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::A) || pointerAction == TimelineAction::Resume) {
 		transitionTo(Page::Closed, rewind, Outcome::Accept);
 		return HostMenuInput::Inactive;
 	}
@@ -363,9 +343,6 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 		return;
 	}
 	if (m_page == Page::Rewind) {
-		const auto source = uiInput.activeSource;
-		timeline.setActionLabel(TimelineAction::Resume, source == HostUiInputSource::Gamepad ? "A OK" : source == HostUiInputSource::Keyboard ? "ENTER OK" : "OK");
-		timeline.setActionLabel(TimelineAction::Cancel, source == HostUiInputSource::Gamepad ? "B BACK" : source == HostUiInputSource::Keyboard ? "BACKSPACE" : "BACK");
 		auto& state = timeline.state;
 		state.earliestCycles = runtime.history.earliestCycles(); state.latestCycles = runtime.history.latestCycles();
 		state.positionCycles = rewind.positionCycles(); state.cpuHz = runtime.timing.cpuHz;
@@ -459,7 +436,9 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 		items.font = font;
 		items.x = static_cast<f32>(left + padding);
 		items.y = static_cast<f32>(y);
-		items.color = index == selected ? kTextColor : kDimColor;
+		const HostMenuOptionDef* master = pageOptions()[static_cast<size_t>(index)].master;
+		const bool off = master != nullptr && optionIndex(presenter, *master) == 0;
+		items.color = off ? kOffColor : index == selected ? kTextColor : kDimColor;
 		queueCommand(itemsKind, Host2DRef{.glyphs = &items});
 	}
 	publishRenderCommands(presenter);
@@ -619,6 +598,7 @@ void HostOverlayMenu::transitionTo(Page next, HostRewind& rewind, Outcome outcom
 			break;
 		case Page::Rewind:
 			timeline.state.enabledActions = 0;
+			timeline.state.focusedAction = TimelineAction::Resume;
 			break;
 	}
 }
@@ -805,13 +785,16 @@ void HostOverlayMenu::rebuildText(VideoPresenter& presenter) {
 	const auto options = pageOptions();
 	const i32 selected = m_selected[static_cast<size_t>(m_menuPage)];
 	size_t labelWidth = 0;
-	for (const HostMenuOptionDef& option : options) {
-		if (option.valueCount != 0) labelWidth = std::max(labelWidth, std::strlen(option.label));
+	for (size_t index = 0; index < options.size(); index += 1) {
+		const HostMenuOptionDef& option = options[index];
+		std::string& line = m_lineText[index];
+		line = option.master != nullptr ? kPartIndent : "";
+		line += option.label;
+		if (option.valueCount != 0) labelWidth = std::max(labelWidth, line.size());
 	}
 	for (i32 index = 0; index < static_cast<i32>(options.size()); index += 1) {
 		const HostMenuOptionDef& option = options[static_cast<size_t>(index)];
 		std::string& line = m_lineText[static_cast<size_t>(index)];
-		line = option.label;
 		if (option.valueCount != 0) {
 			line.resize(labelWidth, ' ');
 			line += index == selected ? "  ← " : "    ";

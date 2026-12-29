@@ -282,7 +282,8 @@ Native host builds require SDL2 and provide the SDL video, audio, and input path
 - Select+Start released before 500 ms opens or closes the core-options menu;
   holding it for 500 ms opens rewind, when recording is enabled, without first
   opening the menu. Release
-  leaves rewind open; a fresh Start accepts, and the east action button cancels.
+  leaves rewind open; the confirm button then plays on from the shown moment and the cancel button
+  goes back to the present.
   Right Ctrl+Right Alt has the same short/hold behavior on a physical keyboard,
   and F10 opens or closes the menu directly.
 - The menu's KEYBOARD option chooses the player that the physical keyboard plays.

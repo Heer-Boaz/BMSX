@@ -322,16 +322,13 @@ int main(int argc, char** argv) {
 		require(menu.executionMode() == HostMenuExecution::Paused, "pad chord opens menu");
 		press(menuChord);
 		require(menu.executionMode() == HostMenuExecution::Live, "pad chord closes menu");
-		for (unsigned key : {RETROK_ESCAPE, RETROK_BACKSPACE, RETROK_RETURN, RETROK_KP_ENTER}) {
-			tapKeys({RETROK_RCTRL, RETROK_RALT});
-			tapKeys({key});
-			require(menu.executionMode() == HostMenuExecution::Live, "Escape, Backspace and Enter lead from the first page to the game");
-		}
-		// Start goes back to the game from any page.
+		// Only CONTINUE and the shortcut that opens the menu lead back to the game.
 		press(menuChord);
-		for (int count = 0; count < 4; ++count) press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
-		press(menuAccept); press(1u << RETRO_DEVICE_ID_JOYPAD_START);
-		require(menu.executionMode() == HostMenuExecution::Live, "Start closes the menu from a submenu");
+		for (unsigned key : {RETROK_ESCAPE, RETROK_BACKSPACE, RETROK_RETURN, RETROK_KP_ENTER}) tapKeys({key});
+		press(menuCancel); press(1u << RETRO_DEVICE_ID_JOYPAD_START);
+		require(menu.executionMode() == HostMenuExecution::Paused, "no other button closes the menu");
+		press(menuAccept);
+		require(menu.executionMode() == HostMenuExecution::Live, "CONTINUE closes the menu");
 
 		// REBOOT CART asks first.
 		press(menuChord);
@@ -340,8 +337,8 @@ int main(int argc, char** argv) {
 		require(menu.executionMode() == HostMenuExecution::Paused, "one press does not reboot");
 		press(menuCancel);
 		require(menu.executionMode() == HostMenuExecution::Paused, "B takes the question back, not the menu");
-		press(menuCancel);
-		require(menu.executionMode() == HostMenuExecution::Live, "the next B closes the menu");
+		press(menuChord);
+		require(menu.executionMode() == HostMenuExecution::Live, "the shortcut closes the menu");
 
 		// RetroArch sends Z and X as keys and as pad buttons at once; both must mean the same.
 		const auto tapPadKey = [&](unsigned key, u16 padButton) {
@@ -355,9 +352,9 @@ int main(int argc, char** argv) {
 			press(menuChord);
 			for (int count = 0; count < 4; ++count) press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
 			confirm(); back();
-			require(menu.executionMode() == HostMenuExecution::Paused, "confirm opens the page and back leaves it");
-			back();
-			require(menu.executionMode() == HostMenuExecution::Live, "back closes the menu from the first page");
+			for (int count = 0; count < 4; ++count) press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
+			confirm();
+			require(menu.executionMode() == HostMenuExecution::Live, "back leaves the page and confirm does what the row says");
 		}
 		input.setNintendoLetters(false);
 		InputControllerSnapshot guestInput;
@@ -385,6 +382,10 @@ int main(int argc, char** argv) {
 		require(presenter.applyNoise != crtNoise, "the CRT options have their own page under the display options");
 		press(menuLeft);
 		require(presenter.applyNoise == crtNoise, "left changes the option back");
+		require(!presenter.crt_postprocessing_enabled, "a part can be set while the filter is off");
+		press(1u << RETRO_DEVICE_ID_JOYPAD_UP); press(menuRight); snapshot("crt-on");
+		require(presenter.crt_postprocessing_enabled, "the first row switches the filter");
+		press(menuLeft);
 		press(menuCancel); press(menuCancel);
 		require(menu.executionMode() == HostMenuExecution::Paused, "cancel returns to the root page");
 		snapshot("options");
@@ -566,7 +567,7 @@ int main(int argc, char** argv) {
 		require(!menu.active() && rewind.active && runtime.machine.scheduler.currentNowCycles() == retained
 			&& history.latestCycles() == latest, "external view navigation retains selected state and recorded future");
 		openRewind();
-		clickTimeline("BACK"); returnLive();
+		clickTimeline("BACK TO NOW"); returnLive();
 		for (int index = 0; index < 12; ++index) frame();
 		require(runtime.machine.scheduler.currentNowCycles() >= latest, "cancel preserves the recorded future");
 		openRewind();
@@ -579,7 +580,7 @@ int main(int argc, char** argv) {
 		press(menuKeyboard);
 		require(!rewind.playing(), "preview pauses without accepting");
 		const i64 branch = runtime.machine.scheduler.currentNowCycles();
-		clickTimeline("OK", 5); returnLive();
+		clickTimeline("CONTINUE HERE", 5); returnLive();
 		for (int index = 0; index < 20; ++index) frame();
 		require(runtime.machine.scheduler.currentNowCycles() > branch && history.latestCycles() < branchEnd, "accept branches at the selected position");
 		require(history.checkpointCycles(history.checkpointCount() - 1) == branch, "takeover captures the exact paused playback position, not a nearby checkpoint");
@@ -593,7 +594,7 @@ int main(int argc, char** argv) {
 		require(menu.executionMode() == HostMenuExecution::Rewind, "rewind hold remains available after a keyboard transition");
 		press(1u << RETRO_DEVICE_ID_JOYPAD_LEFT); settle();
 		const i64 startBranch = runtime.machine.scheduler.currentNowCycles();
-		press(1u << RETRO_DEVICE_ID_JOYPAD_START); returnLive();
+		press(menuAccept); returnLive();
 		require(!rewind.active && menu.executionMode() == HostMenuExecution::Live
 			&& history.checkpointCycles(history.checkpointCount() - 1) == startBranch,
 			"A takes over the exact selected point, independently of pointer acceptance");

@@ -21,7 +21,7 @@ struct TimelineStyle {
 	u32 panel = 0xe8070b10u, track = 0xff46525eu, accent = 0xff5bc6ffu, text = 0xffefefefu, disabled = 0xff7d8790u;
 	u32 highlight = 0xff46525eu, highlightText = 0xffefefefu;
 	i32 z = 920;
-	std::array<std::string_view, 6> actions{"<|", ">", "|>", "", "OK", "BACK"};
+	std::array<std::string_view, 6> actions{"<|", ">", "|>", "", "CONTINUE HERE", "BACK TO NOW"};
 	std::string_view pauseLabel = "||";
 	u32 visibleActions = (1u << static_cast<u32>(TimelineAction::Seek))
 		| (1u << static_cast<u32>(TimelineAction::Resume)) | (1u << static_cast<u32>(TimelineAction::Cancel));
@@ -34,7 +34,6 @@ public:
 	static i32 height(const BFont& font) { return font.lineHeight() + 22; }
 	TimelineAction selectAt(i32 x, i32 y) const;
 	i64 cyclesAt(i32 x) const;
-	void setActionLabel(TimelineAction action, std::string_view text);
 	TimelineState state;
 	void update(i32 left, i32 top, i32 right, BFont& font);
 	const Host2DCommandList& frame() const { return renderFrame; }

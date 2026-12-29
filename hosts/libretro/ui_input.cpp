@@ -13,8 +13,6 @@ constexpr auto keyboardBindings = std::to_array<KeyboardBinding>({
 	{InputControllerGamepadButtonBit::B, hid_key_usage::Escape},
 	{InputControllerGamepadButtonBit::B, hid_key_usage::Backspace},
 	{InputControllerGamepadButtonBit::X, hid_key_usage::Space},
-	{InputControllerGamepadButtonBit::Start, hid_key_usage::Enter},
-	{InputControllerGamepadButtonBit::Start, hid_key_usage::NumpadEnter},
 	{InputControllerGamepadButtonBit::LeftBumper, hid_key_usage::ShiftLeft},
 	{InputControllerGamepadButtonBit::RightBumper, hid_key_usage::ShiftRight},
 	{InputControllerGamepadButtonBit::Up, hid_key_usage::ArrowUp},
@@ -87,11 +85,9 @@ void HostUiInput::update(f64 currentTimeMs) {
 		pointerReleased = !down && pointerDown;
 		pointerDown = down;
 		pointerChanged = valid != pointerValid || x != pointerX || y != pointerY || pointerPressed || pointerReleased;
-		if (pointerChanged && pointerValid && !down) activeSource = HostUiInputSource::Pointer;
 	}
 }
 void HostUiInput::updateButtons(size_t source, u32 physicalButtons, f64 now, f64 frameDurationMs, i64 frameId) {
-	if ((physicalButtons & ~buttons[source]) != 0) activeSource = source == 0 ? HostUiInputSource::Keyboard : HostUiInputSource::Gamepad;
 	blocked[source] &= physicalButtons;
 	const u32 eligible = physicalButtons & ~blocked[source];
 	const u32 edges = eligible & ~buttons[source];
@@ -112,7 +108,6 @@ bool HostUiInput::buttonJustPressed(InputControllerGamepadButtonBit button) cons
 	for (u32 edges : pressedEdges) if ((edges & mask) != 0) return true;
 	return false;
 }
-bool HostUiInput::keyboardButtonJustPressed(InputControllerGamepadButtonBit button) const { return (pressedEdges[0] & (1u << static_cast<u32>(button))) != 0; }
 bool HostUiInput::buttonRepeatEdge(InputControllerGamepadButtonBit button) const {
 	const u32 mask = 1u << static_cast<u32>(button);
 	for (u32 edges : repeatEdges) if ((edges & mask) != 0) return true;
