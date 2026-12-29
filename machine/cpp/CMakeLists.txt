@@ -585,6 +585,8 @@ set(BMSX_LIBRETRO_CORE_SOURCES
 	${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
 	${BMSX_LIBRETRO_DIR}/confirm_dialog.cpp
 	${BMSX_LIBRETRO_DIR}/content.cpp
+	${BMSX_LIBRETRO_DIR}/gamepad_port_remap.cpp
+	${BMSX_LIBRETRO_DIR}/gamepad_view.cpp
 	${BMSX_LIBRETRO_DIR}/host_frame.cpp
 	${BMSX_LIBRETRO_DIR}/host_keyboard_interaction.cpp
 	${BMSX_LIBRETRO_DIR}/host_on_screen_keyboard.cpp

@@ -4,6 +4,8 @@
 #include "host_keyboard_interaction.h"
 #include "rewind_timeline.h"
 #include "confirm_dialog.h"
+#include "gamepad_view.h"
+#include "input.h"
 #include "ui_input.h"
 #include "machine/devices/input/contracts.h"
 #include "render/host_overlay/commands.h"
@@ -17,7 +19,6 @@ namespace bmsx {
 
 class Runtime;
 class VideoPresenter;
-class LibretroInput;
 class LibretroVideoOutput;
 class HostRewind;
 
@@ -43,6 +44,7 @@ enum class HostMenuOptionId : i32 {
 	Back,
 	Continue,
 	PlayerDevice,
+	PlayerButtons,
 	ShowUsageGizmo,
 	CrtPost,
 	CrtNoise,
@@ -66,7 +68,8 @@ struct HostMenuOptionDef {
 	const char* label;
 	const char* const* values;
 	i32 valueCount;
-	u8 device = 0u;
+	// The device of PlayerDevice, or the player of PlayerButtons.
+	u8 index = 0u;
 	// The switch this option is a part of: it has no effect while that is off, but can still be set.
 	const HostMenuOptionDef* master = nullptr;
 };
@@ -82,6 +85,7 @@ class HostOverlayMenu {
 	enum class Page : u8 {
 		Closed,
 		Options,
+		Gamepad,
 		Keyboard,
 		Rewind,
 	};
@@ -107,8 +111,8 @@ public:
 
 private:
 	static constexpr size_t MenuPageCount = 4;
-	// The CRT page is the longest.
-	static constexpr size_t OptionCapacity = 9;
+	// The controls page is the longest: the devices, the buttons of each player and BACK.
+	static constexpr size_t OptionCapacity = PLAYER_DEVICE_COUNT + INPUT_CONTROLLER_PAD_COUNT + 1;
 	static constexpr i32 UsageBarCount = 3;
 	static constexpr size_t CommandCapacity = 128;
 
@@ -116,6 +120,7 @@ private:
 	void publishRenderCommands(VideoPresenter& presenter);
 	void queueCommand(Host2DKind kind, Host2DRef ref);
 	void transitionTo(Page next, HostRewind& rewind, Outcome outcome = Outcome::Cancel);
+	HostMenuInput tickGamepadInput(HostRewind& rewind);
 	HostMenuInput tickTimelineInput(Runtime& runtime, HostRewind& rewind);
 	HostMenuInput handleInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind);
 	std::span<const HostMenuOptionDef> pageOptions() const;
@@ -139,7 +144,9 @@ private:
 	HostUiInput uiInput;
 
 	HostRewindTimeline timeline;
-	Font timelineFont{FontVariant::Tiny};
+	HostGamepadView m_gamepadView;
+	u8 m_remapPlayer = 0u;
+	Font m_tinyFont{FontVariant::Tiny};
 	Page m_page = Page::Closed;
 	HostKeyboardInteraction& m_keyboard;
 	LibretroVideoOutput& m_output;

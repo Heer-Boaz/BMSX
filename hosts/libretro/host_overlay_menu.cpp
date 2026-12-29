@@ -1,7 +1,6 @@
 #include "host_overlay_menu.h"
 
 #include "common/rect.h"
-#include "input.h"
 #include "rewind.h"
 #include "video_output.h"
 #include "render/shared/bitmap_font.h"
@@ -26,6 +25,8 @@ constexpr const char* kPictureValues[] = {
 constexpr std::array<const char*, INPUT_CONTROLLER_PAD_COUNT> kPlayerValues{"PLAYER 1", "PLAYER 2", "PLAYER 3", "PLAYER 4"};
 constexpr std::array<const char*, PLAYER_DEVICE_COUNT> kPlayerDeviceLabels{
 	"KEYBOARD", "GAMEPAD 1", "GAMEPAD 2", "GAMEPAD 3", "GAMEPAD 4"};
+constexpr std::array<const char*, INPUT_CONTROLLER_PAD_COUNT> kPlayerButtonLabels{
+	"PLAYER 1 BUTTONS…", "PLAYER 2 BUTTONS…", "PLAYER 3 BUTTONS…", "PLAYER 4 BUTTONS…"};
 constexpr const char* kFpsPrefix = "HOST: ";
 constexpr const char* kPartIndent = "  ";
 constexpr i32 kUsageLabelWidth = 28;
@@ -257,7 +258,7 @@ void HostOverlayMenu::queueCommand(Host2DKind kind, Host2DRef ref) {
 }
 
 HostMenuExecution HostOverlayMenu::executionMode() const {
-	return m_page == Page::Options ? HostMenuExecution::Paused
+	return m_page == Page::Options || m_page == Page::Gamepad ? HostMenuExecution::Paused
 		: m_page == Page::Rewind ? HostMenuExecution::Rewind
 		: HostMenuExecution::Live;
 }
@@ -287,6 +288,7 @@ HostMenuInput HostOverlayMenu::tickInput(Runtime& runtime, VideoPresenter& prese
 HostMenuInput HostOverlayMenu::handleInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind) {
 	if (m_page == Page::Closed) return HostMenuInput::Inactive;
 	if (m_page == Page::Rewind) return tickTimelineInput(runtime, rewind);
+	if (m_page == Page::Gamepad) return tickGamepadInput(rewind);
 	if (m_askedAction != HostMenuInput::Inactive) return tickConfirmInput(rewind);
 	if (m_menuPage == MenuPage::Controls && m_playerDeviceRevision != m_input.playerDeviceRevision()) {
 		rebuildControls(m_controlsOptions[static_cast<size_t>(m_selected[static_cast<size_t>(m_menuPage)])]);
@@ -303,6 +305,21 @@ HostMenuInput HostOverlayMenu::handleInput(Runtime& runtime, VideoPresenter& pre
 	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::Left)) changeSelected(presenter, -1);
 	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::Right)) changeSelected(presenter, 1);
 	return uiInput.buttonJustPressed(InputControllerGamepadButtonBit::A) ? activateSelected(presenter, rewind) : HostMenuInput::Active;
+}
+
+HostMenuInput HostOverlayMenu::tickGamepadInput(HostRewind& rewind) {
+	const i32 target = uiInput.pointerValid ? m_gamepadView.targetAt(uiInput.pointerX, uiInput.pointerY) : -1;
+	const bool clicked = uiInput.activatePointer(target);
+	if (uiInput.pointerChanged && target >= 0) m_gamepadView.select(target);
+	bool stays = true;
+	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::B)) stays = m_gamepadView.goBack();
+	else if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::A) || clicked) stays = m_gamepadView.activate(m_input.gamepadPortRemaps[m_remapPlayer]);
+	else if (uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::Up)) m_gamepadView.move(0, -1);
+	else if (uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::Down)) m_gamepadView.move(0, 1);
+	else if (uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::Left)) m_gamepadView.move(-1, 0);
+	else if (uiInput.buttonRepeatEdge(InputControllerGamepadButtonBit::Right)) m_gamepadView.move(1, 0);
+	if (!stays) transitionTo(Page::Options, rewind);
+	return HostMenuInput::Active;
 }
 
 HostMenuInput HostOverlayMenu::tickTimelineInput(Runtime& runtime, HostRewind& rewind) {
@@ -354,10 +371,20 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 		state.seeking = rewind.seeking(); state.playing = rewind.playing();
 		const auto& bounds = presenter.visibleViewportBounds;
 		timeline.update(static_cast<i32>(bounds.left + 6), static_cast<i32>(bounds.bottom) - HostRewindTimeline::HEIGHT - 6,
-			static_cast<i32>(bounds.right) - 6, timelineFont, uiInput.buttonMark(InputControllerGamepadButtonBit::X),
+			static_cast<i32>(bounds.right) - 6, m_tinyFont, uiInput.buttonMark(InputControllerGamepadButtonBit::X),
 			uiInput.buttonMark(InputControllerGamepadButtonBit::A));
 		if (!presenter.presentToBackbuffer) return;
 		const auto& commands = timeline.frame();
+		presenter.hostOverlayQueue.publishHostMenuFrame(HostOverlayFrame{
+			static_cast<i32>(presenter.displayedViewportSize.x), static_cast<i32>(presenter.displayedViewportSize.y),
+			commands.commandKinds, commands.commandRefs, commands.commandCount});
+		return;
+	}
+	if (m_page == Page::Gamepad) {
+		m_gamepadView.update(presenter.visibleViewportBounds, *presenter.default_font, m_tinyFont,
+			m_input.gamepadPortRemaps[m_remapPlayer], m_input.physicalPlayerButtonsWord(m_remapPlayer));
+		if (!presenter.presentToBackbuffer) return;
+		const auto commands = m_gamepadView.frame();
 		presenter.hostOverlayQueue.publishHostMenuFrame(HostOverlayFrame{
 			static_cast<i32>(presenter.displayedViewportSize.x), static_cast<i32>(presenter.displayedViewportSize.y),
 			commands.commandKinds, commands.commandRefs, commands.commandCount});
@@ -582,6 +609,7 @@ void HostOverlayMenu::transitionTo(Page next, HostRewind& rewind, Outcome outcom
 			break;
 		case Page::Closed:
 		case Page::Options:
+		case Page::Gamepad:
 			break;
 	}
 	m_page = next;
@@ -598,6 +626,7 @@ void HostOverlayMenu::transitionTo(Page next, HostRewind& rewind, Outcome outcom
 			m_selected[static_cast<size_t>(MenuPage::Root)] = 0;
 			break;
 		case Page::Options:
+		case Page::Gamepad:
 			break;
 		case Page::Keyboard:
 			m_keyboard.open(m_input);
@@ -627,12 +656,15 @@ void HostOverlayMenu::rebuildControls(HostMenuOptionDef selected) {
 	row = 0;
 	m_controlsOptionCount = 0;
 	const auto add = [&](const HostMenuOptionDef& option) {
-		if (option.id == selected.id && option.device == selected.device) row = static_cast<i32>(m_controlsOptionCount);
+		if (option.id == selected.id && option.index == selected.index) row = static_cast<i32>(m_controlsOptionCount);
 		m_controlsOptions[m_controlsOptionCount++] = option;
 	};
 	for (u8 device = 0; device < PLAYER_DEVICE_COUNT; ++device) {
 		if (m_input.playerDeviceConnected(device))
 			add({HostMenuOptionId::PlayerDevice, kPlayerDeviceLabels[device], kPlayerValues.data(), static_cast<i32>(kPlayerValues.size()), device});
+	}
+	for (u8 player = 0; m_input.nintendoLetters() && player < INPUT_CONTROLLER_PAD_COUNT; ++player) {
+		if (m_input.playerHasGamepad(player)) add({HostMenuOptionId::PlayerButtons, kPlayerButtonLabels[player], nullptr, 0, player});
 	}
 	add({HostMenuOptionId::Back, "BACK", nullptr, 0});
 	m_dirtyText = true;
@@ -689,10 +721,11 @@ i32 HostOverlayMenu::optionIndex(const VideoPresenter& presenter, const HostMenu
 		case HostMenuOptionId::DeviceQuantize: return static_cast<i32>(presenter.deviceQuantizeMode());
 		case HostMenuOptionId::Picture: return m_output.picture();
 		case HostMenuOptionId::HostShowFps: return boolIndex(m_showFps);
-		case HostMenuOptionId::PlayerDevice: return m_input.playerOfDevice(option.device);
+		case HostMenuOptionId::PlayerDevice: return m_input.playerOfDevice(option.index);
 		case HostMenuOptionId::DisplayPage:
 		case HostMenuOptionId::CrtPage:
 		case HostMenuOptionId::ControlsPage:
+		case HostMenuOptionId::PlayerButtons:
 		case HostMenuOptionId::Continue:
 		case HostMenuOptionId::Back:
 		case HostMenuOptionId::Rewind:
@@ -717,10 +750,11 @@ void HostOverlayMenu::setOptionIndex(VideoPresenter& presenter, const HostMenuOp
 		case HostMenuOptionId::DeviceQuantize: presenter.setDeviceQuantizeMode(static_cast<DeviceQuantizeMode>(value)); break;
 		case HostMenuOptionId::Picture: m_output.selectPicture(value); break;
 		case HostMenuOptionId::HostShowFps: m_showFps = boolFromIndex(value); break;
-		case HostMenuOptionId::PlayerDevice: m_input.movePlayerDevice(option.device, static_cast<u8>(value)); break;
+		case HostMenuOptionId::PlayerDevice: m_input.movePlayerDevice(option.index, static_cast<u8>(value)); break;
 		case HostMenuOptionId::DisplayPage:
 		case HostMenuOptionId::CrtPage:
 		case HostMenuOptionId::ControlsPage:
+		case HostMenuOptionId::PlayerButtons:
 		case HostMenuOptionId::Continue:
 		case HostMenuOptionId::Back:
 		case HostMenuOptionId::Rewind:
@@ -745,6 +779,11 @@ HostMenuInput HostOverlayMenu::activateSelected(VideoPresenter& presenter, HostR
 			return HostMenuInput::Inactive;
 		case HostMenuOptionId::ControlsPage:
 			openPage(MenuPage::Controls, rewind);
+			return HostMenuInput::Active;
+		case HostMenuOptionId::PlayerButtons:
+			m_remapPlayer = pageOptions()[static_cast<size_t>(m_selected[static_cast<size_t>(m_menuPage)])].index;
+			m_gamepadView.open(m_remapPlayer);
+			transitionTo(Page::Gamepad, rewind);
 			return HostMenuInput::Active;
 		case HostMenuOptionId::DisplayPage:
 			openPage(MenuPage::Display, rewind);

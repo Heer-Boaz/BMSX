@@ -9,6 +9,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <cstdlib>
 #include <cstdint>
 #include <exception>
@@ -682,6 +683,21 @@ static void apply_gamepad_letters() {
 	g_keyboard_view->setNintendoLetters(nintendo);
 }
 
+// The buttons of each player's gamepads are remembered in the save directory.
+static void remember_gamepad_buttons() {
+	const char* save_dir = nullptr;
+	if (!environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &save_dir) || !save_dir) return;
+	for (size_t player = 0; player < g_input->gamepadPortRemaps.size(); ++player) {
+		bmsx::GamepadPortRemap& remap = g_input->gamepadPortRemaps[player];
+		const std::string path = std::string(save_dir) + "/bmsx.gamepad." + std::to_string(player + 1);
+		bmsx::GamepadPortRemap::Targets targets;
+		if (std::ifstream(path, std::ios::binary).read(reinterpret_cast<char*>(targets.data()), sizeof(targets))) remap.restore(targets);
+		remap.onChange = [&remap, path] {
+			std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(remap.targets().data()), sizeof(targets));
+		};
+	}
+}
+
 static bool read_toggle_option(const char* key, const char* label) {
 	const bool default_value = std::strcmp(option_default(key), kToggleOn) == 0;
 	return parse_toggle_option(read_option(key), label, default_value);
@@ -1076,6 +1092,7 @@ void retro_init(void) {
 	retro_rumble_interface rumbleInterface{};
 	environ_cb(RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE, &rumbleInterface);
 	g_input->installRumbleInterface(rumbleInterface);
+	remember_gamepad_buttons();
 	g_audio_output = std::make_unique<bmsx::LibretroAudioOutput>();
 
 	const bmsx::i32 viewportWidth = static_cast<bmsx::i32>(

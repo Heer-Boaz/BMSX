@@ -463,6 +463,14 @@ u32 LibretroInput::physicalGamepadButtonsWord(u8 deviceSlot) const {
 	return m_physical_gamepad_buttons[deviceSlot];
 }
 
+u32 LibretroInput::physicalPlayerButtonsWord(u8 player) const {
+	u32 buttons = 0u;
+	for (u8 port = 0u; port < INPUT_CONTROLLER_PAD_COUNT; port += 1u) {
+		if (m_device_players[PLAYER_DEVICE_FIRST_GAMEPAD + port] == player) buttons |= m_physical_gamepad_buttons[port];
+	}
+	return buttons;
+}
+
 u32 LibretroInput::physicalGamepadAxisWord(
 		u8 deviceSlot,
 		InputControllerGamepadAxis axis) const {
@@ -573,6 +581,12 @@ void LibretroInput::sampleInputControllerSnapshot(
 		mergeGamepad(snapshot.pads[player], m_gamepads[port]);
 		if ((m_rumble_support_mask & (1u << port)) != 0u) snapshot.rumbleSupportMask |= 1u << player;
 	}
+	for (u8 player = 0u; player < INPUT_CONTROLLER_PAD_COUNT; player += 1u) {
+		const GamepadPortRemap& remap = gamepadPortRemaps[player];
+		if (remap.isIdentity()) continue;
+		const InputControllerPadSnapshot source = snapshot.pads[player];
+		remap.apply(source, snapshot.pads[player]);
+	}
 	// The supervisor's terminal always types on the keyboard.
 	const u8 keyboardPlayer = m_device_players[PLAYER_DEVICE_KEYBOARD];
 	if (context != InputControllerSampleContext::Supervisor && keyboardPlayer != 0u) {
@@ -641,6 +655,13 @@ void LibretroInput::movePlayerDevice(u8 device, u8 player) {
 	if (device != PLAYER_DEVICE_KEYBOARD) stopRumble(device - PLAYER_DEVICE_FIRST_GAMEPAD);
 	m_device_players[device] = player;
 	m_player_device_revision += 1u;
+}
+
+bool LibretroInput::playerHasGamepad(u8 player) const {
+	for (u8 device = PLAYER_DEVICE_FIRST_GAMEPAD; device < PLAYER_DEVICE_COUNT; device += 1u) {
+		if (m_device_players[device] == player && playerDeviceConnected(device)) return true;
+	}
+	return false;
 }
 
 void LibretroInput::stopRumble(unsigned port) {

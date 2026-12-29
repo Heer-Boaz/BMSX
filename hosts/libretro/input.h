@@ -2,6 +2,7 @@
 
 #include "bmsx_libretro.h"
 #include "common/rect.h"
+#include "gamepad_port_remap.h"
 #include "host_shortcuts.h"
 #include "hid_keys.h"
 #include "machine/devices/input/contracts.h"
@@ -43,6 +44,8 @@ struct LibretroRumbleSubmission {
 
 class LibretroInput final : public InputControllerInputSource {
 public:
+	// By player. The guest gets the buttons through these.
+	std::array<GamepadPortRemap, INPUT_CONTROLLER_PAD_COUNT> gamepadPortRemaps;
 	explicit LibretroInput(
 		bmsx_supervisor_request_line_t supervisorRequestLine);
 
@@ -65,6 +68,7 @@ public:
 	}
 	u8 playerOfDevice(u8 device) const { return m_device_players[device]; }
 	void movePlayerDevice(u8 device, u8 player);
+	bool playerHasGamepad(u8 player) const;
 	// Changes when a device comes, goes or moves to another player.
 	u32 playerDeviceRevision() const { return m_player_device_revision; }
 	void consumePhysicalKeyboardUsage(u8 usage);
@@ -74,6 +78,8 @@ public:
 		u8 deviceSlot,
 		InputControllerGamepadButtonBit button) const;
 	u32 physicalGamepadButtonsWord(u8 deviceSlot) const;
+	// The buttons that are down on any gamepad of this player.
+	u32 physicalPlayerButtonsWord(u8 player) const;
 	u32 physicalGamepadAxisWord(
 		u8 deviceSlot,
 		InputControllerGamepadAxis axis) const;
