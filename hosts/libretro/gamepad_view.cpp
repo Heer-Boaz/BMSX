@@ -1,5 +1,6 @@
 #include "gamepad_view.h"
 #include "common/rect.h"
+#include "key_names.h"
 #include "marked_button.h"
 #include <algorithm>
 #include <cstdlib>
@@ -34,6 +35,12 @@ struct PadButton {
 	const PadShape& action = kFace;
 };
 
+struct Place { i32 x, y; };
+constexpr size_t kLinePoints = 4;
+// A wide action keeps to the outer side of its column.
+enum class Align : u8 { Left, Middle, Right };
+struct Callout { Align align; i32 x, y; std::array<Place, kLinePoints> line; };
+
 namespace {
 constexpr size_t kButtonCount = HostGamepadView::ButtonCount;
 // BMSX names the buttons by position, this gamepad has A on the right and B at the bottom.
@@ -53,7 +60,7 @@ constexpr std::array<PadButton, kButtonCount> kPadButtons{{
 }};
 constexpr i32 kPadWidth = 168, kBodyTop = 9, kHalfWidth = kPadWidth / 2;
 constexpr i32 kHubLeft = 30, kHubTop = 40, kHubSize = 13, kDiscLeft = 104, kDiscTop = 18, kNameTop = 55;
-constexpr i32 kPadding = 6, kGap = 5, kRing = 2;
+constexpr i32 kPadding = 6, kGap = 5, kRing = 2, kKeyHeight = 11, kKeyPadding = 3;
 
 constexpr size_t padIndex(Button button) {
 	size_t index = 0;
@@ -61,14 +68,8 @@ constexpr size_t padIndex(Button button) {
 	return index;
 }
 
-struct Place { i32 x, y; };
-
 // The gamepad stands between two columns with what its buttons do, and two of them below it. A line leads from there to the button.
 constexpr i32 kAreaWidth = 240, kAreaHeight = 120, kPadLeft = (kAreaWidth - kPadWidth) / 2, kPadTop = 14, kRowHeight = 20;
-constexpr size_t kLinePoints = 4;
-// A wide action keeps to the outer side of its column.
-enum class Align : u8 { Left, Middle, Right };
-struct Callout { Align align; i32 x, y; std::array<Place, kLinePoints> line; };
 constexpr std::array<Callout, kButtonCount> makeCallouts() {
 	constexpr std::array<Button, 5> left{Button::LeftBumper, Button::Up, Button::Left, Button::Down, Button::Right};
 	constexpr std::array<Button, 5> right{Button::RightBumper, Button::Y, Button::B, Button::A, Button::X};
@@ -178,6 +179,25 @@ void PadButtonDrawing::layout(const PadButton& button, const PadShape& shape, i3
 	placeLabel(label, font, x - (textWidth(font, label.items[0]) >> 1), y - (static_cast<i32>(font.lineHeight()) >> 1) + 1);
 }
 
+KeyDrawing::KeyDrawing() {
+	configureRect(border, 922.0f, kChangedColor);
+	configureRect(rect, 923.0f, kTextColor);
+	configureLabel(label, 924.0f, kDarkColor);
+}
+
+i32 KeyDrawing::layout(const char* name, const Callout& callout, i32 left, i32 top, BFont& font, bool held, u32 borderColor) {
+	setLabelText(label, name);
+	const i32 width = textWidth(font, label.items[0]) + 2 * kKeyPadding;
+	const i32 keyLeft = left + (callout.align == Align::Left ? 0 : callout.align == Align::Right ? kAreaWidth - width : callout.x - (width >> 1));
+	const i32 keyTop = top + callout.y - (kKeyHeight >> 1);
+	write_rect_bounds(rect.area, keyLeft, keyTop, keyLeft + width, keyTop + kKeyHeight);
+	rect.color = held ? kSelectedColor : kTextColor;
+	placeLabel(label, font, keyLeft + kKeyPadding, keyTop + ((kKeyHeight - static_cast<i32>(font.lineHeight()) + 1) >> 1));
+	write_rect_bounds(border.area, keyLeft - kRing, keyTop - kRing, keyLeft + width + kRing, keyTop + kKeyHeight + kRing);
+	border.color = borderColor;
+	return callout.align == Align::Left ? keyLeft + width + kRing : callout.align == Align::Right ? keyLeft - kRing : left + callout.line[0].x;
+}
+
 TextButton::TextButton(f32 z, std::string_view text) {
 	configureRect(rect, z, kTextButtonColor);
 	configureLabel(label, z + 1.0f, kTextColor);
@@ -219,13 +239,26 @@ HostGamepadView::HostGamepadView() : m_buttons(ButtonCount, PadButtonDrawing(923
 	configureImage(m_choiceRing, 930.0f, kFace.ring);
 }
 
-void HostGamepadView::open(u8 player) {
-	setLabelText(m_title, "PLAYER " + std::to_string(player + 1) + " BUTTONS");
+void HostGamepadView::open(GamepadRemap& remap) {
+	m_gamepad = &remap;
+	m_keyboard = nullptr;
+	open("GAMEPAD BUTTONS");
+}
+
+void HostGamepadView::open(KeyboardRemap& remap) {
+	m_gamepad = nullptr;
+	m_keyboard = &remap;
+	open("KEYBOARD BUTTONS");
+}
+
+void HostGamepadView::open(const char* title) {
+	setLabelText(m_title, title);
 	m_selected = static_cast<i32>(padIndex(Button::A));
 	m_choice = -1;
 }
 
 void HostGamepadView::move(i32 stepX, i32 stepY) {
+	if (asksKey()) return;
 	const i32 next = m_choice >= 0 ? nearestPlace(kChoicePlaces, m_choice, stepX, stepY) : nearestPlace(kPlaces, m_selected, stepX, stepY);
 	if (next >= 0) select(next);
 }
@@ -235,14 +268,22 @@ void HostGamepadView::select(i32 target) {
 	else m_selected = target;
 }
 
-bool HostGamepadView::activate(GamepadPortRemap& remap) {
+bool HostGamepadView::activate() {
 	if (m_choice >= 0) {
-		if (m_choice != kCancel) remap.assign(kPadButtons[static_cast<size_t>(m_selected)].button, kPadButtons[static_cast<size_t>(m_choice)].button);
+		if (m_choice != kCancel) m_gamepad->assign(kPadButtons[static_cast<size_t>(m_selected)].button, kPadButtons[static_cast<size_t>(m_choice)].button);
 		m_choice = -1;
 	} else if (m_selected == kBack) return false;
-	else if (m_selected == kReset) remap.reset();
-	else m_choice = static_cast<i32>(padIndex(remap.target(kPadButtons[static_cast<size_t>(m_selected)].button)));
+	else if (m_selected == kReset) {
+		if (m_keyboard != nullptr) m_keyboard->reset();
+		else m_gamepad->reset();
+	} else if (m_keyboard != nullptr) m_choice = kCancel;
+	else m_choice = static_cast<i32>(padIndex(m_gamepad->target(kPadButtons[static_cast<size_t>(m_selected)].button)));
 	return true;
+}
+
+void HostGamepadView::assignKey(u8 usage) {
+	m_keyboard->assign(kPadButtons[static_cast<size_t>(m_selected)].button, usage);
+	m_choice = -1;
 }
 
 bool HostGamepadView::goBack() {
@@ -252,21 +293,23 @@ bool HostGamepadView::goBack() {
 }
 
 i32 HostGamepadView::targetAt(i32 x, i32 y) const {
-	const auto inside = [x, y](const TextButton& button) { return point_in_rect(static_cast<f32>(x), static_cast<f32>(y), button.rect.area); };
+	const auto inside = [x, y](const auto& button) { return point_in_rect(static_cast<f32>(x), static_cast<f32>(y), button.rect.area); };
 	if (m_choice >= 0) {
 		if (inside(m_cancel)) return kCancel;
+		if (asksKey()) return -1;
 		for (size_t index = 0; index < ButtonCount; ++index) if (covers(m_choices[index].image, kPadButtons[index].action, x, y)) return static_cast<i32>(index);
 		return -1;
 	}
 	if (inside(m_reset)) return kReset;
 	if (inside(m_back)) return kBack;
 	for (size_t index = 0; index < ButtonCount; ++index) {
-		if (covers(m_buttons[index].image, kPadButtons[index].shape, x, y) || covers(m_actions[index].image, kFace, x, y)) return static_cast<i32>(index);
+		if (covers(m_buttons[index].image, kPadButtons[index].shape, x, y)
+			|| (m_keyboard != nullptr ? inside(m_keys[index]) : covers(m_actions[index].image, kFace, x, y))) return static_cast<i32>(index);
 	}
 	return -1;
 }
 
-void HostGamepadView::update(const RectBounds& bounds, BFont& font, BFont& nameFont, const GamepadPortRemap& remap, u32 held) {
+void HostGamepadView::update(const RectBounds& bounds, BFont& font, BFont& nameFont, u32 held) {
 	const i32 lineHeight = static_cast<i32>(font.lineHeight());
 	const i32 width = kAreaWidth + 2 * kPadding;
 	const i32 height = lineHeight + kAreaHeight + TextButton::HEIGHT + 2 * kGap + 2 * kPadding;
@@ -296,19 +339,26 @@ void HostGamepadView::update(const RectBounds& bounds, BFont& font, BFont& nameF
 	for (const auto& name : m_names) queue(name);
 	for (size_t index = 0; index < ButtonCount; ++index) {
 		const PadButton& place = kPadButtons[index];
-		const PadButton& action = kPadButtons[padIndex(remap.target(place.button))];
 		const Callout& callout = kCallouts[index];
-		const bool down = (held & (1u << static_cast<u32>(place.button))) != 0u, changed = &action != &place;
-		const i32 actionX = left + calloutX(callout, action.action);
+		const bool down = (held & (1u << static_cast<u32>(place.button))) != 0u, selected = static_cast<i32>(index) == m_selected;
+		const bool changed = m_keyboard != nullptr ? m_keyboard->isChanged(place.button) : m_gamepad->target(place.button) != place.button;
 		PolyRenderSubmission& line = m_lines[index];
 		for (size_t at = 0; at < kLinePoints; ++at) {
 			line.points[at * 2] = static_cast<f32>(left + callout.line[at].x);
 			line.points[at * 2 + 1] = static_cast<f32>(top + callout.line[at].y);
 		}
-		line.color = static_cast<i32>(index) == m_selected ? kSelectedColor : changed ? kChangedColor : kLineColor;
+		line.color = selected ? kSelectedColor : changed ? kChangedColor : kLineColor;
 		queue(line);
 		m_buttons[index].layout(place, place.shape, padLeft + place.x, padTop + place.y, font, down);
 		queue(m_buttons[index]);
+		if (m_keyboard != nullptr) {
+			line.points[0] = static_cast<f32>(m_keys[index].layout(KEY_NAMES[m_keyboard->usage(place.button)], callout, left, top, font, down,
+				selected ? kSelectedColor : changed ? kChangedColor : 0u));
+			queue(m_keys[index]);
+			continue;
+		}
+		const PadButton& action = kPadButtons[padIndex(m_gamepad->target(place.button))];
+		const i32 actionX = left + calloutX(callout, action.action);
 		m_actions[index].layout(action, action.action, actionX, top + callout.y, font, down);
 		queue(m_actions[index]);
 		if (changed) queueRing(m_changedRings[index], action, action.action, actionX, top + callout.y, kChangedColor);
@@ -317,17 +367,20 @@ void HostGamepadView::update(const RectBounds& bounds, BFont& font, BFont& nameF
 	queue(m_back);
 	if (m_selected >= kReset) return;
 	const PadButton& place = kPadButtons[static_cast<size_t>(m_selected)];
-	const PadButton& action = kPadButtons[padIndex(remap.target(place.button))];
-	const Callout& callout = kCallouts[static_cast<size_t>(m_selected)];
 	queueRing(m_selectedRing, place, place.shape, padLeft + place.x, padTop + place.y, kSelectedColor);
-	queueRing(m_selectedActionRing, action, action.action, left + calloutX(callout, action.action), top + callout.y, kSelectedColor);
+	if (m_gamepad != nullptr) {
+		const PadButton& action = kPadButtons[padIndex(m_gamepad->target(place.button))];
+		const Callout& callout = kCallouts[static_cast<size_t>(m_selected)];
+		queueRing(m_selectedActionRing, action, action.action, left + calloutX(callout, action.action), top + callout.y, kSelectedColor);
+	}
 	if (m_choice >= 0) queueDialog(bounds, font, place);
 }
 
 void HostGamepadView::queueDialog(const RectBounds& bounds, BFont& font, const PadButton& button) {
 	const i32 lineHeight = static_cast<i32>(font.lineHeight());
+	const i32 choicesHeight = asksKey() ? 0 : kChoicesHeight;
 	const i32 width = kChoicesWidth + 2 * kPadding;
-	const i32 height = lineHeight + kChoicesHeight + TextButton::HEIGHT + 2 * kGap + 2 * kPadding;
+	const i32 height = lineHeight + choicesHeight + TextButton::HEIGHT + 2 * kGap + 2 * kPadding;
 	// On the other side than the button, which stays in sight.
 	const i32 panelLeft = button.x < kHalfWidth ? static_cast<i32>(bounds.right) - width - kGap : static_cast<i32>(bounds.left) + kGap;
 	const i32 panelTop = (static_cast<i32>(bounds.top + bounds.bottom) - height) >> 1;
@@ -336,15 +389,15 @@ void HostGamepadView::queueDialog(const RectBounds& bounds, BFont& font, const P
 	queue(m_dialogBorder);
 	queue(m_dialogPanel);
 	const i32 left = panelLeft + kPadding, top = panelTop + kPadding + lineHeight + kGap;
-	setLabelText(m_dialogTitle, std::string("CHANGE ") + button.name + " TO");
+	setLabelText(m_dialogTitle, asksKey() ? std::string("PRESS A KEY FOR ") + button.name : std::string("CHANGE ") + button.name + " TO");
 	placeLabel(m_dialogTitle, font, left, panelTop + kPadding);
 	queue(m_dialogTitle);
-	for (size_t index = 0; index < ButtonCount; ++index) {
+	for (size_t index = 0; !asksKey() && index < ButtonCount; ++index) {
 		const auto [x, y] = kChoicePlaces[index];
 		m_choices[index].layout(kPadButtons[index], kPadButtons[index].action, left + x, top + y, font, false);
 		queue(m_choices[index]);
 	}
-	const i32 rowTop = top + kChoicesHeight + kGap;
+	const i32 rowTop = top + choicesHeight + kGap;
 	m_cancel.layout(left + kChoicesWidth - m_cancel.width(font), rowTop, font, m_choice == kCancel);
 	queue(m_cancel);
 	if (m_choice == kCancel) return;
@@ -371,6 +424,11 @@ void HostGamepadView::queue(const PolyRenderSubmission& poly) {
 void HostGamepadView::queue(const PadButtonDrawing& drawing) {
 	queue(drawing.image);
 	queue(drawing.label);
+}
+void HostGamepadView::queue(const KeyDrawing& key) {
+	if (key.border.color != 0u) queue(key.border);
+	queue(key.rect);
+	queue(key.label);
 }
 void HostGamepadView::queue(const TextButton& button) {
 	queue(button.rect);

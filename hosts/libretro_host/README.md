@@ -285,9 +285,11 @@ Native host builds require SDL2 and provide the SDL video, audio, and input path
   goes back to the present.
   Right Ctrl+Right Alt has the same short/hold behavior on a physical keyboard,
   and F10 opens or closes the menu directly.
-- The menu's KEYBOARD option chooses the player that the physical keyboard plays.
-  For players 2-4 the keys drive that player's pad; the menu keys and shortcuts
-  keep working.
+- CONTROLS in the menu shows which player each device plays for; left and right on the
+  device move it. The keyboard plays that player's pad, and the game always gets the
+  keys themselves too. With Nintendo letters, A opens the buttons of the device.
+- The buttons of each device, the picture and the CRT filter are remembered in the save
+  directory. An option on the command line goes before a remembered one.
 - Select+Right opens or closes the BIOS supervisor terminal, on a physical
   keyboard Right Ctrl+Left Shift. The host keeps Select and, while it is held, the
   buttons of its chords from the game until they are released. The core receives

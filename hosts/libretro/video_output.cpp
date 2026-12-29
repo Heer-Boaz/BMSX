@@ -50,9 +50,13 @@ void LibretroVideoOutput::setPicture(i32 index) {
 }
 
 void LibretroVideoOutput::selectPicture(i32 index) {
-	retro_variable variable{PICTURE_OPTION, PICTURE_MODES[index].option.value};
-	m_environment(RETRO_ENVIRONMENT_SET_VARIABLE, &variable);
+	setOption(PICTURE_OPTION, PICTURE_MODES[index].option.value);
 	setPicture(index);
+}
+
+void LibretroVideoOutput::setOption(const char* key, const char* value) {
+	retro_variable variable{key, value};
+	m_environment(RETRO_ENVIRONMENT_SET_VARIABLE, &variable);
 }
 
 void LibretroVideoOutput::stageDisplaySize(i32 width, i32 height, i32 viewportWidth, i32 viewportHeight) {

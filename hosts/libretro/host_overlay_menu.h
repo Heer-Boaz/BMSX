@@ -4,6 +4,7 @@
 #include "host_keyboard_interaction.h"
 #include "rewind_timeline.h"
 #include "confirm_dialog.h"
+#include "controls_view.h"
 #include "gamepad_view.h"
 #include "input.h"
 #include "ui_input.h"
@@ -43,8 +44,6 @@ enum class HostMenuOptionId : i32 {
 	ControlsPage,
 	Back,
 	Continue,
-	PlayerDevice,
-	PlayerButtons,
 	ShowUsageGizmo,
 	CrtPost,
 	CrtNoise,
@@ -67,8 +66,8 @@ struct HostMenuOptionDef {
 	const char* label;
 	const char* const* values;
 	i32 valueCount;
-	// The device of PlayerDevice, or the player of PlayerButtons.
-	u8 index = 0u;
+	// The core option under which the frontend remembers a switch for the next game.
+	const char* setting = nullptr;
 	// The switch this option is a part of: it has no effect while that is off, but can still be set.
 	const HostMenuOptionDef* master = nullptr;
 };
@@ -84,6 +83,7 @@ class HostOverlayMenu {
 	enum class Page : u8 {
 		Closed,
 		Options,
+		Controls,
 		Gamepad,
 		Keyboard,
 		Rewind,
@@ -92,7 +92,6 @@ class HostOverlayMenu {
 		Root,
 		Display,
 		Crt,
-		Controls,
 	};
 public:
 	enum class Outcome { Cancel, Accept, Discard, Retain };
@@ -109,21 +108,20 @@ public:
 	HostMenuExecution executionMode() const;
 
 private:
-	static constexpr size_t MenuPageCount = 4;
-	// The controls page is the longest: the devices, the buttons of each player and BACK.
-	static constexpr size_t OptionCapacity = PLAYER_DEVICE_COUNT + INPUT_CONTROLLER_PAD_COUNT + 1;
+	static constexpr size_t MenuPageCount = 3;
+	static constexpr size_t OptionCapacity = 9;
 	static constexpr i32 UsageBarCount = 3;
 	static constexpr size_t CommandCapacity = 128;
 
 	void clearRenderCommands(VideoPresenter& presenter);
-	void publishRenderCommands(VideoPresenter& presenter);
+	void publishRenderCommands(VideoPresenter& presenter, const Host2DCommandList& commands);
 	void queueCommand(Host2DKind kind, Host2DRef ref);
 	void transitionTo(Page next, HostRewind& rewind, Outcome outcome = Outcome::Cancel);
+	HostMenuInput tickControlsInput(HostRewind& rewind);
 	HostMenuInput tickGamepadInput(HostRewind& rewind);
 	HostMenuInput tickTimelineInput(Runtime& runtime, HostRewind& rewind);
 	HostMenuInput handleInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind);
 	std::span<const HostMenuOptionDef> pageOptions() const;
-	void rebuildControls(HostMenuOptionDef selected);
 	void select(i32 index);
 	void ask(HostMenuInput action, std::string_view question, std::string_view acceptText);
 	HostMenuInput tickConfirmInput(HostRewind& rewind);
@@ -143,8 +141,10 @@ private:
 	HostUiInput uiInput;
 
 	HostRewindTimeline timeline;
+	HostControlsView m_controlsView;
 	HostGamepadView m_gamepadView;
-	u8 m_remapPlayer = 0u;
+	// Whose buttons the page shows.
+	u8 m_buttonsDevice = PLAYER_DEVICE_KEYBOARD;
 	Font m_tinyFont{FontVariant::Tiny};
 	Page m_page = Page::Closed;
 	HostKeyboardInteraction& m_keyboard;
@@ -152,9 +152,6 @@ private:
 	bool m_showFps = false;
 	MenuPage m_menuPage = MenuPage::Root;
 	std::array<i32, MenuPageCount> m_selected{};
-	std::array<HostMenuOptionDef, OptionCapacity> m_controlsOptions{};
-	size_t m_controlsOptionCount = 0;
-	u32 m_playerDeviceRevision = 0;
 	// The action that the dialog asks about, and Inactive while it is closed.
 	HostMenuInput m_askedAction = HostMenuInput::Inactive;
 	HostConfirmDialog m_confirmDialog;

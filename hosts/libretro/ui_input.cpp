@@ -5,12 +5,14 @@
 
 namespace bmsx {
 namespace {
+// The keys that play the game work the UI too, next to the usual keys of a menu.
 struct KeyboardBinding { InputControllerGamepadButtonBit button; u8 usage; };
 constexpr auto keyboardBindings = std::to_array<KeyboardBinding>({
-	{InputControllerGamepadButtonBit::A, hid_key_usage::Z},
-	{InputControllerGamepadButtonBit::B, hid_key_usage::X},
+	{InputControllerGamepadButtonBit::A, hid_key_usage::X},
+	{InputControllerGamepadButtonBit::B, hid_key_usage::C},
 	{InputControllerGamepadButtonBit::B, hid_key_usage::Escape},
 	{InputControllerGamepadButtonBit::B, hid_key_usage::Backspace},
+	{InputControllerGamepadButtonBit::X, hid_key_usage::Z},
 	{InputControllerGamepadButtonBit::X, hid_key_usage::Space},
 	{InputControllerGamepadButtonBit::LeftBumper, hid_key_usage::ShiftLeft},
 	{InputControllerGamepadButtonBit::RightBumper, hid_key_usage::ShiftRight},
@@ -24,7 +26,7 @@ ButtonMark keyMark(const char* label) { return {label, true, 0xffefefefu, 0xff07
 ButtonMark padMark(const char* label, u32 color, u32 labelColor = 0xffffffffu) { return {label, false, color, labelColor}; }
 // The buttons that confirm, go back and play or pause, in the letters and colours of the pad.
 struct ButtonMarks { ButtonMark a, b, x; };
-const ButtonMarks keyboardMarks{keyMark("Z"), keyMark("X"), keyMark("SPACE")};
+const ButtonMarks keyboardMarks{keyMark("X"), keyMark("C"), keyMark("SPACE")};
 const ButtonMarks gamepadMarks{padMark("A", 0xff1f9a3fu), padMark("B", 0xffe0202cu), padMark("X", 0xff2468e8u)};
 const ButtonMarks gamepadNintendoMarks{padMark("B", 0xfff0c020u, 0xff070b10u), padMark("A", 0xffe0202cu), padMark("Y", 0xff1f9a3fu)};
 }

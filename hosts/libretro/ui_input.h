@@ -22,6 +22,7 @@ public:
 	bool buttonJustPressed(InputControllerGamepadButtonBit button) const;
 	// The menu button A, B or X on the device that was used last.
 	const ButtonMark& buttonMark(InputControllerGamepadButtonBit button) const;
+	u32 keyboardButtonsWord() const { return buttons[Keyboard]; }
 	bool keyboardButtonPressed(InputControllerGamepadButtonBit button) const;
 	bool keyboardButtonJustPressed(InputControllerGamepadButtonBit button) const;
 	bool buttonRepeatEdge(InputControllerGamepadButtonBit button) const;

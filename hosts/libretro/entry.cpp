@@ -228,19 +228,7 @@ static constexpr const char* kGamepadLettersNintendo = "nintendo";
 static constexpr const char* kOptionRenderBackend = "bmsx_render_backend";
 static constexpr const char* kRenderBackendSoftware = "software";
 static constexpr const char* kRenderBackendGLES2 = "gles2";
-static constexpr const char* kOptionCrtPostprocessing = "bmsx_crt_postprocessing";
-static constexpr const char* kCrtPostprocessingOff = "off";
-static constexpr const char* kCrtPostprocessingOn = "on";
-static constexpr const char* kOptionCrtNoise = "bmsx_crt_noise";
-static constexpr const char* kOptionCrtColorBleed = "bmsx_crt_color_bleed";
-static constexpr const char* kOptionCrtScanlines = "bmsx_crt_scanlines";
-static constexpr const char* kOptionCrtBlur = "bmsx_crt_blur";
-static constexpr const char* kOptionCrtGlow = "bmsx_crt_glow";
-static constexpr const char* kOptionCrtFringing = "bmsx_crt_fringing";
-static constexpr const char* kOptionCrtAperture = "bmsx_crt_aperture";
 static constexpr const char* kOptionHostShowUsageGizmo = "bmsx_host_show_usage_gizmo";
-static constexpr const char* kToggleOff = "off";
-static constexpr const char* kToggleOn = "on";
 
 enum class RenderBackendPreference {
 	Auto,
@@ -305,116 +293,116 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		bmsx::PICTURE_MODES[0].option.value
 	},
 	{
-		kOptionCrtPostprocessing,
+		bmsx::CRT_OPTION,
 		"CRT Post-processing",
 		"CRT Post-processing",
 		"Enable CRT post-processing.",
 		"Enable CRT post-processing.",
 		"video",
 		{
-			{kCrtPostprocessingOff, "Off"},
-			{kCrtPostprocessingOn, "On"},
+			{bmsx::OPTION_OFF, "Off"},
+			{bmsx::OPTION_ON, "On"},
 			{nullptr, nullptr},
 		},
-		kCrtPostprocessingOn
+		bmsx::OPTION_ON
 	},
 	{
-		kOptionCrtNoise,
+		bmsx::CRT_NOISE_OPTION,
 		"CRT Noise",
 		"CRT Noise",
 		"Toggle CRT noise/grain.",
 		"Toggle CRT noise/grain.",
 		"video",
 		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
+			{bmsx::OPTION_OFF, "Off"},
+			{bmsx::OPTION_ON, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOn
+		bmsx::OPTION_ON
 	},
 	{
-		kOptionCrtColorBleed,
+		bmsx::CRT_COLOR_BLEED_OPTION,
 		"CRT Color Bleed",
 		"CRT Color Bleed",
 		"Toggle CRT color bleed.",
 		"Toggle CRT color bleed.",
 		"video",
 		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
+			{bmsx::OPTION_OFF, "Off"},
+			{bmsx::OPTION_ON, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOn
+		bmsx::OPTION_ON
 	},
 	{
-		kOptionCrtScanlines,
+		bmsx::CRT_SCANLINES_OPTION,
 		"CRT Scanlines",
 		"CRT Scanlines",
 		"Toggle CRT scanlines.",
 		"Toggle CRT scanlines.",
 		"video",
 		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
+			{bmsx::OPTION_OFF, "Off"},
+			{bmsx::OPTION_ON, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOn
+		bmsx::OPTION_ON
 	},
 	{
-		kOptionCrtBlur,
+		bmsx::CRT_BLUR_OPTION,
 		"CRT Blur",
 		"CRT Blur",
 		"Toggle CRT blur.",
 		"Toggle CRT blur.",
 		"video",
 		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
+			{bmsx::OPTION_OFF, "Off"},
+			{bmsx::OPTION_ON, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOn
+		bmsx::OPTION_ON
 	},
 	{
-		kOptionCrtGlow,
+		bmsx::CRT_GLOW_OPTION,
 		"CRT Glow",
 		"CRT Glow",
 		"Toggle CRT glow.",
 		"Toggle CRT glow.",
 		"video",
 		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
+			{bmsx::OPTION_OFF, "Off"},
+			{bmsx::OPTION_ON, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOn
+		bmsx::OPTION_ON
 	},
 	{
-		kOptionCrtFringing,
+		bmsx::CRT_FRINGING_OPTION,
 		"CRT Fringing",
 		"CRT Fringing",
 		"Toggle CRT fringing.",
 		"Toggle CRT fringing.",
 		"video",
 		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
+			{bmsx::OPTION_OFF, "Off"},
+			{bmsx::OPTION_ON, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOn
+		bmsx::OPTION_ON
 	},
 	{
-		kOptionCrtAperture,
+		bmsx::CRT_APERTURE_OPTION,
 		"CRT Aperture",
 		"CRT Aperture",
 		"Toggle CRT aperture grille.",
 		"Toggle CRT aperture grille.",
 		"video",
 		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
+			{bmsx::OPTION_OFF, "Off"},
+			{bmsx::OPTION_ON, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOn
+		bmsx::OPTION_ON
 	},
 	{
 		kOptionHostShowUsageGizmo,
@@ -424,11 +412,11 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Toggle the CPU/RAM/VRAM usage overlay.",
 		"video",
 		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
+			{bmsx::OPTION_OFF, "Off"},
+			{bmsx::OPTION_ON, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOff
+		bmsx::OPTION_OFF
 	},
 	{
 		kOptionRewindRecording,
@@ -437,8 +425,8 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Record periodic checkpoints for rewind. Disabling recording does not disable save states.",
 		"Record periodic checkpoints for rewind. Disabling recording does not disable save states.",
 		"host",
-		{{kToggleOff, "Off"}, {kToggleOn, "On"}, {nullptr, nullptr}},
-		kToggleOn
+		{{bmsx::OPTION_OFF, "Off"}, {bmsx::OPTION_ON, "On"}, {nullptr, nullptr}},
+		bmsx::OPTION_ON
 	},
 	{
 		kOptionGlesThreaded,
@@ -447,8 +435,8 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Run the machine on a worker thread while the frontend thread submits GX work. GLES2 only. Requires restart.",
 		"Run the machine on a worker thread while the frontend thread submits GX work. GLES2 only. Requires restart.",
 		"video",
-		{{kToggleOff, "Off"}, {kToggleOn, "On"}, {nullptr, nullptr}},
-		kToggleOn
+		{{bmsx::OPTION_OFF, "Off"}, {bmsx::OPTION_ON, "On"}, {nullptr, nullptr}},
+		bmsx::OPTION_ON
 	},
 	{
 		kOptionGamepadHoldAction,
@@ -621,10 +609,10 @@ static RenderBackendPreference parse_backend_preference(const char* value) {
 
 static bool parse_toggle_option(const char* value, const char* label, bool default_value) {
 	if (!value[0]) return default_value;
-	if (std::strcmp(value, kToggleOn) == 0 || std::strcmp(value, "On") == 0) {
+	if (std::strcmp(value, bmsx::OPTION_ON) == 0 || std::strcmp(value, "On") == 0) {
 		return true;
 	}
-	if (std::strcmp(value, kToggleOff) == 0 || std::strcmp(value, "Off") == 0) {
+	if (std::strcmp(value, bmsx::OPTION_OFF) == 0 || std::strcmp(value, "Off") == 0) {
 		return false;
 	}
 	logging.log(RETRO_LOG_WARN,
@@ -642,7 +630,7 @@ static RenderBackendPreference read_backend_preference() {
 }
 
 static bool read_crt_postprocessing_enabled() {
-	return read_toggle_option(kOptionCrtPostprocessing, "CRT post-processing");
+	return read_toggle_option(bmsx::CRT_OPTION, "CRT post-processing");
 }
 
 static bool read_resource_usage_gizmo_enabled() {
@@ -662,52 +650,58 @@ static void apply_gamepad_letters() {
 	g_keyboard_view->setNintendoLetters(nintendo);
 }
 
-// The buttons of each player's gamepads are remembered in the save directory.
-static void remember_gamepad_buttons() {
+template<typename Remap, typename Table>
+static void remember_table(Remap& remap, const Table& table, const std::string& path) {
+	Table saved;
+	if (std::ifstream(path, std::ios::binary).read(reinterpret_cast<char*>(saved.data()), sizeof(saved))) remap.restore(saved);
+	remap.onChange = [&table, path] {
+		std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(table.data()), sizeof(table));
+	};
+}
+
+// The buttons belong to the device, whichever player it plays for. A gamepad is known here by its port.
+static void remember_buttons() {
 	const char* save_dir = nullptr;
 	if (!environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &save_dir) || !save_dir) return;
-	for (size_t player = 0; player < g_input->gamepadPortRemaps.size(); ++player) {
-		bmsx::GamepadPortRemap& remap = g_input->gamepadPortRemaps[player];
-		const std::string path = std::string(save_dir) + "/bmsx.gamepad." + std::to_string(player + 1);
-		bmsx::GamepadPortRemap::Targets targets;
-		if (std::ifstream(path, std::ios::binary).read(reinterpret_cast<char*>(targets.data()), sizeof(targets))) remap.restore(targets);
-		remap.onChange = [&remap, path] {
-			std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(remap.targets().data()), sizeof(targets));
-		};
+	const std::string directory = std::string(save_dir) + "/bmsx.";
+	remember_table(g_input->keyboardRemap, g_input->keyboardRemap.usages(), directory + "keyboard");
+	for (size_t port = 0; port < g_input->gamepadRemaps.size(); ++port) {
+		bmsx::GamepadRemap& remap = g_input->gamepadRemaps[port];
+		remember_table(remap, remap.targets(), directory + "gamepad." + std::to_string(port + 1));
 	}
 }
 
 static bool read_toggle_option(const char* key, const char* label) {
-	const bool default_value = std::strcmp(option_default(key), kToggleOn) == 0;
+	const bool default_value = std::strcmp(option_default(key), bmsx::OPTION_ON) == 0;
 	return parse_toggle_option(read_option(key), label, default_value);
 }
 
 static bool read_crt_noise_enabled() {
-	return read_toggle_option(kOptionCrtNoise, "CRT Noise");
+	return read_toggle_option(bmsx::CRT_NOISE_OPTION, "CRT Noise");
 }
 
 static bool read_crt_color_bleed_enabled() {
-	return read_toggle_option(kOptionCrtColorBleed, "CRT Color Bleed");
+	return read_toggle_option(bmsx::CRT_COLOR_BLEED_OPTION, "CRT Color Bleed");
 }
 
 static bool read_crt_scanlines_enabled() {
-	return read_toggle_option(kOptionCrtScanlines, "CRT Scanlines");
+	return read_toggle_option(bmsx::CRT_SCANLINES_OPTION, "CRT Scanlines");
 }
 
 static bool read_crt_blur_enabled() {
-	return read_toggle_option(kOptionCrtBlur, "CRT Blur");
+	return read_toggle_option(bmsx::CRT_BLUR_OPTION, "CRT Blur");
 }
 
 static bool read_crt_glow_enabled() {
-	return read_toggle_option(kOptionCrtGlow, "CRT Glow");
+	return read_toggle_option(bmsx::CRT_GLOW_OPTION, "CRT Glow");
 }
 
 static bool read_crt_fringing_enabled() {
-	return read_toggle_option(kOptionCrtFringing, "CRT Fringing");
+	return read_toggle_option(bmsx::CRT_FRINGING_OPTION, "CRT Fringing");
 }
 
 static bool read_crt_aperture_enabled() {
-	return read_toggle_option(kOptionCrtAperture, "CRT Aperture");
+	return read_toggle_option(bmsx::CRT_APERTURE_OPTION, "CRT Aperture");
 }
 
 static void fail_hardware_backend(bmsx::BackendType backend, const char* reason) {
@@ -1063,7 +1057,7 @@ void retro_init(void) {
 	retro_rumble_interface rumbleInterface{};
 	environ_cb(RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE, &rumbleInterface);
 	g_input->installRumbleInterface(rumbleInterface);
-	remember_gamepad_buttons();
+	remember_buttons();
 	g_audio_output = std::make_unique<bmsx::LibretroAudioOutput>();
 
 	const bmsx::i32 viewportWidth = static_cast<bmsx::i32>(

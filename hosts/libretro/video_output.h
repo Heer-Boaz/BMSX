@@ -6,6 +6,16 @@
 namespace bmsx {
 
 inline constexpr char PICTURE_OPTION[] = "bmsx_picture";
+inline constexpr char CRT_OPTION[] = "bmsx_crt_postprocessing";
+inline constexpr char CRT_NOISE_OPTION[] = "bmsx_crt_noise";
+inline constexpr char CRT_COLOR_BLEED_OPTION[] = "bmsx_crt_color_bleed";
+inline constexpr char CRT_SCANLINES_OPTION[] = "bmsx_crt_scanlines";
+inline constexpr char CRT_BLUR_OPTION[] = "bmsx_crt_blur";
+inline constexpr char CRT_GLOW_OPTION[] = "bmsx_crt_glow";
+inline constexpr char CRT_FRINGING_OPTION[] = "bmsx_crt_fringing";
+inline constexpr char CRT_APERTURE_OPTION[] = "bmsx_crt_aperture";
+inline constexpr char OPTION_OFF[] = "off";
+inline constexpr char OPTION_ON[] = "on";
 struct PictureMode {
 	retro_core_option_value option;
 	f32 visibleFraction;
@@ -40,6 +50,8 @@ public:
 	i32 picture() const { return m_picture; }
 	void setPicture(i32 index);
 	void selectPicture(i32 index);
+	// Tells the frontend what the player chose; it remembers the option for the next game.
+	void setOption(const char* key, const char* value);
 	const PresentationRaster& raster() const { return m_raster; }
 	// Init/reset/restore can stage parameters outside retro_run. Only the
 	// presentation path publishes in-envelope geometry before acquiring its FBO.

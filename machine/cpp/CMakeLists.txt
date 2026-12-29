@@ -571,7 +571,8 @@ set(BMSX_LIBRETRO_CORE_SOURCES
 	${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
 	${BMSX_LIBRETRO_DIR}/confirm_dialog.cpp
 	${BMSX_LIBRETRO_DIR}/content.cpp
-	${BMSX_LIBRETRO_DIR}/gamepad_port_remap.cpp
+	${BMSX_LIBRETRO_DIR}/controls_view.cpp
+	${BMSX_LIBRETRO_DIR}/gamepad_remap.cpp
 	${BMSX_LIBRETRO_DIR}/gamepad_view.cpp
 	${BMSX_LIBRETRO_DIR}/host_frame.cpp
 	${BMSX_LIBRETRO_DIR}/host_keyboard_interaction.cpp
@@ -579,6 +580,7 @@ set(BMSX_LIBRETRO_CORE_SOURCES
 	${BMSX_LIBRETRO_DIR}/on_screen_keyboard.cpp
 	${BMSX_LIBRETRO_DIR}/host_overlay_menu.cpp
 	${BMSX_LIBRETRO_DIR}/input.cpp
+	${BMSX_LIBRETRO_DIR}/keyboard_remap.cpp
 	${BMSX_LIBRETRO_DIR}/ui_input.cpp
 	${BMSX_LIBRETRO_DIR}/button_repeat.cpp
 	${BMSX_LIBRETRO_DIR}/libretro_state.cpp

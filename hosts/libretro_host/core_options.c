@@ -1,5 +1,6 @@
 #include "core_options.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -118,6 +119,7 @@ void bmsx_core_options_destroy(BmsxCoreOptions* options) {
 		destroy_option(&options->entries[index]);
 	}
 	free(options->entries);
+	free(options->path);
 	memset(options, 0, sizeof(*options));
 }
 
@@ -127,6 +129,45 @@ void bmsx_core_options_override(BmsxCoreOptions* options, const char* key, const
 	free(entry->value);
 	entry->value = replacement;
 	entry->overridden = true;
+}
+
+void bmsx_core_options_remember(BmsxCoreOptions* options, const char* directory) {
+	static const char name[] = "/bmsx.options";
+	const size_t length = strlen(directory);
+	options->path = malloc(length + sizeof(name));
+	if (!options->path) {
+		abort();
+	}
+	memcpy(options->path, directory, length);
+	memcpy(options->path + length, name, sizeof(name));
+	FILE* file = fopen(options->path, "r");
+	if (!file) {
+		return;
+	}
+	char key[128];
+	char value[128];
+	while (fscanf(file, "%127s %127s", key, value) == 2) {
+		BmsxCoreOptionEntry* entry = find_or_append_option(options, key);
+		if (!entry->value) {
+			entry->value = copy_string(value, strlen(value));
+			entry->remembered = true;
+		}
+	}
+	fclose(file);
+}
+
+static void write_remembered(const BmsxCoreOptions* options) {
+	FILE* file = fopen(options->path, "w");
+	if (!file) {
+		return;
+	}
+	for (size_t index = 0; index < options->count; index += 1u) {
+		const BmsxCoreOptionEntry* entry = &options->entries[index];
+		if (entry->remembered) {
+			fprintf(file, "%s %s\n", entry->key, entry->value);
+		}
+	}
+	fclose(file);
 }
 
 void bmsx_core_options_register(BmsxCoreOptions* options, const struct retro_core_options_v2* core_options) {
@@ -160,6 +201,10 @@ bool bmsx_core_options_set_variable(BmsxCoreOptions* options, const struct retro
 				free(entry->value);
 				entry->value = replacement;
 				options->updated = true;
+			}
+			entry->remembered = true;
+			if (options->path) {
+				write_remembered(options);
 			}
 			return true;
 		}

@@ -2,9 +2,10 @@
 
 #include "bmsx_libretro.h"
 #include "common/rect.h"
-#include "gamepad_port_remap.h"
+#include "gamepad_remap.h"
 #include "host_shortcuts.h"
 #include "hid_keys.h"
+#include "keyboard_remap.h"
 #include "machine/devices/input/contracts.h"
 
 #include <array>
@@ -44,8 +45,9 @@ struct LibretroRumbleSubmission {
 
 class LibretroInput final : public InputControllerInputSource {
 public:
-	// By player. The guest gets the buttons through these.
-	std::array<GamepadPortRemap, INPUT_CONTROLLER_PAD_COUNT> gamepadPortRemaps;
+	// By port. The guest gets the buttons through these, whichever player the device plays for.
+	std::array<GamepadRemap, INPUT_CONTROLLER_PAD_COUNT> gamepadRemaps;
+	KeyboardRemap keyboardRemap;
 	explicit LibretroInput(
 		bmsx_supervisor_request_line_t supervisorRequestLine);
 
@@ -63,14 +65,15 @@ public:
 	size_t physicalOrdinaryHeldCount() const { return m_ordinary_held_count; }
 	u64 physicalOrdinaryPressGeneration() const { return m_ordinary_press_generation; }
 	bool physicalKeyboardUsagePressed(u8 usage) const;
+	// The HID usage of a key that went down since the last poll, or -1.
+	i32 physicalUsageJustPressed() const;
+	// The buttons whose keys are down.
+	u32 physicalPadButtonsWord() const { return keyboardRemap.buttons(m_keyboard_usage_words); }
 	bool playerDeviceConnected(u8 device) const {
 		return device == PLAYER_DEVICE_KEYBOARD || (m_connected_gamepad_mask & (1u << (device - PLAYER_DEVICE_FIRST_GAMEPAD))) != 0u;
 	}
 	u8 playerOfDevice(u8 device) const { return m_device_players[device]; }
 	void movePlayerDevice(u8 device, u8 player);
-	bool playerHasGamepad(u8 player) const;
-	// Changes when a device comes, goes or moves to another player.
-	u32 playerDeviceRevision() const { return m_player_device_revision; }
 	void consumePhysicalKeyboardUsage(u8 usage);
 	// The host UI owns every physical key that is down until its release; the guest sees none of them.
 	void captureHeldPhysicalKeys();
@@ -78,8 +81,6 @@ public:
 		u8 deviceSlot,
 		InputControllerGamepadButtonBit button) const;
 	u32 physicalGamepadButtonsWord(u8 deviceSlot) const;
-	// The buttons that are down on any gamepad of this player.
-	u32 physicalPlayerButtonsWord(u8 player) const;
 	u32 physicalGamepadAxisWord(
 		u8 deviceSlot,
 		InputControllerGamepadAxis axis) const;
@@ -127,7 +128,6 @@ public:
 		f64 intensity) override;
 
 private:
-	void writeKeyboardPad(InputControllerPadSnapshot& pad) const;
 	bool setRumbleStrength(unsigned port, u16 strength);
 	void stopRumble(unsigned port);
 
@@ -142,6 +142,8 @@ private:
 	size_t m_ordinary_held_count = 0;
 	u64 m_ordinary_press_generation = 0;
 	std::array<u32, INPUT_CONTROLLER_KEY_WORD_COUNT> m_keyboard_usage_words{};
+	std::array<u32, INPUT_CONTROLLER_KEY_WORD_COUNT> m_polled_keyboard_usage_words{};
+	std::array<u32, INPUT_CONTROLLER_KEY_WORD_COUNT> m_just_pressed_keyboard_usage_words{};
 	std::array<u32, INPUT_CONTROLLER_KEY_WORD_COUNT> m_virtual_keyboard_usage_words{};
 	std::array<u32, INPUT_CONTROLLER_KEY_WORD_COUNT> m_polled_virtual_keyboard_usage_words{};
 	std::array<u32, INPUT_CONTROLLER_KEY_WORD_COUNT> m_routed_physical_keyboard_usage_words{};
@@ -178,7 +180,6 @@ private:
 	// The player whose pad each device plays. The console's own keyboard belongs to no player: the game reads the
 	// same keys there, wherever this device goes. Host controls keep reading the devices themselves.
 	std::array<u8, PLAYER_DEVICE_COUNT> m_device_players{0u, 0u, 1u, 2u, 3u};
-	u32 m_player_device_revision = 0u;
 	u32 m_just_pressed_host_shortcuts = 0u;
 	HostMenuShortcutAction m_host_menu_shortcut_action = HostMenuShortcutAction::None;
 	HostMenuShortcutAction m_gamepad_hold_action = HostMenuShortcutAction::Rewind;

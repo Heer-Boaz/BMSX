@@ -373,6 +373,10 @@ int main(int argc, char** argv) {
 				crt_noise);
 	}
 
+	if (save_dir) {
+		bmsx_core_options_remember(&session.options, save_dir);
+	}
+
 	BmsxLibretroApi* core = &session.api;
 	core->retro_set_environment(core_session_environment);
 	core->retro_set_video_refresh(video_presenter_refresh);

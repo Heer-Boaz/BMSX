@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 
 namespace bmsx {
 namespace {
@@ -39,29 +40,6 @@ constexpr u32 kHostShortcutModifier =
 	1u << static_cast<u32>(InputControllerGamepadButtonBit::Select);
 constexpr u32 kKeyboardHostShortcutTargets = kTerminalShortcutMask
 	| kMenuShortcutMask;
-
-// The key for each button of the pad that the physical keyboard plays.
-struct KeyboardPadBinding { InputControllerGamepadButtonBit button; u8 usage; };
-constexpr auto kKeyboardPadBindings = std::to_array<KeyboardPadBinding>({
-	{InputControllerGamepadButtonBit::A, hid_key_usage::X},
-	{InputControllerGamepadButtonBit::B, hid_key_usage::C},
-	{InputControllerGamepadButtonBit::X, hid_key_usage::Z},
-	{InputControllerGamepadButtonBit::Y, hid_key_usage::S},
-	{InputControllerGamepadButtonBit::LeftBumper, hid_key_usage::A},
-	{InputControllerGamepadButtonBit::RightBumper, hid_key_usage::D},
-	{InputControllerGamepadButtonBit::LeftTrigger, hid_key_usage::ControlLeft},
-	{InputControllerGamepadButtonBit::RightTrigger, hid_key_usage::AltLeft},
-	{InputControllerGamepadButtonBit::Select, hid_key_usage::ControlRight},
-	{InputControllerGamepadButtonBit::Start, hid_key_usage::Enter},
-	{InputControllerGamepadButtonBit::LeftStick, hid_key_usage::Q},
-	{InputControllerGamepadButtonBit::RightStick, hid_key_usage::E},
-	{InputControllerGamepadButtonBit::Up, hid_key_usage::ArrowUp},
-	{InputControllerGamepadButtonBit::Down, hid_key_usage::ArrowDown},
-	{InputControllerGamepadButtonBit::Left, hid_key_usage::ArrowLeft},
-	{InputControllerGamepadButtonBit::Right, hid_key_usage::ArrowRight},
-	{InputControllerGamepadButtonBit::Home, hid_key_usage::Escape},
-	{InputControllerGamepadButtonBit::Touchpad, hid_key_usage::Space},
-});
 
 constexpr std::array<i16, RETROK_LAST> makeRetroKeyHidUsages() {
 	std::array<i16, RETROK_LAST> usages{};
@@ -161,34 +139,6 @@ bool keyUsagePressed(
 	return (words[word] & (1u << (static_cast<u32>(usage) & 31u))) != 0u;
 }
 
-void mergeTrigger(InputControllerPadSnapshot& pad, const InputControllerPadSnapshot& gamepad, InputControllerGamepadAxis axis) {
-	const size_t index = static_cast<size_t>(axis);
-	pad.axesQ16[index] = std::max(pad.axesQ16[index], gamepad.axesQ16[index]);
-}
-
-void mergeStick(InputControllerPadSnapshot& pad, const InputControllerPadSnapshot& gamepad, InputControllerGamepadAxis xAxis) {
-	const size_t index = static_cast<size_t>(xAxis);
-	const auto deflection = [index](const InputControllerPadSnapshot& source) {
-		const i64 x = toSignedWord(source.axesQ16[index]);
-		const i64 y = toSignedWord(source.axesQ16[index + 1u]);
-		return x * x + y * y;
-	};
-	if (deflection(gamepad) > deflection(pad)) {
-		pad.axesQ16[index] = gamepad.axesQ16[index];
-		pad.axesQ16[index + 1u] = gamepad.axesQ16[index + 1u];
-	}
-}
-
-// All gamepads of a player work one pad together: a button is down while any of them
-// holds it, and the stick or trigger that is pushed furthest counts.
-void mergeGamepad(InputControllerPadSnapshot& pad, const InputControllerPadSnapshot& gamepad) {
-	pad.buttons |= gamepad.buttons;
-	mergeStick(pad, gamepad, InputControllerGamepadAxis::LeftX);
-	mergeStick(pad, gamepad, InputControllerGamepadAxis::RightX);
-	mergeTrigger(pad, gamepad, InputControllerGamepadAxis::LeftTrigger);
-	mergeTrigger(pad, gamepad, InputControllerGamepadAxis::RightTrigger);
-}
-
 } // namespace
 
 LibretroInput::LibretroInput(
@@ -216,7 +166,9 @@ void LibretroInput::poll(
 	m_host_supervisor_request_high = m_supervisor_request_line();
 	for (size_t word = 0u; word < m_keyboard_usage_words.size(); word += 1u) {
 		m_routed_physical_keyboard_usage_words[word] = m_keyboard_usage_words[word] & ~m_ui_physical_keyboard_usage_words[word];
+		m_just_pressed_keyboard_usage_words[word] = m_keyboard_usage_words[word] & ~m_polled_keyboard_usage_words[word];
 	}
+	m_polled_keyboard_usage_words = m_keyboard_usage_words;
 	m_polled_virtual_keyboard_usage_words = m_virtual_keyboard_usage_words;
 	u32 keyboardButtons = 0u;
 	if (keyUsagePressed(m_keyboard_usage_words, hid_key_usage::ControlRight)) {
@@ -439,6 +391,14 @@ bool LibretroInput::physicalKeyboardUsagePressed(u8 usage) const {
 	return keyUsagePressed(m_keyboard_usage_words, usage);
 }
 
+i32 LibretroInput::physicalUsageJustPressed() const {
+	for (size_t word = 0u; word < m_just_pressed_keyboard_usage_words.size(); word += 1u) {
+		const u32 pressed = m_just_pressed_keyboard_usage_words[word];
+		if (pressed != 0u) return static_cast<i32>(word * 32u) + std::countr_zero(pressed);
+	}
+	return -1;
+}
+
 void LibretroInput::consumePhysicalKeyboardUsage(u8 usage) {
 	const size_t word = static_cast<size_t>(usage) >> 5u;
 	m_routed_physical_keyboard_usage_words[word] &=
@@ -461,14 +421,6 @@ bool LibretroInput::gamepadButtonPressed(
 
 u32 LibretroInput::physicalGamepadButtonsWord(u8 deviceSlot) const {
 	return m_physical_gamepad_buttons[deviceSlot];
-}
-
-u32 LibretroInput::physicalPlayerButtonsWord(u8 player) const {
-	u32 buttons = 0u;
-	for (u8 port = 0u; port < INPUT_CONTROLLER_PAD_COUNT; port += 1u) {
-		if (m_device_players[PLAYER_DEVICE_FIRST_GAMEPAD + port] == player) buttons |= m_physical_gamepad_buttons[port];
-	}
-	return buttons;
 }
 
 u32 LibretroInput::physicalGamepadAxisWord(
@@ -578,31 +530,12 @@ void LibretroInput::sampleInputControllerSnapshot(
 	snapshot.pads.fill({});
 	for (u8 port = 0u; port < INPUT_CONTROLLER_PAD_COUNT; port += 1u) {
 		const u8 player = m_device_players[PLAYER_DEVICE_FIRST_GAMEPAD + port];
-		mergeGamepad(snapshot.pads[player], m_gamepads[port]);
+		gamepadRemaps[port].apply(m_gamepads[port], snapshot.pads[player]);
 		if ((m_rumble_support_mask & (1u << port)) != 0u) snapshot.rumbleSupportMask |= 1u << player;
 	}
-	for (u8 player = 0u; player < INPUT_CONTROLLER_PAD_COUNT; player += 1u) {
-		const GamepadPortRemap& remap = gamepadPortRemaps[player];
-		if (remap.isIdentity()) continue;
-		const InputControllerPadSnapshot source = snapshot.pads[player];
-		remap.apply(source, snapshot.pads[player]);
-	}
-	// Who types in the supervisor's terminal presses no buttons.
-	if (context != InputControllerSampleContext::Supervisor) writeKeyboardPad(snapshot.pads[m_device_players[PLAYER_DEVICE_KEYBOARD]]);
-}
-
-// The physical keys play a pad too; the keys of the on-screen keyboard only type.
-void LibretroInput::writeKeyboardPad(InputControllerPadSnapshot& pad) const {
-	u32 buttons = 0u;
-	for (const auto& binding : kKeyboardPadBindings) {
-		if (keyUsagePressed(m_routed_physical_keyboard_usage_words, binding.usage)) buttons |= 1u << static_cast<u32>(binding.button);
-	}
-	pad.buttons |= buttons;
-	if ((buttons & (1u << static_cast<u32>(InputControllerGamepadButtonBit::LeftTrigger))) != 0u) {
-		pad.axesQ16[static_cast<size_t>(InputControllerGamepadAxis::LeftTrigger)] = static_cast<u32>(FIX16_ONE);
-	}
-	if ((buttons & (1u << static_cast<u32>(InputControllerGamepadButtonBit::RightTrigger))) != 0u) {
-		pad.axesQ16[static_cast<size_t>(InputControllerGamepadAxis::RightTrigger)] = static_cast<u32>(FIX16_ONE);
+	// Who types in the supervisor's terminal presses no buttons, and the keys of the on-screen keyboard only type.
+	if (context != InputControllerSampleContext::Supervisor) {
+		keyboardRemap.apply(m_routed_physical_keyboard_usage_words, snapshot.pads[m_device_players[PLAYER_DEVICE_KEYBOARD]]);
 	}
 }
 
@@ -637,7 +570,6 @@ void LibretroInput::setControllerDevice(unsigned port, unsigned device) {
 			m_physical_gamepad_buttons[port],
 			kHostShortcutModifier,
 			m_gamepad_host_shortcut_targets);
-		m_player_device_revision += 1u;
 	}
 	stopRumble(port);
 	if (m_rumble_interface.set_rumble_state && connected) {
@@ -650,14 +582,6 @@ void LibretroInput::setControllerDevice(unsigned port, unsigned device) {
 void LibretroInput::movePlayerDevice(u8 device, u8 player) {
 	if (device != PLAYER_DEVICE_KEYBOARD) stopRumble(device - PLAYER_DEVICE_FIRST_GAMEPAD);
 	m_device_players[device] = player;
-	m_player_device_revision += 1u;
-}
-
-bool LibretroInput::playerHasGamepad(u8 player) const {
-	for (u8 device = PLAYER_DEVICE_FIRST_GAMEPAD; device < PLAYER_DEVICE_COUNT; device += 1u) {
-		if (m_device_players[device] == player && playerDeviceConnected(device)) return true;
-	}
-	return false;
 }
 
 void LibretroInput::stopRumble(unsigned port) {
@@ -749,6 +673,8 @@ void LibretroInput::reset() {
 	m_active_rumble_mask = 0u;
 	m_ordinary_held_count = 0;
 	m_keyboard_usage_words.fill(0u);
+	m_polled_keyboard_usage_words.fill(0u);
+	m_just_pressed_keyboard_usage_words.fill(0u);
 	m_virtual_keyboard_usage_words.fill(0u);
 	m_polled_virtual_keyboard_usage_words.fill(0u);
 	m_routed_physical_keyboard_usage_words.fill(0u);
