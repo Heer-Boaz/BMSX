@@ -1,7 +1,6 @@
 local image<const> = require('cartlib/gx/image')
 local font_catalog<const> = require('cartlib/text/font_catalog')
 local gp0<const> = require('cartlib/gx/gp0')
-local gx_vram<const> = require('cartlib/gx/vram')
 local visual_2d_component<const> = require('cartlib/component/visual_2d_component')
 local affine2<const> = require('cartlib/math/affine2')
 local affine_batch<const> = require('cartlib/gx/affine_batch')
@@ -128,21 +127,6 @@ function text_component:_rebuild_layout_bounds()
 	self:_update_reveal_bounds()
 end
 
-function text_component:_layout_visible()
-	if self._layout_empty then return false end
-	if self._bounds_basis_revision ~= self._visual_basis_revision
-	or self._bounds_layout_revision ~= self._layout_revision then
-		self._bounds_left, self._bounds_top, self._bounds_right, self._bounds_bottom = affine2.basis_bounds(
-			self.wxx, self.wxy, self.wyx, self.wyy,
-			self._layout_left, self._layout_top, self._layout_right, self._layout_bottom)
-		self._bounds_basis_revision = self._visual_basis_revision
-		self._bounds_layout_revision = self._layout_revision
-	end
-	local page_size<const> = gx_vram.page_size
-	return self.wox + self._bounds_right > 0 and self.wox + self._bounds_left < (page_size & 0xffff)
-		and self.woy + self._bounds_bottom > 0 and self.woy + self._bounds_top < (page_size >> 16)
-end
-
 local write_lines<const> = function(self, lines, first_index, line_count)
 	local glyph_lines<const> = self.glyph_lines
 	local layout_line_widths<const> = self.layout_line_widths
@@ -259,23 +243,32 @@ function text_component:set_line_height(height)
 end
 
 function text_component:draw_visual(draw)
+	if self._layout_empty then return end
 	self:resolve_pose()
-	if not self:_layout_visible() then return end
+	if self._bounds_basis_revision ~= self._visual_basis_revision
+	or self._bounds_layout_revision ~= self._layout_revision then
+		self._bounds_left, self._bounds_top, self._bounds_right, self._bounds_bottom = affine2.basis_bounds(
+			self.wxx, self.wxy, self.wyx, self.wyy,
+			self._layout_left, self._layout_top, self._layout_right, self._layout_bottom)
+		self._bounds_basis_revision = self._visual_basis_revision
+		self._bounds_layout_revision = self._layout_revision
+	end
 	local x<const>, y<const> = self.wox, self.woy
+	local left<const>, top<const>, right<const>, bottom<const> = draw:view()
+	if x + self._bounds_right <= left or x + self._bounds_left >= right
+	or y + self._bounds_bottom <= top or y + self._bounds_top >= bottom then
+		return
+	end
 	local glyphs<const> = self.glyph_lines
-	local page_height<const> = gx_vram.page_size >> 16
 	local first_line = 1
 	local last_line = self.glyph_line_count
 	local line_offsets<const> = self.line_offsets
 	if self._translation_only and self._uniform_line_cull then
 		local line_height<const> = self.line_height
-		if y >= page_height or y + last_line * line_height <= 0 then
-			return
+		if y < top then
+			first_line = ((top - y) // line_height) + 1
 		end
-		if y < 0 then
-			first_line = ((-y) // line_height) + 1
-		end
-		local visible_last<const> = ((page_height - 1 - y) // line_height) + 1
+		local visible_last<const> = -((y - bottom) // line_height)
 		if visible_last < last_line then
 			last_line = visible_last
 		end

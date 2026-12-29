@@ -10,6 +10,8 @@ local gx_gpu<const> = require('cartlib/gx/gpu')
 local image<const> = require('cartlib/gx/image')
 local dma<const> = require('cartlib/dma')
 local camera<const> = require('cartlib/component/camera_2d_component')
+local font<const> = require('cartlib/font')
+local text_component<const> = require('cartlib/text/text_component')
 
 local gp0_port<const>: *word = 0x0801023c
 local gp1_port<const>: *word = 0x08010240
@@ -17,6 +19,9 @@ local red<const>, green<const>, blue<const> = 0xffff0000, 0xff00ff00, 0xff0000ff
 
 prefab.define({ def_id = 'cartlib_test.zooming', class = object_2d, x = 100, y = 40,
 	components = { camera.factory({}) } })
+font.define('cartlib_test.squares', { glyphs = { ['?'] = rom.image_collision_tile }, line_height = 8 })
+prefab.define({ def_id = 'cartlib_test.squares', class = object_2d,
+	components = { text_component.factory({ font = font.get('cartlib_test.squares') }) } })
 -- So few that the packets of one layer have to go to the GPU in parts.
 bss packets: word[256]
 
@@ -98,6 +103,23 @@ return {
 				is(61 + index * 4, 31, 0x7fff)
 				is(61 + index * 4, 35, 0)
 			end
+			world.clear()
+		end,
+		a_text_beyond_the_size_of_the_page_shows_where_the_camera_looks = function()
+			look(1)
+			local text<const> = world.spawn('cartlib_test.squares', { x = 350, y = 0 }):get_component(text_component)
+			text:set_text(('?\n'):rep(40))
+			text:draw(draw)
+			commands.submit(draw)
+			is(251, 1, 0x7fff)
+			is(251, 233, 0x7fff)
+			world.clear()
+			look(0.5)
+			local far<const> = world.spawn('cartlib_test.squares', { x = 600, y = 440 }):get_component(text_component)
+			far:set_text('?')
+			far:draw(draw)
+			commands.submit(draw)
+			is(280, 215, 0x7fff)
 			world.clear()
 		end,
 		a_model_that_fills_the_list_comes_along = function()

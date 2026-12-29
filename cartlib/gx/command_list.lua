@@ -2,6 +2,7 @@ local dma<const> = require('cartlib/dma')
 local gp0<const> = require('cartlib/gx/gp0')
 local round<const> = require('cartlib/gx/round')
 local gx_gpu<const> = require('cartlib/gx/gpu')
+local gx_vram<const> = require('cartlib/gx/vram')
 local irq<const> = require('cartlib/irq')
 local irq_source<const> = require('cartlib/irq/source')
 
@@ -153,6 +154,19 @@ function draw_list:origin(x, y)
 	self.word_count = index + 1
 	self.base_drawing_offset = drawing_offset
 	self.drawing_offset = drawing_offset
+end
+
+-- What the page shows of the layer that is being drawn: its left, top, right and bottom in that layer.
+function draw_list:view()
+	local left, top = self.page_x - self.target_x, self.page_y - self.target_y
+	local page_size<const> = gx_vram.page_size
+	if self.magnify then
+		local seen<const> = 1 / self.zoom_scale
+		left = left + (self.zoom_x - self.page_x) * (1 - seen)
+		top = top + (self.zoom_y - self.page_y) * (1 - seen)
+		return left, top, left + (page_size & 0xffff) * seen, top + (page_size >> 16) * seen
+	end
+	return left, top, left + (page_size & 0xffff), top + (page_size >> 16)
 end
 
 function command_list.submit_fenced(draw)
