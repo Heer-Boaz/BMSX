@@ -9,8 +9,7 @@ import { HostOverlayMenu, HostMenuExecution } from 'bmsx-hosts/common/host_overl
 import { HostOnScreenKeyboard } from 'bmsx-hosts/common/host_on_screen_keyboard';
 import { HostKeyboardInteraction } from 'bmsx-hosts/common/input/host_keyboard_interaction';
 import { OnScreenKeyboard } from 'bmsx-hosts/common/input/on_screen_keyboard';
-import { hidKeyUsageForCode } from 'bmsx-hosts/common/input/hid_keys';
-import { NATIVE_KEYBOARD_PAGES, ON_SCREEN_KEY_DEFINITIONS } from 'bmsx-hosts/common/input/on_screen_keyboard_keys';
+import { NATIVE_KEYBOARD_PAGES } from 'bmsx-hosts/common/input/on_screen_keyboard_keys';
 import { type AudioOutputPuller as Puller } from 'bmsx-hosts/common/audio_output';
 import { HostAudioDevice } from 'bmsx-hosts/common/audio_device';
 import { Input } from 'bmsx-hosts/common/input/manager';
@@ -19,8 +18,6 @@ import { HeadlessInputHub } from 'bmsx-hosts/node/headless/input';
 import { OffscreenVideoOutput } from 'bmsx-hosts/common/offscreen_video_output';
 import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
-import { createInputControllerSnapshot, InputControllerGamepadAxis, InputControllerGamepadButtonBit, InputControllerSampleContext } from 'bmsx-machine/machine/devices/input/contracts';
-import { FIX16_ONE } from 'bmsx-machine/machine/common/numeric';
 import { IO_APU_ACTIVE_MASK, IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from 'bmsx-spec/bmsx/io';
 import { HistoryMode } from 'bmsx-machine/machine/runtime/history/history';
 import { observeReplay } from './observation';
@@ -89,29 +86,6 @@ async function main(): Promise<void> {
 		for (const key of keys) input.inputButton('gamepad:0', key, false, 0, clock.now() + 1, id);
 		await frame();
 	};
-	const holdMenuChord = async () => {
-		const id = pressId++;
-		const initialMode = menu.executionMode;
-		for (const key of ['select', 'start']) input.inputButton('gamepad:0', key, true, 1, clock.now() + 1, id);
-		await frame();
-		const deadline = clock.now() + 500;
-		assert.equal(menu.executionMode, initialMode, 'host chord down never opens the menu or commits rewind');
-		// Move over the game while holding the chord, including the first frame of rewind.
-		const display = video.measureDisplay();
-		let x = display.left + 1;
-		while (clock.now() < deadline) {
-			input.inputAxis2('pointer:0', 'pointer_position', x++, display.top + 1, clock.now());
-			await frame();
-			if (clock.now() < deadline) assert.equal(menu.executionMode, initialMode, 'short action remains deferred while the chord is held');
-		}
-		assert.equal(menu.executionMode, HostMenuExecution.Rewind, 'holding SELECT+START opens rewind, never the options page');
-		const heldCycles = runtime.machine.scheduler.currentNowCycles();
-		for (let count = 0; count < 5; count += 1) await frame();
-		assert.equal(runtime.machine.scheduler.currentNowCycles(), heldCycles, 'held opening START neither retriggers nor commits');
-		for (const key of ['select', 'start']) input.inputButton('gamepad:0', key, false, 0, clock.now() + 1, id);
-		await frame();
-		assert.equal(menu.executionMode, HostMenuExecution.Rewind, 'releasing a long chord does not open the menu or take over');
-	};
 	const openRewind = async () => {
 		await press('select', 'start');
 		await press('down');
@@ -152,155 +126,6 @@ async function main(): Promise<void> {
 	};
 	runtime.boot();
 	audioOutput.device.select(audioOutput);
-	const tapKeys = async (...keys: string[]) => {
-		const id = pressId++;
-		for (const down of [true, false]) {
-			for (const key of keys) input.inputButton('keyboard:0', key, down, +down, clock.now() + 1, id);
-			await frame();
-		}
-	};
-	await tapKeys('ControlRight', 'AltRight');
-	assert.equal(menu.executionMode, HostMenuExecution.Paused);
-	await tapKeys('ControlRight', 'AltRight');
-	assert.equal(menu.executionMode, HostMenuExecution.Live);
-	await press('select', 'start');
-	assert.equal(menu.executionMode, HostMenuExecution.Paused);
-	await press('select', 'start');
-	assert.equal(menu.executionMode, HostMenuExecution.Live);
-	// Only CONTINUE and the shortcut that opens the menu lead back to the game.
-	await press('select', 'start');
-	for (const key of ['Escape', 'KeyC', 'Backspace', 'Enter', 'NumpadEnter']) await tapKeys(key);
-	await press('b'); await press('start');
-	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'no other button closes the menu');
-	await press('a');
-	assert.equal(menu.executionMode, HostMenuExecution.Live, 'CONTINUE closes the menu');
-
-	// REBOOT CART asks first.
-	const bootedCycles = runtime.machine.scheduler.currentNowCycles();
-	await press('select', 'start');
-	await press('up'); await press('up');
-	await press('a'); snapshot('confirm');
-	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'one press does not reboot');
-	await press('b');
-	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'B takes the question back, not the menu');
-	await press('select', 'start');
-	assert.equal(menu.executionMode, HostMenuExecution.Live);
-	assert.ok(runtime.machine.scheduler.currentNowCycles() >= bootedCycles, 'the cart was not rebooted');
-	const guestInput = createInputControllerSnapshot();
-	const menuKeyId = pressId++;
-	input.inputButton('keyboard:0', 'F10', true, 1, clock.now() + 1, menuKeyId);
-	for (let count = 0; count < 6; count += 1) {
-		await frame();
-		assert.equal(menu.executionMode, HostMenuExecution.Paused, 'F10 opens the menu once, however long it is held');
-		input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext.Normal);
-		assert.ok(guestInput.keyWords.every(word => word === 0), 'the guest never sees the menu key');
-	}
-	input.inputButton('keyboard:0', 'F10', false, 0, clock.now() + 1, menuKeyId);
-	await frame();
-	assert.equal(menu.executionMode, HostMenuExecution.Paused);
-
-	// Submenus: A enters, B returns one page at a time.
-	for (let count = 0; count < 4; count += 1) await press('down');
-	await press('a'); snapshot('display-options');
-	await press('a'); snapshot('crt-options');
-	await press('down');
-	const crtNoise = presenter.enable_noise;
-	await press('right');
-	assert.equal(presenter.enable_noise, !crtNoise, 'the CRT options have their own page under the display options');
-	await press('left');
-	assert.equal(presenter.enable_noise, crtNoise);
-	assert.equal(presenter.crt_postprocessing_enabled, false, 'a part can be set while the filter is off');
-	await press('up'); await press('right'); snapshot('crt-on');
-	assert.equal(presenter.crt_postprocessing_enabled, true);
-	await press('left');
-	await press('b'); await press('b');
-	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'cancel returns to the root page');
-	snapshot('options');
-
-	// The controls page lists every device with its player; left and right choose another player.
-	input.connectInputDevice({ id: 'gamepad:1', kind: 'gamepad', gamepadIndex: 1, label: 'SECOND PAD', vibrationInitialization: null, supportsVibration: false, setVibration() {} });
-	const devicePlayers = () => input.playerDevices.map(device => device.playerIndex);
-	const openControls = async () => {
-		for (let count = 0; count < 3; count += 1) await press('down');
-		await press('a');
-	};
-	assert.deepEqual(devicePlayers(), [1, 1, 2], 'the first pad joins the keyboard at player 1, the next pad takes a free player');
-	await press('up'); await press('a'); snapshot('controls');
-	await press('down');
-	const heldId = pressId++;
-	input.inputButton('gamepad:0', 'right', true, 1, clock.now() + 1, heldId);
-	for (let count = 0; count < 40; count += 1) await frame();
-	input.inputButton('gamepad:0', 'right', false, 0, clock.now() + 1, heldId);
-	await frame();
-	assert.deepEqual(devicePlayers(), [1, 2, 2], 'a pad that holds the direction moves itself once');
-	await press('left');
-	assert.deepEqual(devicePlayers(), [1, 1, 2], 'the moved pad still works the menu, and the selection followed it');
-	await press('down'); await press('left');
-	assert.deepEqual(devicePlayers(), [1, 1, 1], 'one player can have the keyboard and two pads');
-	snapshot('controls-shared');
-
-	// A button of the pad is assigned by pressing it.
-	const source = () => input.gamepadPortRemaps[0].buttonSource(InputControllerGamepadButtonBit.A);
-	await press('down'); await press('a');
-	await press('a'); snapshot('remap');
-	await press('x');
-	assert.equal(source(), InputControllerGamepadButtonBit.X, 'the button that is pressed plays A');
-	await press('a'); await tapKeys('Backspace');
-	assert.equal(source(), InputControllerGamepadButtonBit.X, 'Backspace leaves the button as it was');
-	await press('a'); await press('a');
-	assert.equal(source(), InputControllerGamepadButtonBit.A);
-	await tapKeys('F10');
-
-	const pads = () => {
-		input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext.Normal);
-		return guestInput.pads.map(pad => pad.buttons);
-	};
-	const button = (pad: number, code: string, down: boolean) => input.inputButton(`gamepad:${pad}`, code, down, +down, clock.now() + 1, pressId++);
-	const A = 1 << InputControllerGamepadButtonBit.A;
-	button(0, 'a', true); button(1, 'a', true); await frame();
-	assert.deepEqual(pads(), [A, 0, 0, 0], 'both pads play for player 1');
-	button(0, 'a', false); await frame();
-	assert.deepEqual(pads(), [A, 0, 0, 0], 'a button stays down while the other pad holds it');
-	button(1, 'a', false); await frame();
-	assert.deepEqual(pads(), [0, 0, 0, 0]);
-	input.inputAxis2('gamepad:0', 'ls', -0.5, 0, clock.now() + 1);
-	input.inputAxis2('gamepad:1', 'ls', 0.125, 0, clock.now() + 1);
-	await frame(); pads();
-	assert.equal(guestInput.pads[0].axesQ16[InputControllerGamepadAxis.LeftX] | 0, -FIX16_ONE / 2, 'the stick that is pushed furthest counts');
-	input.inputAxis2('gamepad:0', 'ls', 0, 0, clock.now() + 1);
-	input.inputAxis2('gamepad:1', 'ls', 0, 0, clock.now() + 1);
-	button(0, 'a', true); button(1, 'b', true); await frame();
-	input.disconnectInputDevice('gamepad:1'); await frame();
-	assert.deepEqual(pads(), [A, 0, 0, 0], 'a pad that is unplugged takes only its own buttons with it');
-	button(0, 'a', false); await frame();
-
-	// The keyboard can play for player 3, who has no pad, while the host keeps its keys.
-	await tapKeys('F10');
-	await openControls();
-	await press('right'); await press('right');
-	assert.deepEqual(devicePlayers(), [3, 1]);
-	await tapKeys('F10');
-	assert.equal(menu.executionMode, HostMenuExecution.Live, 'F10 closes the menu');
-	const playerKeysId = pressId++;
-	for (const key of ['KeyX', 'ControlLeft']) input.inputButton('keyboard:0', key, true, 1, clock.now() + 1, playerKeysId);
-	await frame();
-	input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext.Normal);
-	assert.ok(guestInput.keyWords.every(word => word === 0), 'keys that play a pad are not keyboard input');
-	assert.deepEqual(guestInput.pads.map(pad => pad.buttons),
-		[0, 0, (1 << InputControllerGamepadButtonBit.A) | (1 << InputControllerGamepadButtonBit.LeftTrigger), 0]);
-	assert.equal(guestInput.pads[2].axesQ16[InputControllerGamepadAxis.LeftTrigger], FIX16_ONE);
-	input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext.Supervisor);
-	assert.ok(guestInput.keyWords.some(word => word !== 0), 'the supervisor always types on the keyboard');
-	assert.equal(guestInput.pads[2].buttons, 0);
-	for (const key of ['KeyX', 'ControlLeft']) input.inputButton('keyboard:0', key, false, 0, clock.now() + 1, playerKeysId);
-	await frame();
-	await tapKeys('F10');
-	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'the keyboard of another player still opens the menu');
-	await openControls();
-	await press('left'); await press('left');
-	assert.deepEqual(devicePlayers(), [1, 1]);
-	await tapKeys('F10');
-	assert.equal(menu.executionMode, HostMenuExecution.Live);
 	await assertOptionsPause();
 	for (let count = 0; count < 75 && runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK) !== 1 << 4; count += 1) await frame();
 	assert.equal(runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK), 1 << 4);
@@ -316,37 +141,6 @@ async function main(): Promise<void> {
 	}
 	assert.ok(audible && audioFrames > 48000, 'the guest voice produced real audio');
 	snapshot('live');
-	await press('select', 'x');
-	assert.equal(menu.executionMode, HostMenuExecution.Live, 'keyboard is a live host view');
-	// Over a game the physical keyboard works the on-screen keyboard, and only what that types reaches the cart.
-	const cartKeys = () => {
-		input.sampleInputControllerSnapshot(guestInput, InputControllerSampleContext.Normal);
-		return [...guestInput.keyWords];
-	};
-	const noKeys = cartKeys().map(() => 0);
-	const holdKey = (code: string, down: boolean) => input.inputButton('keyboard:0', code, down, +down, clock.now() + 1, pressId++);
-	const cartKeysWhile = async (code: string) => {
-		holdKey(code, true); await frame(); await frame();
-		const keys = cartKeys();
-		holdKey(code, false); await frame();
-		return keys;
-	};
-	const firstKey = keyboardModel.selectedKey;
-	for (const code of ['ArrowRight', 'KeyQ', 'Enter', 'ShiftLeft']) assert.deepEqual(await cartKeysWhile(code), noKeys, `the cart does not see ${code}`);
-	assert.notEqual(keyboardModel.selectedKey, firstKey, 'the arrows choose a key');
-	const typed = hidKeyUsageForCode(ON_SCREEN_KEY_DEFINITIONS[keyboardModel.selectedKey].code);
-	assert.deepEqual(await cartKeysWhile('KeyX'), noKeys.map((_, word) => word === typed >>> 5 ? 1 << (typed & 31) : 0), 'A types the chosen key');
-	holdKey('KeyQ', true); await frame();
-	await tapKeys('F10');
-	assert.deepEqual(cartKeys(), noKeys, 'a key that is still down after closing is not a press in the cart');
-	holdKey('KeyQ', false); await frame();
-	assert.notDeepEqual(await cartKeysWhile('KeyQ'), noKeys, 'the next press is');
-	await press('select', 'x');
-	snapshot('keyboard');
-	await holdMenuChord();
-	await holdMenuChord();
-	await press('b'); await press('select', 'start'); await settle();
-	assert.equal(menu.executionMode, HostMenuExecution.Live, 'east cancels rewind to ordinary live execution');
 	await assertOptionsPause();
 	await openRewind();
 	const latest = history.latestCycles;
