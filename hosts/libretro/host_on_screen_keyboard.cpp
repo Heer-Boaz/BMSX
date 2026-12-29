@@ -15,11 +15,11 @@ constexpr std::array<const char*, HostOnScreenKeyboard::HelpLineCount> kHelpLine
 	"START ENTER  SEL+B DEL  SEL+Y PAGE",
 	"SEL+X CLOSE  SEL+L/R HOME/END",
 }};
-// The left and the top button keep their work; a Nintendo pad marks them Y and X.
+// The same buttons by position, in the letters of a Nintendo pad.
 constexpr std::array<const char*, HostOnScreenKeyboard::HelpLineCount> kNintendoHelpLines{{
-	"A PRESS  B SPACE  Y BKSP  X SHIFT",
+	"B PRESS  A SPACE  Y BKSP  X SHIFT",
 	"L/R CURSOR  LT/RT HOME/END",
-	"START ENTER  SEL+B DEL  SEL+X PAGE",
+	"START ENTER  SEL+A DEL  SEL+X PAGE",
 	"SEL+Y CLOSE  SEL+L/R HOME/END",
 }};
 constexpr i32 kUnitWidth = 13;

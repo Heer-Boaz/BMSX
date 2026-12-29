@@ -529,9 +529,11 @@ int main(int argc, char** argv) {
 		acceptShutdownReason = false;
 		press(quickMenu);
 		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
-		// On a Nintendo pad, as on the SNES Mini, the button marked A is the right one.
+		// On a Nintendo pad, as on the SNES Mini, the bottom button confirms and the left one goes back.
 		gamepadLetters = "nintendo"; variablesUpdated = true; frame();
-		press(menuCancel); press(menuCancel);
+		press(menuAccept); press(menuKeyboard);
+		require(shutdowns == 2, "the left button of a Nintendo pad leaves the exit question");
+		press(menuAccept); press(menuAccept);
 		gamepadLetters = nullptr; variablesUpdated = true;
 		require(shutdowns == 3 && shutdownReasons == 2,
 			"frontends without the private reason still receive normal libretro shutdown");

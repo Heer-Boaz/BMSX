@@ -23,19 +23,19 @@ constexpr auto keyboardBindings = std::to_array<KeyboardBinding>({
 
 ButtonMark keyMark(const char* label) { return {label, true, 0xffefefefu, 0xff070b10u}; }
 ButtonMark padMark(const char* label, u32 color, u32 labelColor = 0xffffffffu) { return {label, false, color, labelColor}; }
-// The buttons that confirm, go back and stand on the left, in the letters and colours of the pad.
+// The buttons that confirm, go back and play or pause, in the letters and colours of the pad.
 struct ButtonMarks { ButtonMark a, b, x; };
 const ButtonMarks keyboardMarks{keyMark("Z"), keyMark("X"), keyMark("SPACE")};
-const ButtonMarks keyboardNintendoMarks{keyMark("X"), keyMark("Z"), keyMark("SPACE")};
+const ButtonMarks keyboardNintendoMarks{keyMark("Z"), keyMark("ESC"), keyMark("X")};
 const ButtonMarks gamepadMarks{padMark("A", 0xff1f9a3fu), padMark("B", 0xffe0202cu), padMark("X", 0xff2468e8u)};
-const ButtonMarks gamepadNintendoMarks{padMark("A", 0xffe0202cu), padMark("B", 0xfff0c020u, 0xff070b10u), padMark("Y", 0xff1f9a3fu)};
+const ButtonMarks gamepadNintendoMarks{padMark("B", 0xfff0c020u, 0xff070b10u), padMark("Y", 0xff1f9a3fu), padMark("A", 0xffe0202cu)};
 
-// The host UI confirms with the button marked A and goes back with B; a Nintendo pad has those two the other way round.
-u32 uiButtons(u32 buttons, bool nintendoLetters) {
-	constexpr u32 a = 1u << static_cast<u32>(InputControllerGamepadButtonBit::A);
-	constexpr u32 b = 1u << static_cast<u32>(InputControllerGamepadButtonBit::B);
+// The bottom button confirms on every pad. The right one goes back, but on a Nintendo pad the left one does: the thumb rests there.
+u32 menuButtons(u32 buttons, bool nintendoLetters) {
+	constexpr u32 right = 1u << static_cast<u32>(InputControllerGamepadButtonBit::B);
+	constexpr u32 left = 1u << static_cast<u32>(InputControllerGamepadButtonBit::X);
 	if (!nintendoLetters) return buttons;
-	return (buttons & ~(a | b)) | ((buttons & a) != 0 ? b : 0u) | ((buttons & b) != 0 ? a : 0u);
+	return (buttons & ~(right | left)) | ((buttons & right) != 0 ? left : 0u) | ((buttons & left) != 0 ? right : 0u);
 }
 }
 HostUiInput::HostUiInput(LibretroInput& input) : input(input) {}
@@ -67,13 +67,13 @@ void HostUiInput::update(f64 currentTimeMs) {
 			const u32 mask = 1u << static_cast<u32>(binding.button);
 			if ((keyboardButtons & mask) != 0 && input.physicalKeyboardUsagePressed(binding.usage)) (binding.padKey ? padKeys : keyboard) |= mask;
 		}
-		keyboard |= uiButtons(padKeys, input.nintendoLetters());
+		keyboard |= menuButtons(padKeys, input.nintendoLetters());
 	}
 	updateButtons(0, keyboard, currentTimeMs, input.frameDurationMs(), frameId);
 	for (u8 player = 0; player < INPUT_CONTROLLER_PAD_COUNT; ++player) {
 		u32 physicalButtons = 0;
 		if ((sources & HostUiInputSource::Gamepad) != 0) {
-			physicalButtons = uiButtons(input.physicalGamepadButtonsWord(player), input.nintendoLetters());
+			physicalButtons = input.physicalGamepadButtonsWord(player);
 			if ((sources & HostUiInputSource::LeftStick) != 0) {
 				const i32 x = toSignedWord(input.physicalGamepadAxisWord(player, InputControllerGamepadAxis::LeftX));
 				const i32 y = toSignedWord(input.physicalGamepadAxisWord(player, InputControllerGamepadAxis::LeftY));
@@ -117,7 +117,9 @@ void HostUiInput::updateButtons(size_t source, u32 physicalButtons, f64 now, f64
 }
 bool HostUiInput::buttonJustPressed(InputControllerGamepadButtonBit button) const {
 	const u32 mask = 1u << static_cast<u32>(button);
-	for (u32 edges : pressedEdges) if ((edges & mask) != 0) return true;
+	if ((pressedEdges[0] & mask) != 0) return true;
+	const u32 padMask = menuButtons(mask, input.nintendoLetters());
+	for (size_t source = 1; source < SourceCount; ++source) if ((pressedEdges[source] & padMask) != 0) return true;
 	return false;
 }
 const ButtonMark& HostUiInput::buttonMark(InputControllerGamepadButtonBit button) const {
