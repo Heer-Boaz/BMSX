@@ -41,6 +41,8 @@ export type HostMenuValueOption = {
 	readonly values: readonly HostMenuValue[];
 	/** The switch this option is a part of: it has no effect while that is off, but can still be set. */
 	readonly master?: HostMenuValueOption;
+	/** The name under which the frontend remembers the value for the next game. */
+	readonly setting?: string;
 	getIndex(): number;
 	setIndex(index: number): void;
 };
@@ -95,8 +97,16 @@ type HostMenuPage = {
 	selected: number;
 };
 
-/** Options that only one frontend has. */
+/** Where a frontend remembers what the player has set. */
+export interface HostMenuSettings {
+	load(setting: string): number | null;
+	save(setting: string, index: number): void;
+}
+
+/** What only one frontend has. */
 export type HostMenuFrontendOptions = {
+	readonly settings: HostMenuSettings | null;
+	readonly main: readonly HostMenuValueOption[];
 	readonly display: readonly HostMenuValueOption[];
 	/** What the touch controls look like, while there are any. */
 	readonly touch: HostMenuValueOption | null;
@@ -229,6 +239,8 @@ export class HostOverlayMenu {
 	private titleTextWidth = 0;
 	private dirtyText = true;
 	private readonly lineText: string[] = [];
+	/** The values in the lines; the frontend can change one by itself. */
+	private readonly lineValue: number[] = [];
 	private readonly panelRect: RectRenderSubmission = { kind: RectRenderKind.Fill, area: { left: 0, top: 0, right: 1, bottom: 1, z: 920 }, color: COLOR_PANEL, layer: LAYER_2D_IDE };
 	private readonly highlightRect: RectRenderSubmission = { kind: RectRenderKind.Fill, area: { left: 0, top: 0, right: 1, bottom: 1, z: 921 }, color: COLOR_HIGHLIGHT, layer: LAYER_2D_IDE };
 	private readonly titleGlyphs: GlyphRenderSubmission = { x: 0, y: 0, z: 922, items: TITLE_TEXT, item_start: 0, item_end: TITLE_TEXT.length, font: null, color: COLOR_TITLE, has_background_color: false, background_color: 0xff000000, layer: LAYER_2D_IDE };
@@ -262,6 +274,7 @@ export class HostOverlayMenu {
 	private readonly crtFilterOption: HostMenuValueOption = {
 		kind: 'value',
 		label: 'FILTER',
+		setting: 'crt',
 		values: TOGGLE_VALUES,
 		getIndex: () => boolIndex(this.presenter.crt_postprocessing_enabled),
 		setIndex: index => { this.presenter.crt_postprocessing_enabled = boolFromIndex(index); },
@@ -271,6 +284,7 @@ export class HostOverlayMenu {
 		{
 			kind: 'value',
 			label: 'NOISE',
+			setting: 'crt-noise',
 			values: TOGGLE_VALUES,
 			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_noise),
@@ -279,6 +293,7 @@ export class HostOverlayMenu {
 		{
 			kind: 'value',
 			label: 'COLOR BLEED',
+			setting: 'crt-color-bleed',
 			values: TOGGLE_VALUES,
 			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_colorbleed),
@@ -287,6 +302,7 @@ export class HostOverlayMenu {
 		{
 			kind: 'value',
 			label: 'SCANLINES',
+			setting: 'crt-scanlines',
 			values: TOGGLE_VALUES,
 			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_scanlines),
@@ -295,6 +311,7 @@ export class HostOverlayMenu {
 		{
 			kind: 'value',
 			label: 'BLUR',
+			setting: 'crt-blur',
 			values: TOGGLE_VALUES,
 			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_blur),
@@ -303,6 +320,7 @@ export class HostOverlayMenu {
 		{
 			kind: 'value',
 			label: 'GLOW',
+			setting: 'crt-glow',
 			values: TOGGLE_VALUES,
 			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_glow),
@@ -311,6 +329,7 @@ export class HostOverlayMenu {
 		{
 			kind: 'value',
 			label: 'FRINGING',
+			setting: 'crt-fringing',
 			values: TOGGLE_VALUES,
 			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_fringing),
@@ -319,6 +338,7 @@ export class HostOverlayMenu {
 		{
 			kind: 'value',
 			label: 'APERTURE',
+			setting: 'crt-aperture',
 			values: TOGGLE_VALUES,
 			master: this.crtFilterOption,
 			getIndex: () => boolIndex(this.presenter.enable_aperture),
@@ -354,7 +374,7 @@ export class HostOverlayMenu {
 		private readonly rewind: HostRewind,
 		private readonly execution: HostExecutionControl,
 		private readonly keyboardInteraction: HostKeyboardInteraction,
-		frontendOptions: HostMenuFrontendOptions = { display: [], touch: null },
+		private readonly frontendOptions: HostMenuFrontendOptions = { settings: null, main: [], display: [], touch: null },
 	) {
 		this.presenter = presenter;
 		this.uiInput = new HostUiInput(input, presenter);
@@ -377,10 +397,13 @@ export class HostOverlayMenu {
 			{ kind: 'keyboard', label: 'ON-SCREEN KEYBOARD' },
 			{ kind: 'controls', label: 'CONTROLS…' },
 			{ kind: 'page', label: displayPage.title, page: displayPage },
-			{ kind: 'action', label: 'REBOOT CART', action: HostMenuInput.RebootCart, question: 'REBOOT THE CART?', acceptText: 'REBOOT' },
+			...frontendOptions.main,
+			{ kind: 'action', label: 'RESTART GAME', action: HostMenuInput.RebootCart, question: 'RESTART THE GAME?', acceptText: 'RESTART' },
 			{ kind: 'action', label: 'EXIT GAME', action: HostMenuInput.ExitGame, question: 'EXIT THE GAME?', acceptText: 'EXIT' },
 		);
 		this.menuPage = this.rootPage;
+		for (const option of [...rootOptions, ...displayOptions, ...this.crtOptions]) if (option.kind === 'value') this.loadSetting(option);
+		if (frontendOptions.touch !== null) this.loadSetting(frontendOptions.touch);
 		const shortcuts = input.getGlobalShortcutRegistry();
 		execution.onWillExecute(() => this.dismiss(HostOverlayOutcome.Discard));
 		const menuShortcut = {
@@ -510,6 +533,7 @@ export class HostOverlayMenu {
 		switch (view.tickInput(this.uiInput)) {
 			case HostControlsAction.Stay: break;
 			case HostControlsAction.Back: this.transitionTo(HostOverlayPage.Options); break;
+			case HostControlsAction.Touch: this.changeOption(this.frontendOptions.touch!, 1); break;
 			case HostControlsAction.Buttons:
 				this.remapPlayerIndex = view.selectedPlayer;
 				this.gamepadView.open(`PLAYER ${this.remapPlayerIndex} BUTTONS`);
@@ -625,7 +649,7 @@ export class HostOverlayMenu {
 		}
 		this.clearRenderCommands();
 		const page = this.menuPage;
-		const textWasDirty = this.dirtyText;
+		const textWasDirty = this.dirtyText || page.options.some((option, index) => option.kind === 'value' && option.getIndex() !== this.lineValue[index]);
 		if (textWasDirty) {
 			this.rebuildText();
 		}
@@ -806,14 +830,20 @@ export class HostOverlayMenu {
 
 	private changeSelected(direction: number): void {
 		const option = this.menuPage.options[this.menuPage.selected];
-		switch (option.kind) {
-			case 'value': {
-				const next = (option.getIndex() + option.values.length + direction) % option.values.length;
-				option.setIndex(next);
-				this.dirtyText = true;
-				return;
-			}
-		}
+		if (option.kind !== 'value') return;
+		this.changeOption(option, direction);
+		this.dirtyText = true;
+	}
+
+	private changeOption(option: HostMenuValueOption, direction: number): void {
+		const next = (option.getIndex() + option.values.length + direction) % option.values.length;
+		option.setIndex(next);
+		if (option.setting !== undefined) this.frontendOptions.settings?.save(option.setting, next);
+	}
+
+	private loadSetting(option: HostMenuValueOption): void {
+		const saved = option.setting === undefined ? undefined : this.frontendOptions.settings?.load(option.setting);
+		if (typeof saved === 'number') option.setIndex(saved);
 	}
 
 	private activateSelected(): HostMenuInput {
@@ -928,7 +958,8 @@ export class HostOverlayMenu {
 					break;
 				case 'value': {
 					line = line.padEnd(labelWidth);
-					const value = option.values[option.getIndex()].label;
+					this.lineValue[index] = option.getIndex();
+					const value = option.values[this.lineValue[index]].label;
 					line += index === selected ? `  ← ${value} →` : `    ${value}  `;
 					break;
 				}

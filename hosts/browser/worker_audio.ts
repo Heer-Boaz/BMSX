@@ -46,8 +46,11 @@ type MainToWorkletMessage =
 
 export class WorkerStreamingAudioSink implements HostAudioSink {
 	private readonly ctx: AudioContext;
+	private readonly gain: GainNode;
 	public get active(): boolean { return this.ctx.state === 'running'; }
 	public get sampleRate(): number { return this.ctx.sampleRate; }
+	/** The square follows the ear: half the volume sounds half as loud. */
+	public setVolume(volume: number): void { this.gain.gain.value = volume * volume; }
 	private readonly coreStreamCapacityFrames: number;
 	private readonly coreStreamSamplesBuffer: SharedArrayBuffer;
 	private readonly coreStreamControlBuffer: SharedArrayBuffer;
@@ -75,6 +78,8 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 		this.targetAheadSec = this.preferHighLead ? IOS_AUDIO_TARGET_AHEAD_SEC : DEFAULT_AUDIO_TARGET_AHEAD_SEC;
 
 		this.ctx = context;
+		this.gain = context.createGain();
+		this.gain.connect(context.destination);
 		this.coreStreamCapacityFrames = DEFAULT_CAPACITY_FRAMES;
 		this.coreStreamSamplesBuffer = new SharedArrayBuffer(this.coreStreamCapacityFrames * 2 * Int16Array.BYTES_PER_ELEMENT);
 		this.coreStreamControlBuffer = new SharedArrayBuffer(CORE_CTRL_LENGTH * Int32Array.BYTES_PER_ELEMENT);
@@ -108,7 +113,7 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 				},
 			});
 			this.workletNode.port.onmessage = this.handleWorkletControlMessage;
-			this.workletNode.connect(this.ctx.destination);
+			this.workletNode.connect(this.gain);
 			if (this.resolveReady !== null) {
 				this.resolveReady();
 				this.resolveReady = null;

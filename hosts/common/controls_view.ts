@@ -21,7 +21,7 @@ const DEVICES = 0, TOUCH = Input.PLAYERS_MAX + 1, BACK = TOUCH + 1;
 /** The pointer takes hold of one device. */
 const FIRST_DEVICE = BACK + 1;
 
-export const enum HostControlsAction { Stay, Back, Buttons }
+export const enum HostControlsAction { Stay, Back, Buttons, Touch }
 
 function gamepadButtons({ buttons, axes }: GamepadSource): number {
 	const x = axes[InputControllerGamepadAxis.LeftX];
@@ -85,10 +85,7 @@ export class HostControlsView {
 		else if (!ui.buttonJustPressed(Button.A)) return HostControlsAction.Stay;
 		if (this.selected === DEVICES) return HostControlsAction.Stay;
 		if (this.selected === BACK) return HostControlsAction.Back;
-		if (this.selected !== TOUCH) return HostControlsAction.Buttons;
-		const { touchOption } = this;
-		touchOption!.setIndex((touchOption!.getIndex() + 1) % touchOption!.values.length);
-		return HostControlsAction.Stay;
+		return this.selected === TOUCH ? HostControlsAction.Touch : HostControlsAction.Buttons;
 	}
 
 	/** The devices of all players work the page together, but each one only moves itself. */

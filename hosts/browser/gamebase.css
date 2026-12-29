@@ -143,17 +143,20 @@ html {
 	background: white;
 }
 
-#extra-message {
+#menu-hint, #extra-message {
 	display: none;
+	margin-top: 1em;
+	color: #c4dcff;
+	font-size: 0.85em;
+}
+
+/* The touch controls have a button for the menu. */
+@media (pointer: fine) {
+	#boot.ready #menu-hint { display: block; }
 }
 
 @media (display-mode: browser) and (pointer: coarse) {
-	#boot.ready #extra-message {
-		display: block;
-		margin-top: 1em;
-		color: #c4dcff;
-		font-size: 0.85em;
-	}
+	#boot.ready #extra-message { display: block; }
 }
 
 body.boot-error, body.boot-error #boot {
