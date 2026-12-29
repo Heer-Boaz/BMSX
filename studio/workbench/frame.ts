@@ -28,11 +28,12 @@ export function advanceStudioFrame(
 	screen.beginHostFrame();
 	const collectHistory = !workbench.debugger.plans.controlActive;
 	workbench.frame.collectingHistory = collectHistory;
-	if (!menuPaused) {
+	// Going back from rewind to the menu returns to the present under it.
+	if (!menuPaused || session.rewind.active) {
 		// Seek and recorded-frame stepping can execute inside service(), before the ordinary update.
 		if (session.rewind.seeking || session.rewind.playing) workbench.guest.invalidate();
 		session.rewind.service(collectHistory);
-		if (session.rewind.playing && !session.execution.executionBlocked() && workbench.fault.hostFrameFailure === undefined) {
+		if (!menuPaused && session.rewind.playing && !session.execution.executionBlocked() && workbench.fault.hostFrameFailure === undefined) {
 			session.rewind.runPlayback(session.execution.consumeElapsedTime(hostDeltaMs));
 			session.syncMachineOutput(runtime, audioOutput);
 		}

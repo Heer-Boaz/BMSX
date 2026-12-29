@@ -345,7 +345,7 @@ async function main(): Promise<void> {
 	snapshot('keyboard');
 	await holdMenuChord();
 	await holdMenuChord();
-	await press('b'); await settle();
+	await press('b'); await press('select', 'start'); await settle();
 	assert.equal(menu.executionMode, HostMenuExecution.Live, 'east cancels rewind to ordinary live execution');
 	await assertOptionsPause();
 	await openRewind();
@@ -443,8 +443,13 @@ async function main(): Promise<void> {
 	assert.equal(runtime.machine.scheduler.currentNowCycles(), playbackEnd, 'playback stops exactly at the recorded end');
 	assert.ok(!rewind.playing && rewind.active, 'end of replay does not silently take live control');
 	assert.equal(history.inputJournal.endSequence, playbackSequence);
-	// B cancels the transport; it is not a navigation item in a second menu.
-	await press('b'); await settle();
+	// B goes back to the menu, with the present under it.
+	await press('left'); await settle();
+	await press('b');
+	for (let index = 0; index < 4000 && rewind.active; index += 1) await frame();
+	assert.equal(menu.executionMode, HostMenuExecution.Paused);
+	assert.equal(runtime.machine.scheduler.currentNowCycles(), latest);
+	await press('select', 'start'); await settle();
 	for (let index = 0; index < 12; index += 1) await frame();
 	assert.equal(rewind.active, false);
 	assert.equal(history.mode, HistoryMode.Recording);

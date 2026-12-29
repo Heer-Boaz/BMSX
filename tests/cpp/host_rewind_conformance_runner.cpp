@@ -503,7 +503,7 @@ int main(int argc, char** argv) {
 		keyboardView.setNintendoLetters(false);
 		holdMenuChord();
 		holdMenuChord();
-		press(menuCancel); returnLive();
+		press(menuCancel); press(menuChord); returnLive();
 		require(menu.executionMode() == HostMenuExecution::Live, "east cancels rewind to ordinary live execution");
 		openRewind();
 		const i64 latest = history.latestCycles();
@@ -571,6 +571,9 @@ int main(int argc, char** argv) {
 			&& history.latestCycles() == latest, "external view navigation retains selected state and recorded future");
 		openRewind();
 		press(menuCancel); returnLive();
+		require(menu.executionMode() == HostMenuExecution::Paused && runtime.machine.scheduler.currentNowCycles() == latest,
+			"B goes back to the menu, with the present under it");
+		press(menuChord);
 		for (int index = 0; index < 12; ++index) frame();
 		require(runtime.machine.scheduler.currentNowCycles() >= latest, "cancel preserves the recorded future");
 		openRewind();

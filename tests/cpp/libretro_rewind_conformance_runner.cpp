@@ -457,7 +457,7 @@ int main(int argc, char** argv) {
 		const auto pausedAudio = audioFrames;
 		for (int index = 0; index < 12; ++index) frame();
 		require(audioSuspended && audioFrames == pausedAudio && capture().machineState.schedulerNowCycles == previewPaused, "preview pauses replay at its current machine position");
-		press(menuCancel);
+		press(menuCancel); press(quickMenu); // To the menu, and on.
 		for (int index = 0; index < 4000 && audioSuspended; ++index) frame();
 		require(!audioSuspended, "cancel rejoins live frontend audio transport");
 		for (int index = 0; index < 12; ++index) frame();

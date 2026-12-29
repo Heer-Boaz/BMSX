@@ -587,9 +587,8 @@ export class HostOverlayMenu {
 		const pointerAction = this.uiInput.activatePointer(pointerTarget) ? pointerTarget : TimelineAction.None;
 		this.timeline.state.hoveredAction = this.uiInput.pointerCapturedBy(TimelineAction.Seek) ? TimelineAction.Seek : pointerTarget;
 		let result = HostMenuInput.Active;
-		if (this.uiInput.buttonJustPressed(BUTTON_B) || pointerAction === TimelineAction.Cancel) {
-			this.transitionTo(HostOverlayPage.Closed);
-			result = HostMenuInput.Inactive;
+		if (this.uiInput.buttonJustPressed(BUTTON_B)) {
+			this.transitionTo(HostOverlayPage.Options);
 		} else if (this.uiInput.buttonJustPressed(BUTTON_A) || pointerAction === TimelineAction.Resume) {
 			this.transitionTo(HostOverlayPage.Closed, HostOverlayOutcome.Accept);
 			result = HostMenuInput.Inactive;
@@ -653,7 +652,7 @@ export class HostOverlayMenu {
 			const bounds = this.presenter.visibleViewportBounds;
 			this.timeline.update(bounds.left + 6, bounds.bottom - HostRewindTimeline.HEIGHT - 6,
 				bounds.right - 6, this.timelineFont,
-				this.uiInput.buttonMark(BUTTON_X), this.uiInput.buttonMark(BUTTON_A), this.uiInput.buttonMark(BUTTON_B));
+				this.uiInput.buttonMark(BUTTON_X), this.uiInput.buttonMark(BUTTON_A));
 			const frame = this.renderFrame, commands = this.timeline.frame;
 			frame.logicalWidth = this.presenter.displayedViewportSize.x;
 			frame.logicalHeight = this.presenter.displayedViewportSize.y;

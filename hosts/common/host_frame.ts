@@ -193,12 +193,11 @@ export function runHostFrame(
 		return HostFrameRunResult.Continue;
 	}
 	screen.beginHostFrame();
-	if (!menuPaused) {
-		session.rewind.service(true);
-		if (session.rewind.playing && !session.execution.executionBlocked()) {
-			session.rewind.runPlayback(session.execution.consumeElapsedTime(hostDeltaMs));
-			session.syncMachineOutput(runtime, audioOutput);
-		}
+	// Going back from rewind to the menu returns to the present under it.
+	if (!menuPaused || session.rewind.active) session.rewind.service(true);
+	if (!menuPaused && session.rewind.playing && !session.execution.executionBlocked()) {
+		session.rewind.runPlayback(session.execution.consumeElapsedTime(hostDeltaMs));
+		session.syncMachineOutput(runtime, audioOutput);
 	}
 	let action = prepareHostUpdate(
 		session,

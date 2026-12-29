@@ -47,10 +47,9 @@ LibretroFrameResult runLibretroFrame(
 	presentation.beginHostFrame();
 	// Select execution before any service that can restore or advance the machine.
 	// Host input, menu drawing and wall time keep running while guest time is held.
-	if (!menuPaused) {
-		rewind.service(true);
-		rewind.runPlayback(hostDeltaMs);
-	}
+	// Going back from rewind to the menu returns to the present under it.
+	if (!menuPaused || rewind.active) rewind.service(true);
+	if (!menuPaused) rewind.runPlayback(hostDeltaMs);
 	bool presented = false;
 	bool workerConsumedFrame = false;
 	if (runtime.isDrawPending() && menuExecution == HostMenuExecution::Live && !rewind.active) {

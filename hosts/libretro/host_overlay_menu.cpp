@@ -310,9 +310,9 @@ HostMenuInput HostOverlayMenu::tickTimelineInput(Runtime& runtime, HostRewind& r
 		? timeline.selectAt(uiInput.pointerX, uiInput.pointerY) : TimelineAction::None;
 	const TimelineAction pointerAction = uiInput.activatePointer(static_cast<i32>(pointerTarget)) ? pointerTarget : TimelineAction::None;
 	timeline.state.hoveredAction = uiInput.pointerCapturedBy(static_cast<i32>(TimelineAction::Seek)) ? TimelineAction::Seek : pointerTarget;
-	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::B) || pointerAction == TimelineAction::Cancel) {
-		transitionTo(Page::Closed, rewind);
-		return HostMenuInput::Inactive;
+	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::B)) {
+		transitionTo(Page::Options, rewind);
+		return HostMenuInput::Active;
 	}
 	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::A) || pointerAction == TimelineAction::Resume) {
 		transitionTo(Page::Closed, rewind, Outcome::Accept);
@@ -355,7 +355,7 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 		const auto& bounds = presenter.visibleViewportBounds;
 		timeline.update(static_cast<i32>(bounds.left + 6), static_cast<i32>(bounds.bottom) - HostRewindTimeline::HEIGHT - 6,
 			static_cast<i32>(bounds.right) - 6, timelineFont, uiInput.buttonMark(InputControllerGamepadButtonBit::X),
-			uiInput.buttonMark(InputControllerGamepadButtonBit::A), uiInput.buttonMark(InputControllerGamepadButtonBit::B));
+			uiInput.buttonMark(InputControllerGamepadButtonBit::A));
 		if (!presenter.presentToBackbuffer) return;
 		const auto& commands = timeline.frame();
 		presenter.hostOverlayQueue.publishHostMenuFrame(HostOverlayFrame{
