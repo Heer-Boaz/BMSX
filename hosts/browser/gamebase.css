@@ -90,8 +90,8 @@ html {
 	font: clamp(16px, min(2vw, 4vh), 40px)/1.4 monospace;
 }
 
-/* The logo rises from behind the bar. */
-#boot-logo, #boot-progress {
+/* The logo rises from behind the bar; together they are one black plate. */
+#boot-logo, #boot-bar {
 	width: min(100%, 55vh * 1400 / 530);
 }
 
@@ -99,8 +99,14 @@ html {
 	overflow: hidden;
 }
 
-#boot-logo img {
+#boot-logo img, #boot-bar {
 	display: block;
+	box-sizing: border-box;
+	padding-inline: 3%;
+	background: black;
+}
+
+#boot-logo img {
 	width: 100%;
 	animation: boot-logo 1s linear;
 }
@@ -109,15 +115,20 @@ html {
 	from { transform: translateY(100%); }
 }
 
-/* Each engine has its own name for the filled part. */
+#boot-bar {
+	padding-bottom: 3%;
+	margin-bottom: 1em;
+}
+
+/* The mask cuts the bar into 32 blocks. Each engine has its own name for the filled part. */
 #boot-progress {
 	appearance: none;
-	box-sizing: border-box;
-	height: 1.25em;
-	margin-bottom: 1em;
-	padding: 3px;
-	border: 3px solid white;
+	display: block;
+	width: 100%;
+	height: 1em;
+	border: 0;
 	background: #2020ff;
+	mask: linear-gradient(90deg, black calc(100% - 3px), transparent 0) 0 0 / calc((100% + 3px) / 32) 100%;
 }
 
 #boot-progress::-webkit-progress-bar {
@@ -126,6 +137,7 @@ html {
 
 #boot-progress::-webkit-progress-value {
 	background: white;
+	transition: inline-size 0.2s linear;
 }
 
 #boot-progress::-moz-progress-bar {
