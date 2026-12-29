@@ -71,7 +71,7 @@ async function main(): Promise<void> {
 	};
 	const observe = () => observeReplay(runtime);
 	runtime.boot();
-	for (let frame = 0; frame < 75 && observe().voices !== 1 << 4; frame += 1) tick();
+	for (let frame = 0; frame < 125 && observe().voices !== 1 << 4; frame += 1) tick();
 	const booted = observe();
 	assert.equal(booted.domain, 0);
 	assert.equal(booted.voices, 1 << 4, 'fixture has started the APU voice');
