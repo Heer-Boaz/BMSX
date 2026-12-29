@@ -18,7 +18,7 @@ public:
 	explicit HostUiInput(LibretroInput& input);
 	void reset(u8 nextSources, u32 nextKeyboardButtons);
 	void update(f64 currentTimeMs);
-	// A menu button: A confirms, B goes back, X plays or pauses. The gamepad and keyboard queries below go by position.
+	// A press on the gamepad or the keyboard: A confirms, B goes back, X plays or pauses.
 	bool buttonJustPressed(InputControllerGamepadButtonBit button) const;
 	// The menu button A, B or X on the device that was used last.
 	const ButtonMark& buttonMark(InputControllerGamepadButtonBit button) const;

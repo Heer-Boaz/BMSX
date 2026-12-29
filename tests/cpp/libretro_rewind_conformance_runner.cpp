@@ -39,7 +39,6 @@ BmsxShutdownReason shutdownReason = BMSX_SHUTDOWN_REASON_UNSPECIFIED;
 unsigned shutdownReasons = 0;
 bool acceptShutdownReason = true;
 const char* gamepadHoldAction = nullptr;
-const char* gamepadLetters = nullptr;
 const char* crtPostprocessing = "off";
 const char* crtAperture = nullptr;
 const char* picture = nullptr;
@@ -112,9 +111,6 @@ bool environment(unsigned command, void* data) {
 			if (std::strcmp(variable.key, "bmsx_crt_aperture") == 0 && crtAperture) { variable.value = crtAperture; return true; }
 			if (std::strcmp(variable.key, "bmsx_gamepad_hold_action") == 0 && gamepadHoldAction) {
 				variable.value = gamepadHoldAction; return true;
-			}
-			if (std::strcmp(variable.key, "bmsx_gamepad_letters") == 0 && gamepadLetters) {
-				variable.value = gamepadLetters; return true;
 			}
 			return false;
 		}
@@ -529,12 +525,7 @@ int main(int argc, char** argv) {
 		acceptShutdownReason = false;
 		press(quickMenu);
 		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
-		// On a Nintendo pad, as on the SNES Mini, the bottom button confirms and the left one goes back.
-		gamepadLetters = "nintendo"; variablesUpdated = true; frame();
-		press(menuAccept); press(menuKeyboard);
-		require(shutdowns == 2, "the left button of a Nintendo pad leaves the exit question");
 		press(menuAccept); press(menuAccept);
-		gamepadLetters = nullptr; variablesUpdated = true;
 		require(shutdowns == 3 && shutdownReasons == 2,
 			"frontends without the private reason still receive normal libretro shutdown");
 		buttons = 0; frame();

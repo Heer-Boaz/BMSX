@@ -484,8 +484,8 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		kOptionGamepadLetters,
 		"Gamepad Letters",
 		"Gamepad Letters",
-		"Choose where the controller has its A, B, X and Y, so that the BMSX menu and on-screen keyboard show the right letters. On a Nintendo controller the menu goes back with the left button.",
-		"Choose where the controller has its A, B, X and Y, so that the BMSX menu and on-screen keyboard show the right letters. On a Nintendo controller the menu goes back with the left button.",
+		"Choose where the controller has its A, B, X and Y, so that the BMSX menu and on-screen keyboard show the right letters.",
+		"Choose where the controller has its A, B, X and Y, so that the BMSX menu and on-screen keyboard show the right letters.",
 		"host",
 		{{kGamepadLettersXbox, "Xbox (A at the bottom)"}, {kGamepadLettersNintendo, "Nintendo (A on the right)"}, {nullptr, nullptr}},
 		kGamepadLettersXbox

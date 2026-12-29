@@ -145,7 +145,7 @@ Clover owns the slots and supplies their paths. The host writes a compressed
 libretro state, a screenshot, playtime and the available rewind recording.
 The Mini launcher sets `bmsx_gamepad_hold_action` to `exit`, which uses
 the same suspend path as RESET. It sets `bmsx_gamepad_letters` to
-`nintendo`: the BMSX menu shows the letters on the pad, confirms with B and goes back with Y.
+`nintendo`: the BMSX menu shows the letters on the pad, confirms with B and goes back with A.
 CONTROLS → PLAYER 1 BUTTONS changes what the buttons do. Each game remembers that in its save directory.
 
 The `BMS3` state includes the GX read port's live VRAM cursor. Older suspend
