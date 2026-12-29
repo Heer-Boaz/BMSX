@@ -116,11 +116,11 @@ html {
 }
 
 #boot-bar {
-	padding-bottom: 3%;
+	padding-block: 3%;
 	margin-bottom: 1em;
 }
 
-/* The mask cuts the bar into 32 blocks. Each engine has its own name for the filled part. */
+/* Each engine has its own name for the filled part. */
 #boot-progress {
 	appearance: none;
 	display: block;
@@ -128,7 +128,6 @@ html {
 	height: 1em;
 	border: 0;
 	background: #2020ff;
-	mask: linear-gradient(90deg, black calc(100% - 3px), transparent 0) 0 0 / calc((100% + 3px) / 32) 100%;
 }
 
 #boot-progress::-webkit-progress-bar {

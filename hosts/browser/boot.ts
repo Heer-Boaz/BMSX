@@ -40,7 +40,7 @@ export interface BrowserStartup {
 	menuOptions: HostMenuFrontendOptions;
 }
 
-/** Loading and shader compilation overlap. The bar follows the download. */
+/** Loading and shader compilation overlap. Both move the bar. */
 export async function prepareBrowserStartup<T>(debug: boolean, pendingMedia: Promise<T>): Promise<[T, BrowserStartup]> {
 	const gamescreen = document.getElementById('gamescreen');
 	if (!(gamescreen instanceof HTMLCanvasElement)) {
@@ -54,6 +54,7 @@ export async function prepareBrowserStartup<T>(debug: boolean, pendingMedia: Pro
 		}),
 		createBrowserBackend(gamescreen, PSX_MACHINE_SPEC.gxGpuVramBytes),
 	]);
+	(document.getElementById('boot-progress') as HTMLProgressElement).value = 1;
 	createAudioContext(audioState);
 	if (debug) {
 		armAudioUnlock();

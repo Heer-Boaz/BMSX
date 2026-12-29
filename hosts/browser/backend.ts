@@ -5,6 +5,7 @@ import { CanvasSoftwareBackend } from './software_backend';
 
 const WEBGL2_CONTEXT_ATTRIBUTES = { alpha: true, depth: true, antialias: false, premultipliedAlpha: true };
 
+/** The pipelines that WebGPU compiles fill the last 20% of the boot bar. */
 export async function createBrowserBackend(canvas: HTMLCanvasElement, gxGpuVramBytes: number): Promise<GPUBackend> {
 	const adapter = await navigator.gpu?.requestAdapter();
 	if (!adapter) {
@@ -22,5 +23,19 @@ export async function createBrowserBackend(canvas: HTMLCanvasElement, gxGpuVramB
 		format,
 		alphaMode: 'opaque',
 	});
-	return WebGPUBackend.create(device, context, format, gxGpuVramBytes);
+	const progress = document.getElementById('boot-progress') as HTMLProgressElement;
+	let started = 0;
+	// All pipelines start together, so the first one that is ready already knows how many there are.
+	const counted = <Descriptor, Pipeline>(compile: (descriptor: Descriptor) => Promise<Pipeline>) => async (descriptor: Descriptor) => {
+		++started;
+		const pipeline = await compile.call(device, descriptor);
+		progress.value += 0.2 / started;
+		return pipeline;
+	};
+	device.createRenderPipelineAsync = counted(device.createRenderPipelineAsync);
+	device.createComputePipelineAsync = counted(device.createComputePipelineAsync);
+	const backend = await WebGPUBackend.create(device, context, format, gxGpuVramBytes);
+	delete device.createRenderPipelineAsync;
+	delete device.createComputePipelineAsync;
+	return backend;
 }
