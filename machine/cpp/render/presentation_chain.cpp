@@ -38,8 +38,7 @@ void PresentationChain::releaseTargets() {
 	m_backend.releaseGxGpuDisplay();
 	if (m_gx.target) m_backend.destroyTexture(m_gx.target);
 	if (m_previousUpload) m_backend.destroyTexture(m_previousUpload);
-	if (m_quantized) m_backend.destroyTexture(m_quantized);
-	m_gx.target = m_previousUpload = m_quantized = m_retained = nullptr;
+	m_gx.target = m_previousUpload = m_retained = nullptr;
 }
 
 RgbaImage PresentationChain::capture() const {
@@ -49,23 +48,11 @@ RgbaImage PresentationChain::capture() const {
 }
 
 void PresentationChain::submitScanout(const GxGpuPcrtcScanout& scanout, bool commit) {
-	auto& presenter = m_presenter;
-	const i32 width = static_cast<i32>(presenter.offscreenCanvasSize.x);
-	const i32 height = static_cast<i32>(presenter.offscreenCanvasSize.y);
 	if (commit) {
-		m_gx.width = width;
-		m_gx.height = height;
+		m_gx.width = static_cast<i32>(m_presenter.offscreenCanvasSize.x);
+		m_gx.height = static_cast<i32>(m_presenter.offscreenCanvasSize.y);
 		if (m_buffering == ScanoutBuffering::Double) std::swap(m_gx.target, m_previousUpload);
-		const auto mode = presenter.deviceQuantizeMode();
-		const bool quantize = mode != DeviceQuantizeMode::None;
-		m_retained = m_backend.renderGxGpuScanout(m_gx, scanout, quantize);
-		if (quantize) {
-			if (!m_quantized) m_quantized = m_backend.createColorTexture(width, height, false);
-			m_backend.renderDeviceQuantize({m_quantized, width, height, m_retained,
-				&DEVICE_QUANTIZE_LUTS[static_cast<u32>(mode) - static_cast<u32>(DeviceQuantizeMode::Rgb565)],
-				presenter.deviceQuantizeConfigurationRevision()});
-			m_retained = m_quantized;
-		}
+		m_retained = m_backend.renderGxGpuScanout(m_gx, scanout);
 	}
 }
 

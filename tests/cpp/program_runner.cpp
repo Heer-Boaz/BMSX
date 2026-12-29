@@ -170,7 +170,7 @@ std::string outcome(std::string argument) {
 		const i32 width = static_cast<i32>(output.pcrtcScanout.outputWidth), height = static_cast<i32>(output.pcrtcScanout.outputHeight);
 		video.executeGxGpuPresentation(output);
 		GxGpuPipelineState scanout{width, height};
-		const auto display = video.renderGxGpuScanout(scanout, output.pcrtcScanout, false);
+		const auto display = video.renderGxGpuScanout(scanout, output.pcrtcScanout);
 		// FNV-1a over the pixel words, low byte first.
 		u32 hash = 0x811c9dc5u;
 		const u32* pixels = static_cast<SoftwareTexture*>(display)->data.data();

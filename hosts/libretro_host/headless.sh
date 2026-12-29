@@ -9,4 +9,4 @@ kit=$(dirname "$(realpath "$0")")
 export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software
 exec "$kit/bmsx_libretro_host.wsl" --core "$kit/libretro_bmsx.so" \
     --system-dir "$(dirname "$1")/system" --video sdl --hidden-window --no-audio \
-    --backend software --rewind off --crt-postprocessing off --dither off "$@"
+    --backend software --rewind off --crt-postprocessing off "$@"

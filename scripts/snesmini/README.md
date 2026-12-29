@@ -166,7 +166,7 @@ can resume from that point, but there is no demo to play.
 The Mini uses the CPU interpreter and hybrid GX rendering. The ARM renderer
 draws into the machine's VRAM and writes the selected PCRTC field directly to
 one of two ION-backed EGLImages. Linear single-circuit scanout uses RGB565;
-composition and quantization use expanded ARGB8888. GLES2 samples that image
+composition uses expanded ARGB8888. GLES2 samples that image
 for presentation, CRT and overlays. A held field can be sampled again without
 a new upload. The CPU waits for the last GPU reader only when reusing the image.
 

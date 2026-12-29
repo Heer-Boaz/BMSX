@@ -9,7 +9,6 @@
 
 #include "backend/backend.h"
 #include "shared/submissions.h"
-#include "render/post/device_quantize/mode.h"
 #include "render/host_overlay/overlay_queue.h"
 #include "render/video_output.h"
 #include "common/rgba_image.h"
@@ -89,9 +88,6 @@ public:
 	// Hosts catching up can discard output while GX and presentation history advance.
 	bool presentToBackbuffer = true;
 	bool crt_postprocessing_enabled = true;
-	DeviceQuantizeMode deviceQuantizeMode() const { return m_deviceQuantizeMode; }
-	u64 deviceQuantizeConfigurationRevision() const { return m_deviceQuantizeConfigurationRevision; }
-	void setDeviceQuantizeMode(DeviceQuantizeMode mode);
 
 	// CRT effect toggles and parameters
 	bool applyNoise = true;
@@ -111,8 +107,6 @@ private:
 	VideoOutput& m_output;
 	std::unique_ptr<GPUBackend> m_backend;
 	std::unique_ptr<PresentationChain> m_chain;
-	DeviceQuantizeMode m_deviceQuantizeMode = DeviceQuantizeMode::None;
-	u64 m_deviceQuantizeConfigurationRevision = 0u;
 	bool fixedRenderTargetSize = false;
 	Vec2 m_fixedTargetSize{};
 

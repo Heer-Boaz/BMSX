@@ -36,7 +36,6 @@ void VideoPresenter::setScanoutSize(i32 width, i32 height) {
 	offscreenCanvasSize = {static_cast<f32>(width), static_cast<f32>(height)};
 	m_chain->releaseTargets();
 	m_committedSequence.reset();
-	m_deviceQuantizeConfigurationRevision += 1u;
 }
 
 void VideoPresenter::setFixedRenderTargetSize(i32 width, i32 height, i32 viewportWidth, i32 viewportHeight) {
@@ -59,14 +58,6 @@ bool VideoPresenter::crtActive() const {
 			|| applyGlow
 			|| applyFringing
 			|| applyAperture);
-}
-
-void VideoPresenter::setDeviceQuantizeMode(DeviceQuantizeMode mode) {
-	if (m_deviceQuantizeMode == mode) {
-		return;
-	}
-	m_deviceQuantizeMode = mode;
-	m_deviceQuantizeConfigurationRevision += 1u;
 }
 
 RgbaImage VideoPresenter::captureGameFrame() {
@@ -115,7 +106,6 @@ void VideoPresenter::present() {
 void VideoPresenter::installRenderPipeline() {
 	m_chain = std::make_unique<PresentationChain>(*this);
 	m_committedSequence.reset();
-	m_deviceQuantizeConfigurationRevision += 1u;
 }
 
 void VideoPresenter::releaseRenderPipeline() {

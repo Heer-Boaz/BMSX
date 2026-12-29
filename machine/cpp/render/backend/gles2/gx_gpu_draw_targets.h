@@ -56,7 +56,7 @@ public:
 	void bindReadTextures();
 	// A borrowed VFB or an extracted field in the display spare.
 	// Wrapped or split sources need full PCRTC composition instead.
-	GLES2Texture* selectDisplay(const GxGpuPcrtcScanout& scanout, i32 width, i32 height, bool quantize);
+	GLES2Texture* selectDisplay(const GxGpuPcrtcScanout& scanout, i32 width, i32 height);
 	void releaseDisplay() { m_displayOwner = nullptr; }
 	struct ReadUniforms {
 		std::array<GLint, kRegionCount> rects{};

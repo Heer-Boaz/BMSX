@@ -55,17 +55,17 @@ export class GxGpuDisplay {
 	}
 
 	// A pinned VFB can supply either field directly. The base can only
-	// lend its pixels until the next GX command: a LUT consumes it now,
-	// otherwise retain just the visible rows in the spare.
-	select(scanout: GxGpuPcrtcScanout, quantize: boolean): WebGLTexture | null {
+	// lend its pixels until the next GX command, so retain just the
+	// visible rows in the spare.
+	select(scanout: GxGpuPcrtcScanout): WebGLTexture | null {
 		const targets = this.targets, regions = targets.regions;
 		const target = regions.findDisplay(scanout);
 		if (target < 0) return null;
 		const circuit = scanout.circuits[0];
 		const width = scanout.outputWidth, height = scanout.outputHeight;
 		let x = regions.displayX, y = regions.displayY, stride = circuit.linearFieldSourceRowStep;
-		if (target !== BASE || quantize) {
-			if (!quantize) regions.pinnedDisplay = target;
+		if (target !== BASE) {
+			regions.pinnedDisplay = target;
 			this.texture = targets.colors[target];
 		} else {
 			const rows = circuit.fieldDisplayLineCount;

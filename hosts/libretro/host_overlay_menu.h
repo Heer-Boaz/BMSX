@@ -54,7 +54,6 @@ enum class HostMenuOptionId : i32 {
 	CrtGlow,
 	CrtFringing,
 	CrtAperture,
-	DeviceQuantize,
 	Picture,
 	HostShowFps,
 	OnScreenKeyboard,

@@ -2,7 +2,6 @@
 
 #include "render/backend/backend.h"
 #include "machine/devices/gx/gpu_pcrtc.h"
-#include "render/post/device_quantize/lut.h"
 #include "common/rgba_image.h"
 
 namespace bmsx {
@@ -40,15 +39,6 @@ struct CRTPipelineState {
 	CRTPipelineOptions options;
 };
 
-struct DeviceQuantizePipelineState {
-	TextureHandle targetColorTex = nullptr;
-	i32 width = 0;
-	i32 height = 0;
-	TextureHandle colorTex = nullptr;
-	const DeviceQuantizeLuts* luts = nullptr;
-	u64 configurationRevision = 0xffffffffffffffffull;
-};
-
 struct Host2DPipelineState {
 	i32 width = 0;
 	i32 height = 0;
@@ -78,7 +68,6 @@ private:
 	const ScanoutBuffering m_buffering;
 	GxGpuPipelineState m_gx;
 	TextureHandle m_previousUpload = nullptr;
-	TextureHandle m_quantized = nullptr;
 	TextureHandle m_retained = nullptr;
 };
 

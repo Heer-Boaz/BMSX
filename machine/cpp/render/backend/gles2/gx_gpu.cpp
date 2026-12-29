@@ -524,9 +524,9 @@ void OpenGLES2Backend::releaseGxGpuDisplay() {
 }
 
 TextureHandle OpenGLES2Backend::renderGxGpuScanout(GxGpuPipelineState& state,
-	const GxGpuPcrtcScanout& scanout, bool quantize) {
+	const GxGpuPcrtcScanout& scanout) {
 	auto& gx = *m_gx_gpu;
-	if (auto* view = gx.drawTargets.selectDisplay(scanout, state.width, state.height, quantize)) return view;
+	if (auto* view = gx.drawTargets.selectDisplay(scanout, state.width, state.height)) return view;
 	if (!state.target) state.target = createColorTexture(state.width, state.height, false);
 	gx.scanout.draw(*this, gx.drawTargets, framebufferName(state.target), scanout);
 	return state.target;

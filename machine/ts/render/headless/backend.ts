@@ -1,10 +1,9 @@
 import type { VideoMemoryImage } from 'bmsx-common/memory_image';
 import type { GPUBackend, HeadlessTexture } from '../backend/backend';
 import type { HostOverlayFrame } from '../host_overlay/overlay_queue';
-import type { DeviceQuantizePipelineState, GxGpuPipelineState, Host2DPipelineState } from '../presentation_chain';
+import type { GxGpuPipelineState, Host2DPipelineState } from '../presentation_chain';
 import type { GxGpuDeviceOutput } from '../../machine/devices/gx/device_output';
 import { scanoutGxGpuSoftwareVram } from '../backend/software/gx_gpu_scanout';
-import { applyHeadlessDeviceQuantize } from '../post/device_quantize/headless/pipeline';
 import { captureGxGpuVramSnapshot, executeGxGpuSoftwareVramCommands } from '../backend/software/gx_gpu';
 import { GxGpuSoftwareState } from '../backend/software/gx_gpu_state';
 import type { GxGpu } from '../../machine/devices/gx/gpu';
@@ -134,12 +133,6 @@ export class HeadlessGPUBackend implements GPUBackend {
 		const target = (state.target ??= this.createColorTexture(state.width, state.height, false)) as HeadlessTexture;
 		scanoutGxGpuSoftwareVram(software, state, output.pcrtcScanout, target.words);
 		return target;
-	}
-
-	renderDeviceQuantize(state: DeviceQuantizePipelineState): void {
-		const input = state.colorTex as HeadlessTexture;
-		const target = state.targetColorTex as HeadlessTexture;
-		applyHeadlessDeviceQuantize(input.pixels, target.pixels, state.width, state.height, state.luts);
 	}
 
 	presentTexture(source: HeadlessTexture): void {

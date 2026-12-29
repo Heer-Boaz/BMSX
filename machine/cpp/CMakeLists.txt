@@ -97,8 +97,6 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/post/crt/gles2/shaders/crt.vert.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/post/crt/gles2/shaders/crt.frag.glsl"
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/post/crt/gles2/shaders/crt_post_shaders.h.in"
-	"${CMAKE_CURRENT_SOURCE_DIR}/render/post/device_quantize/gles2/shaders/device_quantize.frag.glsl"
-	"${CMAKE_CURRENT_SOURCE_DIR}/render/post/device_quantize/gles2/shaders/device_quantize_shaders.h.in"
 )
 
 file(READ
@@ -215,17 +213,13 @@ file(READ
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/post/crt/gles2/shaders/crt.frag.glsl"
 	BMSX_CRT_FRAGMENT_SHADER
 )
-file(READ
-	"${CMAKE_CURRENT_SOURCE_DIR}/render/post/device_quantize/gles2/shaders/device_quantize.frag.glsl"
-	BMSX_DEVICE_QUANTIZE_FRAGMENT_SHADER
-)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/render/backend/gles2/shaders/gx_gpu_display.glsl" BMSX_GX_GPU_DISPLAY)
 if(NOT BMSX_GLES2_SOFTWARE_GX)
 	string(PREPEND BMSX_CRT_VERTEX_SHADER "#define BMSX_DISPLAY_VIEW 1\n")
 	string(PREPEND BMSX_GX_GPU_DISPLAY "#define BMSX_DISPLAY_VIEW 1\n${BMSX_GX_GPU_WORD_FUNCTIONS}")
 endif()
 foreach(shader IN ITEMS BMSX_HOST_OVERLAY_FRAGMENT_SHADER BMSX_PRESENT_FRAGMENT_SHADER
-		BMSX_CRT_FRAGMENT_SHADER BMSX_DEVICE_QUANTIZE_FRAGMENT_SHADER)
+		BMSX_CRT_FRAGMENT_SHADER)
 	string(REPLACE "#include \"gx_gpu_display.glsl\"" "${BMSX_GX_GPU_DISPLAY}" ${shader} "${${shader}}")
 endforeach()
 configure_file(
@@ -236,11 +230,6 @@ configure_file(
 configure_file(
 	"${CMAKE_CURRENT_SOURCE_DIR}/render/post/crt/gles2/shaders/crt_post_shaders.h.in"
 	"${CMAKE_CURRENT_BINARY_DIR}/generated/render/post/crt/gles2/shaders/crt_post_shaders.h"
-	@ONLY
-)
-configure_file(
-	"${CMAKE_CURRENT_SOURCE_DIR}/render/post/device_quantize/gles2/shaders/device_quantize_shaders.h.in"
-	"${CMAKE_CURRENT_BINARY_DIR}/generated/render/post/device_quantize/gles2/shaders/device_quantize_shaders.h"
 	@ONLY
 )
 
@@ -456,8 +445,6 @@ add_library(bmsx_host_support STATIC
 	render/host_overlay/gles2/pipeline.cpp
 	render/post/crt/noise.cpp
 	render/post/crt/software/crt_processor.cpp
-	render/post/device_quantize/lut.cpp
-	render/post/device_quantize/software/pipeline.cpp
 	render/shared/bitmap_font.cpp
 	render/shared/bmsx_font.cpp
 	render/video_presenter.cpp
@@ -501,7 +488,6 @@ if(BMSX_ENABLE_GLES2)
 		render/backend/gles2/backend.cpp
 		render/backend/gles2/draw_state.cpp
 		render/post/crt/gles2/pipeline.cpp
-		render/post/device_quantize/gles2/pipeline.cpp
 	)
 	if(BMSX_SNESMINI_TARGET)
 		target_sources(bmsx_host_support PRIVATE

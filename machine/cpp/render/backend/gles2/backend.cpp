@@ -9,7 +9,6 @@
 #include "render/backend/gles2/snesmini/mali_fence.h"
 #endif
 #include "render/post/crt/gles2/pipeline.h"
-#include "render/post/device_quantize/gles2/pipeline.h"
 #include "render/video_presenter.h"
 #include "render/host_overlay/gles2/pipeline.h"
 #include "render/presentation_chain.h"
@@ -162,7 +161,6 @@ void applyGLES2TextureParams(const TextureParams& params) {
 }
 
 struct OpenGLES2Pipelines {
-	DeviceQuantizePipeline::GLES2::State deviceQuantize;
 	CRTPipeline::PresentGLES2State present;
 	CRTPipeline::CRTGLES2State crt;
 	HostOverlayGLES2State hostOverlay;
@@ -194,11 +192,6 @@ ScanoutBuffering OpenGLES2Backend::initializePresentation(VideoPresenter& presen
 void OpenGLES2Backend::releasePresentation() {
 	shutdownHostOverlayGLES2(*this, m_pipelines->hostOverlay);
 	shutdownGxGpu(*this);
-}
-
-void OpenGLES2Backend::renderDeviceQuantize(const DeviceQuantizePipelineState& state) {
-	setRenderTarget(framebufferName(state.targetColorTex), state.width, state.height);
-	DeviceQuantizePipeline::GLES2::renderDeviceQuantizeGLES2(*this, m_pipelines->deviceQuantize, state);
 }
 
 void OpenGLES2Backend::presentTexture(TextureHandle texture) {
@@ -379,8 +372,8 @@ void OpenGLES2Backend::endFrame() {
 	std::fprintf(stderr, "[BMSX][GLES2] endFrame\n");
 	}
 #if BMSX_PLATFORM_SNESMINI
-	// One field feeds the frame: either the quantizer input, or history
-	// sampled by present/CRT and the host overlay. Fence its last reader.
+	// One field feeds the frame, sampled by present/CRT and the host
+	// overlay. Fence its last reader.
 	if (m_sampled_image) {
 		m_sampled_image->submitted();
 		m_sampled_image = nullptr;
@@ -452,7 +445,6 @@ void OpenGLES2Backend::onContextReset() {
 	glGenBuffers(1, &m_fullscreen_triangle);
 	drawState.bindBuffer(GL_ARRAY_BUFFER, m_fullscreen_triangle);
 	glBufferData(GL_ARRAY_BUFFER, sizeof(corners), corners, GL_STATIC_DRAW);
-	DeviceQuantizePipeline::GLES2::init(*this, m_pipelines->deviceQuantize);
 	CRTPipeline::initPresentGLES2(*this, m_pipelines->present);
 	if (kGLES2VerboseLog) {
 		std::fprintf(stderr, "[BMSX][GLES2] framebuffer_read=%u\n",
@@ -463,7 +455,6 @@ void OpenGLES2Backend::onContextReset() {
 void OpenGLES2Backend::onContextDestroy() {
 	CRTPipeline::shutdownCRTGLES2(*this, m_pipelines->crt);
 	CRTPipeline::shutdownPresentGLES2(*this, m_pipelines->present);
-	DeviceQuantizePipeline::GLES2::shutdown(*this, m_pipelines->deviceQuantize);
 	glDeleteBuffers(1, &m_fullscreen_triangle);
 	onContextLost();
 }
@@ -472,9 +463,7 @@ void OpenGLES2Backend::onContextLost() {
 	drawState.invalidate();
 	m_context_ready = false;
 	m_context_generation += 1u;
-	DeviceQuantizePipeline::GLES2::releaseLostTextureHandles(*this, m_pipelines->deviceQuantize);
 	m_fullscreen_triangle = 0;
-	m_pipelines->deviceQuantize = DeviceQuantizePipeline::GLES2::State{};
 	m_pipelines->present = CRTPipeline::PresentGLES2State{};
 	m_pipelines->crt = CRTPipeline::CRTGLES2State{};
 	m_touched_texture_units = 0u;

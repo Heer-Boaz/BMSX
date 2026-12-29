@@ -88,8 +88,7 @@ public:
 #if !BMSX_GLES2_SOFTWARE_GX
 	void releaseGxGpuDisplay() override;
 #endif
-	TextureHandle renderGxGpuScanout(GxGpuPipelineState& state, const GxGpuPcrtcScanout& scanout, bool quantize) override;
-	void renderDeviceQuantize(const DeviceQuantizePipelineState& state) override;
+	TextureHandle renderGxGpuScanout(GxGpuPipelineState& state, const GxGpuPcrtcScanout& scanout) override;
 	void activateDefaultRenderTarget() override;
 	void presentTexture(TextureHandle texture) override;
 	void renderCRT(const CRTPipelineState& state) override;

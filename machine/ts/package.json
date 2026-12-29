@@ -78,7 +78,6 @@
 		"./render/host_overlay/overlay_queue": "./render/host_overlay/overlay_queue.ts",
 		"./render/host_overlay/scalable_font": "./render/host_overlay/scalable_font.ts",
 		"./render/host_overlay/transform": "./render/host_overlay/transform.ts",
-		"./render/post/device_quantize/mode": "./render/post/device_quantize/mode.ts",
 		"./render/shared/bitmap_font": "./render/shared/bitmap_font.ts",
 		"./render/shared/bmsx_font": "./render/shared/bmsx_font.ts",
 		"./render/shared/layers": "./render/shared/layers.ts",

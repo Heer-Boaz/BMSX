@@ -11,7 +11,6 @@ import { GX_GPU_COMMAND_DRAIN_THRESHOLD } from 'bmsx-machine/machine/devices/gx/
 import type { HeadlessTexture } from 'bmsx-machine/render/backend/backend';
 import { Host2DKind } from 'bmsx-machine/render/host_overlay/commands';
 import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
-import { DeviceQuantizeMode } from 'bmsx-machine/render/post/device_quantize/mode';
 import { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { GX_GPU_PCRTC_DISPFB1_LOW, GX_GPU_PCRTC_DISPLAY1_HIGH, GX_GPU_PCRTC_DISPLAY1_LOW, GX_GPU_PCRTC_PMODE_LOW, gxGpuPcrtcRegisterAddress } from 'bmsx-spec/gx/pcrtc';
@@ -23,7 +22,6 @@ class LifecycleBackend extends HeadlessGPUBackend {
 	framesEnded = 0;
 	submissions = 0;
 	scanouts = 0;
-	quantizations = 0;
 
 	override beginFrame(): void {
 		++this.framesStarted;
@@ -50,11 +48,6 @@ class LifecycleBackend extends HeadlessGPUBackend {
 		++this.submissions;
 		if (args[2]) ++this.scanouts;
 		return super.executeGxGpuPresentation(...args);
-	}
-
-	override renderDeviceQuantize(state: Parameters<HeadlessGPUBackend['renderDeviceQuantize']>[0]): void {
-		++this.quantizations;
-		super.renderDeviceQuantize(state);
 	}
 }
 
@@ -156,13 +149,11 @@ test('a hold submits sealed GP0 work without rescanning VRAM or replacing the co
 	submit(true, 0xa0000000, 0, 0x00010002, 0x03e0001f);
 	const redGreen = new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255]);
 	assert.deepEqual(backend.borrowPresentedPixels(), redGreen);
-	presenter.deviceQuantizeMode = DeviceQuantizeMode.Rgb565;
 	submit(false, 0xa0000000, 0, 0x00010002, 0x7fff7c00);
 	assert.deepEqual((await presenter.captureGameFrame()).pixels, redGreen);
 	assert.deepEqual(backend.borrowPresentedPixels(), redGreen);
 	assert.equal(backend.submissions, 2);
 	assert.equal(backend.scanouts, 1);
-	assert.equal(backend.quantizations, 0);
 	assert.deepEqual(backend.clears, [false]);
 	presenter.submitScanout(gpu.readDeviceOutput(), true);
 	presenter.present();
@@ -171,8 +162,7 @@ test('a hold submits sealed GP0 work without rescanning VRAM or replacing the co
 	presenter.submitScanout(gpu.readDeviceOutput(), false);
 	presenter.present();
 	assert.deepEqual(backend.borrowPresentedPixels(), blueWhite);
-	assert.equal(backend.quantizations, 1);
-	assert.equal(backend.live.size, 2);
+	assert.equal(backend.live.size, 1);
 	assert.equal(backend.scanouts, 2);
 	assert.deepEqual(committed, [1, 3]);
 	presenter.dispose();
@@ -203,20 +193,19 @@ test('a held scanout survives a clear, a partial upload and a copy over the disp
 	presenter.dispose();
 });
 
-test('only an initial hold needs a clear; resize releases display and LUT targets and invalidates capture', () => {
+test('only an initial hold needs a clear; resize releases the display target and invalidates capture', () => {
 	const { presenter, backend, gpu, submit } = setup();
 	submit(false, 0xa0000000, 0, 0x00010002, 0x7fff7c00);
 	assert.deepEqual(backend.borrowPresentedPixels(), new Uint8Array([0, 0, 0, 255, 0, 0, 0, 255]));
 	assert.throws(() => presenter.captureGameFrame(), /No completed game frame/);
-	presenter.deviceQuantizeMode = DeviceQuantizeMode.Msx10Rgb343;
 	presenter.submitScanout(gpu.readDeviceOutput(), true);
 	presenter.present();
-	assert.equal(backend.live.size, 2);
+	assert.equal(backend.live.size, 1);
 	for (let i = 0; i < 10; ++i) {
 		presenter.submitScanout(gpu.readDeviceOutput(), true);
 		presenter.present();
 	}
-	assert.equal(backend.live.size, 2);
+	assert.equal(backend.live.size, 1);
 	assert.equal(backend.clears.filter(Boolean).length, 1);
 	presenter.setScanoutSize(4, 2);
 	assert.equal(backend.live.size, 0);

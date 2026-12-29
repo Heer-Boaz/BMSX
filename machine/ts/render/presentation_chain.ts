@@ -4,8 +4,6 @@ import type { GPUBackend, TextureHandle } from './backend/backend';
 import type { HostOverlayFrame } from './host_overlay/overlay_queue';
 import type { VideoPresenter } from './video_presenter';
 import { createCrtPassState, writeCrtPassState } from './post/crt/state';
-import { DeviceQuantizeMode } from './post/device_quantize/mode';
-import { DEVICE_QUANTIZE_LUTS, type DeviceQuantizeLuts } from './post/device_quantize/lut';
 
 // Only a composited display needs a full-size output texture. A direct
 // display borrows its texture from the backend instead.
@@ -17,15 +15,6 @@ export interface CRTPipelineState {
 	applyNoise: boolean;
 	uniforms: Float32Array<ArrayBuffer>;
 }
-
-export type DeviceQuantizePipelineState = {
-	targetColorTex: TextureHandle;
-	width: number;
-	height: number;
-	colorTex: TextureHandle;
-	luts: DeviceQuantizeLuts;
-	configurationRevision: number;
-};
 
 export type Host2DPipelineState = {
 	width: number;
@@ -42,9 +31,6 @@ export class PresentationChain {
 	private retained: TextureHandle = null;
 	private readonly gx: GxGpuPipelineState = { width: 0, height: 0, target: null };
 	private readonly crt = createCrtPassState();
-	private readonly quantize: DeviceQuantizePipelineState = {
-		targetColorTex: null, width: 0, height: 0, colorTex: null, luts: null, configurationRevision: -1,
-	};
 	private readonly host: Host2DPipelineState = {
 		width: 0, height: 0, overlayWidth: 0, overlayHeight: 0, frameTexture: null, frameWidth: 0, frameHeight: 0,
 	};
@@ -62,12 +48,9 @@ export class PresentationChain {
 	public releaseTargets(): void {
 		this.backend.releaseGxGpuDisplay?.();
 		if (this.gx.target !== null) this.backend.destroyTexture(this.gx.target);
-		if (this.quantize.targetColorTex !== null) this.backend.destroyTexture(this.quantize.targetColorTex);
 		if (this.crt.signalTex !== null) this.backend.destroyTexture(this.crt.signalTex);
 		this.gx.target = null;
 		this.retained = null;
-		this.quantize.colorTex = null;
-		this.quantize.targetColorTex = null;
 		this.crt.colorTex = null;
 		this.crt.signalTex = null;
 		this.host.frameTexture = null;
@@ -79,23 +62,12 @@ export class PresentationChain {
 	}
 
 	public submitScanout(output: GxGpuDeviceOutput, commit: boolean): void {
-		const { presenter, backend, gx, quantize } = this;
+		const { presenter, backend, gx } = this;
 		const width = gx.width = presenter.offscreenCanvasSize.x;
 		const height = gx.height = presenter.offscreenCanvasSize.y;
-		const mode = presenter.deviceQuantizeMode;
-		const display = backend.executeGxGpuPresentation(output, gx, commit, mode !== DeviceQuantizeMode.None);
+		const display = backend.executeGxGpuPresentation(output, gx, commit);
 		if (commit) {
 			this.retained = display;
-			if (mode !== DeviceQuantizeMode.None) {
-				if (quantize.targetColorTex === null) quantize.targetColorTex = backend.createColorTexture(width, height, false);
-				quantize.colorTex = display;
-				quantize.width = width;
-				quantize.height = height;
-				quantize.luts = DEVICE_QUANTIZE_LUTS[mode - DeviceQuantizeMode.Rgb565];
-				quantize.configurationRevision = presenter.deviceQuantizeConfigurationRevision;
-				backend.renderDeviceQuantize(quantize);
-				this.retained = quantize.targetColorTex;
-			}
 		} else if (this.retained === null) {
 			// A hold before the first commit displays opaque black.
 			this.retained = gx.target = backend.createColorTexture(width, height, true);

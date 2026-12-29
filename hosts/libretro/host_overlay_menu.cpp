@@ -18,7 +18,6 @@ namespace bmsx {
 namespace {
 
 constexpr const char* kToggleValues[] = {"OFF", "ON"};
-constexpr const char* kDeviceQuantizeValues[] = {"FULL", "RGB565", "MSX10 3:4:3"};
 constexpr const char* kPictureValues[] = {
 	PICTURE_MODES[0].option.label, PICTURE_MODES[1].option.label, PICTURE_MODES[2].option.label,
 };
@@ -89,7 +88,6 @@ constexpr HostMenuOptionDef kRootOptions[] = {
 constexpr HostMenuOptionDef kDisplayOptions[] = {
 	{HostMenuOptionId::Picture, "PICTURE", kPictureValues, std::size(kPictureValues)},
 	{HostMenuOptionId::CrtPage, "CRT FILTER…", nullptr, 0},
-	{HostMenuOptionId::DeviceQuantize, "COLORS", kDeviceQuantizeValues, 3},
 	{HostMenuOptionId::HostShowFps, "SHOW FPS", kToggleValues, 2},
 	{HostMenuOptionId::ShowUsageGizmo, "SHOW USAGE", kToggleValues, 2},
 	{HostMenuOptionId::Back, "BACK", nullptr, 0},
@@ -718,7 +716,6 @@ i32 HostOverlayMenu::optionIndex(const VideoPresenter& presenter, const HostMenu
 		case HostMenuOptionId::CrtGlow: return boolIndex(presenter.applyGlow);
 		case HostMenuOptionId::CrtFringing: return boolIndex(presenter.applyFringing);
 		case HostMenuOptionId::CrtAperture: return boolIndex(presenter.applyAperture);
-		case HostMenuOptionId::DeviceQuantize: return static_cast<i32>(presenter.deviceQuantizeMode());
 		case HostMenuOptionId::Picture: return m_output.picture();
 		case HostMenuOptionId::HostShowFps: return boolIndex(m_showFps);
 		case HostMenuOptionId::PlayerDevice: return m_input.playerOfDevice(option.index);
@@ -747,7 +744,6 @@ void HostOverlayMenu::setOptionIndex(VideoPresenter& presenter, const HostMenuOp
 		case HostMenuOptionId::CrtGlow: presenter.applyGlow = boolFromIndex(value); break;
 		case HostMenuOptionId::CrtFringing: presenter.applyFringing = boolFromIndex(value); break;
 		case HostMenuOptionId::CrtAperture: presenter.applyAperture = boolFromIndex(value); break;
-		case HostMenuOptionId::DeviceQuantize: presenter.setDeviceQuantizeMode(static_cast<DeviceQuantizeMode>(value)); break;
 		case HostMenuOptionId::Picture: m_output.selectPicture(value); break;
 		case HostMenuOptionId::HostShowFps: m_showFps = boolFromIndex(value); break;
 		case HostMenuOptionId::PlayerDevice: m_input.movePlayerDevice(option.index, static_cast<u8>(value)); break;

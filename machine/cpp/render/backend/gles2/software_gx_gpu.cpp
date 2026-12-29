@@ -74,16 +74,13 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 }
 
 TextureHandle OpenGLES2Backend::renderGxGpuScanout(GxGpuPipelineState& state,
-	const GxGpuPcrtcScanout& scanout, bool quantize) {
+	const GxGpuPcrtcScanout& scanout) {
 	auto& gx = *m_gx_gpu;
 	auto* profile = gxUploadProfile();
 	using Clock = std::chrono::steady_clock;
 	Clock::time_point start;
 	if (profile != nullptr) start = Clock::now();
-	// A LUT consumes the expanded byte, not the normalized fraction in a
-	// 16-bit texel. A one-byte difference can cross a dither threshold.
-	const bool packed = !quantize
-		&& scanout.compositionPath == GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1
+	const bool packed = scanout.compositionPath == GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1
 		&& static_cast<u32>(state.width) == scanout.outputWidth && static_cast<u32>(state.height) == scanout.outputHeight;
 	const i32 field = scanout.interlaced ? static_cast<i32>(scanout.field) : 0;
 	const i32 rows = scanout.interlaced ? (state.height + 1 - field) / 2 : state.height;

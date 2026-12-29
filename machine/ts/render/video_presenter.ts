@@ -2,7 +2,6 @@ import { PresentationChain } from './presentation_chain';
 import { BFont } from './shared/bitmap_font';
 import type { vec2 } from 'bmsx-common/vector';
 import type { BackendContext, GPUBackend } from './backend/backend';
-import { DeviceQuantizeMode } from './post/device_quantize/mode';
 import {
 	DisplayPointMappingResult,
 	mapDisplayPointToViewport,
@@ -51,8 +50,6 @@ export class VideoPresenter {
 	private chain: PresentationChain;
 	private submission = FrameSubmission.None;
 	private frameIndex = 0;
-	private _deviceQuantizeMode = DeviceQuantizeMode.None;
-	private _deviceQuantizeConfigurationRevision = 0;
 	private fixedRenderTargetSize = false;
 	private readonly fixedTargetSize: vec2 = { x: 0, y: 0 };
 	private committedSequence: number | undefined;
@@ -65,20 +62,6 @@ export class VideoPresenter {
 		this.visibleViewportBounds = output.visibleViewportBounds;
 		this.canvasSize = { x: viewportWidth, y: viewportHeight };
 		this.offscreenCanvasSize = { x: viewportWidth, y: viewportHeight };
-	}
-
-	public get deviceQuantizeMode(): DeviceQuantizeMode {
-		return this._deviceQuantizeMode;
-	}
-
-	public set deviceQuantizeMode(mode: DeviceQuantizeMode) {
-		if (this._deviceQuantizeMode === mode) return;
-		this._deviceQuantizeMode = mode;
-		this._deviceQuantizeConfigurationRevision += 1;
-	}
-
-	public get deviceQuantizeConfigurationRevision(): number {
-		return this._deviceQuantizeConfigurationRevision;
 	}
 
 	public get presentationSequence(): number {
@@ -113,7 +96,6 @@ export class VideoPresenter {
 		this.offscreenCanvasSize.y = height;
 		this.chain.releaseTargets();
 		this.committedSequence = undefined;
-		this._deviceQuantizeConfigurationRevision += 1;
 	}
 
 	/** Select raster allocation independently of the logical host composition. */

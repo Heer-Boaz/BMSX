@@ -2,14 +2,13 @@ import type { VideoMemoryImage } from 'bmsx-common/memory_image';
 import type { GPUBackend } from '../backend';
 import type { VideoPresenter } from '../../video_presenter';
 import type { HostOverlayFrame } from '../../host_overlay/overlay_queue';
-import type { CRTPipelineState, DeviceQuantizePipelineState, GxGpuPipelineState, Host2DPipelineState } from '../../presentation_chain';
+import type { CRTPipelineState, GxGpuPipelineState, Host2DPipelineState } from '../../presentation_chain';
 import type { GxGpuDeviceOutput } from '../../../machine/devices/gx/device_output';
 import { glSetTexture2DParams } from './gl_resources';
 import { RGBA8_LINEAR_TEXTURE_PARAMS, type TextureParams } from '../texture_params';
 import { TEXTURE_UNIT_POST_PROCESSING_SOURCE, TEXTURE_UNIT_UPLOAD } from './constants';
 import { createHostOverlay, destroyHostOverlay, renderHost2D, type HostOverlayRuntime } from '../../host_overlay/webgl/pipeline';
 import { WebGLDisplay } from '../../post/crt/webgl/pipeline';
-import { WebGLDeviceQuantize } from '../../post/device_quantize/webgl/pipeline';
 import { captureGxGpuVramCheckpoint, captureRenderedVramSnapshot, executeGxGpuVramCommands, WebGLGxGpuState } from './gx_gpu';
 import type { GxGpu } from '../../../machine/devices/gx/gpu';
 import { GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT } from 'bmsx-spec/gx/vram';
@@ -17,7 +16,6 @@ import { GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT } from 'bmsx-spec/gx/vram';
 export class WebGLBackend implements GPUBackend {
 	readonly type = 'webgl2';
 	private display: WebGLDisplay;
-	private deviceQuantize: WebGLDeviceQuantize;
 	private overlay: HostOverlayRuntime;
 	private readonly colorTargets = new WeakMap<WebGLTexture, WebGLFramebuffer>();
 	private currentProgram: WebGLProgram = null;
@@ -81,22 +79,20 @@ export class WebGLBackend implements GPUBackend {
 		this.useProgram(null);
 		if (this.overlay) destroyHostOverlay(this, this.overlay);
 		this.display.dispose();
-		this.deviceQuantize?.dispose();
 		this.gxGpuState.dispose();
 		this.gxGpuState = null;
 		this.display = null;
-		this.deviceQuantize = null;
 		this.overlay = null;
 	}
 
-	executeGxGpuPresentation(output: GxGpuDeviceOutput, state: GxGpuPipelineState, commit: boolean, quantize: boolean): WebGLTexture | null {
+	executeGxGpuPresentation(output: GxGpuDeviceOutput, state: GxGpuPipelineState, commit: boolean): WebGLTexture | null {
 		const gx = this.gxGpuState;
 		if (commit) gx.targets.regions.pinnedDisplay = -1;
 		executeGxGpuVramCommands(gx, output, output.commandBuffer.presentCommandCount);
 		if (!commit) return null;
 		const scanout = output.pcrtcScanout;
 		if (scanout.outputWidth === state.width && scanout.outputHeight === state.height) {
-			const texture = gx.display.select(scanout, quantize);
+			const texture = gx.display.select(scanout);
 			if (texture !== null) return texture;
 		}
 		gx.display.release();
@@ -106,12 +102,6 @@ export class WebGLBackend implements GPUBackend {
 	}
 
 	releaseGxGpuDisplay(): void {
-		this.gxGpuState.display.release();
-	}
-
-	renderDeviceQuantize(state: DeviceQuantizePipelineState): void {
-		this.deviceQuantize ??= new WebGLDeviceQuantize(this);
-		this.deviceQuantize.draw(state, this.colorTargets.get(state.targetColorTex as WebGLTexture));
 		this.gxGpuState.display.release();
 	}
 

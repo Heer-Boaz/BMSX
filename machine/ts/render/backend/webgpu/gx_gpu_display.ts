@@ -68,7 +68,7 @@ export class GxGpuDisplay {
 		this.targets.backend.device.queue.writeBuffer(this.binding.buffer, this.offset[0], view);
 	}
 
-	select(scanout: GxGpuPcrtcScanout, quantize: boolean): GPUTexture | null {
+	select(scanout: GxGpuPcrtcScanout): GPUTexture | null {
 		const targets = this.targets, regions = targets.regions;
 		const index = regions.findDisplay(scanout);
 		if (index < 0) return null;
@@ -77,10 +77,9 @@ export class GxGpuDisplay {
 		const slot = scanout.interlaced ? scanout.field : 0;
 		const field = scanout.interlaced ? slot : PROGRESSIVE;
 		const texture = targets.textures[index];
-		if (index !== BASE || quantize) {
-			// A LUT consumes the view immediately and retains its own output.
-			// Otherwise the VFB stays pinned until the first write or commit.
-			if (!quantize) regions.pinnedDisplay = index;
+		if (index !== BASE) {
+			// The VFB stays pinned until the first write or commit.
+			regions.pinnedDisplay = index;
 			this.setView(slot, regions.displayX, regions.displayY, width, height, stride, field);
 			return texture;
 		}

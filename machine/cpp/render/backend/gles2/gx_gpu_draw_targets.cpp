@@ -62,7 +62,7 @@ static GxGpuVramCopyRect allocationRegion(const GxGpuVramCopyRect& bounds) {
 }
 
 GLES2Texture* GxGpuDrawTargets::selectDisplay(const GxGpuPcrtcScanout& scanout,
-	i32 width, i32 height, bool quantize) {
+	i32 width, i32 height) {
 	releaseDisplay();
 	if (scanout.compositionPath != GX_GPU_PCRTC_COMPOSE_LINEAR_DIRECT_CIRCUIT1
 			|| scanout.outputWidth != static_cast<u32>(width) || scanout.outputHeight != static_cast<u32>(height)) return nullptr;
@@ -80,16 +80,14 @@ GLES2Texture* GxGpuDrawTargets::selectDisplay(const GxGpuPcrtcScanout& scanout,
 		owner = &entry;
 		break;
 	}
-	if (owner || quantize) {
-		const auto& bounds = owner ? owner->bounds : m_baseBounds;
-		m_view = owner ? owner->color : *m_base;
-		m_view.displayX = x - bounds.left;
-		m_view.displayY = y - bounds.top;
-		// The LUT stores a new image. Only a source used as history
-		// itself needs to keep its backing until the next display commit.
-		if (!quantize) m_displayOwner = owner;
+	if (owner) {
+		// The backing stays until the next display commit.
+		m_displayOwner = owner;
+		m_view = owner->color;
+		m_view.displayX = x - owner->bounds.left;
+		m_view.displayY = y - owner->bounds.top;
 #if BMSX_PLATFORM_SNESMINI
-		if (owner) m_view.readers = &owner->readers;
+		m_view.readers = &owner->readers;
 #endif
 	} else {
 		// Base VRAM also services GP0 uploads and texture reads; it cannot

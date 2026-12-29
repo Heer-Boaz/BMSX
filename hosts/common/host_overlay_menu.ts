@@ -19,7 +19,6 @@ import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { HostRewind } from './rewind';
 import { HostRewindTimeline, TimelineAction } from './rewind_timeline';
 import { ConfirmChoice, HostConfirmDialog } from './confirm_dialog';
-import type { DeviceQuantizeMode } from 'bmsx-machine/render/post/device_quantize/mode';
 import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { HostOverlayFrame } from 'bmsx-machine/render/host_overlay/overlay_queue';
 import { RAM_BASE, RUNTIME_MANAGEMENT_SIZE } from 'bmsx-spec/bmsx/memory_map';
@@ -147,11 +146,6 @@ const FPS_TEXT_TENTHS_INVALID = -1;
 const HOST_MENU_COMMAND_CAPACITY = 128;
 
 const TOGGLE_VALUES: readonly HostMenuValue[] = [{ label: 'OFF' }, { label: 'ON' }];
-const DEVICE_QUANTIZE_VALUES: readonly HostMenuValue[] = [
-	{ label: 'FULL' },
-	{ label: 'RGB565' },
-	{ label: 'MSX10 3:4:3' },
-];
 const PLAYER_VALUES: readonly HostMenuValue[] = Array.from({ length: Input.PLAYERS_MAX }, (_, index) => ({ label: `PLAYER ${index + 1}` }));
 const PLAYER_OPTIONS: readonly HostMenuPlayerOption[] = PLAYER_VALUES.map(({ label }, index) => (
 	{ kind: 'player', label: `${label} BUTTONS`, playerIndex: index + 1 }));
@@ -341,13 +335,6 @@ export class HostOverlayMenu {
 		},
 		BACK_OPTION,
 	];
-	private readonly quantizeOption: HostMenuValueOption = {
-		kind: 'value',
-		label: 'COLORS',
-		values: DEVICE_QUANTIZE_VALUES,
-		getIndex: () => this.presenter.deviceQuantizeMode,
-		setIndex: index => { this.presenter.deviceQuantizeMode = index as DeviceQuantizeMode; },
-	};
 	private readonly fpsOption: HostMenuValueOption = {
 		kind: 'value',
 		label: 'SHOW FPS',
@@ -390,7 +377,6 @@ export class HostOverlayMenu {
 		displayOptions.push(
 			...frontendOptions.display,
 			{ kind: 'page', label: crtPage.title, page: crtPage },
-			this.quantizeOption,
 			this.fpsOption,
 			this.usageOption,
 			BACK_OPTION,

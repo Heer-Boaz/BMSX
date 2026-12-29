@@ -6,8 +6,7 @@ import type { GxGpuDeviceOutput } from '../../../machine/devices/gx/device_outpu
 import type { HostOverlayFrame } from '../../host_overlay/overlay_queue';
 import { WebGPUHostOverlay } from '../../host_overlay/webgpu/pipeline';
 import { compileDisplayPrograms, type WebGPUDisplayPrograms, WebGPUDisplay } from '../../post/crt/webgpu/pipeline';
-import { WebGPUDeviceQuantize } from '../../post/device_quantize/webgpu/pipeline';
-import type { CRTPipelineState, DeviceQuantizePipelineState, GxGpuPipelineState, Host2DPipelineState } from '../../presentation_chain';
+import type { CRTPipelineState, GxGpuPipelineState, Host2DPipelineState } from '../../presentation_chain';
 import type { GPUBackend } from '../backend';
 import type { SampledTextureFormat } from '../texture_params';
 import {
@@ -26,7 +25,6 @@ export class WebGPUBackend implements GPUBackend {
 	private readonly pass: GPURenderPassDescriptor = { colorAttachments: [this.attachment] };
 	private gxGpuState: WebGpuGxGpuState;
 	private display: WebGPUDisplay;
-	private deviceQuantize: WebGPUDeviceQuantize;
 	private overlay: WebGPUHostOverlay;
 	private layers = 0;
 
@@ -53,8 +51,6 @@ export class WebGPUBackend implements GPUBackend {
 	releasePresentation(): void {
 		this.overlay?.dispose();
 		this.overlay = null;
-		this.deviceQuantize?.dispose();
-		this.deviceQuantize = null;
 		this.display.dispose();
 		this.display = null;
 		this.gxGpuState.dispose();
@@ -130,14 +126,14 @@ export class WebGPUBackend implements GPUBackend {
 		this.layers = 0;
 	}
 
-	executeGxGpuPresentation(output: GxGpuDeviceOutput, state: GxGpuPipelineState, commit: boolean, quantize: boolean): GPUTexture | null {
+	executeGxGpuPresentation(output: GxGpuDeviceOutput, state: GxGpuPipelineState, commit: boolean): GPUTexture | null {
 		const gx = this.gxGpuState;
 		if (commit) gx.targets.regions.pinnedDisplay = -1;
 		recordGxGpuVramCommands(gx, output, output.commandBuffer.presentCommandCount);
 		if (!commit) return null;
 		const scanout = output.pcrtcScanout;
 		if (scanout.outputWidth === state.width && scanout.outputHeight === state.height) {
-			const texture = gx.display.select(scanout, quantize);
+			const texture = gx.display.select(scanout);
 			if (texture !== null) return texture;
 		}
 		gx.display.release();
@@ -148,13 +144,6 @@ export class WebGPUBackend implements GPUBackend {
 
 	releaseGxGpuDisplay(): void {
 		this.gxGpuState.display.release();
-	}
-
-	renderDeviceQuantize(state: DeviceQuantizePipelineState): void {
-		const gx = this.gxGpuState;
-		this.deviceQuantize ??= new WebGPUDeviceQuantize(this, gx.display);
-		this.deviceQuantize.draw(gx.targets.stream.outsidePass(), state);
-		gx.display.release();
 	}
 
 	presentTexture(texture: GPUTexture): void {

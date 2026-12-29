@@ -93,8 +93,8 @@ static uint64_t cpu_clock_ns(clockid_t clock_id) {
 static void usage(const char* argv0) {
 	fprintf(stderr,
 			"Usage:\n"
-			"  %s --core ./libretro_bmsx.so --no-game [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off] [--dither off|rgb565|msx10]\n"
-			"  %s --core ./libretro_bmsx.so GAME.rom [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off] [--dither off|rgb565|msx10]\n",
+			"  %s --core ./libretro_bmsx.so --no-game [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off]\n"
+			"  %s --core ./libretro_bmsx.so GAME.rom [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off]\n",
 			argv0, argv0);
 	fprintf(stderr, "  --core-option KEY VALUE: set a core option (repeatable; dedicated host flags take precedence)\n");
 	fprintf(stderr, "  --guest-ticks N: time a fixed guest workload (requires --input-timeline, --timing-report and --max-frames)\n");
@@ -145,7 +145,6 @@ int main(int argc, char** argv) {
 	const char* rewind_recording = NULL;
 	const char* crt_postprocessing = NULL;
 	const char* crt_noise = NULL;
-	const char* dither = NULL;
 	bool use_input_timeline = false;
 	bool use_control = false;
 	uint16_t control_port = 0;
@@ -261,14 +260,6 @@ int main(int argc, char** argv) {
 			crt_noise = value;
 			continue;
 		}
-		if (strcmp(argv[i], "--dither") == 0) {
-			const char* value = required_arg(argc, argv, &i);
-			if (strcmp(value, "off") != 0 && strcmp(value, "rgb565") != 0 && strcmp(value, "msx10") != 0) {
-				host_fatal("Invalid --dither %s (expected off|rgb565|msx10)", value);
-			}
-			dither = value;
-			continue;
-		}
 		if (strcmp(argv[i], "--rom-folder") == 0) {
 			rom_folder = required_arg(argc, argv, &i);
 			continue;
@@ -380,12 +371,6 @@ int main(int argc, char** argv) {
 				&session.options,
 				"bmsx_crt_noise",
 				crt_noise);
-	}
-	if (dither) {
-		bmsx_core_options_override(
-				&session.options,
-				"bmsx_dither",
-				dither);
 	}
 
 	BmsxLibretroApi* core = &session.api;

@@ -238,13 +238,9 @@ static constexpr const char* kOptionCrtBlur = "bmsx_crt_blur";
 static constexpr const char* kOptionCrtGlow = "bmsx_crt_glow";
 static constexpr const char* kOptionCrtFringing = "bmsx_crt_fringing";
 static constexpr const char* kOptionCrtAperture = "bmsx_crt_aperture";
-static constexpr const char* kOptionDither = "bmsx_dither";
 static constexpr const char* kOptionHostShowUsageGizmo = "bmsx_host_show_usage_gizmo";
 static constexpr const char* kToggleOff = "off";
 static constexpr const char* kToggleOn = "on";
-static constexpr const char* kDitherOff = "off";
-static constexpr const char* kDitherRGB565 = "rgb565";
-static constexpr const char* kDitherMSX10 = "msx10";
 
 enum class RenderBackendPreference {
 	Auto,
@@ -262,7 +258,6 @@ static bool g_crt_blur_enabled;
 static bool g_crt_glow_enabled;
 static bool g_crt_fringing_enabled;
 static bool g_crt_aperture_enabled;
-static bmsx::DeviceQuantizeMode g_device_quantize_mode = bmsx::DeviceQuantizeMode::None;
 static bool g_resource_usage_gizmo_enabled = false;
 
 static retro_core_option_v2_category g_option_categories_us[] = {
@@ -422,21 +417,6 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		kToggleOn
 	},
 	{
-		kOptionDither,
-		"Output Dither",
-		"Output Dither",
-		"Select host output color quantization.",
-		"Select host output color quantization.",
-		"video",
-		{
-			{kDitherOff, "Off"},
-			{kDitherRGB565, "RGB565"},
-			{kDitherMSX10, "MSX10 3:4:3"},
-			{nullptr, nullptr},
-		},
-		kDitherOff
-	},
-	{
 		kOptionHostShowUsageGizmo,
 		"Show Usage Gizmo",
 		"Show Usage Gizmo",
@@ -519,7 +499,6 @@ static bool read_crt_blur_enabled();
 static bool read_crt_glow_enabled();
 static bool read_crt_fringing_enabled();
 static bool read_crt_aperture_enabled();
-static bmsx::DeviceQuantizeMode read_device_quantize_mode();
 static bool read_toggle_option(const char* key, const char* label);
 static bool read_resource_usage_gizmo_enabled();
 static bmsx::HostMenuShortcutAction read_gamepad_hold_action();
@@ -729,13 +708,6 @@ static bool read_crt_fringing_enabled() {
 
 static bool read_crt_aperture_enabled() {
 	return read_toggle_option(kOptionCrtAperture, "CRT Aperture");
-}
-
-static bmsx::DeviceQuantizeMode read_device_quantize_mode() {
-	const char* value = read_option(kOptionDither);
-	if (std::strcmp(value, kDitherRGB565) == 0) return bmsx::DeviceQuantizeMode::Rgb565;
-	if (std::strcmp(value, kDitherMSX10) == 0) return bmsx::DeviceQuantizeMode::Msx10Rgb343;
-	return bmsx::DeviceQuantizeMode::None;
 }
 
 static void fail_hardware_backend(bmsx::BackendType backend, const char* reason) {
@@ -1047,7 +1019,6 @@ void retro_init(void) {
 	g_crt_glow_enabled = read_crt_glow_enabled();
 	g_crt_fringing_enabled = read_crt_fringing_enabled();
 	g_crt_aperture_enabled = read_crt_aperture_enabled();
-	g_device_quantize_mode = read_device_quantize_mode();
 	g_resource_usage_gizmo_enabled = read_resource_usage_gizmo_enabled();
 	g_backend_preference = preference;
 	g_active_backend = desired_backend;
@@ -1142,7 +1113,6 @@ void retro_init(void) {
 	g_video_output.stageScanoutSize(viewportWidth, viewportHeight, g_video_presenter->crtActive());
 	bmsx_display_aspect_t displayAspect = [](float aspect) { g_video_output.setDisplayAspect(aspect); };
 	environ_cb(BMSX_ENVIRONMENT_SET_DISPLAY_ASPECT_CALLBACK, &displayAspect);
-	g_video_presenter->setDeviceQuantizeMode(g_device_quantize_mode);
 	g_video_presenter->showResourceUsageGizmo = g_resource_usage_gizmo_enabled;
 	// The passes build what the presenter's options ask for, so those are set first. A hardware
 	// backend installs its pipeline when the frontend hands over the context.
@@ -1409,11 +1379,6 @@ void retro_run(void) {
 		// so the size staged at start must follow the options.
 		const auto& scanoutSize = g_video_presenter->offscreenCanvasSize;
 		g_video_output.stageScanoutSize(static_cast<bmsx::i32>(scanoutSize.x), static_cast<bmsx::i32>(scanoutSize.y), g_video_presenter->crtActive());
-		const bmsx::DeviceQuantizeMode new_device_quantize_mode = read_device_quantize_mode();
-		if (new_device_quantize_mode != g_device_quantize_mode) {
-			g_device_quantize_mode = new_device_quantize_mode;
-			g_video_presenter->setDeviceQuantizeMode(g_device_quantize_mode);
-		}
 		const bool new_resource_usage_gizmo = read_resource_usage_gizmo_enabled();
 		if (new_resource_usage_gizmo != g_resource_usage_gizmo_enabled) {
 			g_resource_usage_gizmo_enabled = new_resource_usage_gizmo;
