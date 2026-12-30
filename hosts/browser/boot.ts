@@ -197,8 +197,16 @@ export function showBrowserBootError(error: unknown): void {
 	console.error(error);
 	document.body.classList.add('boot-error');
 	document.getElementById('gamescreen').style.display = 'none';
+	const failure = (document.getElementById('boot-failure') as HTMLTemplateElement).content;
+	failure.getElementById('boot-failure-reason').textContent = error instanceof Error ? error.message : String(error);
 	// Replaces the bar and its line, so work that is still pending cannot write over the message.
-	document.getElementById('boot').textContent = error instanceof Error ? error.message : String(error);
+	const boot = document.getElementById('boot');
+	boot.replaceChildren(failure);
+	// A new start takes a new gesture, as the first one did. Only this screen
+	// listens for the touch: the input trace lies over it and is read by touch.
+	const retry = (): void => window.location.reload();
+	boot.addEventListener('touchend', retry);
+	document.body.addEventListener('keyup', retry);
 }
 
 function waitForStart(): Promise<void> {

@@ -163,6 +163,15 @@ body.boot-error, body.boot-error #boot {
 	background-color: #bf2020;
 }
 
+/* What went wrong is for whoever has to find the cause; what to do next is for everyone. */
+#boot-failure-title { font-weight: bold; }
+#boot-failure-retry { margin-top: 1em; }
+#boot-failure-reason, #boot-failure-hint {
+	margin-top: 1em;
+	color: #ffd9d6;
+	font-size: 0.85em;
+}
+
 /* On-screen controller artwork; numeric layout and hit testing live in the view/model. */
 
 .control-surface {
