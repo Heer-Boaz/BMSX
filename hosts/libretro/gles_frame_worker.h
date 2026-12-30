@@ -65,7 +65,13 @@ private:
 	};
 
 	static constexpr size_t QueueCapacity = 16;
+#if BMSX_GLES2_SOFTWARE_GX
+	// The renderer draws every command by itself: a small group gets it going early.
+	static constexpr size_t SubmissionCommandLimit = 32;
+#else
+	// OpenGL draws a group in one go.
 	static constexpr size_t SubmissionCommandLimit = 128;
+#endif
 	void workerMain();
 	void executeFrame(f64 hostDeltaMs);
 	bool runToFramePhase();
