@@ -5,7 +5,6 @@
 #include "render/shared/software_pixels.h"
 #include "render/shared/submissions.h"
 #include "render/host_overlay/atlas.h"
-#include "render/host_overlay/bitmap.h"
 
 namespace bmsx {
 namespace {
@@ -148,28 +147,6 @@ void drawImageSoftware(SoftwareBackend& backend, const HostImageRenderSubmission
 	);
 }
 
-void drawBitmapSoftware(SoftwareBackend& backend, const HostBitmapRenderSubmission& command) {
-	const RgbaImage& image = command.bitmap->image();
-	const auto& area = command.area;
-	const auto& transform = backend.hostOverlayTransform;
-	drawAtlasPixelsSoftware(
-		backend,
-		image.pixels,
-		image.width,
-		0u,
-		0u,
-		static_cast<u32>(image.width),
-		static_cast<u32>(image.height),
-		static_cast<i32>(area.left * transform.scaleX + transform.offsetX),
-		static_cast<i32>(area.top * transform.scaleY + transform.offsetY),
-		static_cast<i32>((area.right - area.left) * transform.scaleX),
-		static_cast<i32>((area.bottom - area.top) * transform.scaleY),
-		false,
-		false,
-		0xffffffffu
-	);
-}
-
 void drawGlyphImageSoftware(SoftwareBackend& backend, const HostAtlas& atlas, const FontGlyph& item, f32 imageX, f32 imageY, u32 color) {
 	const ImageAtlasRect& rect = item.rect;
 	const auto& transform = backend.hostOverlayTransform;
@@ -268,7 +245,6 @@ void renderHost2DEntrySoftware(SoftwareBackend& backend, Host2DKind kind, Host2D
 		case Host2DKind::Transform: backend.hostOverlayTransform.set(*ref.transform); return;
 		case Host2DKind::Clip: backend.hostOverlayClip.set(*ref.clip); return;
 		case Host2DKind::Img: drawImageSoftware(backend, *ref.img); return;
-		case Host2DKind::Bitmap: drawBitmapSoftware(backend, *ref.bitmap); return;
 		case Host2DKind::Frame: drawFrameSoftware(backend, *ref.frame); return;
 		case Host2DKind::Rect: drawRectSoftware(backend, *ref.rect); return;
 		case Host2DKind::Poly: drawPolySoftware(backend, *ref.poly); return;

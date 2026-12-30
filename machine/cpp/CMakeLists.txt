@@ -588,8 +588,6 @@ set(BMSX_LIBRETRO_CORE_SOURCES
 	${BMSX_LIBRETRO_DIR}/mem_snapshot.cpp
 	${BMSX_LIBRETRO_DIR}/presentation_state.cpp
 	${BMSX_LIBRETRO_DIR}/runtime_error.cpp
-	${BMSX_LIBRETRO_DIR}/saves.cpp
-	${BMSX_LIBRETRO_DIR}/saves_view.cpp
 	${BMSX_LIBRETRO_DIR}/rewind.cpp
 	${BMSX_LIBRETRO_DIR}/rewind_timeline.cpp
 	${BMSX_LIBRETRO_DIR}/host_shortcuts.c
@@ -666,7 +664,6 @@ if(BMSX_BUILD_LIBRETRO_HOST)
 		${BMSX_LIBRETRO_HOST_DIR}/snesmini/clover.c
 		${BMSX_LIBRETRO_HOST_DIR}/audio_output.c
 		${BMSX_LIBRETRO_HOST_DIR}/audio_queue.c
-		${BMSX_LIBRETRO_HOST_DIR}/compressed_file.c
 		${BMSX_LIBRETRO_HOST_DIR}/core_options.c
 		${BMSX_LIBRETRO_HOST_DIR}/core_session.c
 		${BMSX_LIBRETRO_HOST_DIR}/frame_pacer.c
@@ -678,7 +675,6 @@ if(BMSX_BUILD_LIBRETRO_HOST)
 		${BMSX_LIBRETRO_HOST_DIR}/input_devices.c
 		${BMSX_LIBRETRO_HOST_DIR}/input_timeline.c
 		${BMSX_LIBRETRO_HOST_DIR}/keyboard_input.c
-		${BMSX_LIBRETRO_HOST_DIR}/save_storage.c
 		${BMSX_LIBRETRO_HOST_DIR}/screenshot.c
 		${BMSX_LIBRETRO_HOST_DIR}/software_frame_blitter.c
 		${BMSX_LIBRETRO_HOST_DIR}/video_context.c

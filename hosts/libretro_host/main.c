@@ -26,7 +26,6 @@
 #include "host_control.h"
 #include "input_devices.h"
 #include "input_timeline.h"
-#include "save_storage.h"
 #include "video_context.h"
 #include "video_presenter.h"
 
@@ -376,8 +375,6 @@ int main(int argc, char** argv) {
 
 	if (save_dir) {
 		bmsx_core_options_remember(&session.options, save_dir);
-		// Clover has its suspend points.
-		if (!no_game && !clover_launch) save_storage_open(save_dir, game_path);
 	}
 
 	BmsxLibretroApi* core = &session.api;

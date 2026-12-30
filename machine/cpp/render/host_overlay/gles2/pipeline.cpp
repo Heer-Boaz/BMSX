@@ -22,16 +22,6 @@ HostAtlasGLES2Texture& atlasTexture(OpenGLES2Backend& backend, HostOverlayGLES2S
 	return entry->second;
 }
 
-TextureHandle bitmapTexture(OpenGLES2Backend& backend, HostOverlayGLES2State& pipeline, const HostBitmap& bitmap) {
-	auto& entry = pipeline.bitmaps[&bitmap];
-	if (entry.revision != bitmap.revision()) {
-		const RgbaImage& image = bitmap.image();
-		if (entry.texture) backend.destroyTexture(entry.texture);
-		entry = {backend.createTexture(image.pixels.data(), image.width, image.height, RGBA8_LINEAR_TEXTURE_PARAMS), bitmap.revision()};
-	}
-	return entry.texture;
-}
-
 void appendQuadGLES2(HostOverlayGLES2State& pipeline, f32 x, f32 y, f32 w, f32 h, f32 u0, f32 v0, f32 u1, f32 v1, u32 color) {
 	const float left = x;
 	const float top = y;
@@ -230,7 +220,6 @@ void shutdownHostOverlayGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& 
 	}
 	backend.destroyTexture(pipeline.whiteTexture);
 	for (const auto& [atlas, entry] : pipeline.atlases) backend.destroyTexture(entry.texture);
-	for (const auto& [bitmap, entry] : pipeline.bitmaps) backend.destroyTexture(entry.texture);
 	pipeline = HostOverlayGLES2State{};
 }
 
@@ -273,8 +262,6 @@ void renderHost2DEntryGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pi
 		auto& atlas = atlasTexture(backend, pipeline, HOST_SYSTEM_ATLAS);
 		state.texture = atlas.texture;
 		state.atlas = &atlas;
-	} else if (kind == Host2DKind::Bitmap) {
-		state.texture = bitmapTexture(backend, pipeline, *ref.bitmap->bitmap);
 	} else if (kind == Host2DKind::Frame) {
 		state.texture = pipeline.frameTexture;
 		state.sampleMode = 3;
@@ -284,15 +271,6 @@ void renderHost2DEntryGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pi
 		case Host2DKind::Img: {
 			const auto& command = *ref.img;
 			appendHostAtlasImageGLES2(pipeline, command.imgid, command.pos.x, command.pos.y, command.scale.x, command.scale.y, command.flip, command.colorize);
-			return;
-		}
-		case Host2DKind::Bitmap: {
-			const auto& area = ref.bitmap->area;
-			const auto& transform = pipeline.transform;
-			appendQuadGLES2(pipeline,
-				area.left * transform.scale + transform.offsetX, area.top * transform.scale + transform.offsetY,
-				(area.right - area.left) * transform.scale, (area.bottom - area.top) * transform.scale,
-				0.0f, 0.0f, 1.0f, 1.0f, 0xffffffffu);
 			return;
 		}
 		case Host2DKind::Frame: {

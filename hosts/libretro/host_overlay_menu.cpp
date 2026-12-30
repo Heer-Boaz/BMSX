@@ -1,6 +1,5 @@
 #include "host_overlay_menu.h"
 
-#include "common/compiler.h"
 #include "common/rect.h"
 #include "hid_keys.h"
 #include "key_names.h"
@@ -74,8 +73,6 @@ constexpr u32 kUsageDangerColor = 0xffff5134u;
 // CONTINUE, or the shortcut that opened the menu, goes back to the game.
 constexpr HostMenuOptionDef kRootOptions[] = {
 	{HostMenuOptionId::Continue, "CONTINUE", nullptr, 0},
-	{HostMenuOptionId::Save, "SAVE…", nullptr, 0},
-	{HostMenuOptionId::Load, "LOAD…", nullptr, 0},
 	{HostMenuOptionId::Rewind, "REWIND", nullptr, 0},
 	{HostMenuOptionId::OnScreenKeyboard, "ON-SCREEN KEYBOARD", nullptr, 0},
 	{HostMenuOptionId::ControlsPage, "CONTROLS…", nullptr, 0},
@@ -83,13 +80,6 @@ constexpr HostMenuOptionDef kRootOptions[] = {
 	{HostMenuOptionId::RebootCart, "RESTART GAME", nullptr, 0},
 	{HostMenuOptionId::ExitGame, "EXIT GAME", nullptr, 0},
 };
-// Without SAVE and LOAD.
-constexpr auto kRootOptionsWithoutSaves = [] {
-	std::array<HostMenuOptionDef, std::size(kRootOptions) - 2> options{};
-	options[0] = kRootOptions[0];
-	std::copy(std::begin(kRootOptions) + 3, std::end(kRootOptions), options.begin() + 1);
-	return options;
-}();
 constexpr HostMenuOptionDef kDisplayOptions[] = {
 	{HostMenuOptionId::Picture, "PICTURE", kPictureValues, std::size(kPictureValues)},
 	{HostMenuOptionId::CrtPage, "CRT FILTER…", nullptr, 0},
@@ -154,9 +144,8 @@ u32 usageColor(i32 percent) {
 
 } // namespace
 
-HostOverlayMenu::HostOverlayMenu(LibretroInput& input, HostKeyboardInteraction& keyboard, LibretroVideoOutput& output, const HostSaves* saves)
+HostOverlayMenu::HostOverlayMenu(LibretroInput& input, HostKeyboardInteraction& keyboard, LibretroVideoOutput& output)
 	: m_input(input), uiInput(input), m_controlsView(input), m_keyboard(keyboard), m_output(output) {
-	if (saves != nullptr) m_savesView.emplace(*saves);
 	static_assert(kMenuPages.size() == MenuPageCount);
 	static_assert(std::max({std::size(kRootOptions), std::size(kDisplayOptions), std::size(kCrtOptions)}) <= OptionCapacity);
 	configureRect(m_panelRect, kPanelColor);
@@ -228,16 +217,9 @@ void HostOverlayMenu::queueCommand(Host2DKind kind, Host2DRef ref) {
 }
 
 HostMenuExecution HostOverlayMenu::executionMode() const {
-	switch (m_page) {
-		case Page::Closed:
-		case Page::Keyboard: return HostMenuExecution::Live;
-		case Page::Rewind: return HostMenuExecution::Rewind;
-		case Page::Options:
-		case Page::Controls:
-		case Page::Gamepad:
-		case Page::Saves: return HostMenuExecution::Paused;
-	}
-	BMSX_UNREACHABLE();
+	return m_page == Page::Options || m_page == Page::Controls || m_page == Page::Gamepad ? HostMenuExecution::Paused
+		: m_page == Page::Rewind ? HostMenuExecution::Rewind
+		: HostMenuExecution::Live;
 }
 
 HostMenuInput HostOverlayMenu::tickInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind, f64 currentTimeMs) {
@@ -288,7 +270,6 @@ HostMenuInput HostOverlayMenu::handleInput(Runtime& runtime, VideoPresenter& pre
 	if (m_page == Page::Rewind) return tickTimelineInput(runtime, rewind);
 	if (m_page == Page::Controls) return tickControlsInput(rewind);
 	if (m_page == Page::Gamepad) return tickGamepadInput(rewind);
-	if (m_page == Page::Saves) return tickSavesInput(rewind);
 	if (m_askedAction != HostMenuInput::Inactive) return tickConfirmInput(rewind);
 	const bool pointerActivated = tickPointerInput();
 	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::B)) {
@@ -336,16 +317,6 @@ HostMenuInput HostOverlayMenu::tickGamepadInput(HostRewind& rewind) {
 	if (!stays) {
 		m_controlsView.open();
 		transitionTo(Page::Controls, rewind);
-	}
-	return HostMenuInput::Active;
-}
-
-HostMenuInput HostOverlayMenu::tickSavesInput(HostRewind& rewind) {
-	switch (m_savesView->tickInput(uiInput, !rewind.active)) {
-		case HostSavesAction::Stay: break;
-		case HostSavesAction::Back: transitionTo(Page::Options, rewind); break;
-		case HostSavesAction::Save: return HostMenuInput::SaveGame;
-		case HostSavesAction::Load: transitionTo(Page::Closed, rewind); return HostMenuInput::LoadGame;
 	}
 	return HostMenuInput::Active;
 }
@@ -415,11 +386,6 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 		if (presenter.presentToBackbuffer) publishRenderCommands(presenter, m_gamepadView.frame());
 		return;
 	}
-	if (m_page == Page::Saves) {
-		m_savesView->update(presenter.visibleViewportBounds, *presenter.default_font, uiInput);
-		if (presenter.presentToBackbuffer) publishRenderCommands(presenter, m_savesView->frame());
-		return;
-	}
 	clearRenderCommands(presenter);
 	const Host2DKind rectKind = Host2DKind::Rect;
 	const Host2DKind itemsKind = Host2DKind::Glyphs;
@@ -475,7 +441,7 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 	};
 	m_optionLineHeight = lineHeight;
 	if (m_askedAction != HostMenuInput::Inactive) {
-		m_confirmDialog.update(bounds, *font, uiInput);
+		m_confirmDialog.update(bounds, *font, uiInput.buttonMark(InputControllerGamepadButtonBit::A), uiInput.buttonMark(InputControllerGamepadButtonBit::B));
 	}
 	// Input uses the layout on the next poll, even if this frame is hidden.
 	if (!presenter.presentToBackbuffer) return;
@@ -622,7 +588,6 @@ void HostOverlayMenu::transitionTo(Page next, HostRewind& rewind, Outcome outcom
 		case Page::Options:
 		case Page::Controls:
 		case Page::Gamepad:
-		case Page::Saves:
 			break;
 	}
 	m_page = next;
@@ -641,7 +606,6 @@ void HostOverlayMenu::transitionTo(Page next, HostRewind& rewind, Outcome outcom
 		case Page::Options:
 		case Page::Controls:
 		case Page::Gamepad:
-		case Page::Saves:
 			break;
 		case Page::Keyboard:
 			m_keyboard.open(m_input);
@@ -658,7 +622,6 @@ void HostOverlayMenu::openPage(MenuPage page, HostRewind& rewind) {
 }
 
 std::span<const HostMenuOptionDef> HostOverlayMenu::pageOptions() const {
-	if (m_menuPage == MenuPage::Root && !m_savesView) return kRootOptionsWithoutSaves;
 	return kMenuPages[static_cast<size_t>(m_menuPage)].options;
 }
 
@@ -672,13 +635,20 @@ void HostOverlayMenu::ask(HostMenuInput action, std::string_view question, std::
 	m_confirmDialog.ask(question, acceptText);
 }
 
+// While the dialog asks, the menu under it gets no input.
 HostMenuInput HostOverlayMenu::tickConfirmInput(HostRewind& rewind) {
-	const ConfirmChoice choice = m_confirmDialog.tickInput(uiInput);
-	const HostMenuInput action = m_askedAction;
-	if (choice == ConfirmChoice::Cancel) m_askedAction = HostMenuInput::Inactive;
-	if (choice != ConfirmChoice::Accept) return HostMenuInput::Active;
-	transitionTo(Page::Closed, rewind);
-	return action;
+	const ConfirmChoice pointerTarget = uiInput.pointerValid
+		? m_confirmDialog.selectAt(uiInput.pointerX, uiInput.pointerY) : ConfirmChoice::None;
+	const ConfirmChoice pointerChoice = uiInput.activatePointer(static_cast<i32>(pointerTarget)) ? pointerTarget : ConfirmChoice::None;
+	m_confirmDialog.hoveredChoice = pointerTarget;
+	if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::B) || pointerChoice == ConfirmChoice::Cancel) {
+		m_askedAction = HostMenuInput::Inactive;
+	} else if (uiInput.buttonJustPressed(InputControllerGamepadButtonBit::A) || pointerChoice == ConfirmChoice::Accept) {
+		const HostMenuInput action = m_askedAction;
+		transitionTo(Page::Closed, rewind);
+		return action;
+	}
+	return HostMenuInput::Active;
 }
 
 void HostOverlayMenu::moveSelection(i32 direction) {
@@ -709,8 +679,6 @@ i32 HostOverlayMenu::optionIndex(const VideoPresenter& presenter, const HostMenu
 		case HostMenuOptionId::CrtPage:
 		case HostMenuOptionId::ControlsPage:
 		case HostMenuOptionId::Continue:
-		case HostMenuOptionId::Save:
-		case HostMenuOptionId::Load:
 		case HostMenuOptionId::Back:
 		case HostMenuOptionId::Rewind:
 		case HostMenuOptionId::OnScreenKeyboard: return 0;
@@ -737,8 +705,6 @@ void HostOverlayMenu::setOptionIndex(VideoPresenter& presenter, const HostMenuOp
 		case HostMenuOptionId::CrtPage:
 		case HostMenuOptionId::ControlsPage:
 		case HostMenuOptionId::Continue:
-		case HostMenuOptionId::Save:
-		case HostMenuOptionId::Load:
 		case HostMenuOptionId::Back:
 		case HostMenuOptionId::Rewind:
 		case HostMenuOptionId::OnScreenKeyboard: break;
@@ -758,16 +724,10 @@ void HostOverlayMenu::changeSelected(VideoPresenter& presenter, i32 direction) {
 }
 
 HostMenuInput HostOverlayMenu::activateSelected(VideoPresenter& presenter, HostRewind& rewind) {
-	const HostMenuOptionId id = pageOptions()[static_cast<size_t>(m_selected[static_cast<size_t>(m_menuPage)])].id;
-	switch (id) {
+	switch (pageOptions()[static_cast<size_t>(m_selected[static_cast<size_t>(m_menuPage)])].id) {
 		case HostMenuOptionId::Continue:
 			transitionTo(Page::Closed, rewind);
 			return HostMenuInput::Inactive;
-		case HostMenuOptionId::Save:
-		case HostMenuOptionId::Load:
-			m_savesView->open(id == HostMenuOptionId::Save ? HostSavesPurpose::Save : HostSavesPurpose::Load);
-			transitionTo(Page::Saves, rewind);
-			return HostMenuInput::Active;
 		case HostMenuOptionId::ControlsPage:
 			m_controlsView.open();
 			transitionTo(Page::Controls, rewind);
