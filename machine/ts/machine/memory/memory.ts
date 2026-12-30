@@ -163,6 +163,10 @@ for (const address of [
 	IO_SYS_SUPERVISOR_FAULT_DOMAIN,
 ]) READ_ONLY_IO_SLOTS[(address - IO_BASE) >>> 2] = 1;
 
+function readOnlyFault(): number {
+	return BUS_FAULT_READ_ONLY;
+}
+
 export type IoReadHandler<TContext> = (context: TContext, addr: number, busSignals: MappedBusSignals) => number;
 export type IoWriteHandler<TContext> = (context: TContext, addr: number, value: number, busSignals: MappedBusSignals) => void;
 export type IoWriteReadyHandler<TContext> = (
@@ -170,6 +174,8 @@ export type IoWriteReadyHandler<TContext> = (
 	addr: number,
 	busSignals: MappedBusSignals,
 ) => boolean;
+// The bus fault with which the device refuses a write, or BUS_FAULT_NONE.
+export type IoWriteFaultHandler<TContext> = (context: TContext, addr: number, value: number) => number;
 // Prefix callbacks apply only end-silent FIFO/latch/counter effects of a
 // scheduler-admitted block; the ending scalar read -> ready -> write still
 // performs all boundary work. A reader supplies a contiguous range retained
@@ -191,6 +197,7 @@ type StoredIoWriteReadyHandler = (
 	addr: number,
 	busSignals: MappedBusSignals,
 ) => boolean;
+type StoredIoWriteFaultHandler = (context: unknown, addr: number, value: number) => number;
 
 export type MemoryBusState = {
 	ramBusEnd: number;
@@ -234,6 +241,7 @@ export class Memory {
 	private readonly ioReadHandlers: Array<StoredIoReadHandler | null>;
 	private readonly ioWriteHandlers: Array<StoredIoWriteHandler | null>;
 	private readonly ioWriteReadyHandlers: Array<StoredIoWriteReadyHandler | null>;
+	private readonly ioWriteFaultHandlers: Array<StoredIoWriteFaultHandler | null>;
 	private readonly ioDmaPrefixes: IoDmaPrefixBinding[] = [];
 	private readonly ioWriteStorage = new Uint8Array(IO_SLOT_COUNT);
 	private readonly dmaPrefixWords = new Uint32Array(DMA_BURST_WORD_CAPACITY);
@@ -270,12 +278,14 @@ export class Memory {
 		this.ioReadHandlers = new Array<StoredIoReadHandler | null>(IO_SLOT_COUNT);
 		this.ioWriteHandlers = new Array<StoredIoWriteHandler | null>(IO_SLOT_COUNT);
 		this.ioWriteReadyHandlers = new Array<StoredIoWriteReadyHandler | null>(IO_SLOT_COUNT);
+		this.ioWriteFaultHandlers = new Array<StoredIoWriteFaultHandler | null>(IO_SLOT_COUNT);
 		for (let index = 0; index < IO_SLOT_COUNT; index += 1) {
 			this.ioReadContexts[index] = null;
 			this.ioWriteContexts[index] = null;
 			this.ioReadHandlers[index] = null;
 			this.ioWriteHandlers[index] = null;
 			this.ioWriteReadyHandlers[index] = null;
+			this.ioWriteFaultHandlers[index] = READ_ONLY_IO_SLOTS[index] !== 0 ? readOnlyFault : null;
 		}
 		this.ioWriteContexts[this.busFaultAckSlot] = this;
 		this.ioWriteHandlers[this.busFaultAckSlot] = Memory.onBusFaultAckWriteThunk;
@@ -358,6 +368,10 @@ export class Memory {
 			prefix.write = null;
 			prefix.mappedWrite = null;
 		}
+	}
+
+	public mapIoWriteFault<TContext>(addr: number, handler: IoWriteFaultHandler<TContext>): void {
+		this.ioWriteFaultHandlers[(addr - IO_BASE) / IO_WORD_SIZE] = handler as StoredIoWriteFaultHandler;
 	}
 
 	private findIoDmaPrefix(slot: number): IoDmaPrefixBinding | null {
@@ -461,11 +475,15 @@ export class Memory {
 	}
 
 	private writeIoSlot(slot: number, addr: number, value: number, faultAccess: number, busSignals: MappedBusSignals): void {
-		if (READ_ONLY_IO_SLOTS[slot] !== 0) {
-			this.raiseBusFault(BUS_FAULT_READ_ONLY, addr, faultAccess);
-			return;
-		}
 		const word = value >>> 0;
+		const writeFault = this.ioWriteFaultHandlers[slot];
+		if (writeFault !== null) {
+			const code = writeFault(this.ioWriteContexts[slot], addr, word);
+			if (code !== BUS_FAULT_NONE) {
+				this.raiseBusFault(code, addr, faultAccess);
+				return;
+			}
+		}
 		const writeReady = this.ioWriteReadyHandlers[slot];
 		if ((busSignals & MAPPED_BUS_MASTER_DMA) !== 0
 			&& writeReady !== null
@@ -732,7 +750,7 @@ export class Memory {
 		const readSlot = readStep === 0 && (readBusSignals & MAPPED_BUS_DMA_MEMORY) === 0 ? this.ioAlignedSlot(readAddress) : -1;
 		const writeSlot = writeStep === 0 && (writeBusSignals & MAPPED_BUS_DMA_MEMORY) === 0 ? this.ioAlignedSlot(writeAddress) : -1;
 		const writePrefix = wordCount > 1 && writeSlot >= 0 ? this.findIoDmaPrefix(writeSlot) : null;
-		if (writePrefix !== null && READ_ONLY_IO_SLOTS[writeSlot] === 0) {
+		if (writePrefix !== null && this.ioWriteFaultHandlers[writeSlot] === null) {
 			const prefix = wordCount - 1;
 			const context = this.ioWriteContexts[writeSlot];
 			let accepted = false;

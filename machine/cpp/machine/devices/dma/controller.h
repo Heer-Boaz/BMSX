@@ -52,6 +52,9 @@ public:
 private:
 	static void onChannelConfigWriteThunk(void* context, u32 addr, u32 value, MappedBusSignals busSignals);
 	static void onTriggerWriteThunk(void* context, u32 addr, u32 value, MappedBusSignals busSignals);
+	static u32 channelConfigFaultThunk(void* context, u32 addr, u32 value);
+	static u32 triggerFaultThunk(void* context, u32 addr, u32 value);
+	static bool triggerWriteReadyThunk(void* context, u32 addr, MappedBusSignals busSignals);
 
 	void onTriggerWrite(u32 channel, u32 value);
 	void arbitrate(i64 anchorCycle);

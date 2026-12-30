@@ -36,20 +36,33 @@ DmaController::DmaController(Memory& memory, CPU& cpu, IrqController& irq, Devic
 	, m_scheduler(scheduler) {
 	m_endpointCapacity[static_cast<u32>(DmaEndpoint::Memory)] = DMA_BURST_WORD_CAPACITY;
 	for (u32 channel = 0u; channel < IO_DMA_CHANNEL_COUNT; channel += 1u) {
-		m_memory.mapIoWrite(IO_DMA_CONTROLS[channel], this, &DmaController::onChannelConfigWriteThunk, IoWriteStorage::Device);
-		m_memory.mapIoWrite(IO_DMA_READ_ADDRS[channel], this, &DmaController::onChannelConfigWriteThunk, IoWriteStorage::Device);
-		m_memory.mapIoWrite(IO_DMA_WRITE_ADDRS[channel], this, &DmaController::onChannelConfigWriteThunk, IoWriteStorage::Device);
-		m_memory.mapIoWrite(IO_DMA_TRANSFER_COUNTS[channel], this, &DmaController::onChannelConfigWriteThunk, IoWriteStorage::Device);
+		for (const u32 address : { IO_DMA_CONTROLS[channel], IO_DMA_READ_ADDRS[channel], IO_DMA_WRITE_ADDRS[channel], IO_DMA_TRANSFER_COUNTS[channel] }) {
+			m_memory.mapIoWrite(address, this, &DmaController::onChannelConfigWriteThunk, IoWriteStorage::Device);
+			m_memory.mapIoWriteFault(address, &DmaController::channelConfigFaultThunk);
+		}
 		m_memory.mapIoWrite(IO_DMA_TRIGGERS[channel], this, &DmaController::onTriggerWriteThunk, IoWriteStorage::Device);
+		m_memory.mapIoWriteReady(IO_DMA_TRIGGERS[channel], &DmaController::triggerWriteReadyThunk);
+		m_memory.mapIoWriteFault(IO_DMA_TRIGGERS[channel], &DmaController::triggerFaultThunk);
 	}
+}
+
+// A busy channel owns its registers. The program can only stop it.
+u32 DmaController::channelConfigFaultThunk(void* context, u32 address, u32) {
+	return static_cast<DmaController*>(context)->busy(address >= IO_DMA1_READ_ADDR ? 1u : 0u) ? BUS_FAULT_BUSY : BUS_FAULT_NONE;
+}
+
+u32 DmaController::triggerFaultThunk(void* context, u32 address, u32 value) {
+	return (value & (DMA_TRIGGER_START | DMA_TRIGGER_STOP)) == DMA_TRIGGER_START
+		&& static_cast<DmaController*>(context)->busy(address == IO_DMA_TRIGGERS[1] ? 1u : 0u) ? BUS_FAULT_BUSY : BUS_FAULT_NONE;
+}
+
+bool DmaController::triggerWriteReadyThunk(void* context, u32, MappedBusSignals) {
+	return !static_cast<DmaController*>(context)->m_supervisorQuiesceRequested;
 }
 
 void DmaController::onChannelConfigWriteThunk(void* context, u32 address, u32 value, MappedBusSignals) {
 	auto& controller = *static_cast<DmaController*>(context);
 	const u32 channel = address >= IO_DMA1_READ_ADDR ? 1u : 0u;
-	if (controller.busy(channel)) {
-		return;
-	}
 	controller.m_memory.writeIoU32(address, value);
 	auto& registers = controller.m_registers.channels[channel];
 	if (address == IO_DMA_READ_ADDRS[channel]) {
@@ -69,15 +82,12 @@ void DmaController::onTriggerWriteThunk(void* context, u32 address, u32 value, M
 }
 
 void DmaController::onTriggerWrite(u32 channel, u32 value) {
-	if (m_supervisorQuiesceRequested || m_activeChannel == channel) {
-		return;
-	}
 	if ((value & DMA_TRIGGER_STOP) != 0u) {
 		finishChannel(channel, 0u);
 		arbitrate(m_scheduler.currentNowCycles());
 		return;
 	}
-	if ((value & DMA_TRIGGER_START) == 0u || busy(channel)) {
+	if ((value & DMA_TRIGGER_START) == 0u) {
 		return;
 	}
 	DmaChannelState& registers = m_registers.channels[channel];

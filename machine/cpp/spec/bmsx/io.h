@@ -380,6 +380,7 @@ constexpr uint32_t BUS_FAULT_NONE = 0u;
 constexpr uint32_t BUS_FAULT_UNMAPPED = 1u;
 constexpr uint32_t BUS_FAULT_UNALIGNED_IO = 2u;
 constexpr uint32_t BUS_FAULT_READ_ONLY = 3u;
+constexpr uint32_t BUS_FAULT_BUSY = 4u;
 constexpr uint32_t BUS_FAULT_ACCESS_READ = 1u << 0u;
 constexpr uint32_t BUS_FAULT_ACCESS_WRITE = 1u << 1u;
 constexpr uint32_t BUS_FAULT_ACCESS_U8 = 1u << 8u;

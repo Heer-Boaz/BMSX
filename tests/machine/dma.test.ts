@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { outcome, sameOnNativeMachine } from '../helpers/machine_program';
+import { monitorOutcome, outcome, sameOnNativeMachine } from '../helpers/machine_program';
 import type { ProgramValue } from '../../toolchain/corpus';
 
 // Contract 5, DMA: memory transfers as a program sees them (docs/book1, "Direct memory
@@ -107,6 +107,58 @@ dma0[3] = 0x7ffffff8
 local control = dma0[3]
 dma0[4] = 1
 return control, faults[0], faults[1]`, [0x7ffffff8, 1, 0x1c]],
+	['a busy channel refuses START and new registers with a bus error that names the register; STOP gets through', `${SETUP}local bus<const>: *word = 0x08010208
+bss faults: word[6]
+bss count: word
+function exception()
+	if cop0.cause == 0x1c and bus[0] == 4 and bus[2] == 0x802 then faults[*count] = bus[1] - dma1 end
+	*count = *count + 1
+	bus[3] = 1
+	cop0.epc = cop0.epc + 4
+end
+bss other: word
+dma1[1] = other dma1[2] = 1 dma1[3] = 4 dma1[5] = 1 -- IMGDEC to memory: no word ever comes.
+dma1[0] = 12
+dma1[1] = 13
+dma1[2] = 14
+dma1[3] = 15
+dma1[5] = 1
+dma1[5] = 0
+local running, kept = dma1[4], dma1[2] + dma1[3]
+dma1[5] = 3
+local stopped = dma1[4]
+dma1[2] = 0
+dma1[5] = 1
+return *count, faults[0], faults[1], faults[2], faults[3], faults[4], running, kept, stopped, dma1[4]`,
+		[5, 0, 4, 8, 12, 20, 1, 5, 0, 2]],
 ]);
+
+test('a transfer that is started while the monitor comes in', async t => {
+	await t.test('waits and runs when the program goes on', () =>
+		assert.deepEqual(monitorOutcome('dma monitor request', `${SETUP}local control<const>: *word = 0x0801034c
+local status<const>: *word = 0x08010350
+local gp0<const>: *word = 0x0801023c
+bss visits: word
+bss target: word
+bss source: word
+function exception()
+	*control = 2
+	while (*status & 2) == 0 do end
+	*visits = *visits + 1
+	*control = 4
+end
+local lost, number = 0, 0
+while *visits < 3 do
+	-- The monitor waits until the GPU has drawn; the program runs on until then.
+	for fill = 1, 4 do gp0[0] = 0x02000000 gp0[0] = 0 gp0[0] = 0x01ff03f0 end
+	while (gp0[1] & 0x04000000) == 0 do
+		number = number + 1
+		*source = number
+		copy(dma0, source, target, 1)
+		if *target ~= number then lost = lost + 1 end
+	end
+end
+return lost, *visits`, [0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]), { values: [0, 3] }));
+});
 
 sameOnNativeMachine();

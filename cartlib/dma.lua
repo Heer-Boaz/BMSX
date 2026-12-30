@@ -45,8 +45,8 @@ local init_dma_irq<const> = function()
 end
 init_dma_irq()
 
--- The controller ignores a start while the channel is busy. So all that start one here wait for it first, also for the
--- rest of a stream.
+-- A busy channel refuses a start with a bus error. So all that start one here wait for it first, also for the rest of a
+-- stream.
 local wait0<const> = function()
 	while (*dma0_status & status_busy) ~= 0 do
 		await interrupt

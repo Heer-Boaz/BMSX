@@ -71,6 +71,10 @@ constexpr auto kReadOnlyIoSlots = [] {
 	return slots;
 }();
 
+u32 readOnlyFault(void*, uint32_t, u32) {
+	return BUS_FAULT_READ_ONLY;
+}
+
 constexpr size_t IO_SYS_BUS_FAULT_CODE_SLOT = (IO_SYS_BUS_FAULT_CODE - IO_BASE) / IO_WORD_SIZE;
 constexpr size_t IO_SYS_BUS_FAULT_ADDR_SLOT = (IO_SYS_BUS_FAULT_ADDR - IO_BASE) / IO_WORD_SIZE;
 constexpr size_t IO_SYS_BUS_FAULT_ACCESS_SLOT = (IO_SYS_BUS_FAULT_ACCESS - IO_BASE) / IO_WORD_SIZE;
@@ -115,6 +119,8 @@ Memory::Memory(MemoryInit&& init, u32 ramByteCount)
 	, m_ioSlots(IO_SLOT_COUNT, 0u)
 	, m_ioReadHandlers(IO_SLOT_COUNT)
 	, m_ioWriteHandlers(IO_SLOT_COUNT) {
+	for (size_t slot = 0; slot < IO_SLOT_COUNT; slot += 1u)
+		if (kReadOnlyIoSlots[slot]) m_ioWriteHandlers[slot].fault = &readOnlyFault;
 	m_ioWriteHandlers[IO_SYS_BUS_FAULT_ACK_SLOT] = { this, &Memory::onBusFaultAckWriteThunk };
 	clearBusFault();
 }
@@ -147,6 +153,10 @@ void Memory::mapIoWriteReady(uint32_t addr, IoWriteReadyHandler handler) {
 		prefix->write = nullptr;
 		prefix->mappedWrite = nullptr;
 	}
+}
+
+void Memory::mapIoWriteFault(uint32_t addr, IoWriteFaultHandler handler) {
+	m_ioWriteHandlers[static_cast<size_t>((addr - IO_BASE) / IO_WORD_SIZE)].fault = handler;
 }
 
 Memory::IoDmaPrefixBinding* Memory::findIoDmaPrefix(int slot) {
@@ -242,11 +252,14 @@ u32 Memory::readIoSlot(int slot, uint32_t addr, MappedBusSignals busSignals) con
 
 void Memory::writeIoSlot(int slot, uint32_t addr, u32 value, u32 faultAccess, MappedBusSignals busSignals) {
 	const size_t slotIndex = static_cast<size_t>(slot);
-	if (kReadOnlyIoSlots[slotIndex]) {
-		raiseBusFault(BUS_FAULT_READ_ONLY, addr, faultAccess);
-		return;
-	}
 	const IoWriteBinding& binding = m_ioWriteHandlers[slotIndex];
+	if (binding.fault != nullptr) {
+		const u32 code = binding.fault(binding.context, addr, value);
+		if (code != BUS_FAULT_NONE) {
+			raiseBusFault(code, addr, faultAccess);
+			return;
+		}
+	}
 	if ((busSignals & MAPPED_BUS_MASTER_DMA) != 0u && binding.ready != nullptr
 		&& !binding.ready(binding.context, addr, busSignals)) return;
 	if (m_ioWriteStorage[slotIndex] == IoWriteStorage::Retained) m_ioSlots[slotIndex] = value;
@@ -522,7 +535,7 @@ void Memory::transferDmaBlock(u32 readAddress, u32 writeAddress, u32 wordCount,
 	const int readSlot = readStep == 0u && (readSignals & MAPPED_BUS_DMA_MEMORY) == 0u ? ioAlignedSlot(readAddress) : -1;
 	const int writeSlot = writeStep == 0u && (writeSignals & MAPPED_BUS_DMA_MEMORY) == 0u ? ioAlignedSlot(writeAddress) : -1;
 	auto* writePrefix = wordCount > 1u && writeSlot >= 0 ? findIoDmaPrefix(writeSlot) : nullptr;
-	if (writePrefix != nullptr && !kReadOnlyIoSlots[static_cast<size_t>(writeSlot)]) {
+	if (writePrefix != nullptr && m_ioWriteHandlers[static_cast<size_t>(writeSlot)].fault == nullptr) {
 		const u32 prefix = wordCount - 1u;
 		void* context = m_ioWriteHandlers[static_cast<size_t>(writeSlot)].context;
 		Span<const u8> bytes;

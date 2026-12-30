@@ -1,4 +1,6 @@
 import {
+	BUS_FAULT_BUSY,
+	BUS_FAULT_NONE,
 	DMA_BURST_WORD_CAPACITY,
 	DMA_CONTROL_ROUTE_MASK,
 	DMA_STATUS_BUSY,
@@ -95,19 +97,33 @@ export class DmaController {
 	) {
 		this.endpointCapacity[DmaEndpoint.Memory] = DMA_BURST_WORD_CAPACITY;
 		for (let channel = 0; channel < IO_DMA_CHANNEL_COUNT; channel += 1) {
-			this.memory.mapIoWrite(IO_DMA_CONTROLS[channel]!, this, DmaController.channelConfigWriteThunk, IoWriteStorage.Device);
-			this.memory.mapIoWrite(IO_DMA_READ_ADDRS[channel]!, this, DmaController.channelConfigWriteThunk, IoWriteStorage.Device);
-			this.memory.mapIoWrite(IO_DMA_WRITE_ADDRS[channel]!, this, DmaController.channelConfigWriteThunk, IoWriteStorage.Device);
-			this.memory.mapIoWrite(IO_DMA_TRANSFER_COUNTS[channel]!, this, DmaController.channelConfigWriteThunk, IoWriteStorage.Device);
-			this.memory.mapIoWrite(IO_DMA_TRIGGERS[channel]!, this, DmaController.triggerWriteThunk, IoWriteStorage.Device);
+			for (const address of [IO_DMA_CONTROLS[channel]!, IO_DMA_READ_ADDRS[channel]!, IO_DMA_WRITE_ADDRS[channel]!, IO_DMA_TRANSFER_COUNTS[channel]!]) {
+				this.memory.mapIoWrite(address, this, DmaController.channelConfigWriteThunk, IoWriteStorage.Device);
+				this.memory.mapIoWriteFault(address, DmaController.channelConfigFaultThunk);
+			}
+			const trigger = IO_DMA_TRIGGERS[channel]!;
+			this.memory.mapIoWrite(trigger, this, DmaController.triggerWriteThunk, IoWriteStorage.Device);
+			this.memory.mapIoWriteReady(trigger, DmaController.triggerWriteReadyThunk);
+			this.memory.mapIoWriteFault(trigger, DmaController.triggerFaultThunk);
 		}
+	}
+
+	// A busy channel owns its registers. The program can only stop it.
+	private static channelConfigFaultThunk(context: DmaController, address: number): number {
+		return context.busy(address >= IO_DMA1_READ_ADDR ? 1 : 0) ? BUS_FAULT_BUSY : BUS_FAULT_NONE;
+	}
+
+	private static triggerFaultThunk(context: DmaController, address: number, value: number): number {
+		return (value & (DMA_TRIGGER_START | DMA_TRIGGER_STOP)) === DMA_TRIGGER_START
+			&& context.busy(address === IO_DMA_TRIGGERS[1] ? 1 : 0) ? BUS_FAULT_BUSY : BUS_FAULT_NONE;
+	}
+
+	private static triggerWriteReadyThunk(context: DmaController): boolean {
+		return !context.supervisorQuiesceRequested;
 	}
 
 	private static channelConfigWriteThunk(context: DmaController, address: number, value: number): void {
 		const channel = address >= IO_DMA1_READ_ADDR ? 1 : 0;
-		if (context.busy(channel)) {
-			return;
-		}
 		context.memory.writeIoU32(address, value);
 		const registers = context.registers.channels[channel];
 		if (address === IO_DMA_READ_ADDRS[channel]) {
@@ -123,15 +139,12 @@ export class DmaController {
 
 	private static triggerWriteThunk(context: DmaController, address: number, value: number): void {
 		const channel = address === IO_DMA_TRIGGERS[1] ? 1 : 0;
-		if (context.supervisorQuiesceRequested || context.activeChannel === channel) {
-			return;
-		}
 		if ((value & DMA_TRIGGER_STOP) !== 0) {
 			context.finishChannel(channel, 0);
 			context.arbitrate(context.scheduler.currentNowCycles());
 			return;
 		}
-		if ((value & DMA_TRIGGER_START) === 0 || context.busy(channel)) {
+		if ((value & DMA_TRIGGER_START) === 0) {
 			return;
 		}
 		const registers = context.registers.channels[channel]!;

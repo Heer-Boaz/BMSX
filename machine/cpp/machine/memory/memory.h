@@ -45,6 +45,8 @@ public:
 	using IoReadHandler = u32 (*)(void* context, uint32_t addr, MappedBusSignals busSignals);
 	using IoWriteHandler = void (*)(void* context, uint32_t addr, u32 value, MappedBusSignals busSignals);
 	using IoWriteReadyHandler = bool (*)(void* context, uint32_t addr, MappedBusSignals busSignals);
+	// The bus fault with which the device refuses a write, or BUS_FAULT_NONE.
+	using IoWriteFaultHandler = u32 (*)(void* context, uint32_t addr, u32 value);
 	// Prefix callbacks perform only end-silent FIFO/latch/counter operations.
 	// The final word always uses the ordinary read -> ready -> write bus path.
 	// A source lends the contiguous, scheduler-admitted prefix until the
@@ -83,6 +85,7 @@ public:
 	}
 	void mapIoWrite(uint32_t addr, void* context, IoWriteHandler handler, IoWriteStorage storage = IoWriteStorage::Retained);
 	void mapIoWriteReady(uint32_t addr, IoWriteReadyHandler handler);
+	void mapIoWriteFault(uint32_t addr, IoWriteFaultHandler handler);
 	template <auto Method, typename TObject>
 	void mapIoWrite(uint32_t addr, TObject& object) {
 		mapIoWrite(addr, &object, &writeMember<Method, TObject>);
@@ -151,6 +154,7 @@ private:
 		void* context = nullptr;
 		IoWriteHandler handler = nullptr;
 		IoWriteReadyHandler ready = nullptr;
+		IoWriteFaultHandler fault = nullptr;
 	};
 	struct IoDmaPrefixBinding {
 		int slot;

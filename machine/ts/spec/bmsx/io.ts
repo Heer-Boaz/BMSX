@@ -367,6 +367,7 @@ export const BUS_FAULT_NONE = 0;
 export const BUS_FAULT_UNMAPPED = 1;
 export const BUS_FAULT_UNALIGNED_IO = 2;
 export const BUS_FAULT_READ_ONLY = 3;
+export const BUS_FAULT_BUSY = 4;
 export const BUS_FAULT_ACCESS_READ = 1 << 0;
 export const BUS_FAULT_ACCESS_WRITE = 1 << 1;
 export const BUS_FAULT_ACCESS_U8 = 1 << 8;
