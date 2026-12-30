@@ -15,6 +15,10 @@ import {
 	HOST_MENU_KEY_CODE,
 	HOST_ON_SCREEN_KEYBOARD_BUTTON,
 	HOST_MENU_HOLD_MS,
+	HOST_QUICK_LOAD_BUTTON,
+	HOST_QUICK_LOAD_KEY_CODE,
+	HOST_QUICK_SAVE_BUTTON,
+	HOST_QUICK_SAVE_KEY_CODE,
 } from './input/shortcuts';
 import { Font } from 'bmsx-machine/render/shared/bmsx_font';
 import { clamp } from 'bmsx-common/clamp';
@@ -22,7 +26,7 @@ import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { HostRewind } from './rewind';
 import { HostRewindTimeline, TimelineAction } from './rewind_timeline';
 import { ConfirmChoice, HostConfirmDialog } from './confirm_dialog';
-import type { HostSaves } from './saves';
+import { HostSaves } from './saves';
 import { HostSavesAction, HostSavesPurpose, HostSavesView } from './saves_view';
 import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { HostOverlayFrame } from 'bmsx-machine/render/host_overlay/overlay_queue';
@@ -136,6 +140,7 @@ const ON_SCREEN_KEYBOARD_BUTTONS = (1 << BUTTON_UP) | (1 << BUTTON_DOWN) | (1 <<
 const TITLE_TEXT = 'BMSX';
 const PART_INDENT = '  ';
 const FPS_PERIOD_MS = 1000;
+const NOTICE_MS = 1500;
 const USAGE_BAR_COUNT = 2;
 const USAGE_LABEL_WIDTH = 28;
 const USAGE_BAR_WIDTH = 54;
@@ -180,7 +185,7 @@ const enum HostOverlayPage {
 	Rewind,
 }
 
-const enum HostOverlayRequest { None = 0, ToggleMenu = 1, ToggleKeyboard = 2, OpenRewind = 4 }
+const enum HostOverlayRequest { None = 0, ToggleMenu = 1, ToggleKeyboard = 2, OpenRewind = 4, QuickSave = 8, QuickLoad = 16 }
 
 export const enum HostOverlayOutcome { Cancel, Accept, Discard, Retain }
 
@@ -217,6 +222,9 @@ export class HostOverlayMenu {
 	private readonly highlightRect: RectRenderSubmission = { kind: RectRenderKind.Fill, area: { left: 0, top: 0, right: 1, bottom: 1, z: 921 }, color: COLOR_HIGHLIGHT, layer: LAYER_2D_IDE };
 	private readonly titleGlyphs: GlyphRenderSubmission = { x: 0, y: 0, z: 922, items: TITLE_TEXT, item_start: 0, item_end: TITLE_TEXT.length, font: null, color: COLOR_TITLE, has_background_color: false, background_color: 0xff000000, layer: LAYER_2D_IDE };
 	private readonly fpsGlyphs: GlyphRenderSubmission = { x: 0, y: 0, z: 922, items: '', item_start: 0, item_end: 0, font: null, color: COLOR_TITLE, has_background_color: true, background_color: COLOR_USAGE_PANEL, layer: LAYER_2D_IDE };
+	/** What a shortcut has done, for a moment. */
+	private readonly noticeGlyphs: GlyphRenderSubmission = { x: 0, y: 0, z: 922, items: '', item_start: 0, item_end: 0, font: null, color: COLOR_TEXT, has_background_color: true, background_color: COLOR_USAGE_PANEL, layer: LAYER_2D_IDE };
+	private noticeEndMs = 0;
 	private readonly usagePanelRect: RectRenderSubmission = { kind: RectRenderKind.Fill, area: { left: USAGE_X - 4, top: USAGE_Y - 4, right: USAGE_X - 4 + USAGE_PANEL_WIDTH, bottom: USAGE_Y - 4 + USAGE_PANEL_HEIGHT, z: USAGE_Z }, color: COLOR_USAGE_PANEL, layer: LAYER_2D_IDE };
 	private readonly usageBarBackgrounds: RectRenderSubmission[] = new Array(USAGE_BAR_COUNT);
 	private readonly usageBarFills: RectRenderSubmission[] = new Array(USAGE_BAR_COUNT);
@@ -351,7 +359,7 @@ export class HostOverlayMenu {
 		private readonly execution: HostExecutionControl,
 		private readonly keyboardInteraction: HostKeyboardInteraction,
 		private readonly frontendOptions: HostMenuFrontendOptions = { settings: null, main: [], display: [], touch: null },
-		saves: HostSaves | null = null,
+		private readonly saves: HostSaves | null = null,
 	) {
 		this.presenter = presenter;
 		this.uiInput = new HostUiInput(input, presenter);
@@ -369,10 +377,9 @@ export class HostOverlayMenu {
 			this.usageOption,
 			BACK_OPTION,
 		);
-		rootOptions.push({ kind: 'continue', label: 'CONTINUE' });
+		rootOptions.push({ kind: 'continue', label: 'CONTINUE' }, { kind: 'rewind', label: 'REWIND' });
 		if (saves !== null) rootOptions.push({ kind: 'save', label: 'SAVE…' }, { kind: 'load', label: 'LOAD…' });
 		rootOptions.push(
-			{ kind: 'rewind', label: 'REWIND' },
 			{ kind: 'keyboard', label: 'ON-SCREEN KEYBOARD' },
 			{ kind: 'controls', label: 'CONTROLS…' },
 			{ kind: 'page', label: displayPage.title, page: displayPage },
@@ -396,6 +403,14 @@ export class HostOverlayMenu {
 			shortcuts.registerControlShortcut(playerIndex, HOST_MENU_BUTTON, menuShortcut);
 			shortcuts.registerControlShortcut(playerIndex, HOST_ON_SCREEN_KEYBOARD_BUTTON,
 				{ kind: 'press', onPressed: this.requestToggleKeyboard }, ControlSource.Gamepad);
+		}
+		if (saves !== null) {
+			shortcuts.registerHostKey(HOST_QUICK_SAVE_KEY_CODE, this.requestQuickSave);
+			shortcuts.registerHostKey(HOST_QUICK_LOAD_KEY_CODE, this.requestQuickLoad);
+			for (let playerIndex = 1; playerIndex <= Input.PLAYERS_MAX; playerIndex += 1) {
+				shortcuts.registerControlShortcut(playerIndex, HOST_QUICK_SAVE_BUTTON, { kind: 'press', onPressed: this.requestQuickSave }, ControlSource.Gamepad);
+				shortcuts.registerControlShortcut(playerIndex, HOST_QUICK_LOAD_BUTTON, { kind: 'press', onPressed: this.requestQuickLoad }, ControlSource.Gamepad);
+			}
 		}
 		for (let index = 0; index < USAGE_BAR_COUNT; index += 1) {
 			const rowY = USAGE_Y + index * USAGE_ROW_HEIGHT;
@@ -431,6 +446,9 @@ export class HostOverlayMenu {
 	public readonly requestToggleKeyboard = (): void => { this.pendingRequest |= HostOverlayRequest.ToggleKeyboard; };
 	public readonly requestOpenRewind = (): void => { if (this.input.playsGame) this.pendingRequest |= HostOverlayRequest.OpenRewind; };
 
+	private readonly requestQuickSave = (): void => { this.pendingRequest |= HostOverlayRequest.QuickSave; };
+	private readonly requestQuickLoad = (): void => { this.pendingRequest |= HostOverlayRequest.QuickLoad; };
+
 	public tickInput(): HostMenuInput {
 		const request = this.pendingRequest;
 		this.pendingRequest = HostOverlayRequest.None;
@@ -443,6 +461,9 @@ export class HostOverlayMenu {
 			this.transitionTo(this.page === HostOverlayPage.Keyboard ? HostOverlayPage.Closed : HostOverlayPage.Keyboard);
 		} else if ((request & HostOverlayRequest.ToggleMenu) !== 0) {
 			this.transitionTo(this.page === HostOverlayPage.Closed ? HostOverlayPage.Options : HostOverlayPage.Closed);
+		} else if (request !== HostOverlayRequest.None && this.page === HostOverlayPage.Closed && this.saves!.ready) {
+			if ((request & HostOverlayRequest.QuickSave) !== 0) void this.quickSave(this.saves!);
+			else void this.quickLoad(this.saves!);
 		}
 		const currentTimeMs = this.input.getPlayerInput(1).pollTimestampMs;
 		this.measureFps(currentTimeMs);
@@ -450,6 +471,22 @@ export class HostOverlayMenu {
 		const result = this.handleInput();
 		this.uiInput.consume();
 		return result;
+	}
+
+	/** A quick save takes the place of the last one, without a question. */
+	private async quickSave(saves: HostSaves): Promise<void> {
+		this.showNotice(await saves.save(HostSaves.QUICK) ? 'SAVED' : 'NOT SAVED');
+	}
+
+	private async quickLoad(saves: HostSaves): Promise<void> {
+		if (saves.pictures[HostSaves.QUICK] === null) this.showNotice('NO QUICK SAVE');
+		else this.showNotice(await saves.load(HostSaves.QUICK) ? 'LOADED' : 'NOT LOADED');
+	}
+
+	private showNotice(text: string): void {
+		this.noticeGlyphs.items = text;
+		this.noticeGlyphs.item_end = text.length;
+		this.noticeEndMs = this.input.getPlayerInput(1).pollTimestampMs + NOTICE_MS;
 	}
 
 	/** Counts the new pictures of the game; a paused game keeps its last count. */
@@ -773,6 +810,13 @@ export class HostOverlayMenu {
 			this.fpsGlyphs.x = presenter.visibleViewportBounds.right - 8 - this.fpsTextWidth;
 			this.fpsGlyphs.y = presenter.visibleViewportBounds.top + 8;
 			this.queueCommand(Host2DKind.Glyphs, this.fpsGlyphs);
+		}
+		if (this.input.getPlayerInput(1).pollTimestampMs < this.noticeEndMs) {
+			const { noticeGlyphs: notice } = this, bounds = presenter.visibleViewportBounds;
+			notice.font = presenter.default_font;
+			notice.x = bounds.left + 8;
+			notice.y = bounds.bottom - 8 - notice.font.lineHeight;
+			this.queueCommand(Host2DKind.Glyphs, notice);
 		}
 		if (presenter.show_resource_usage_gizmo) {
 			const { frameScheduler, machine } = this.runtime;

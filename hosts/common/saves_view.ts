@@ -4,13 +4,14 @@ import type { HostBitmapRenderSubmission } from 'bmsx-machine/render/host_overla
 import { Host2DKind, type Host2DCommandList, type Host2DRef } from 'bmsx-machine/render/host_overlay/commands';
 import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { ConfirmChoice, HostConfirmDialog } from './confirm_dialog';
+import { HOST_QUICK_LOAD_KEY_CODE, HOST_QUICK_SAVE_KEY_CODE } from './input/shortcuts';
 import type { HostUiInput } from './input/ui';
 import { createLabel, HostMarkedButton, setLabelText, textWidth } from './marked_button';
 import { HostSaves } from './saves';
 import { createRect } from './text_button';
 
 const COLOR_PANEL = 0xe8070b10, COLOR_SLOT = 0xff141c28, COLOR_TITLE = 0xff5bc6ff, COLOR_SELECTED = 0xff5bc6ff, COLOR_EMPTY = 0xff6c6c6c, COLOR_WHITE = 0xffffffff;
-const PADDING = 6, GAP = 5, RING = 2, SLOT_GAP = 4, COLUMNS = 2, ROWS = HostSaves.SLOTS / COLUMNS;
+const PADDING = 6, GAP = 5, RING = 2, SLOT_GAP = 4, COLUMNS = 3, ROWS = HostSaves.SLOTS / COLUMNS;
 const SLOT_WIDTH = HostSaves.PICTURE_WIDTH + 2 * RING, SLOT_HEIGHT = HostSaves.PICTURE_HEIGHT + 2 * RING;
 const AREA_WIDTH = COLUMNS * SLOT_WIDTH + (COLUMNS - 1) * SLOT_GAP, AREA_HEIGHT = ROWS * SLOT_HEIGHT + (ROWS - 1) * SLOT_GAP;
 
@@ -21,14 +22,14 @@ export const enum HostSavesPurpose { Save, Load }
 export const enum HostSavesAction { Stay, Back, Loaded }
 
 const TEXTS = {
-	[HostSavesPurpose.Save]: { title: 'SAVE', question: 'REPLACE THIS SAVE?', accept: 'REPLACE' },
-	[HostSavesPurpose.Load]: { title: 'LOAD', question: 'LOAD THIS SAVE?', accept: 'LOAD' },
+	[HostSavesPurpose.Save]: { title: 'SAVE', question: 'REPLACE THIS SAVE?', accept: 'REPLACE', quickKey: `QUICK ${HOST_QUICK_SAVE_KEY_CODE}` },
+	[HostSavesPurpose.Load]: { title: 'LOAD', question: 'LOAD THIS SAVE?', accept: 'LOAD', quickKey: `QUICK ${HOST_QUICK_LOAD_KEY_CODE}` },
 } as const;
 
 /** The pictures of the saves, to choose where to save or what to load. */
 export class HostSavesView {
 	private purpose = HostSavesPurpose.Save;
-	private selected = 0;
+	private selected = HostSaves.QUICK + 1;
 	private hovered = -1;
 	private asks = false;
 	private readonly dialog = new HostConfirmDialog();
@@ -40,6 +41,8 @@ export class HostSavesView {
 		setLabelText(label, 'EMPTY');
 		return { inside: createRect(922, COLOR_SLOT), label };
 	});
+	private readonly quickTag = createRect(923, COLOR_PANEL);
+	private readonly quickLabel = createLabel(924, COLOR_WHITE);
 	private readonly pictures = new Array<HostBitmapRenderSubmission | undefined>(HostSaves.SLOTS);
 	private readonly accept = new HostMarkedButton(921);
 	private readonly back = new HostMarkedButton(921);
@@ -68,8 +71,9 @@ export class HostSavesView {
 		if (ui.pointerChanged && target >= 0 && target < HostSaves.SLOTS) this.selected = target;
 		if (ui.buttonJustPressed(Button.B) || clicked && target === BACK) return HostSavesAction.Back;
 		if (ui.buttonJustPressed(Button.A) || clicked) return this.choose();
-		if (ui.buttonRepeatEdge(Button.Left) || ui.buttonRepeatEdge(Button.Right)) this.selected ^= 1;
-		if (ui.buttonRepeatEdge(Button.Up) || ui.buttonRepeatEdge(Button.Down)) this.selected ^= COLUMNS;
+		if (ui.buttonRepeatEdge(Button.Left)) this.selected += this.selected % COLUMNS === 0 ? COLUMNS - 1 : -1;
+		if (ui.buttonRepeatEdge(Button.Right)) this.selected += this.selected % COLUMNS === COLUMNS - 1 ? 1 - COLUMNS : 1;
+		if (ui.buttonRepeatEdge(Button.Up) || ui.buttonRepeatEdge(Button.Down)) this.selected = (this.selected + COLUMNS) % HostSaves.SLOTS;
 		return HostSavesAction.Stay;
 	}
 
@@ -79,16 +83,16 @@ export class HostSavesView {
 		if (this.saves.pictures[this.selected] !== null) {
 			this.asks = true;
 			this.dialog.ask(TEXTS[this.purpose].question, TEXTS[this.purpose].accept);
-		} else if (this.purpose === HostSavesPurpose.Save) this.saves.save(this.selected);
+		} else if (this.purpose === HostSavesPurpose.Save) void this.saves.save(this.selected);
 		return HostSavesAction.Stay;
 	}
 
 	private carryOut(): HostSavesAction {
 		if (this.purpose === HostSavesPurpose.Save) {
-			this.saves.save(this.selected);
+			void this.saves.save(this.selected);
 			return HostSavesAction.Stay;
 		}
-		this.saves.load(this.selected);
+		void this.saves.load(this.selected);
 		return HostSavesAction.Loaded;
 	}
 
@@ -115,6 +119,7 @@ export class HostSavesView {
 			this.queueSlot(slot, left + slot % COLUMNS * (SLOT_WIDTH + SLOT_GAP), slotsTop + (slot / COLUMNS | 0) * (SLOT_HEIGHT + SLOT_GAP), font);
 		}
 		const rowTop = slotsTop + AREA_HEIGHT + GAP, backMark = ui.buttonMark(Button.B), acceptMark = ui.buttonMark(Button.A);
+		this.queueQuickTag(left + RING, slotsTop + RING, font, acceptMark.key ? TEXTS[this.purpose].quickKey : 'QUICK');
 		const backLeft = left + AREA_WIDTH - HostMarkedButton.width(font, backMark, textWidth(font, 'BACK'));
 		this.back.layoutText(backLeft, rowTop, font, backMark, 'BACK', hovered === BACK);
 		this.queueButton(this.back);
@@ -147,6 +152,16 @@ export class HostSavesView {
 		this.queue(Host2DKind.Rect, inside);
 		label.font = font;
 		label.x = left + ((SLOT_WIDTH - textWidth(font, label.items as string)) >> 1); label.y = top + ((SLOT_HEIGHT - font.lineHeight + 1) >> 1);
+		this.queue(Host2DKind.Glyphs, label);
+	}
+
+	private queueQuickTag(left: number, top: number, font: BFont, text: string): void {
+		const { quickTag: tag, quickLabel: label } = this;
+		write_rect_bounds(tag.area, left, top, left + textWidth(font, text) + 4, top + font.lineHeight + 2);
+		setLabelText(label, text);
+		label.font = font;
+		label.x = left + 2; label.y = top + 2;
+		this.queue(Host2DKind.Rect, tag);
 		this.queue(Host2DKind.Glyphs, label);
 	}
 

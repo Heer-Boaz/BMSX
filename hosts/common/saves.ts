@@ -18,9 +18,11 @@ export interface HostSaveStorage {
 
 /** Saves the whole machine in a slot, with a picture of the moment, and goes back to it. */
 export class HostSaves {
-	public static readonly SLOTS = 4;
-	public static readonly PICTURE_WIDTH = 72;
-	public static readonly PICTURE_HEIGHT = 54;
+	public static readonly SLOTS = 6;
+	/** The slot of the shortcuts. */
+	public static readonly QUICK = 0;
+	public static readonly PICTURE_WIDTH = 64;
+	public static readonly PICTURE_HEIGHT = 48;
 	/** An empty slot has none. */
 	public readonly pictures = new Array<HostBitmap | null>(HostSaves.SLOTS).fill(null);
 
@@ -39,10 +41,12 @@ export class HostSaves {
 	}
 
 	/** The way back from rewind to the present ends first. */
-	public get ready(): boolean { return this.session.rewind.tasks.ready && !this.session.rewind.active; }
+	public get ready(): boolean { return this.session.rewind.tasks.mutationReady && !this.session.rewind.active; }
 
-	public save(slot: number): void {
-		void this.session.rewind.tasks.schedule(async () => {
+	/** Resolves to whether it is saved. */
+	public async save(slot: number): Promise<boolean> {
+		let saved = false;
+		await this.session.rewind.tasks.schedule(async () => {
 			const { runtime, presenter } = this;
 			const picture = shrink(await presenter.captureGameFrame());
 			await presenter.backend.captureGxGpuVramSnapshot(runtime.machine.gxGpu);
@@ -50,14 +54,18 @@ export class HostSaves {
 			try {
 				await this.storage.write(slot, picture, state);
 				this.showPicture(slot, picture);
+				saved = true;
 			} catch (error) {
 				this.onError(error);
 			}
 		}, this.onError);
+		return saved;
 	}
 
-	public load(slot: number): void {
-		void this.session.rewind.tasks.schedule(async () => {
+	/** Resolves to whether it is loaded. */
+	public async load(slot: number): Promise<boolean> {
+		let loaded = false;
+		await this.session.rewind.tasks.schedule(async () => {
 			const { runtime, presentation } = this;
 			let state: RuntimeSaveState;
 			try {
@@ -72,7 +80,9 @@ export class HostSaves {
 			presentation.requestRestoredPresentation();
 			this.session.syncMachineOutput(runtime, this.audioOutput);
 			this.audioOutput.restart(runtime.timing.ufpsScaled);
+			loaded = true;
 		}, this.onError);
+		return loaded;
 	}
 
 	private showPicture(slot: number, picture: RgbaImage): void {
