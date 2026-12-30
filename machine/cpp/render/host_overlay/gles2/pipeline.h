@@ -6,6 +6,7 @@
 #include "render/host_overlay/clip.h"
 #include "render/host_overlay/transform.h"
 #include "render/host_overlay/atlas.h"
+#include "render/host_overlay/bitmap.h"
 #include "render/host_overlay/gles2/draw_list.h"
 #include "render/shared/bitmap_font.h"
 #include <unordered_map>
@@ -17,6 +18,11 @@
 namespace bmsx {
 
 #if BMSX_ENABLE_GLES2
+struct HostBitmapGLES2Texture {
+	TextureHandle texture = nullptr;
+	u32 revision = 0u;
+};
+
 struct HostOverlayGLES2State {
 	HostOverlayClipState clip;
 	HostOverlayTransform transform;
@@ -34,6 +40,7 @@ struct HostOverlayGLES2State {
 	GLuint vbo = 0;
 	TextureHandle whiteTexture = nullptr;
 	std::unordered_map<const HostAtlas*, HostAtlasGLES2Texture> atlases;
+	std::unordered_map<const HostBitmap*, HostBitmapGLES2Texture> bitmaps;
 	TextureHandle frameTexture = nullptr;
 };
 

@@ -6,6 +6,7 @@
 namespace bmsx {
 
 struct GlyphRenderSubmission;
+struct HostBitmapRenderSubmission;
 struct HostImageRenderSubmission;
 struct HostFrameRenderSubmission;
 struct PolyRenderSubmission;
@@ -15,6 +16,7 @@ struct HostOverlayTransform;
 
 enum class Host2DKind : u8 {
 	Img,
+	Bitmap,
 	Poly,
 	Rect,
 	Glyphs,
@@ -25,6 +27,7 @@ enum class Host2DKind : u8 {
 
 union Host2DRef {
 	const HostImageRenderSubmission* img;
+	const HostBitmapRenderSubmission* bitmap;
 	const HostFrameRenderSubmission* frame;
 	const PolyRenderSubmission* poly;
 	const RectRenderSubmission* rect;

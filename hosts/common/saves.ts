@@ -19,8 +19,8 @@ export interface HostSaveStorage {
 /** Saves the whole machine in a slot, with a picture of the moment, and goes back to it. */
 export class HostSaves {
 	public static readonly SLOTS = 4;
-	public static readonly PICTURE_WIDTH = 88;
-	public static readonly PICTURE_HEIGHT = 66;
+	public static readonly PICTURE_WIDTH = 72;
+	public static readonly PICTURE_HEIGHT = 54;
 	/** An empty slot has none. */
 	public readonly pictures = new Array<HostBitmap | null>(HostSaves.SLOTS).fill(null);
 

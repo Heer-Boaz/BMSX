@@ -36,6 +36,10 @@ LibretroFrameResult runLibretroFrame(
 			return LibretroFrameResult::ExitRequested;
 		case HostMenuInput::SuspendGame:
 			return LibretroFrameResult::SuspendRequested;
+		case HostMenuInput::SaveGame:
+			return LibretroFrameResult::SaveRequested;
+		case HostMenuInput::LoadGame:
+			return LibretroFrameResult::LoadRequested;
 		case HostMenuInput::Inactive:
 		case HostMenuInput::Active:
 			break;

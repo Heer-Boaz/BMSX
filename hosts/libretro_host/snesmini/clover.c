@@ -4,8 +4,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <zlib.h>
 
+#include "compressed_file.h"
 #include "host_fatal.h"
 #include "input_devices.h"
 #include "video_presenter.h"
@@ -37,38 +37,26 @@ void clover_read_arguments(BmsxClover* clover, int argc, char** argv) {
 	}
 }
 
-// Reads a compressed file of at most capacity bytes. The caller frees the result.
-static void* read_compressed(const char* directory, const char* name, size_t capacity, size_t* size) {
+// Reads a file of at most capacity bytes. The caller frees the result.
+static void* read_point_file(const char* directory, const char* name, size_t capacity, size_t* size) {
 	char path[PATH_MAX];
 	if (snprintf(path, sizeof(path), "%s/%s", directory, name) >= (int)sizeof(path)) return NULL;
-	gzFile file = gzopen(path, "rb");
-	if (!file) return NULL;
 	void* data = malloc(capacity);
-	if (!data) { gzclose(file); return NULL; }
-	const int read_bytes = gzread(file, data, (unsigned)capacity);
-	unsigned char extra;
-	const int trailing_bytes = gzread(file, &extra, 1);
-	const bool compressed = gzdirect(file) == 0;
-	const int close_result = gzclose(file);
-	if (read_bytes < 0 || trailing_bytes != 0 || !compressed || close_result != Z_OK) { free(data); return NULL; }
+	if (!data) return NULL;
+	const int read_bytes = read_compressed(path, data, capacity);
+	if (read_bytes < 0) { free(data); return NULL; }
 	*size = (size_t)read_bytes;
 	return data;
 }
 
-static bool write_compressed(const char* directory, const char* name, const void* data, size_t size) {
-	char path[PATH_MAX], temporary[PATH_MAX];
-	if (snprintf(path, sizeof(path), "%s/%s", directory, name) >= (int)sizeof(path) ||
-			snprintf(temporary, sizeof(temporary), "%s/%s.tmp", directory, name) >= (int)sizeof(temporary)) return false;
-	gzFile file = gzopen(temporary, "wb1");
-	if (!file) return false;
-	const int written = gzwrite(file, data, (unsigned)size);
-	const int close_result = gzclose(file);
-	return written == (int)size && close_result == Z_OK && rename(temporary, path) == 0;
+static bool write_point_file(const char* directory, const char* name, const void* data, size_t size) {
+	char path[PATH_MAX];
+	return snprintf(path, sizeof(path), "%s/%s", directory, name) < (int)sizeof(path) && write_compressed(path, data, size);
 }
 
 static bool load_recording(const BmsxClover* clover, const BmsxCoreSession* session, bool review) {
 	size_t size;
-	void* recording = read_compressed(clover->input_directory, "rewind", session->rewind_recording.size(), &size);
+	void* recording = read_point_file(clover->input_directory, "rewind", session->rewind_recording.size(), &size);
 	if (!recording) return false;
 	const bool loaded = session->rewind_recording.load(recording, size, review);
 	free(recording);
@@ -78,7 +66,7 @@ static bool load_recording(const BmsxClover* clover, const BmsxCoreSession* sess
 static bool load_state(const BmsxClover* clover, const BmsxLibretroApi* core) {
 	const size_t capacity = core->retro_serialize_size();
 	size_t size;
-	void* state = read_compressed(clover->input_directory, "savestate", capacity, &size);
+	void* state = read_point_file(clover->input_directory, "savestate", capacity, &size);
 	if (!state) return false;
 	const bool loaded = size == capacity && core->retro_unserialize(state, size);
 	free(state);
@@ -119,7 +107,7 @@ bool clover_save_state(const BmsxClover* clover, const BmsxCoreSession* session,
 	const size_t size = core->retro_serialize_size();
 	void* state = malloc(size);
 	if (!state) return false;
-	const bool saved = core->retro_serialize(state, size) && write_compressed(clover->output_directory, "savestate", state, size);
+	const bool saved = core->retro_serialize(state, size) && write_point_file(clover->output_directory, "savestate", state, size);
 	free(state);
 	if (!saved) return false;
 	FILE* time_file = fopen(clover->output_time_path, "w");
@@ -131,7 +119,7 @@ bool clover_save_state(const BmsxClover* clover, const BmsxCoreSession* session,
 	void* recording = malloc(session->rewind_recording.size());
 	if (!recording) return false;
 	const size_t recorded = session->rewind_recording.save(recording);
-	const bool kept = recorded == 0 || write_compressed(clover->output_directory, "rewind", recording, recorded);
+	const bool kept = recorded == 0 || write_point_file(clover->output_directory, "rewind", recording, recorded);
 	free(recording);
 	return kept;
 }

@@ -38,6 +38,7 @@
 #include "presentation_state.h"
 #include "rewind.h"
 #include "runtime_error.h"
+#include "saves.h"
 #include "video_output.h"
 #include "spec/bmsx/io.h"
 #include "spec/bmsx/model.h"
@@ -144,6 +145,8 @@ static void RETRO_CALLCONV read_execution_profile(BmsxExecutionProfile* output) 
 static std::optional<bmsx::OnScreenKeyboard> g_keyboard_model;
 static std::optional<bmsx::HostOnScreenKeyboard> g_keyboard_view;
 static std::optional<bmsx::HostKeyboardInteraction> g_keyboard_interaction;
+// Absent when the frontend has its own saves.
+static std::optional<bmsx::HostSaves> g_saves;
 static std::optional<bmsx::HostOverlayMenu> g_overlay_menu;
 static std::optional<bmsx::RenderPresentationState> g_presentation;
 static std::optional<bmsx::HostRewind> g_rewind;
@@ -492,6 +495,8 @@ static bool read_resource_usage_gizmo_enabled();
 static bmsx::HostMenuShortcutAction read_gamepad_hold_action();
 static void apply_gamepad_letters();
 static size_t RETRO_CALLCONV rewind_recording_size();
+static void save_game(size_t slot);
+static void load_game(size_t slot);
 static size_t RETRO_CALLCONV save_rewind_recording(void* data);
 static bool RETRO_CALLCONV load_rewind_recording(const void* data, size_t size, bool review);
 static bool RETRO_CALLCONV rewind_recording_playing();
@@ -1118,7 +1123,9 @@ void retro_init(void) {
 	g_keyboard_model.emplace(*g_input, bmsx::NATIVE_KEYBOARD_PAGES);
 	g_keyboard_view.emplace(*g_keyboard_model);
 	g_keyboard_interaction.emplace(*g_keyboard_model, *g_keyboard_view);
-	g_overlay_menu.emplace(*g_input, *g_keyboard_interaction, g_video_output);
+	BmsxSaveStorageInterface saveStorage;
+	if (environ_cb(BMSX_ENVIRONMENT_GET_SAVE_STORAGE_INTERFACE, &saveStorage)) g_saves.emplace(saveStorage);
+	g_overlay_menu.emplace(*g_input, *g_keyboard_interaction, g_video_output, g_saves ? &*g_saves : nullptr);
 	g_presentation.emplace();
 	g_runtime_ufps_scaled = 0;
 	if (isHardwareBackendActive()) {
@@ -1151,6 +1158,7 @@ void retro_deinit(void) {
 	unload_content();
 	g_presentation.reset();
 	g_overlay_menu.reset();
+	g_saves.reset();
 	g_keyboard_interaction.reset();
 	g_keyboard_view.reset();
 	g_keyboard_model.reset();
@@ -1212,6 +1220,7 @@ static void complete_content_load() {
 	sync_current_av_info(g_content->runtime.timing.ufpsScaled);
 	retro_keyboard_callback keyboardCallback = { keyboard_event };
 	environ_cb(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK, &keyboardCallback);
+	if (g_saves) g_saves->readPictures();
 }
 
 bool retro_load_game(const struct retro_game_info* game) {
@@ -1431,6 +1440,12 @@ void retro_run(void) {
 				runtime.rebootSystem();
 				activate_runtime(runtime);
 				break;
+			case bmsx::LibretroFrameResult::SaveRequested:
+				save_game(g_overlay_menu->saveSlot());
+				break;
+			case bmsx::LibretroFrameResult::LoadRequested:
+				load_game(g_overlay_menu->saveSlot());
+				break;
 			case bmsx::LibretroFrameResult::ExitRequested:
 			case bmsx::LibretroFrameResult::SuspendRequested: {
 				BmsxShutdownReason reason = frameResult == bmsx::LibretroFrameResult::ExitRequested
@@ -1574,6 +1589,21 @@ bool retro_serialize(void* data, size_t size) {
 
 bool retro_unserialize(const void* data, size_t size) {
 	return g_content && unserialize_state(std::span<const bmsx::u8>(static_cast<const bmsx::u8*>(data), size));
+}
+
+static void save_game(size_t slot) {
+	std::vector<bmsx::u8> save(bmsx::HostSaves::PICTURE_BYTES + bmsx::libretroStateSize(g_content->runtime));
+	if (!serialize_state(std::span(save).subspan(bmsx::HostSaves::PICTURE_BYTES))) return;
+	if (!g_saves->write(slot, g_video_presenter->captureGameFrame(), save)) {
+		logging.log(RETRO_LOG_ERROR, "[BMSX] The save could not be written\n");
+	}
+}
+
+static void load_game(size_t slot) {
+	std::vector<bmsx::u8> save(bmsx::HostSaves::PICTURE_BYTES + bmsx::libretroStateSize(g_content->runtime));
+	if (!g_saves->read(slot, save) || !unserialize_state(std::span(save).subspan(bmsx::HostSaves::PICTURE_BYTES))) {
+		logging.log(RETRO_LOG_ERROR, "[BMSX] The save could not be loaded\n");
+	}
 }
 
 /* ============================================================================

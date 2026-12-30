@@ -7,6 +7,7 @@
 #include "controls_view.h"
 #include "gamepad_view.h"
 #include "input.h"
+#include "saves_view.h"
 #include "ui_input.h"
 #include "machine/devices/input/contracts.h"
 #include "render/host_overlay/commands.h"
@@ -30,6 +31,8 @@ enum class HostMenuInput : u8 {
 	RebootCart,
 	ExitGame,
 	SuspendGame,
+	SaveGame,
+	LoadGame,
 };
 
 // Derived from the current page; guest execution state never owns UI pause.
@@ -45,6 +48,8 @@ enum class HostMenuOptionId : i32 {
 	ControlsPage,
 	Back,
 	Continue,
+	Save,
+	Load,
 	ShowUsageGizmo,
 	CrtPost,
 	CrtNoise,
@@ -86,6 +91,7 @@ class HostOverlayMenu {
 		Options,
 		Controls,
 		Gamepad,
+		Saves,
 		Keyboard,
 		Rewind,
 	};
@@ -96,7 +102,8 @@ class HostOverlayMenu {
 	};
 public:
 	enum class Outcome { Cancel, Accept, Discard, Retain };
-	HostOverlayMenu(LibretroInput& input, HostKeyboardInteraction& keyboard, LibretroVideoOutput& output);
+	// Without saves where the frontend has its own.
+	HostOverlayMenu(LibretroInput& input, HostKeyboardInteraction& keyboard, LibretroVideoOutput& output, const HostSaves* saves);
 	HostMenuInput tickInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind, f64 currentTimeMs);
 	void resetInputState(HostRewind& rewind);
 	void dismiss(HostRewind& rewind, Outcome outcome = Outcome::Retain);
@@ -107,6 +114,8 @@ public:
 	void queueLiveOverlayCommands(VideoPresenter& presenter, const HostResourceUsage& usage);
 	bool active() const { return m_page != Page::Closed; }
 	HostMenuExecution executionMode() const;
+	// Of HostMenuInput::SaveGame and LoadGame.
+	size_t saveSlot() const { return m_savesView->slot(); }
 
 private:
 	static constexpr size_t MenuPageCount = 3;
@@ -120,6 +129,7 @@ private:
 	void transitionTo(Page next, HostRewind& rewind, Outcome outcome = Outcome::Cancel);
 	HostMenuInput tickControlsInput(HostRewind& rewind);
 	HostMenuInput tickGamepadInput(HostRewind& rewind);
+	HostMenuInput tickSavesInput(HostRewind& rewind);
 	HostMenuInput tickTimelineInput(Runtime& runtime, HostRewind& rewind);
 	HostMenuInput handleInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind);
 	std::span<const HostMenuOptionDef> pageOptions() const;
@@ -147,6 +157,7 @@ private:
 	HostRewindTimeline timeline;
 	HostControlsView m_controlsView;
 	HostGamepadView m_gamepadView;
+	std::optional<HostSavesView> m_savesView;
 	// Whose buttons the page shows.
 	u8 m_buttonsDevice = PLAYER_DEVICE_KEYBOARD;
 	Font m_tinyFont{FontVariant::Tiny};

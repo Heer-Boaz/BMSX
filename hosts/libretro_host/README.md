@@ -140,7 +140,8 @@ Options:
 - `--core <path>`: libretro core `.so` path (default: `./libretro_bmsx.so`)
 - `--no-game`: call `retro_load_game(NULL)` (requires `supports_no_game`)
 - `--system-dir <path>`: used for `RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY`
-- `--save-dir <path>`: used for `RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY`
+- `--save-dir <path>`: used for `RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY`. The
+  saves of the menu are the files `<game>.rom.save1` to `<game>.rom.save4` there
 - `--backend software|gles2`: sets the `bmsx_render_backend` core option
 - `--core-option <key> <value>`: sets any core option before initialization;
   repeat for multiple options. Dedicated host flags take precedence. For a

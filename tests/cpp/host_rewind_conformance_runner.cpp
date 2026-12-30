@@ -199,7 +199,7 @@ int main(int argc, char** argv) {
 		OnScreenKeyboard keyboard(input, NATIVE_KEYBOARD_PAGES);
 		HostOnScreenKeyboard keyboardView(keyboard);
 		HostKeyboardInteraction keyboardInteraction(keyboard, keyboardView);
-		HostOverlayMenu menu(input, keyboardInteraction, video);
+		HostOverlayMenu menu(input, keyboardInteraction, video, nullptr);
 		LibretroAudioOutput audio;
 		f64 totalTime = 0;
 		size_t audioFrames = 0;

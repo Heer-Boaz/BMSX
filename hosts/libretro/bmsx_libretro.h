@@ -26,6 +26,8 @@ extern "C" {
 	(RETRO_ENVIRONMENT_PRIVATE | 0x4254u)
 #define BMSX_ENVIRONMENT_SET_REWIND_RECORDING_INTERFACE \
 	(RETRO_ENVIRONMENT_PRIVATE | 0x4255u)
+#define BMSX_ENVIRONMENT_GET_SAVE_STORAGE_INTERFACE \
+	(RETRO_ENVIRONMENT_PRIVATE | 0x4257u)
 #define BMSX_ENVIRONMENT_SET_SHUTDOWN_REASON \
 	(RETRO_ENVIRONMENT_PRIVATE | 0x4256u)
 #define BMSX_ENVIRONMENT_SET_EXECUTION_PROFILE_INTERFACE \
@@ -177,6 +179,16 @@ typedef struct BmsxRewindRecordingInterface {
 	bool (RETRO_CALLCONV *load)(const void* data, size_t size, bool review);
 	bool (RETRO_CALLCONV *playing)(void);
 } BmsxRewindRecordingInterface;
+
+/* Where the frontend keeps the saves that the menu makes of the loaded game,
+ * each the bytes of one slot. read gives the first size bytes of a save, and
+ * returns false when there are not that many. Without this interface the menu
+ * has no saves. */
+#define BMSX_SAVE_SLOTS 4u
+typedef struct BmsxSaveStorageInterface {
+	bool (RETRO_CALLCONV *read)(unsigned slot, void* data, size_t size);
+	bool (RETRO_CALLCONV *write)(unsigned slot, const void* data, size_t size);
+} BmsxSaveStorageInterface;
 
 typedef void (RETRO_CALLCONV *bmsx_set_audio_transport_suspended_t)(bool suspended);
 

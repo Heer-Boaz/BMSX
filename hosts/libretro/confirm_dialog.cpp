@@ -4,6 +4,7 @@
 
 namespace bmsx {
 namespace {
+using Button = InputControllerGamepadButtonBit;
 constexpr i32 kPadding = 8, kGap = 6;
 const std::string kCancelText = "CANCEL";
 
@@ -27,12 +28,19 @@ void HostConfirmDialog::ask(std::string_view question, std::string_view acceptTe
 	hoveredChoice = ConfirmChoice::None;
 }
 
+ConfirmChoice HostConfirmDialog::tickInput(HostUiInput& ui) {
+	hoveredChoice = ui.pointerValid ? selectAt(ui.pointerX, ui.pointerY) : ConfirmChoice::None;
+	if (ui.activatePointer(static_cast<i32>(hoveredChoice))) return hoveredChoice;
+	return ui.buttonJustPressed(Button::B) ? ConfirmChoice::Cancel : ui.buttonJustPressed(Button::A) ? ConfirmChoice::Accept : ConfirmChoice::None;
+}
+
 ConfirmChoice HostConfirmDialog::selectAt(i32 x, i32 y) const {
 	if (point_in_rect(static_cast<f32>(x), static_cast<f32>(y), accept.area())) return ConfirmChoice::Accept;
 	return point_in_rect(static_cast<f32>(x), static_cast<f32>(y), cancel.area()) ? ConfirmChoice::Cancel : ConfirmChoice::None;
 }
 
-void HostConfirmDialog::update(const RectBounds& bounds, BFont& font, const ButtonMark& acceptMark, const ButtonMark& cancelMark) {
+void HostConfirmDialog::update(const RectBounds& bounds, BFont& font, const HostUiInput& ui) {
+	const ButtonMark &acceptMark = ui.buttonMark(Button::A), &cancelMark = ui.buttonMark(Button::B);
 	const i32 questionWidth = textWidth(font, question.items[0]);
 	const i32 acceptWidth = HostMarkedButton::width(font, acceptMark, textWidth(font, acceptText)), cancelWidth = HostMarkedButton::width(font, cancelMark, textWidth(font, kCancelText));
 	const i32 buttonsWidth = acceptWidth + kGap + cancelWidth;

@@ -18,6 +18,8 @@ enum class LibretroFrameResult : u8 {
 	RebootRequested,
 	ExitRequested,
 	SuspendRequested,
+	SaveRequested,
+	LoadRequested,
 };
 
 LibretroFrameResult runLibretroFrame(
