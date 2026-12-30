@@ -73,7 +73,7 @@ jobs:
           make libretro-host-wsl
           npm run build:product -- --target libretro-wsl
           npm run build:product -- --target libretro-linux-x64
-      - name: Publish rolling packages, leaving snapshots and the device-tested Mini kit alone
+      - name: Publish the packages, leaving the device-tested Mini kit alone
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -324,7 +324,7 @@ npm install --no-save --prefer-online "$kit/bmsx-sdk.tgz" "$kit/bmsx-player.tgz"
 ```
 
 For native Linux/WSL x64 replays, add `"$kit/bmsx-libretro-linux-x64.tgz"` to the
-same install. The SNES Mini kit is published separately after device checks.
+same install, and `"$kit/bmsx-snesmini.tgz"` for the SNES Mini. That kit is published by hand after device checks.
 Serve the player's `dist/` alongside the cart's `dist/` with cross-origin
 isolation enabled and open `index.html?rom=<cart>.rom`. For [Studio and MCP](studio/README.md),
 run `bmsx-studio` from the cart checkout and open http://127.0.0.1:8080/.
@@ -334,8 +334,7 @@ To try local builds, pass the local tarball paths instead. No checkout or
 and `bmsx-player` (test compiler). To try a new cartlib release, run
 `npm install --no-save --prefer-online "$kit/cartlib.tgz"` separately in the cart; to try cartlib sources,
 build with `--override`.
-Use **commit-suffixed** files for pinned dependencies: the rolling URLs change
-contents and would invalidate a committed lockfile.
+These files change in place, so do not commit a lockfile that has them.
 
 **Working on the SDK itself (Linux/WSL).** To use sources directly, build the BIOS
 and desired products above first. With `tsx` on PATH, run this in the cart project:
