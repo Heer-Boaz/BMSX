@@ -141,7 +141,8 @@ Options:
 - `--no-game`: call `retro_load_game(NULL)` (requires `supports_no_game`)
 - `--system-dir <path>`: used for `RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY`
 - `--save-dir <path>`: used for `RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY`. The
-  saves of the menu are the files `<game>.rom.save1` to `<game>.rom.save4` there
+  saves of the menu are the files `<game>.rom.save1` to `<game>.rom.save4` there.
+  With `--clover` the menu has none: Clover has its suspend points
 - `--backend software|gles2`: sets the `bmsx_render_backend` core option
 - `--core-option <key> <value>`: sets any core option before initialization;
   repeat for multiple options. Dedicated host flags take precedence. For a

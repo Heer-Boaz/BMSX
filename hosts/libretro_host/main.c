@@ -376,7 +376,8 @@ int main(int argc, char** argv) {
 
 	if (save_dir) {
 		bmsx_core_options_remember(&session.options, save_dir);
-		if (!no_game) save_storage_open(save_dir, game_path);
+		// Clover has its suspend points.
+		if (!no_game && !clover_launch) save_storage_open(save_dir, game_path);
 	}
 
 	BmsxLibretroApi* core = &session.api;
