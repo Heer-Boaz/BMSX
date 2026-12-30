@@ -9,7 +9,6 @@ import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from 'bmsx-spec/bmsx/io';
 export class HostFrameSession {
 	/** Set when frames start, then at the start of every frame. */
 	public currentTimeMs = 0;
-	public hostFps = 0;
 	private hostUfpsScaled: number;
 
 	public constructor(

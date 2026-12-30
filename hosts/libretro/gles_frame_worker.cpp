@@ -223,7 +223,7 @@ bool GlesFrameWorker::run(f64 deltaTime) {
 				case Operation::Present:
 					if (job.presentation.commitFrame || job.commands.first != job.commands.end)
 						m_backend.executeGxGpuCommands(job.commands);
-					if (m_overlayPresent) m_overlayMenu.queueLiveOverlayCommands(m_presenter, 1.0 / deltaTime, job.usage);
+					if (m_overlayPresent) m_overlayMenu.queueLiveOverlayCommands(m_presenter, job.usage);
 					m_presentation.present(m_presenter, job.presentation);
 					presented = true;
 					break;

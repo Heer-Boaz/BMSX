@@ -12,7 +12,7 @@
 #include "spec/bmsx/memory_map.h"
 #include <array>
 #include <algorithm>
-#include <cstdio>
+#include <cmath>
 #include <span>
 
 namespace bmsx {
@@ -23,7 +23,7 @@ constexpr const char* kToggleValues[] = {"OFF", "ON"};
 constexpr const char* kPictureValues[] = {
 	PICTURE_MODES[0].option.label, PICTURE_MODES[1].option.label, PICTURE_MODES[2].option.label,
 };
-constexpr const char* kFpsPrefix = "HOST: ";
+constexpr f64 kFpsPeriodMs = 1000.0;
 constexpr const char* kPartIndent = "  ";
 constexpr i32 kUsageLabelWidth = 28;
 constexpr i32 kUsageBarWidth = 54;
@@ -33,11 +33,9 @@ constexpr i32 kUsageBarX = kUsageX + kUsageLabelWidth;
 constexpr i32 kUsageY = 8;
 constexpr f32 kUsageZ = 9000.0f;
 constexpr i32 kUsagePanelWidth = 112;
-constexpr i32 kUsagePanelHeight = 32;
+constexpr i32 kUsagePanelHeight = 25;
 constexpr i32 kUsageRowHeight = 10;
-constexpr i32 kUsageLowPercentTenthsLimit = 100;
-constexpr i32 kUsagePercentTenthsFlag = 1000000;
-constexpr std::array<const char*, 3> kUsageLabels{"CPU", "RAM", "VRAM"};
+constexpr std::array<const char*, 2> kUsageLabels{"CPU", "RAM"};
 
 constexpr u32 keyboardHostShortcutTargets = (1u << static_cast<u32>(InputControllerGamepadButtonBit::X))
 	| (1u << static_cast<u32>(InputControllerGamepadButtonBit::Start));
@@ -138,45 +136,10 @@ void configureGlyphs(GlyphRenderSubmission& submission, const char* text, u32 co
 	submission.layer = Layer2D::IDE;
 }
 
-u32 usageColor(double ratio) {
-	if (ratio >= 0.9) return kUsageDangerColor;
-	if (ratio >= 0.7) return kUsageWarnColor;
+u32 usageColor(i32 percent) {
+	if (percent >= 90) return kUsageDangerColor;
+	if (percent >= 70) return kUsageWarnColor;
 	return kUsageOkColor;
-}
-
-i32 usageFillWidth(double used, double total) {
-	i32 fillWidth = static_cast<i32>(static_cast<double>(kUsageBarWidth) * used / total);
-	if (used > 0.0 && fillWidth == 0) {
-		fillWidth = 1;
-	}
-	if (fillWidth > kUsageBarWidth) {
-		fillWidth = kUsageBarWidth;
-	}
-	return fillWidth;
-}
-
-i32 usagePercentCode(double used, double total) {
-	if (used == 0.0) {
-		return 0;
-	}
-	i32 tenths = static_cast<i32>((used * 1000.0 / total) + 0.5);
-	if (tenths < kUsageLowPercentTenthsLimit) {
-		if (tenths == 0) {
-			tenths = 1;
-		}
-		return kUsagePercentTenthsFlag + tenths;
-	}
-	return static_cast<i32>((used * 100.0 / total) + 0.5);
-}
-
-void formatUsagePercentCode(char* target, size_t targetSize, i32 code) {
-	if (code >= kUsagePercentTenthsFlag) {
-		const i32 tenths = code - kUsagePercentTenthsFlag;
-		const i32 whole = tenths / 10;
-		std::snprintf(target, targetSize, "%d.%d%%", whole, tenths - whole * 10);
-		return;
-	}
-	std::snprintf(target, targetSize, "%d%%", code);
 }
 
 } // namespace
@@ -197,14 +160,16 @@ HostOverlayMenu::HostOverlayMenu(LibretroInput& input, HostKeyboardInteraction& 
 	};
 	configureGlyphs(m_titleGlyphs, "", kTitleColor);
 	configureGlyphs(m_fpsGlyphs, "", kTitleColor);
+	m_fpsGlyphs.has_background_color = true;
+	m_fpsGlyphs.background_color = kUsagePanelColor;
 	for (GlyphRenderSubmission& items : m_optionGlyphs) {
 		configureGlyphs(items, "", kTextColor);
 	}
-	m_usagePercentCode.fill(-1);
-	for (i32 index = 0; index < UsageBarCount; index += 1) {
-		const i32 rowY = kUsageY + index * kUsageRowHeight;
-		RectRenderSubmission& background = m_usageBarBackgrounds[static_cast<size_t>(index)];
-		RectRenderSubmission& fill = m_usageBarFills[static_cast<size_t>(index)];
+	m_usagePercentShown.fill(-1);
+	for (size_t index = 0; index < UsageBarCount; ++index) {
+		const i32 rowY = kUsageY + static_cast<i32>(index) * kUsageRowHeight;
+		RectRenderSubmission& background = m_usageBarBackgrounds[index];
+		RectRenderSubmission& fill = m_usageBarFills[index];
 		configureRect(background, kUsageDimColor);
 		configureRect(fill, kUsageOkColor);
 		background.area = RectBounds{
@@ -221,9 +186,9 @@ HostOverlayMenu::HostOverlayMenu(LibretroInput& input, HostKeyboardInteraction& 
 			static_cast<f32>(rowY + 1 + kUsageBarHeight),
 			kUsageZ + 2.0f
 		};
-		GlyphRenderSubmission& label = m_usageLabels[static_cast<size_t>(index)];
-		GlyphRenderSubmission& percent = m_usagePercents[static_cast<size_t>(index)];
-		configureGlyphs(label, kUsageLabels[static_cast<size_t>(index)], kUsageDimColor);
+		GlyphRenderSubmission& label = m_usageLabels[index];
+		GlyphRenderSubmission& percent = m_usagePercents[index];
+		configureGlyphs(label, kUsageLabels[index], kUsageDimColor);
 		configureGlyphs(percent, "", kUsageTextColor);
 		label.x = static_cast<f32>(kUsageX);
 		label.y = static_cast<f32>(rowY + 1);
@@ -267,6 +232,7 @@ HostMenuInput HostOverlayMenu::tickInput(Runtime& runtime, VideoPresenter& prese
 	} else if (m_input.hostMenuShortcutAction() == HostMenuShortcutAction::Menu) {
 		transitionTo(m_page == Page::Closed ? Page::Options : Page::Closed, rewind);
 	}
+	measureFps(presenter, currentTimeMs);
 	uiInput.update(currentTimeMs);
 	HostMenuInput result;
 	if (m_page == Page::Keyboard) {
@@ -277,6 +243,26 @@ HostMenuInput HostOverlayMenu::tickInput(Runtime& runtime, VideoPresenter& prese
 	}
 	uiInput.consume();
 	return result;
+}
+
+// Counts the new pictures of the game; a paused game keeps its last count.
+void HostOverlayMenu::measureFps(const VideoPresenter& presenter, f64 currentTimeMs) {
+	const auto picture = presenter.gameFrameSequence();
+	const f64 elapsedMs = currentTimeMs - m_fpsPeriodStartMs;
+	if (picture != m_fpsPicture) ++m_fpsPictures;
+	m_fpsPicture = picture;
+	const bool paused = executionMode() == HostMenuExecution::Paused;
+	if (!paused && elapsedMs < kFpsPeriodMs) return;
+	if (!paused) {
+		BFont* const font = presenter.default_font;
+		std::string& text = m_fpsGlyphs.items[0];
+		text = std::to_string(std::lround(m_fpsPictures * 1000.0 / elapsedMs)) + " FPS";
+		m_fpsGlyphs.item_end = static_cast<i32>(text.size());
+		m_fpsGlyphs.font = font;
+		m_fpsTextWidth = font->measure(text);
+	}
+	m_fpsPictures = 0;
+	m_fpsPeriodStartMs = currentTimeMs;
 }
 
 HostMenuInput HostOverlayMenu::handleInput(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind) {
@@ -460,6 +446,7 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 	// Input uses the layout on the next poll, even if this frame is hidden.
 	if (!presenter.presentToBackbuffer) return;
 	m_panelRect.area = RectBounds{left, top - topBezel, left + boxWidth, boxTop + boxHeight, 920.0f};
+	queueMeters(presenter, HostResourceUsage::capture(runtime));
 	queueCommand(rectKind, Host2DRef{.rect = &m_panelRect});
 	m_titleGlyphs.font = font;
 	m_titleGlyphs.x = static_cast<f32>(left + padding);
@@ -488,7 +475,7 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 	publishRenderCommands(presenter, {m_commandKinds.data(), m_commandRefs.data(), m_commandCount});
 }
 
-bool HostOverlayMenu::queueFrameOverlayCommands(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind, f64 hostFps) {
+bool HostOverlayMenu::queueFrameOverlayCommands(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind) {
 	if (m_page != Page::Closed) {
 		queueRenderCommands(runtime, presenter, rewind);
 		return true;
@@ -496,84 +483,64 @@ bool HostOverlayMenu::queueFrameOverlayCommands(Runtime& runtime, VideoPresenter
 	// A held presentation still advances the frame clock. Only a visible
 	// overlay should demand a scanout page from the frontend.
 	if (!livePresentationRequired(presenter)) return false;
-	HostResourceUsage usage{};
-	if (presenter.presentToBackbuffer && presenter.showResourceUsageGizmo) usage = HostResourceUsage::capture(runtime);
-	queueLiveOverlayCommands(presenter, hostFps, usage);
+	queueLiveOverlayCommands(presenter, HostResourceUsage::capture(runtime));
 	return true;
 }
 
 HostResourceUsage HostResourceUsage::capture(const Runtime& runtime) {
-	const f64 vramBytes = static_cast<f64>(runtime.machine.gxGpu.readVramSnapshotBytes().size());
-	return {{static_cast<f64>(runtime.cpuUsageCyclesUsed()),
-		static_cast<f64>(runtime.machine.cpu.heapAllocator().floorAddress() - RAM_BASE + RUNTIME_MANAGEMENT_SIZE + runtime.machine.cpu.heapAllocator().occupiedBytes()), vramBytes},
-		{static_cast<f64>(runtime.cpuUsageCyclesGranted()),
-		static_cast<f64>(runtime.machine.memory.ramByteCount()), vramBytes}};
+	const auto& heap = runtime.machine.cpu.heapAllocator();
+	return {{static_cast<f64>(runtime.frameScheduler.lastTickCpuUsedCycles),
+		static_cast<f64>(heap.floorAddress() - RAM_BASE + RUNTIME_MANAGEMENT_SIZE + heap.occupiedBytes())},
+		{static_cast<f64>(runtime.frameScheduler.lastTickCpuBudgetGranted),
+		static_cast<f64>(runtime.machine.memory.ramByteCount())}};
 }
 
 bool HostOverlayMenu::livePresentationRequired(const VideoPresenter& presenter) const {
 	return m_page == Page::Keyboard || m_showFps || presenter.showResourceUsageGizmo;
 }
 
-void HostOverlayMenu::queueLiveOverlayCommands(VideoPresenter& presenter, f64 hostFps, const HostResourceUsage& usage) {
+void HostOverlayMenu::queueLiveOverlayCommands(VideoPresenter& presenter, const HostResourceUsage& usage) {
 	if (m_page == Page::Keyboard) {
 		m_keyboard.view.queueRenderCommands(presenter);
 		return;
 	}
 	if (!presenter.presentToBackbuffer) return;
 	clearRenderCommands(presenter);
-	const Host2DKind rectKind = Host2DKind::Rect;
-	const Host2DKind itemsKind = Host2DKind::Glyphs;
-	BFont* font = presenter.default_font;
-	if (m_showFps) {
-		const i32 fpsTenths = static_cast<i32>((hostFps * 10.0) + 0.5);
-		if (m_fpsTextTenths != fpsTenths || m_fpsGlyphs.font != font) {
-			m_fpsTextTenths = fpsTenths;
-			const i32 whole = fpsTenths / 10;
-			char buffer[32];
-			std::snprintf(buffer, sizeof(buffer), "%s%d.%d", kFpsPrefix, whole, fpsTenths - whole * 10);
-			m_fpsText = buffer;
-			m_fpsGlyphs.items[0] = m_fpsText;
-			m_fpsGlyphs.item_end = static_cast<i32>(m_fpsGlyphs.items[0].size());
-			m_fpsGlyphs.font = font;
-			m_fpsTextWidth = font->measure(m_fpsText);
-		}
-		m_fpsGlyphs.x = presenter.visibleViewportBounds.right - 8.0f - static_cast<f32>(m_fpsTextWidth);
+	queueMeters(presenter, usage);
+	publishRenderCommands(presenter, {m_commandKinds.data(), m_commandRefs.data(), m_commandCount});
+}
+
+void HostOverlayMenu::queueMeters(const VideoPresenter& presenter, const HostResourceUsage& usage) {
+	// There is no count in the first second.
+	if (m_showFps && m_fpsGlyphs.font != nullptr) {
+		m_fpsGlyphs.x = presenter.visibleViewportBounds.right - 8.0f - m_fpsTextWidth;
 		m_fpsGlyphs.y = presenter.visibleViewportBounds.top + 8.0f;
-		queueCommand(itemsKind, Host2DRef{.glyphs = &m_fpsGlyphs});
+		queueCommand(Host2DKind::Glyphs, Host2DRef{.glyphs = &m_fpsGlyphs});
 	}
 	if (presenter.showResourceUsageGizmo) {
 		layoutUsageGizmo(presenter.visibleViewportBounds);
-		const auto& used = usage.used;
-		const auto& total = usage.total;
-		queueCommand(rectKind, Host2DRef{.rect = &m_usagePanelRect});
-		for (i32 index = 0; index < UsageBarCount; index += 1) {
-			const size_t offset = static_cast<size_t>(index);
-			const double ratio = used[offset] / total[offset];
-			const i32 fillWidth = usageFillWidth(used[offset], total[offset]);
-			RectRenderSubmission& fill = m_usageBarFills[offset];
-			fill.area.right = fill.area.left + fillWidth;
-			fill.color = usageColor(ratio);
-			GlyphRenderSubmission& label = m_usageLabels[offset];
-			GlyphRenderSubmission& percent = m_usagePercents[offset];
-			label.font = font;
-			percent.font = font;
-			const i32 percentCode = usagePercentCode(used[offset], total[offset]);
-			if (m_usagePercentCode[offset] != percentCode) {
-				m_usagePercentCode[offset] = percentCode;
-				char buffer[32];
-				formatUsagePercentCode(buffer, sizeof(buffer), percentCode);
-				percent.items[0] = buffer;
-				percent.item_end = static_cast<i32>(percent.items[0].size());
-			}
-			queueCommand(rectKind, Host2DRef{.rect = &m_usageBarBackgrounds[offset]});
-			if (fillWidth > 0) {
-				queueCommand(rectKind, Host2DRef{.rect = &fill});
-			}
-			queueCommand(itemsKind, Host2DRef{.glyphs = &label});
-			queueCommand(itemsKind, Host2DRef{.glyphs = &percent});
-		}
+		queueCommand(Host2DKind::Rect, Host2DRef{.rect = &m_usagePanelRect});
+		for (size_t index = 0; index < UsageBarCount; ++index) queueUsageBar(index, usage.used[index], usage.total[index], presenter.default_font);
 	}
-	publishRenderCommands(presenter, {m_commandKinds.data(), m_commandRefs.data(), m_commandCount});
+}
+
+void HostOverlayMenu::queueUsageBar(size_t index, f64 used, f64 total, BFont* font) {
+	const i32 percent = used == 0.0 ? 0 : std::min(100, static_cast<i32>(std::ceil(used * 100.0 / total)));
+	RectRenderSubmission& fill = m_usageBarFills[index];
+	fill.area.right = fill.area.left + static_cast<f32>(kUsageBarWidth * percent / 100);
+	fill.color = usageColor(percent);
+	m_usageLabels[index].font = font;
+	GlyphRenderSubmission& pct = m_usagePercents[index];
+	pct.font = font;
+	if (m_usagePercentShown[index] != percent) {
+		m_usagePercentShown[index] = percent;
+		pct.items[0] = std::to_string(percent) + "%";
+		pct.item_end = static_cast<i32>(pct.items[0].size());
+	}
+	queueCommand(Host2DKind::Rect, Host2DRef{.rect = &m_usageBarBackgrounds[index]});
+	if (percent > 0) queueCommand(Host2DKind::Rect, Host2DRef{.rect = &fill});
+	queueCommand(Host2DKind::Glyphs, Host2DRef{.glyphs = &m_usageLabels[index]});
+	queueCommand(Host2DKind::Glyphs, Host2DRef{.glyphs = &pct});
 }
 
 void HostOverlayMenu::layoutUsageGizmo(const RectBounds& bounds) {

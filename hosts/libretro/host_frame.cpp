@@ -26,7 +26,6 @@ LibretroFrameResult runLibretroFrame(
 	presentation.recordHostFrame();
 
 	const f64 hostDeltaMs = deltaTime * 1000.0;
-	const f64 hostFps = 1.0 / deltaTime;
 
 	const HostMenuInput hostMenuInput =
 		overlayMenu.tickInput(runtime, presenter, rewind, input.pollTimestampMs());
@@ -86,8 +85,7 @@ LibretroFrameResult runLibretroFrame(
 		if (overlayMenu.queueFrameOverlayCommands(
 			runtime,
 			presenter,
-			rewind,
-			hostFps
+			rewind
 		)) {
 			presentation.requestHeldPresentation();
 		}

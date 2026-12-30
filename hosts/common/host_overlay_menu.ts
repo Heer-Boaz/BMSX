@@ -133,8 +133,8 @@ const ON_SCREEN_KEYBOARD_BUTTONS = (1 << BUTTON_UP) | (1 << BUTTON_DOWN) | (1 <<
 
 const TITLE_TEXT = 'BMSX';
 const PART_INDENT = '  ';
-const FPS_PREFIX = 'HOST: ';
-const USAGE_BAR_COUNT = 3;
+const FPS_PERIOD_MS = 1000;
+const USAGE_BAR_COUNT = 2;
 const USAGE_LABEL_WIDTH = 28;
 const USAGE_BAR_WIDTH = 54;
 const USAGE_BAR_HEIGHT = 5;
@@ -143,12 +143,9 @@ const USAGE_BAR_X = USAGE_X + USAGE_LABEL_WIDTH;
 const USAGE_Y = 8;
 const USAGE_Z = 9000;
 const USAGE_PANEL_WIDTH = 112;
-const USAGE_PANEL_HEIGHT = 32;
+const USAGE_PANEL_HEIGHT = 25;
 const USAGE_ROW_HEIGHT = 10;
-const USAGE_LABELS = ['CPU', 'RAM', 'VRAM'] as const;
-const USAGE_LOW_PERCENT_TENTHS_LIMIT = 100;
-const USAGE_PERCENT_TENTHS_FLAG = 1000000;
-const FPS_TEXT_TENTHS_INVALID = -1;
+const USAGE_LABELS = ['CPU', 'RAM'] as const;
 const HOST_MENU_COMMAND_CAPACITY = 128;
 
 const TOGGLE_VALUES: readonly HostMenuValue[] = [{ label: 'OFF' }, { label: 'ON' }];
@@ -192,44 +189,10 @@ function boolFromIndex(index: number): boolean {
 	return index !== 0;
 }
 
-function usageColor(ratio: number): number {
-	if (ratio >= 0.9) return COLOR_USAGE_DANGER;
-	if (ratio >= 0.7) return COLOR_USAGE_WARN;
+function usageColor(percent: number): number {
+	if (percent >= 90) return COLOR_USAGE_DANGER;
+	if (percent >= 70) return COLOR_USAGE_WARN;
 	return COLOR_USAGE_OK;
-}
-
-function usageFillWidth(used: number, total: number): number {
-	let fillWidth = (USAGE_BAR_WIDTH * used / total) | 0;
-	if (used > 0 && fillWidth === 0) {
-		fillWidth = 1;
-	}
-	if (fillWidth > USAGE_BAR_WIDTH) {
-		fillWidth = USAGE_BAR_WIDTH;
-	}
-	return fillWidth;
-}
-
-function usagePercentCode(used: number, total: number): number {
-	if (used === 0) {
-		return 0;
-	}
-	let tenths = ((used * 1000 / total) + 0.5) | 0;
-	if (tenths < USAGE_LOW_PERCENT_TENTHS_LIMIT) {
-		if (tenths === 0) {
-			tenths = 1;
-		}
-		return USAGE_PERCENT_TENTHS_FLAG + tenths;
-	}
-	return ((used * 100 / total) + 0.5) | 0;
-}
-
-function usagePercentCodeText(code: number): string {
-	if (code >= USAGE_PERCENT_TENTHS_FLAG) {
-		const tenths = code - USAGE_PERCENT_TENTHS_FLAG;
-		const whole = (tenths / 10) | 0;
-		return `${whole}.${tenths - whole * 10}%`;
-	}
-	return `${code}%`;
 }
 
 export class HostOverlayMenu {
@@ -250,13 +213,13 @@ export class HostOverlayMenu {
 	private readonly panelRect: RectRenderSubmission = { kind: RectRenderKind.Fill, area: { left: 0, top: 0, right: 1, bottom: 1, z: 920 }, color: COLOR_PANEL, layer: LAYER_2D_IDE };
 	private readonly highlightRect: RectRenderSubmission = { kind: RectRenderKind.Fill, area: { left: 0, top: 0, right: 1, bottom: 1, z: 921 }, color: COLOR_HIGHLIGHT, layer: LAYER_2D_IDE };
 	private readonly titleGlyphs: GlyphRenderSubmission = { x: 0, y: 0, z: 922, items: TITLE_TEXT, item_start: 0, item_end: TITLE_TEXT.length, font: null, color: COLOR_TITLE, has_background_color: false, background_color: 0xff000000, layer: LAYER_2D_IDE };
-	private readonly fpsGlyphs: GlyphRenderSubmission = { x: 0, y: 0, z: 922, items: '', item_start: 0, item_end: 0, font: null, color: COLOR_TITLE, has_background_color: false, background_color: 0xff000000, layer: LAYER_2D_IDE };
+	private readonly fpsGlyphs: GlyphRenderSubmission = { x: 0, y: 0, z: 922, items: '', item_start: 0, item_end: 0, font: null, color: COLOR_TITLE, has_background_color: true, background_color: COLOR_USAGE_PANEL, layer: LAYER_2D_IDE };
 	private readonly usagePanelRect: RectRenderSubmission = { kind: RectRenderKind.Fill, area: { left: USAGE_X - 4, top: USAGE_Y - 4, right: USAGE_X - 4 + USAGE_PANEL_WIDTH, bottom: USAGE_Y - 4 + USAGE_PANEL_HEIGHT, z: USAGE_Z }, color: COLOR_USAGE_PANEL, layer: LAYER_2D_IDE };
 	private readonly usageBarBackgrounds: RectRenderSubmission[] = new Array(USAGE_BAR_COUNT);
 	private readonly usageBarFills: RectRenderSubmission[] = new Array(USAGE_BAR_COUNT);
 	private readonly usageLabels: GlyphRenderSubmission[] = new Array(USAGE_BAR_COUNT);
 	private readonly usagePercents: GlyphRenderSubmission[] = new Array(USAGE_BAR_COUNT);
-	private readonly usagePercentCode: number[] = new Array(USAGE_BAR_COUNT);
+	private readonly usagePercentShown: number[] = new Array(USAGE_BAR_COUNT);
 	private usageOriginLeft = -1;
 	private usageOriginTop = -1;
 	private readonly optionGlyphs: GlyphRenderSubmission[] = [];
@@ -269,8 +232,10 @@ export class HostOverlayMenu {
 		commandCount: 0,
 	};
 	private commandCount = 0;
-	private fpsTextTenths = FPS_TEXT_TENTHS_INVALID;
 	private fpsTextWidth = 0;
+	private fpsPicture: number | undefined;
+	private fpsPictures = 0;
+	private fpsPeriodStartMs = 0;
 	private showFps = false;
 	private pendingRequest = HostOverlayRequest.None;
 	/** Whose buttons the page shows. */
@@ -432,7 +397,7 @@ export class HostOverlayMenu {
 			this.usageBarFills[index] = { kind: RectRenderKind.Fill, area: { left: USAGE_BAR_X, top: rowY + 1, right: USAGE_BAR_X, bottom: rowY + 1 + USAGE_BAR_HEIGHT, z: USAGE_Z + 2 }, color: COLOR_USAGE_OK, layer: LAYER_2D_IDE };
 			this.usageLabels[index] = { x: USAGE_X, y: rowY + 1, z: USAGE_Z + 3, items: label, item_start: 0, item_end: label.length, font: null, color: COLOR_USAGE_DIM, has_background_color: false, background_color: 0xff000000, layer: LAYER_2D_IDE };
 			this.usagePercents[index] = { x: USAGE_BAR_X + USAGE_BAR_WIDTH + 1, y: rowY + 1, z: USAGE_Z + 3, items: '', item_start: 0, item_end: 0, font: null, color: COLOR_USAGE_TEXT, has_background_color: false, background_color: 0xff000000, layer: LAYER_2D_IDE };
-			this.usagePercentCode[index] = -1;
+			this.usagePercentShown[index] = -1;
 		}
 	}
 
@@ -466,10 +431,31 @@ export class HostOverlayMenu {
 			this.transitionTo(this.page === HostOverlayPage.Closed ? HostOverlayPage.Options : HostOverlayPage.Closed);
 		}
 		const currentTimeMs = this.input.getPlayerInput(1).pollTimestampMs;
+		this.measureFps(currentTimeMs);
 		this.uiInput.update(currentTimeMs);
 		const result = this.handleInput();
 		this.uiInput.consume();
 		return result;
+	}
+
+	/** Counts the new pictures of the game; a paused game keeps its last count. */
+	private measureFps(currentTimeMs: number): void {
+		const picture = this.presenter.gameFrameSequence;
+		const elapsedMs = currentTimeMs - this.fpsPeriodStartMs;
+		if (picture !== this.fpsPicture) this.fpsPictures += 1;
+		this.fpsPicture = picture;
+		const paused = this.executionMode === HostMenuExecution.Paused;
+		if (!paused && elapsedMs < FPS_PERIOD_MS) return;
+		if (!paused) {
+			const font = this.presenter.default_font;
+			const text = `${Math.round(this.fpsPictures * 1000 / elapsedMs)} FPS`;
+			this.fpsGlyphs.items = text;
+			this.fpsGlyphs.item_end = text.length;
+			this.fpsGlyphs.font = font;
+			this.fpsTextWidth = font.measure(text);
+		}
+		this.fpsPictures = 0;
+		this.fpsPeriodStartMs = currentTimeMs;
 	}
 
 	private handleInput(): HostMenuInput {
@@ -712,6 +698,7 @@ export class HostOverlayMenu {
 		this.panelRect.area.top = top - topBezel;
 		this.panelRect.area.right = left + boxWidth;
 		this.panelRect.area.bottom = boxTop + boxHeight;
+		this.queueMeters();
 		this.queueCommand(Host2DKind.Rect, this.panelRect);
 		this.titleGlyphs.font = font;
 		this.titleGlyphs.x = left + padding;
@@ -744,53 +731,40 @@ export class HostOverlayMenu {
 		this.publishRenderCommands({ commandKinds: this.commandKinds, commandRefs: this.commandRefs, commandCount: this.commandCount });
 	}
 
-	public queueFrameOverlayCommands(hostFps: number): boolean {
+	public queueFrameOverlayCommands(): boolean {
 		if (this.page !== HostOverlayPage.Closed
 			&& !(this.page === HostOverlayPage.Keyboard && this.keyboardInteraction.bitmapView === undefined)) {
 			this.queueRenderCommands();
 			return true;
 		}
 		this.clearRenderCommands();
+		this.queueMeters();
+		if (this.commandCount === 0) return false;
+		this.publishRenderCommands({ commandKinds: this.commandKinds, commandRefs: this.commandRefs, commandCount: this.commandCount });
+		return true;
+	}
+
+	private queueMeters(): void {
 		const presenter = this.presenter;
-		const font = presenter.default_font;
-		let queued = false;
-		if (this.showFps) {
-			const fpsTenths = ((hostFps * 10) + 0.5) | 0;
-			const fpsTextChanged = this.fpsTextTenths !== fpsTenths || this.fpsGlyphs.font !== font;
-			this.fpsGlyphs.font = font;
-			if (fpsTextChanged) {
-				this.fpsTextTenths = fpsTenths;
-				const whole = (fpsTenths / 10) | 0;
-				const text = `${FPS_PREFIX}${whole}.${fpsTenths - whole * 10}`;
-				this.fpsGlyphs.items = text;
-				this.fpsGlyphs.item_start = 0;
-				this.fpsGlyphs.item_end = text.length;
-				this.fpsTextWidth = font.measure(text);
-			}
+		// There is no count in the first second.
+		if (this.showFps && this.fpsGlyphs.font !== null) {
 			this.fpsGlyphs.x = presenter.visibleViewportBounds.right - 8 - this.fpsTextWidth;
 			this.fpsGlyphs.y = presenter.visibleViewportBounds.top + 8;
 			this.queueCommand(Host2DKind.Glyphs, this.fpsGlyphs);
-			queued = true;
 		}
 		if (presenter.show_resource_usage_gizmo) {
+			const { frameScheduler, machine } = this.runtime;
+			const font = presenter.default_font;
 			this.layoutUsageGizmo(presenter.visibleViewportBounds);
-			const runtime = this.runtime;
-			const gxGpuVramBytes = runtime.machine.gxGpu.readVramSnapshotBytes().byteLength;
 			this.queueCommand(Host2DKind.Rect, this.usagePanelRect);
-			this.queueUsageBar(0, runtime.cpuUsageCyclesUsed(), runtime.cpuUsageCyclesGranted(), font);
+			this.queueUsageBar(0, frameScheduler.lastTickCpuUsedCycles, frameScheduler.lastTickCpuBudgetGranted, font);
 			this.queueUsageBar(
 				1,
-				runtime.machine.cpu.heapAllocator.floorAddress() - RAM_BASE + RUNTIME_MANAGEMENT_SIZE + runtime.machine.cpu.heapAllocator.occupiedBytes(),
-				runtime.machine.memory.ramByteCount(),
+				machine.cpu.heapAllocator.floorAddress() - RAM_BASE + RUNTIME_MANAGEMENT_SIZE + machine.cpu.heapAllocator.occupiedBytes(),
+				machine.memory.ramByteCount(),
 				font,
 			);
-			this.queueUsageBar(2, gxGpuVramBytes, gxGpuVramBytes, font);
-			queued = true;
 		}
-		if (queued) {
-			this.publishRenderCommands({ commandKinds: this.commandKinds, commandRefs: this.commandRefs, commandCount: this.commandCount });
-		}
-		return queued;
 	}
 
 	private layoutUsageGizmo(bounds: Readonly<RectBounds>): void {
@@ -815,26 +789,20 @@ export class HostOverlayMenu {
 	}
 
 	private queueUsageBar(index: number, used: number, total: number, font: NonNullable<GlyphRenderSubmission['font']>): void {
-		const ratio = used / total;
-		const fillWidth = usageFillWidth(used, total);
+		const percent = used === 0 ? 0 : Math.min(100, Math.ceil(used * 100 / total));
 		const fill = this.usageBarFills[index];
-		const percentCode = usagePercentCode(used, total);
-		fill.area.right = fill.area.left + fillWidth;
-		fill.color = usageColor(ratio);
+		fill.area.right = fill.area.left + ((USAGE_BAR_WIDTH * percent / 100) | 0);
+		fill.color = usageColor(percent);
 		this.usageLabels[index].font = font;
 		const pct = this.usagePercents[index];
 		pct.font = font;
-		if (this.usagePercentCode[index] !== percentCode) {
-			this.usagePercentCode[index] = percentCode;
-			const percentText = usagePercentCodeText(percentCode);
-			pct.items = percentText;
-			pct.item_start = 0;
-			pct.item_end = percentText.length;
+		if (this.usagePercentShown[index] !== percent) {
+			this.usagePercentShown[index] = percent;
+			pct.items = `${percent}%`;
+			pct.item_end = pct.items.length;
 		}
 		this.queueCommand(Host2DKind.Rect, this.usageBarBackgrounds[index]);
-		if (fillWidth > 0) {
-			this.queueCommand(Host2DKind.Rect, fill);
-		}
+		if (percent > 0) this.queueCommand(Host2DKind.Rect, fill);
 		this.queueCommand(Host2DKind.Glyphs, this.usageLabels[index]);
 		this.queueCommand(Host2DKind.Glyphs, pct);
 	}

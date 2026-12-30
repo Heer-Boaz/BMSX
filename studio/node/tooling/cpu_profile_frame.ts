@@ -85,7 +85,7 @@ export function runCpuProfileHostFrame(
 		);
 		action = HostFrameAction.PresentPending;
 	}
-	if (hostOverlayMenu.queueFrameOverlayCommands(frameSession.hostFps)) screen.requestHeldPresentation();
+	if (hostOverlayMenu.queueFrameOverlayCommands()) screen.requestHeldPresentation();
 	presentHostPresentation(
 		runtime,
 		presenter,

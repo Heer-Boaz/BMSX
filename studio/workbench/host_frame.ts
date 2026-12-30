@@ -154,7 +154,7 @@ export function runWorkbenchHostFrame(
 			ide.microtasks.flush();
 			action = HostFrameAction.PresentPending;
 		}
-		if (hostOverlayMenu.queueFrameOverlayCommands(session.hostFps)
+		if (hostOverlayMenu.queueFrameOverlayCommands()
 			|| session.rewind.active || !ide.runtimeTasks.ready) screen.requestHeldPresentation();
 		presentWorkbenchFrame(
 			runtime,

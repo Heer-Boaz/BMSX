@@ -18,16 +18,6 @@ import type { RuntimeRestoreOrigin } from './save_state';
 export class Runtime {
 	public readonly timing: TimingState;
 	public readonly model: RuntimeOptions['machineModel'];
-	public cpuUsageCyclesUsed(): number {
-		return this.frameLoop.frameActive ? this.frameLoop.frameState.activeCpuUsedCycles : this.frameScheduler.lastTickCpuUsedCycles;
-	}
-
-	public cpuUsageCyclesGranted(): number {
-		return this.frameLoop.frameActive
-			? this.frameLoop.frameState.cycleBudgetGranted
-			: (this.frameScheduler.lastTickSequence === 0 ? this.timing.cycleBudgetPerFrame : this.frameScheduler.lastTickCpuBudgetGranted);
-	}
-
 	public pendingCall: 'entry' | null = null;
 	public get isDrawPending(): boolean {
 		return this.pendingCall === 'entry' || this.machine.scheduler.acceptedCpuCycles !== 0;

@@ -111,7 +111,6 @@ export function beginHostFrame(
 		MAX_HOST_FRAME_DELTA_MS,
 	);
 	session.currentTimeMs = currentTime;
-	session.hostFps = 1000 / hostDeltaMs;
 	return hostDeltaMs;
 }
 
@@ -216,7 +215,7 @@ export function runHostFrame(
 		);
 		action = HostFrameAction.PresentPending;
 	}
-	if (hostOverlayMenu.queueFrameOverlayCommands(session.hostFps)
+	if (hostOverlayMenu.queueFrameOverlayCommands()
 		|| session.rewind.active || !session.rewind.tasks.ready) screen.requestHeldPresentation();
 	presentHostPresentation(
 		runtime,

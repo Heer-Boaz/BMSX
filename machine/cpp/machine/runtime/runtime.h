@@ -68,16 +68,6 @@ public:
 
 	void resetHardwareState();
 	void resetForSystemBoot();
-	auto cpuUsageCyclesUsed() const -> i64 {
-		return frameLoop.frameActive
-			? frameLoop.frameState.activeCpuUsedCycles
-			: frameScheduler.lastTickCpuUsedCycles;
-	}
-	auto cpuUsageCyclesGranted() const -> i64 {
-		return frameLoop.frameActive
-			? frameLoop.frameState.cycleBudgetGranted
-			: (frameScheduler.lastTickSequence == 0 ? timing.cycleBudgetPerFrame : frameScheduler.lastTickCpuBudgetGranted);
-	}
 	auto isDrawPending() const -> bool { return m_pendingCall == PendingCall::Entry || machine.scheduler.acceptedCpuCycles() != 0; }
 	// A host call may not consume clock already owned by scheduled ticks.
 	auto admitExternalCpuMutation() const -> bool {

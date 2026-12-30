@@ -13,6 +13,7 @@
 #include "render/shared/submissions.h"
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -74,8 +75,8 @@ struct HostMenuOptionDef {
 
 // Captured by the machine owner; live overlays never inspect the running Runtime.
 struct HostResourceUsage {
-	std::array<f64, 3> used;
-	std::array<f64, 3> total;
+	std::array<f64, 2> used;
+	std::array<f64, 2> total;
 	static HostResourceUsage capture(const Runtime& runtime);
 };
 
@@ -101,16 +102,16 @@ public:
 	void dismiss(HostRewind& rewind, Outcome outcome = Outcome::Retain);
 	void openRewind(HostRewind& rewind);
 	void queueRenderCommands(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind);
-	bool queueFrameOverlayCommands(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind, f64 hostFps);
+	bool queueFrameOverlayCommands(Runtime& runtime, VideoPresenter& presenter, HostRewind& rewind);
 	bool livePresentationRequired(const VideoPresenter& presenter) const;
-	void queueLiveOverlayCommands(VideoPresenter& presenter, f64 hostFps, const HostResourceUsage& usage);
+	void queueLiveOverlayCommands(VideoPresenter& presenter, const HostResourceUsage& usage);
 	bool active() const { return m_page != Page::Closed; }
 	HostMenuExecution executionMode() const;
 
 private:
 	static constexpr size_t MenuPageCount = 3;
 	static constexpr size_t OptionCapacity = 9;
-	static constexpr i32 UsageBarCount = 3;
+	static constexpr size_t UsageBarCount = 2;
 	static constexpr size_t CommandCapacity = 128;
 
 	void clearRenderCommands(VideoPresenter& presenter);
@@ -134,6 +135,9 @@ private:
 	void showPage(MenuPage page, HostRewind& rewind);
 	HostMenuInput activateSelected(VideoPresenter& presenter, HostRewind& rewind);
 	void rebuildText(VideoPresenter& presenter);
+	void measureFps(const VideoPresenter& presenter, f64 currentTimeMs);
+	void queueMeters(const VideoPresenter& presenter, const HostResourceUsage& usage);
+	void queueUsageBar(size_t index, f64 used, f64 total, BFont* font);
 	void layoutUsageGizmo(const RectBounds& bounds);
 	bool tickPointerInput();
 	i32 selectPointerTargetAt(i32 x, i32 y);
@@ -169,7 +173,7 @@ private:
 	std::array<RectRenderSubmission, UsageBarCount> m_usageBarFills;
 	std::array<GlyphRenderSubmission, UsageBarCount> m_usageLabels;
 	std::array<GlyphRenderSubmission, UsageBarCount> m_usagePercents;
-	std::array<i32, UsageBarCount> m_usagePercentCode;
+	std::array<i32, UsageBarCount> m_usagePercentShown;
 	std::array<GlyphRenderSubmission, OptionCapacity> m_optionGlyphs;
 	std::array<Host2DKind, CommandCapacity> m_commandKinds;
 	std::array<Host2DRef, CommandCapacity> m_commandRefs;
@@ -181,9 +185,10 @@ private:
 	f32 m_optionTextWidth = 0;
 	f32 m_titleTextWidth = 0;
 	size_t m_commandCount = 0;
-	std::string m_fpsText;
-	i32 m_fpsTextTenths = -1;
 	f32 m_fpsTextWidth = 0;
+	std::optional<u32> m_fpsPicture;
+	u32 m_fpsPictures = 0;
+	f64 m_fpsPeriodStartMs = 0;
 };
 
 } // namespace bmsx
