@@ -664,6 +664,23 @@ ready()`)
 		.read('dma[0] - commands').read('dma[2]').read('*gp0').read('*gp0')
 		.peek([4, 7], [7, 9], [8, 9], [9, 10], [12, 10], [15, 11]),
 		[140, 0, 0x50005000, 0x1f000000, 31, 31, 0, 0x03e0, 0x03e0, 31]],
+	['the second DMA block waits until the GPU has come to the end of the first one', s => s
+		.area(0, 0, 511, 255).gp1(0x04000002)
+		.lua(`bss commands: word[384]
+local list<const>: *word = commands
+for index = 0, 127 do
+	list[index*3], list[index*3 + 1], list[index*3 + 2] = 0x60000000 | (index << 3), 0, 0x00100010
+end
+local dma<const>: *word = 0x0800000c
+idle()
+-- The first block takes less time than there is left up to the next event of the display.
+*irq_ack = 4
+while (*irq_flags & 4) == 0 do end
+dma[0] = commands dma[2] = 384 dma[3] = 1 dma[5] = 1`)
+		.read('dma[2]').status(0x14000000).read('dma[4]')
+		.lua('while (dma[4] & 2) == 0 do end').read('dma[2]').status(0x14000000)
+		.lua('idle()').status(0x14000000).peek([0, 0], [15, 15]),
+		[128, 0, 1, 0, 0, 0x14000000, 0x1f, 0x1f]],
 	['DMA reads 81 pixels in 41 words before the queued fill can overwrite them', s => s
 		.lua(`bss received: word[42]
 local dst<const>: *word = received

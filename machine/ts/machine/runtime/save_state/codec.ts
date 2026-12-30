@@ -598,6 +598,7 @@ function writeGxGpuState(writer: BinarySink, state: GxGpuState): void {
 	writer.u32(state.gp0IngressPolylineWordsPerVertex);
 	writer.u32(state.gp0IngressPolylinePayloadPhase);
 	writer.i64(state.pendingCommandCycles);
+	writer.i64(state.pendingDmaBufferCycles);
 	writer.u32(state.gp0ImageLoadWordsRemaining);
 	writer.u64(state.gp0ImageLoadCommandWordStart);
 	writer.u32(state.gp0ImageLoadCommandWordCount);
@@ -653,6 +654,7 @@ function readGxGpuState(reader: BinaryReader): GxGpuState {
 		gp0IngressPolylineWordsPerVertex: reader.u32(),
 		gp0IngressPolylinePayloadPhase: reader.u32(),
 		pendingCommandCycles: reader.i64(),
+		pendingDmaBufferCycles: reader.i64(),
 		gp0ImageLoadWordsRemaining: reader.u32(),
 		gp0ImageLoadCommandWordStart: reader.u64(),
 		gp0ImageLoadCommandWordCount: reader.u32(),

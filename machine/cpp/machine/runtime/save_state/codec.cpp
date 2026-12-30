@@ -571,6 +571,7 @@ template<class Writer> void writeGxGpuState(Writer& writer, const GxGpuState& st
 	writer.u32(state.gp0IngressPolylineWordsPerVertex);
 	writer.u32(state.gp0IngressPolylinePayloadPhase);
 	writer.i64(state.pendingCommandCycles);
+	writer.i64(state.pendingDmaBufferCycles);
 	writer.u32(state.gp0ImageLoadWordsRemaining);
 	writer.u64(state.gp0ImageLoadCommandWordStart);
 	writer.u32(state.gp0ImageLoadCommandWordCount);
@@ -626,6 +627,7 @@ GxGpuState readGxGpuState(BinaryReader& reader) {
 	state.gp0IngressPolylineWordsPerVertex = reader.u32();
 	state.gp0IngressPolylinePayloadPhase = reader.u32();
 	state.pendingCommandCycles = reader.i64();
+	state.pendingDmaBufferCycles = reader.i64();
 	state.gp0ImageLoadWordsRemaining = reader.u32();
 	state.gp0ImageLoadCommandWordStart = reader.u64();
 	state.gp0ImageLoadCommandWordCount = reader.u32();

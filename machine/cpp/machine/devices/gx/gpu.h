@@ -156,6 +156,8 @@ struct GxGpuState {
 	u32 gp0IngressPolylinePayloadPhase = 0u;
 	// Cycles until the accepted command work is complete.
 	i64 pendingCommandCycles = 0;
+	// Cycles until the DMA buffer has room for the next block.
+	i64 pendingDmaBufferCycles = 0;
 	u32 gp0ImageLoadWordsRemaining = 0;
 	size_t gp0ImageLoadCommandWordStart = 0;
 	u32 gp0ImageLoadCommandWordCount = 0;
@@ -311,6 +313,11 @@ private:
 	// The device is busy until then, and accepts the next command once the
 	// remaining work is within the run-ahead window.
 	i64 m_busyUntilCycle = 0;
+	// The commands of a DMA block execute when it arrives. These are the
+	// cycles at which the device comes to the last one of them, and to the
+	// end of the DMA buffer: only then is there room for the next block.
+	i64 m_acceptedCycle = 0;
+	i64 m_dmaBufferEmptyCycle = 0;
 	// The cycle at which the queued command that stopped the pipeline is
 	// accepted, or -1 when the pipeline does not wait for time.
 	i64 m_gp0ResumeCycle = -1;
@@ -401,7 +408,8 @@ private:
 	void drainGp0Pipeline(i64 nowCycles);
 	void consumeDmaIngress(i64 nowCycles, u32 directImageWords);
 	void consumeGp0Fifo(i64 nowCycles);
-	bool admitGp0Command(i64 nowCycles, bool barrier);
+	bool advanceGp0Fifo(i64 nowCycles, i64 horizonCycle);
+	bool admitGp0Command(i64 nowCycles, i64 horizonCycle, bool barrier);
 	void resumeGp0PipelineAfterLoad();
 	void synchronizeCommandExecution(i64 nowCycles);
 	void copyDrawState(GxGpuDrawState& state) const;
