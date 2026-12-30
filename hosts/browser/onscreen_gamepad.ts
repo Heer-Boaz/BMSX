@@ -7,7 +7,10 @@ import { contactIntersectsCircle, contactIntersectsRoundedCircularArc, pointDist
 	type RoundedCircularArc } from './touch_geometry';
 
 // Analogue capture remains exclusive. The digital left-hand unit additionally
-// allows genuine neighbouring shoulder footprints and deliberate button gliding:
+// allows genuine neighbouring shoulder footprints and deliberate button gliding.
+// A real shoulder button lies under another finger than the thumb. Here a thumb
+// that goes down on a shoulder carries it along until it lifts, so that it can
+// hold the shoulder and play the pad or the face buttons at the same time:
 // https://github.com/hrydgard/ppsspp/blob/dd6bd1a53d38773c1d07985fcb7d2f56fcaa872c/UI/GamepadEmu.cpp#L133-L454
 const enum ContactPurpose { Pad, Buttons, LeftShoulder, SuppressedPad }
 // Neutrality is input policy; the SVG producer supplies only physical dimensions.
@@ -16,6 +19,14 @@ const DIRECTIONAL_NEUTRAL_RADIUS_RATIO = 0.18;
 // slope regions remain stateless; diagonal sensitivity is a touch-pad policy:
 // https://github.com/libretro/RetroArch/blob/bbb40cc9a8f72795e2b6dd60dbc4f5fc633c9389/input/input_driver.c#L5445-L5515
 const DPAD_DIAGONAL_SLOPE = Math.tan(35 * Math.PI / 180);
+// A footprint tells what a thumb covers, its centre what the thumb aims at. Devices
+// report footprints of very different sizes, and a footprint grows while the thumb
+// presses. The face buttons stand closer together than a thumb is wide and are pressed
+// in quick turns, so there a second button joins the nearest one only while the centre
+// is near their seam: at most this far from its surface, in button radii. Once it is
+// down it stays down a little longer, so that a held chord survives a wobbling thumb.
+const CHORD_JOIN_REACH = 0.5;
+const CHORD_HOLD_REACH = 0.7;
 
 export type OnscreenDirectionalMode = 'dpad' | 'stick';
 
@@ -46,6 +57,14 @@ export interface OnscreenGamepadGeometry {
 	actions: readonly OnscreenActionGeometry[];
 }
 
+/** Distance from a point to the true surface of an action; zero on it. */
+function surfaceDistance(action: OnscreenActionGeometry, x: number, y: number): number {
+	const dx = x - action.x;
+	const dy = y - action.y;
+	return action.outline ? pointDistanceToRoundedCircularArc(dx, dy, action.outline)
+		: Math.max(0, Math.hypot(dx, dy) - action.radius);
+}
+
 /** Contact-owned virtual device. Native routing and presentation have separate owners. */
 export class BrowserOnscreenGamepad implements GamepadDevice {
 	public static readonly GAMEPAD_INDEX = 0x7ffffffe;
@@ -71,10 +90,12 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 	private readonly contactHalfHeights: number[] = [];
 	private readonly contactActive: boolean[] = [];
 	private readonly contactContributions: number[] = [];
+	private readonly contactCarried: number[] = [];
 	private contactCount = 0;
 	private readonly buttonCounts = new Uint32Array(GAMEPAD_BUTTON_IDS.length);
 	private readonly sampledBankButtons = new Uint32Array(5);
 	private readonly sampledActions: number[] = [];
+	private readonly sampledDistances: number[] = [];
 	private sampledButtonDistance = Infinity;
 	private sampledBank = OnscreenActionBank.Face;
 	private readonly leftShoulderActions: OnscreenActionGeometry[] = [];
@@ -114,6 +135,7 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 		for (let index = 0; index < this.contactCount; index += 1) {
 			if (this.contactPurposes[index] !== ContactPurpose.Pad) continue;
 			this.setContribution(index, 0);
+			this.contactCarried[index] = 0;
 			this.contactPurposes[index] = ContactPurpose.SuppressedPad;
 		}
 		this.stickContactIndex = -1;
@@ -129,23 +151,24 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 		this.padNeutralRadius = geometry.padRadius * DIRECTIONAL_NEUTRAL_RADIUS_RATIO;
 		this.padNeutralRadiusSquared = this.padNeutralRadius * this.padNeutralRadius;
 		// Reserve contact-query storage at the layout boundary, never on moves.
-		while (this.sampledActions.length < geometry.actions.length) this.sampledActions.push(0);
+		while (this.sampledActions.length < geometry.actions.length) {
+			this.sampledActions.push(0);
+			this.sampledDistances.push(0);
+		}
 		this.leftShoulderActionCount = 0;
 		this.leftShoulderClearRadius = Infinity;
 		for (let index = 0; index < geometry.actions.length; index += 1) {
 			const action = geometry.actions[index];
 			if (action.bank !== OnscreenActionBank.LeftShoulder) continue;
 			this.leftShoulderActions[this.leftShoulderActionCount++] = action;
-			const dx = geometry.padX - action.x;
-			const dy = geometry.padY - action.y;
-			this.leftShoulderClearRadius = Math.min(this.leftShoulderClearRadius, action.outline
-				? pointDistanceToRoundedCircularArc(dx, dy, action.outline) : Math.max(0, Math.hypot(dx, dy) - action.radius));
+			this.leftShoulderClearRadius = Math.min(this.leftShoulderClearRadius,
+				surfaceDistance(action, geometry.padX, geometry.padY));
 		}
 		this.geometryVersion += 1;
 		for (let index = 0; index < this.contactCount; index += 1) {
 			this.setContribution(index, this.contactActive[index]
-				? this.contactButtons(this.contactPurposes[index], this.contactX[index], this.contactY[index],
-					this.contactHalfWidths[index], this.contactHalfHeights[index], false)
+				? this.withCarried(index, this.contactButtons(this.contactPurposes[index], this.contactX[index], this.contactY[index],
+					this.contactHalfWidths[index], this.contactHalfHeights[index], false, this.contactContributions[index]))
 				: 0);
 		}
 		if (this.stickContactIndex >= 0) this.updateStick(this.stickContactIndex);
@@ -179,7 +202,7 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 		const padY = y - geometry.padY;
 		const padDistanceSquared = padX * padX + padY * padY;
 		const padContact = contactIntersectsCircle(padX, padY, halfWidth, halfHeight, geometry.padRadius);
-		const buttons = this.sampleButtonContact(x, y, halfWidth, halfHeight, padContact);
+		const buttons = this.sampleButtonContact(x, y, halfWidth, halfHeight, padContact, 0);
 		let purpose = ContactPurpose.Buttons;
 		if (padContact) {
 			// A direct button surface wins; otherwise the nearest true surface
@@ -205,6 +228,7 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 		this.contactHalfHeights[index] = halfHeight;
 		this.contactActive[index] = active;
 		this.contactContributions[index] = 0;
+		this.contactCarried[index] = active && purpose !== ContactPurpose.Pad && this.sampledShoulder() ? buttons : 0;
 		if (purpose === ContactPurpose.Pad) {
 			if (this.padMode === 'dpad') this.setContribution(index, active
 				? this.padButtons(x, y) | this.sampledBankButtons[OnscreenActionBank.LeftShoulder] : 0);
@@ -241,7 +265,7 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 			const padDistanceSquared = dx * dx + dy * dy;
 			const acquirePad = purpose === ContactPurpose.LeftShoulder && this.padMode === 'dpad'
 				&& contactIntersectsCircle(dx, dy, halfWidth, halfHeight, this.geometry.padRadius);
-			let buttons = this.contactButtons(purpose, x, y, halfWidth, halfHeight, acquirePad);
+			let buttons = this.contactButtons(purpose, x, y, halfWidth, halfHeight, acquirePad, this.contactContributions[index]);
 			if (acquirePad && this.sampledButtonDistance !== 0
 				&& (padDistanceSquared <= this.geometry.padRadius * this.geometry.padRadius
 					|| Math.sqrt(padDistanceSquared) - this.geometry.padRadius <= this.sampledButtonDistance)) {
@@ -253,7 +277,7 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 				this.contactPurposes[index] = this.sampledBank === OnscreenActionBank.LeftShoulder
 					? ContactPurpose.LeftShoulder : ContactPurpose.Buttons;
 			}
-			this.setContribution(index, buttons);
+			this.setContribution(index, this.withCarried(index, buttons));
 		} else this.setContribution(index, 0);
 		if (index === this.stickContactIndex) this.updateStick(index);
 		this.publishChanges(previousButtons);
@@ -281,6 +305,7 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 			this.contactHalfHeights[index] = this.contactHalfHeights[last];
 			this.contactActive[index] = this.contactActive[last];
 			this.contactContributions[index] = this.contactContributions[last];
+			this.contactCarried[index] = this.contactCarried[last];
 			if (last === this.stickContactIndex) this.stickContactIndex = index;
 		}
 		this.publishChanges(previousButtons);
@@ -299,7 +324,25 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 		this.publishChanges(previousButtons);
 	}
 
-	private contactButtons(purpose: ContactPurpose, x: number, y: number, halfWidth: number, halfHeight: number, acquirePad: boolean): number {
+	/**
+	 * Adds the shoulder that a contact went down on to the buttons under it now.
+	 * While the thumb is on the shoulders it still chooses between them; what it
+	 * chose last goes along to the pad, the face buttons and the space between.
+	 */
+	private withCarried(index: number, buttons: number): number {
+		const carried = this.contactCarried[index];
+		if (carried === 0) return buttons;
+		if (buttons === 0 || this.contactPurposes[index] === ContactPurpose.Pad || !this.sampledShoulder()) return buttons | carried;
+		this.contactCarried[index] = buttons;
+		return buttons;
+	}
+
+	private sampledShoulder(): boolean {
+		return this.sampledBank === OnscreenActionBank.LeftShoulder || this.sampledBank === OnscreenActionBank.RightShoulder;
+	}
+
+	private contactButtons(purpose: ContactPurpose, x: number, y: number, halfWidth: number, halfHeight: number,
+		acquirePad: boolean, held: number): number {
 		if (purpose === ContactPurpose.Pad) {
 			if (this.padMode === 'stick') return 0;
 			const dx = x - this.geometry.padX;
@@ -329,20 +372,25 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 			return !padContact && shoulderCentre ? buttons : this.padButtons(x, y) | buttons;
 		}
 		if (purpose === ContactPurpose.SuppressedPad) return 0;
-		return this.sampleButtonContact(x, y, halfWidth, halfHeight, acquirePad);
+		return this.sampleButtonContact(x, y, halfWidth, halfHeight, acquirePad, held);
 	}
 
 	/**
-	 * A contact selects one physical button bank, not one button. Its footprint
-	 * chords every touched member of that bank, while another finger selects its
-	 * own bank independently. Eligibility follows the center's nearest actual
-	 * surface on every move, so deliberate cross-bank gliding needs no fresh down.
+	 * A contact selects one physical button bank, not one button; another finger
+	 * selects its own bank independently. Eligibility follows the center's nearest
+	 * actual surface on every move, so deliberate cross-bank gliding needs no fresh down.
+	 *
+	 * The footprint chords every touched member of the bank. Among the face buttons
+	 * its center also tells which of them the thumb means: the nearest one, and every
+	 * other one whose surface the center is close to. `held` are the buttons this
+	 * contact has down.
 	 *
 	 * Descriptor overlap arbitration and independent per-touch contributions:
 	 * https://github.com/libretro/RetroArch/blob/4709c07f39ab05d88d4831d9a9267fef5cebedb2/input/input_driver.c#L5721-L5763
 	 * RetroArch is coordinate-only; BMSX applies the policy to contact footprints.
 	 */
-	private sampleButtonContact(x: number, y: number, halfWidth: number, halfHeight: number, directionalAmbiguity: boolean): number {
+	private sampleButtonContact(x: number, y: number, halfWidth: number, halfHeight: number,
+		directionalAmbiguity: boolean, held: number): number {
 		const actions = this.geometry.actions;
 		const banks = this.sampledBankButtons;
 		banks.fill(0);
@@ -366,10 +414,7 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 		if (hitBanks !== 0 && (directionalAmbiguity || (hitBanks & (hitBanks - 1)) !== 0)) {
 			for (let index = 0; index < hitCount; index += 1) {
 				const action = actions[this.sampledActions[index]];
-				const dx = x - action.x;
-				const dy = y - action.y;
-				const distance = action.outline ? pointDistanceToRoundedCircularArc(dx, dy, action.outline)
-					: Math.max(0, Math.hypot(dx, dy) - action.radius);
+				const distance = surfaceDistance(action, x, y);
 				if (distance < this.sampledButtonDistance) {
 					this.sampledButtonDistance = distance;
 					bank = action.bank;
@@ -379,7 +424,25 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 			}
 		}
 		this.sampledBank = bank;
-		return banks[bank];
+		const touched = banks[bank];
+		// One touched button has no seam, and needs no distance queries.
+		if (bank !== OnscreenActionBank.Face || (touched & (touched - 1)) === 0) return touched;
+		let nearest = Infinity;
+		for (let index = 0; index < hitCount; index += 1) {
+			const action = actions[this.sampledActions[index]];
+			if (action.bank !== bank) continue;
+			const distance = surfaceDistance(action, x, y);
+			this.sampledDistances[index] = distance;
+			if (distance < nearest) nearest = distance;
+		}
+		let buttons = 0;
+		for (let index = 0; index < hitCount; index += 1) {
+			const action = actions[this.sampledActions[index]];
+			if (action.bank !== bank) continue;
+			const reach = action.radius * ((held & action.buttons) !== 0 ? CHORD_HOLD_REACH : CHORD_JOIN_REACH);
+			if (this.sampledDistances[index] - nearest <= reach) buttons |= action.buttons;
+		}
+		return buttons;
 	}
 
 	/**
