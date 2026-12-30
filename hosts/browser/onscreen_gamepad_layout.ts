@@ -23,6 +23,7 @@ const MIN_PORTRAIT_PICTURE_HEIGHT_PER_WIDTH = 3 / 8;
 export class OnscreenGamepadLayout {
 	public width = -1;
 	public height = -1;
+	public pictureHeight = -1;
 	public profile: OnscreenGamepadLayoutProfile = 'landscape';
 	public scale = 1;
 	public padSize = 0;
@@ -68,10 +69,12 @@ export class OnscreenGamepadLayout {
 		private readonly shoulderPaintRadius: number,
 	) {}
 
-	public measure(width: number, height: number): this {
-		if (this.width === width && this.height === height) return this;
+	/** `pictureHeight` is the tallest picture that a portrait deck leaves room for above it. */
+	public measure(width: number, height: number, pictureHeight: number): this {
+		if (this.width === width && this.height === height && this.pictureHeight === pictureHeight) return this;
 		this.width = width;
 		this.height = height;
+		this.pictureHeight = pictureHeight;
 		this.profile = width >= height ? 'landscape' : width < MIN_PHONE_WIDTH ? 'compact-overlay'
 			: width < WIDE_PORTRAIT_WIDTH ? 'phone-portrait' : 'wide-portrait';
 		// Lemuroid's complete PSX controller keeps the same upper radial shoulder
@@ -100,9 +103,14 @@ export class OnscreenGamepadLayout {
 		this.clickSize = STICK_CLICK_SIZE;
 		this.gap = CONTROL_GAP;
 		this.padShoulderGap = DPAD_SHOULDER_GAP;
-		this.halfWidth = MIN_SHOULDER_THICKNESS / 2;
 		this.bottom = 16;
 		this.measureHandClearances();
+		// The shoulders lie at the far end of a thumb's reach, so they take the height
+		// that the picture leaves, up to their full thickness. The rest of the deck is fixed.
+		const fixedHeight = Math.max(this.padRadius + this.padShoulderGap, this.faceRadius + this.gap)
+			+ PAINT_CLEARANCE + this.utilityReach + this.menuSize / 2 + this.bottom;
+		this.halfWidth = Math.max(MIN_SHOULDER_THICKNESS,
+			Math.min(SHOULDER_THICKNESS, this.height - this.pictureHeight - CONTROL_GAP - fixedHeight)) / 2;
 		this.measureShoulderRings();
 		this.portraitTopReach = this.shoulderReach + PAINT_CLEARANCE;
 		this.portraitDeckHeight = this.portraitTopReach + this.utilityReach + this.menuSize / 2 + this.bottom;

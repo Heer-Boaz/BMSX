@@ -164,9 +164,8 @@ export class BrowserOnscreenGamepadView {
 	public get portraitDeckTop(): number | null { return this.portraitControlTop; }
 
 	/** Numerical measure pass; arrange reuses these retained metrics without publishing input. */
-	public measurePortraitDeckHeight(width: number, height: number): number {
-		const metrics = this.metrics.measure(width, height);
-		return metrics.portraitDeckHeight;
+	public measurePortraitDeckHeight(width: number, height: number, pictureHeight: number): number {
+		return this.metrics.measure(width, height, pictureHeight).portraitDeckHeight;
 	}
 
 	/** Layout and acquisition share the same uniform CSS-client transforms. */
@@ -178,7 +177,7 @@ export class BrowserOnscreenGamepadView {
 		this.layoutWidth = width;
 		this.layoutHeight = height;
 		this.allocatedPortraitDeckTop = portraitDeckTop;
-		const metrics = this.metrics.measure(width, height);
+		const metrics = this.metrics;
 		const overlay = metrics.profile === 'landscape' || metrics.profile === 'compact-overlay';
 		const phonePortrait = metrics.profile === 'phone-portrait';
 		const faceSurface = this.actionSurfaces[ActionSurfaceIndex.Face];

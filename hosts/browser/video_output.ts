@@ -143,16 +143,21 @@ export class BrowserVideoOutput implements VideoOutput {
 		if (this.controlView) {
 			const controlWidth = Math.max(0, fullWidth - insetLeft - insetRight);
 			const controlHeight = Math.max(0, fullHeight - insetTop - insetBottom);
-			const deckHeight = this.controlView.measurePortraitDeckHeight(controlWidth, controlHeight);
-			const portrait = deckHeight !== 0;
 			// A width-derived video slot keeps control placement independent of
 			// scanout resolution, DPR, overscan and visual-only viewport changes.
 			// Portrait has vertical room: reserve the tallest permitted width
 			// even in Fit, instead of needlessly cropping top/bottom game text.
-			const slotHeight = Math.min(controlWidth / (DISPLAY_ASPECT * PICTURE_MODES[PICTURE_MODES.length - 1].visibleFraction),
-				controlHeight - deckHeight - CONTROL_GAP);
+			const pictureHeight = controlWidth / (DISPLAY_ASPECT * PICTURE_MODES[PICTURE_MODES.length - 1].visibleFraction);
+			const deckHeight = this.controlView.measurePortraitDeckHeight(controlWidth, controlHeight, pictureHeight);
+			const portrait = deckHeight !== 0;
+			const slotHeight = Math.min(pictureHeight, controlHeight - deckHeight - CONTROL_GAP);
+			// The edge of a phone is its worst place for a picture: rounded corners, a
+			// camera, the bezel. The height that picture and deck leave over is shared
+			// by both ends, in whole pixels so that the picture keeps its sharp raster.
+			const margin = portrait ? Math.floor((controlHeight - slotHeight - CONTROL_GAP - deckHeight) / 2) : 0;
+			top += margin;
 			this.controlView.layout(controlLeft, controlTop,
-				controlWidth, controlHeight, portrait ? controlTop + slotHeight + CONTROL_GAP : undefined);
+				controlWidth, controlHeight, portrait ? controlTop + margin + slotHeight + CONTROL_GAP : undefined);
 		}
 		// The authored portrait deck owns its boundary; canvas fitting consumes it.
 		// Landscape controls remain overlays on the full dynamic visible space.
