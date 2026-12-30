@@ -15,6 +15,8 @@ export type BrowserKeyboardPage = Omit<OnScreenKeyboardPage, 'rows'> & {
  * https://github.com/klausw/hackerskeyboard/blob/9202d9d8b1d379f1a20edf08ed7e7149038c8e43/app/src/main/res/xml/kbd_full.xml
  * BMSX keeps Escape above Tab, every printable key at one unit, and a dedicated
  * supplementary Fn page. Those choices require a 15.75-unit number row.
+ * The arrows are one and a half units wide and stand in the same place on both
+ * pages: a game and the editor are steered with them, and one unit is 22 px on a phone.
  * These same rows drive packaged geometry and physical-gamepad navigation.
  * The next-page key occupies an authored gap; it is not a fake physical key identity.
  * Closing the keyboard is no key at all: its tab stands on the panel, clear of the rows.
@@ -31,12 +33,12 @@ export const BROWSER_KEYBOARD_PAGES: readonly BrowserKeyboardPage[] = [
 			starts: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
 			spans: [2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.25], units: 15.25 },
 		{ keys: [41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 58],
-			starts: [0, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 13.5],
-			spans: [2.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], units: 15.25 },
+			starts: [0, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5],
+			spans: [2.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5], units: 15.25 },
 		{
 			keys: [54, 55, 60, 61, 56, 57, 59],
-			starts: [1.5, 3, 8.75, 10.75, 12.75, 13.75, 14.75],
-			spans: [1.5, 5.75, 2, 2, 1, 1, 1],
+			starts: [1.5, 3, 7.75, 9.5, 11.25, 12.75, 14.25],
+			spans: [1.5, 4.75, 1.75, 1.75, 1.5, 1.5, 1.5],
 			units: 15.75,
 			nextPage: { start: 0, span: 1.5 },
 		},
@@ -44,11 +46,11 @@ export const BROWSER_KEYBOARD_PAGES: readonly BrowserKeyboardPage[] = [
 	{ label: 'Fn', description: 'function keys and forward delete', initialKey: 62, rows: [
 		{ keys: [62, 63, 64, 65, 66, 67, 52, 40],
 			starts: [0, 2, 4, 6, 8, 10, 12, 13.5], spans: [2, 2, 2, 2, 2, 2, 1.5, 2.25], units: 15.75 },
-		{ keys: [68, 69, 70, 71, 72, 73, 13, 58],
-			starts: [0, 2, 4, 6, 8, 10, 12, 13.75], spans: [2, 2, 2, 2, 2, 2, 1.75, 1], units: 15.75 },
+		{ keys: [68, 69, 70, 71, 72, 73, 58, 13],
+			starts: [0, 2, 4, 6, 8, 10, 12.75, 14.25], spans: [2, 2, 2, 2, 2, 2, 1.5, 1.5], units: 15.75 },
 		{ keys: [53, 54, 41, 55, 56, 57, 59],
-			starts: [1.5, 3, 4.5, 6.25, 12.75, 13.75, 14.75],
-			spans: [1.5, 1.5, 1.75, 6.5, 1, 1, 1], units: 15.75,
+			starts: [1.5, 3, 4.5, 6.25, 11.25, 12.75, 14.25],
+			spans: [1.5, 1.5, 1.75, 5, 1.5, 1.5, 1.5], units: 15.75,
 			nextPage: { start: 0, span: 1.5 },
 		},
 	] },
