@@ -60,6 +60,8 @@ local system_manager<const> = require('cartlib/world/system_manager')
 
 local clear_color<const> = 0xff000000
 local render_command_capacity<const> = 4096
+-- One burst of the DMA. The GPU gets that much at a time, so that it draws while the visuals write on.
+local render_command_part<const> = 256
 local empty_object_bucket<const> = {}
 local empty_spawn_options<const> = {}
 local mutation_admission<const> = 0x01
@@ -1280,6 +1282,9 @@ local build_render_commands<const> = function(target_page)
 		local visual<const> = render_visuals[i]
 		if visual.owner.visible and visual.visible then
 			visual:draw(draw_commands)
+			if draw_commands.word_count - draw_commands.sent_count >= render_command_part then
+				command_list.send(draw_commands)
+			end
 		end
 	end
 	-- The next frame begins without the offset of this frame's last camera.

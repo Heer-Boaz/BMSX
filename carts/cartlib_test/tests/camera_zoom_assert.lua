@@ -9,7 +9,7 @@ local gp0<const> = require('cartlib/gx/gp0')
 local gx_gpu<const> = require('cartlib/gx/gpu')
 local image<const> = require('cartlib/gx/image')
 local dma<const> = require('cartlib/dma')
-local camera<const> = require('cartlib/component/camera_2d_component')
+local camera<const> = require('cartlib/component/zoom_camera_2d_component')
 local font<const> = require('cartlib/font')
 local text_component<const> = require('cartlib/text/text_component')
 

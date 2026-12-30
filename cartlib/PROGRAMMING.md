@@ -2003,8 +2003,8 @@ of the list. Leave the words that were sent as they are until
 `dma.wait()` returns; `begin` and `submit` wait for that themselves. The
 packet functions do not check for room: code that can fill the block compares
 `word_count` with `word_capacity` and submits first. A visual gets the world's
-list as the argument of its `draw`. The world sends it at every 2D camera and at
-the end of the frame. With two pages, the interrupt at the end of the packets
+list as the argument of its `draw`. The world sends it in parts while the visuals
+write, and the rest at the end of the frame. With two pages, the interrupt at the end of the packets
 shows the page that they drew.
 
 The shapes are methods of the list: `frame:rect(...)`, `frame:quad(...)`,
@@ -2074,11 +2074,17 @@ Move the object to scroll. `shift_x` and `shift_y` of a component move its layer
 screen, for example to shake it. The GPU does the work with its drawing offset, whose
 coordinates run from -1024 to 1023.
 
-`zoom` makes what a component sees larger, or smaller when it is below 1, while the point
-`focus_x`, `focus_y` of the screen stays where it is:
+A layer that has to come nearer or go further away gets a `zoom_camera_2d_component`. That one
+does the same, and its `zoom` makes what it sees larger, or smaller when it is below 1, while the
+point `focus_x`, `focus_y` of the screen stays where it is:
 
 ```lua
-local near<const> = camera:get_component(camera_2d_component, 'near')
+components = {
+	zoom_camera_2d_component.factory({ id_local = 'near', order = 2 }),
+	camera_2d_component.factory({ id_local = 'screen', order = 50, rate = 0 }),
+}
+
+local near<const> = camera:get_component(zoom_camera_2d_component, 'near')
 near.zoom, near.focus_x, near.focus_y = 1.2, hero.ox - camera.ox, hero.oy - camera.oy
 ```
 
@@ -2089,8 +2095,10 @@ position remains the world point at the top left, and the screen shows its own s
 `zoom`. When you zoom out, let the layer hold enough to fill that. A 3D camera leaves out what
 falls outside its `width` and `height`, so make those larger too.
 
-A zoom of 1 costs nothing. Any other one takes time in every frame, for each packet, and the GPU
-draws a scaled image slower than a rectangle.
+A cart with such a layer uses 16 KB of RAM for it, once for all its layers. A zoom of 1 takes no
+time. Any other one takes time in every frame, for each packet, and the GPU draws a scaled image
+slower than a rectangle. The GTE does the arithmetic between the visuals, so a visual in the layer
+that works with the GTE too has to set it up each time that it draws.
 
 Move the camera after the objects that it follows have their final place. A state's
 `update` runs before the screen-boundary system; a gameplay timeline runs after it.

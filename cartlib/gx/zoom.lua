@@ -4,7 +4,6 @@
 -- quad, which is longer. So the visuals of the layer write to a block of their own, and what comes out of it goes into
 -- the list, behind the rest. Only what cartlib draws with is known here: no poly-lines, and no squares of a fixed size
 -- without an image.
-local command_list<const> = require('cartlib/gx/command_list')
 local dma<const> = require('cartlib/dma')
 local gp0<const> = require('cartlib/gx/gp0')
 local gte<const> = require('cartlib/gx/gte')
@@ -194,11 +193,6 @@ function zoom.begin(draw, scale, x, y)
 	draw.magnify = magnify
 	draw.zoom_scale, draw.zoom_x, draw.zoom_y = scale, draw.page_x + x, draw.page_y + y
 	draw.zoom_mode, draw.zoom_offset = draw.draw_mode, draw.drawing_offset
-end
-
-function zoom.finish(draw)
-	command_list.submit(draw)
-	command_list.leave_layer(draw)
 end
 
 return zoom
