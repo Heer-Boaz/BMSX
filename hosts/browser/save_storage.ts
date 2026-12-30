@@ -19,7 +19,7 @@ function openDatabase(): Promise<IDBDatabase> {
 	return resultOf(request);
 }
 
-/** The games of a site share its storage, so each keeps its saves under its own name. */
+/** The games of a site share its storage, so each keeps its saves under the file name of its ROM: the folder changes with every version. */
 export class BrowserSaveStorage implements HostSaveStorage {
 	private readonly database = openDatabase();
 

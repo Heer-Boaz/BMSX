@@ -11,7 +11,7 @@ export async function runBrowserPlayer(pendingMedia: Promise<BrowserBootMedia>):
 	try {
 		const [media, startup] = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, pendingMedia);
 		const machine = createBrowserMachine(startup, media,
-			new BrowserSaveStorage(new URL(browserCartridgePath(document.body.dataset.defaultRom), window.location.href).pathname));
+			new BrowserSaveStorage(new URL(browserCartridgePath(document.body.dataset.defaultRom), window.location.href).pathname.split('/').pop()!));
 		startup.controlView?.showButtons(parseCartridgePackage(media.cartridgeRom).manifest.buttons);
 		const { runtime, presenter, audioOutput, systemOutput, presentation, frameSession, hostOverlayMenu } = machine;
 		runtime.resetForSystemBoot();
