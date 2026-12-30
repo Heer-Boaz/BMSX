@@ -146,6 +146,13 @@
 			</div>
 			<div id="bmsx-touch-keyboard-surface">
 				<section id="bmsx-touch-keyboard" class="bmsx-touch-keyboard" aria-label="On-screen keyboard" hidden>
+					<button type="button" tabindex="-1" class="bmsx-touch-keyboard-command bmsx-touch-keyboard-close"
+						aria-label="Close on-screen keyboard">
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<rect x="2" y="3" width="20" height="12" rx="2" />
+							<path d="M6 7h.01M10 7h.01M14 7h.01M18 7h.01M6 11h.01M9 11h6M18 11h.01M8 19l4 3 4-3" />
+						</svg>
+					</button>
 					@@BMSX_TOUCH_KEYBOARD_PAGES@@
 				</section>
 			</div>
@@ -170,18 +177,7 @@
 			<template data-bmsx-keyboard="mode">
 				<div class="bmsx-touch-keyboard-slot" style="--key-start:@@START@@;--key-span:@@SPAN@@">
 					<button type="button" tabindex="-1" class="bmsx-touch-keyboard-command bmsx-touch-keyboard-mode"
-						data-keyboard-action="@@ACTION@@" aria-label="Show @@DESCRIPTION@@">@@LABEL@@</button>
-				</div>
-			</template>
-			<template data-bmsx-keyboard="close">
-				<div class="bmsx-touch-keyboard-slot" style="--key-start:@@START@@;--key-span:@@SPAN@@">
-					<button type="button" tabindex="-1" class="bmsx-touch-keyboard-command bmsx-touch-keyboard-close"
-						data-keyboard-action="@@ACTION@@" aria-label="Close on-screen keyboard">
-						<svg viewBox="0 0 24 24" aria-hidden="true">
-							<rect x="2" y="3" width="20" height="12" rx="2" />
-							<path d="M6 7h.01M10 7h.01M14 7h.01M18 7h.01M6 11h.01M9 11h6M18 11h.01M8 19l4 3 4-3" />
-						</svg>
-					</button>
+						aria-label="Show @@DESCRIPTION@@">@@LABEL@@</button>
 				</div>
 			</template>
 			<div id="gameContainer">

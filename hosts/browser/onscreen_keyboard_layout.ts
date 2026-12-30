@@ -1,13 +1,8 @@
 import { ON_SCREEN_KEY_DEFINITIONS, type OnScreenKeyboardPage, type OnScreenKeyboardRow } from '../common/input/on_screen_keyboard_keys';
 
-export const enum BrowserKeyboardAction { NextPage, Close }
-export type BrowserKeyboardControl = {
-	readonly action: BrowserKeyboardAction;
-	readonly start: number;
-	readonly span: number;
-};
 export type BrowserKeyboardRow = OnScreenKeyboardRow & {
-	readonly controls: readonly BrowserKeyboardControl[];
+	/** Slot of the key that shows the next page. */
+	readonly nextPage?: { readonly start: number; readonly span: number };
 };
 export type BrowserKeyboardPage = Omit<OnScreenKeyboardPage, 'rows'> & {
 	readonly label: string;
@@ -21,45 +16,40 @@ export type BrowserKeyboardPage = Omit<OnScreenKeyboardPage, 'rows'> & {
  * BMSX keeps Escape above Tab, every printable key at one unit, and a dedicated
  * supplementary Fn page. Those choices require a 15.75-unit number row.
  * These same rows drive packaged geometry and physical-gamepad navigation.
- * UI commands occupy authored gaps; they are not fake physical key identities.
+ * The next-page key occupies an authored gap; it is not a fake physical key identity.
+ * Closing the keyboard is no key at all: its tab stands on the panel, clear of the rows.
  */
 export const BROWSER_KEYBOARD_PAGES: readonly BrowserKeyboardPage[] = [
 	{ label: 'ABC', description: 'letters, numbers and punctuation', initialKey: 15, rows: [
 		{ keys: [0, 74, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
 			starts: [0, 1.25, 2.25, 3.25, 4.25, 5.25, 6.25, 7.25, 8.25, 9.25, 10.25, 11.25, 12.25, 13.25, 14.25],
-			spans: [1.25, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5], units: 15.75, controls: [] },
+			spans: [1.25, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5], units: 15.75 },
 		{ keys: [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27],
 			starts: [0, 1.25, 2.25, 3.25, 4.25, 5.25, 6.25, 7.25, 8.25, 9.25, 10.25, 11.25, 12.25, 13.25],
-			spans: [1.25, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], units: 14.25, controls: [] },
+			spans: [1.25, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], units: 14.25 },
 		{ keys: [53, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40],
 			starts: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
-			spans: [2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.25], units: 15.25, controls: [] },
+			spans: [2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.25], units: 15.25 },
 		{ keys: [41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 58],
 			starts: [0, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 13.5],
-			spans: [2.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], units: 15.25, controls: [] },
+			spans: [2.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], units: 15.25 },
 		{
 			keys: [54, 55, 60, 61, 56, 57, 59],
-			starts: [1.5, 3, 7.25, 9.25, 12.75, 13.75, 14.75],
-			spans: [1.5, 4.25, 2, 2, 1, 1, 1],
+			starts: [1.5, 3, 8.75, 10.75, 12.75, 13.75, 14.75],
+			spans: [1.5, 5.75, 2, 2, 1, 1, 1],
 			units: 15.75,
-			controls: [
-				{ action: BrowserKeyboardAction.NextPage, start: 0, span: 1.5 },
-				{ action: BrowserKeyboardAction.Close, start: 11.25, span: 1.5 },
-			],
+			nextPage: { start: 0, span: 1.5 },
 		},
 	] },
 	{ label: 'Fn', description: 'function keys and forward delete', initialKey: 62, rows: [
 		{ keys: [62, 63, 64, 65, 66, 67, 52, 40],
-			starts: [0, 2, 4, 6, 8, 10, 12, 13.5], spans: [2, 2, 2, 2, 2, 2, 1.5, 2.25], units: 15.75, controls: [] },
+			starts: [0, 2, 4, 6, 8, 10, 12, 13.5], spans: [2, 2, 2, 2, 2, 2, 1.5, 2.25], units: 15.75 },
 		{ keys: [68, 69, 70, 71, 72, 73, 13, 58],
-			starts: [0, 2, 4, 6, 8, 10, 12, 13.75], spans: [2, 2, 2, 2, 2, 2, 1.75, 1], units: 15.75, controls: [] },
+			starts: [0, 2, 4, 6, 8, 10, 12, 13.75], spans: [2, 2, 2, 2, 2, 2, 1.75, 1], units: 15.75 },
 		{ keys: [53, 54, 41, 55, 56, 57, 59],
 			starts: [1.5, 3, 4.5, 6.25, 12.75, 13.75, 14.75],
-			spans: [1.5, 1.5, 1.75, 5, 1, 1, 1], units: 15.75,
-			controls: [
-				{ action: BrowserKeyboardAction.NextPage, start: 0, span: 1.5 },
-				{ action: BrowserKeyboardAction.Close, start: 11.25, span: 1.5 },
-			],
+			spans: [1.5, 1.5, 1.75, 6.5, 1, 1, 1], units: 15.75,
+			nextPage: { start: 0, span: 1.5 },
 		},
 	] },
 ];

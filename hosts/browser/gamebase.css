@@ -303,7 +303,7 @@ body.boot-error, body.boot-error #boot {
 	right: max(4px, env(safe-area-inset-right));
 	--keyboard-bottom: max(8px, env(safe-area-inset-bottom));
 	bottom: var(--keyboard-bottom);
-	max-height: calc(100% - var(--keyboard-bottom) - env(safe-area-inset-top));
+	max-height: calc(100% - var(--keyboard-bottom) - env(safe-area-inset-top) - var(--keyboard-tab-height));
 	display: flex;
 	flex-direction: column;
 	max-width: 780px;
@@ -318,6 +318,7 @@ body.boot-error, body.boot-error #boot {
 	--keyboard-key-height: 48px;
 	--keyboard-row-gap: 6px;
 	--keyboard-slot-padding: 2px;
+	--keyboard-tab-height: 36px;
 	touch-action: none;
 	-webkit-user-select: none;
 	user-select: none;
@@ -365,6 +366,18 @@ body.boot-error, body.boot-error #boot {
 .bmsx-touch-keyboard-command {
 	color: #c6d3e1;
 	font-size: 14px;
+}
+/* Closing takes the whole keyboard away, so its tab stands on the panel, clear of every key. */
+.bmsx-touch-keyboard-close {
+	position: absolute;
+	left: 50%;
+	bottom: 100%;
+	width: 72px;
+	height: var(--keyboard-tab-height);
+	transform: translateX(-50%);
+	border-bottom: 0;
+	border-radius: 12px 12px 0 0;
+	background: inherit;
 }
 .bmsx-touch-keyboard-close svg {
 	display: block;

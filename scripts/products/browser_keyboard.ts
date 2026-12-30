@@ -1,6 +1,6 @@
 import { escapeAttribute, escapeText } from 'entities';
 
-import { BrowserKeyboardAction, BROWSER_KEYBOARD_KEY_LABELS, BROWSER_KEYBOARD_PAGES } from 'bmsx-hosts/browser/onscreen_keyboard_layout';
+import { BROWSER_KEYBOARD_KEY_LABELS, BROWSER_KEYBOARD_PAGES } from 'bmsx-hosts/browser/onscreen_keyboard_layout';
 import { ON_SCREEN_KEY_DEFINITIONS } from 'bmsx-hosts/common/input/on_screen_keyboard_keys';
 import { applyTemplateValues } from './html_template';
 
@@ -36,17 +36,15 @@ export function expandBrowserKeyboardTemplate(html: string): string {
 					'@@LABEL@@': escapeText(label),
 				}) });
 			}
-			for (const control of row.controls) {
-				const fragment = control.action === BrowserKeyboardAction.NextPage ? fragments.mode : fragments.close;
-				slots.push({ start: control.start, html: applyTemplateValues(fragment, {
-					'@@START@@': String(control.start),
-					'@@SPAN@@': String(control.span),
-					'@@ACTION@@': String(control.action),
+			if (row.nextPage !== undefined) {
+				slots.push({ start: row.nextPage.start, html: applyTemplateValues(fragments.mode, {
+					'@@START@@': String(row.nextPage.start),
+					'@@SPAN@@': String(row.nextPage.span),
 					'@@DESCRIPTION@@': escapeAttribute(nextPage.description),
 					'@@LABEL@@': escapeText(nextPage.label),
 				}) });
 			}
-			// Reading order follows the visual row, including non-key command slots.
+			// Reading order follows the visual row, including the next-page slot.
 			slots.sort((a, b) => a.start - b.start);
 			rows.push(applyTemplateValues(fragments.row, {
 				'@@UNITS@@': String(row.units),

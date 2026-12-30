@@ -1,13 +1,13 @@
 import type { OnScreenKeyboard } from '../common/input/on_screen_keyboard';
 import { OnScreenKeyboardCommand, ON_SCREEN_KEY_DEFINITIONS } from '../common/input/on_screen_keyboard_keys';
-import { BrowserKeyboardAction, BROWSER_KEYBOARD_KEY_LABELS } from './onscreen_keyboard_layout';
+import { BROWSER_KEYBOARD_KEY_LABELS } from './onscreen_keyboard_layout';
 
 /** CSS keyboard presentation and native contact leases; shared model owns every key edge. */
 export class BrowserOnscreenKeyboard {
 	private readonly window: Window;
 	private readonly panel: HTMLElement;
 	private readonly pages: HTMLElement[] = [];
-	private readonly actionByButton = new Map<HTMLButtonElement, BrowserKeyboardAction>();
+	private readonly closeButton: HTMLButtonElement;
 	private readonly keyByButton = new Map<HTMLButtonElement, { readonly key: number; readonly page: number }>();
 	private readonly keyButtons: HTMLButtonElement[] = [];
 	private readonly keyIndices: number[] = [];
@@ -38,10 +38,7 @@ export class BrowserOnscreenKeyboard {
 		this.panel = document.getElementById('bmsx-touch-keyboard');
 		const pages = this.panel.querySelectorAll<HTMLElement>('.bmsx-touch-keyboard-page');
 		for (let index = 0; index < pages.length; index += 1) this.pages.push(pages[index]);
-		const commands = this.panel.querySelectorAll<HTMLButtonElement>('.bmsx-touch-keyboard-command');
-		for (let index = 0; index < commands.length; index += 1) {
-			this.actionByButton.set(commands[index], Number(commands[index].dataset.keyboardAction));
-		}
+		this.closeButton = this.panel.querySelector('.bmsx-touch-keyboard-close');
 		const buttons = this.panel.querySelectorAll<HTMLButtonElement>('.bmsx-touch-key');
 		for (let index = 0; index < buttons.length; index += 1) {
 			const button = buttons[index];
@@ -61,7 +58,7 @@ export class BrowserOnscreenKeyboard {
 	public get visible(): boolean { return this.model.visible; }
 	public ownsContact(id: number): boolean { return this.contactIndex(id) >= 0; }
 
-	/** Every new panel contact is owned, including key gutters and page/close commands. */
+	/** Every new panel contact is owned, including key gutters, the next-page keys and the close tab. */
 	public beginContact(id: number, target: EventTarget, active: boolean): boolean {
 		if (!this.panel.contains(target as Node)) return false;
 		const index = this.contactCount++;
@@ -83,13 +80,10 @@ export class BrowserOnscreenKeyboard {
 				this.model.selectKey(keyTarget.key, keyTarget.page);
 				this.model.pressKey(this.contactSources[index], keyTarget.key);
 			}
-		} else if (active) {
-			switch (this.actionByButton.get(button)) {
-				case BrowserKeyboardAction.NextPage:
-					this.model.command(this.contactSources[index], OnScreenKeyboardCommand.TogglePage);
-					break;
-				case BrowserKeyboardAction.Close: this.onClose(); break;
-			}
+		} else if (active && button !== null) {
+			// Besides the keys, the panel has the close tab and one next-page key on each page.
+			if (button === this.closeButton) this.onClose();
+			else this.model.command(this.contactSources[index], OnScreenKeyboardCommand.TogglePage);
 		}
 		return true;
 	}
