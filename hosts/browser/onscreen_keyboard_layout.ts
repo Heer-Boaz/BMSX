@@ -10,47 +10,48 @@ export type BrowserKeyboardPage = Omit<OnScreenKeyboardPage, 'rows'> & {
 	readonly rows: readonly BrowserKeyboardRow[];
 };
 
-/** Conventional US typing rows and inverted-T navigation, following Hacker's
- * Keyboard's full layout rather than its separate coding-symbol extension.
- * https://github.com/klausw/hackerskeyboard/blob/9202d9d8b1d379f1a20edf08ed7e7149038c8e43/app/src/main/res/xml/kbd_full.xml
- * BMSX keeps Escape above Tab, every printable key at one unit, and a dedicated
- * supplementary Fn page. Those choices require a 15.75-unit number row.
- * The arrows are one and a half units wide and stand in the same place on both
- * pages: a game and the editor are steered with them, and one unit is 22 px on a phone.
+/** Two pages, as on a phone: the widest row decides how wide a key is, and a row
+ * of fifteen keys leaves a letter 22 px on a phone held upright. The first page has
+ * what text and a game need, ten keys to a row; the second has the function keys,
+ * the other punctuation and the editing keys.
+ * Shift, Control, Backspace, Enter and the arrows stand in the same place on both
+ * pages, and the arrows are an inverted T of a key and a quarter each.
  * These same rows drive packaged geometry and physical-gamepad navigation.
  * The next-page key occupies an authored gap; it is not a fake physical key identity.
  * Closing the keyboard is no key at all: its tab stands on the panel, clear of the rows.
  */
 export const BROWSER_KEYBOARD_PAGES: readonly BrowserKeyboardPage[] = [
-	{ label: 'ABC', description: 'letters, numbers and punctuation', initialKey: 15, rows: [
-		{ keys: [0, 74, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
-			starts: [0, 1.25, 2.25, 3.25, 4.25, 5.25, 6.25, 7.25, 8.25, 9.25, 10.25, 11.25, 12.25, 13.25, 14.25],
-			spans: [1.25, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5], units: 15.75 },
-		{ keys: [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27],
-			starts: [0, 1.25, 2.25, 3.25, 4.25, 5.25, 6.25, 7.25, 8.25, 9.25, 10.25, 11.25, 12.25, 13.25],
-			spans: [1.25, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], units: 14.25 },
-		{ keys: [53, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40],
-			starts: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
-			spans: [2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.25], units: 15.25 },
-		{ keys: [41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 58],
-			starts: [0, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5],
-			spans: [2.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5], units: 15.25 },
+	{ label: 'ABC', description: 'letters and numbers', initialKey: 15, rows: [
+		{ keys: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13],
+			starts: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], spans: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.25], units: 11.25 },
+		{ keys: [15, 16, 17, 18, 19, 20, 21, 22, 23, 24],
+			starts: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], spans: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], units: 10 },
+		{ keys: [29, 30, 31, 32, 33, 34, 35, 36, 37, 40],
+			starts: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], spans: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1.25], units: 11.25 },
+		{ keys: [41, 42, 43, 44, 45, 46, 47, 48, 58, 51],
+			starts: [0, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.75, 10], spans: [1.5, 1, 1, 1, 1, 1, 1, 1, 1.25, 1.25], units: 11.25 },
 		{
-			keys: [54, 55, 60, 61, 56, 57, 59],
-			starts: [1.5, 3, 7.75, 9.5, 11.25, 12.75, 14.25],
-			spans: [1.5, 4.75, 1.75, 1.75, 1.5, 1.5, 1.5],
-			units: 15.75,
+			keys: [53, 49, 55, 50, 56, 57, 59],
+			starts: [1.5, 2.75, 3.75, 6.5, 7.5, 8.75, 10],
+			spans: [1.25, 1, 2.75, 1, 1.25, 1.25, 1.25],
+			units: 11.25,
 			nextPage: { start: 0, span: 1.5 },
 		},
 	] },
-	{ label: 'Fn', description: 'function keys and forward delete', initialKey: 62, rows: [
-		{ keys: [62, 63, 64, 65, 66, 67, 52, 40],
-			starts: [0, 2, 4, 6, 8, 10, 12, 13.5], spans: [2, 2, 2, 2, 2, 2, 1.5, 2.25], units: 15.75 },
-		{ keys: [68, 69, 70, 71, 72, 73, 58, 13],
-			starts: [0, 2, 4, 6, 8, 10, 12.75, 14.25], spans: [2, 2, 2, 2, 2, 2, 1.5, 1.5], units: 15.75 },
-		{ keys: [53, 54, 41, 55, 56, 57, 59],
-			starts: [1.5, 3, 4.5, 6.25, 11.25, 12.75, 14.25],
-			spans: [1.5, 1.5, 1.75, 5, 1.5, 1.5, 1.5], units: 15.75,
+	{ label: 'Fn #', description: 'function keys, punctuation and editing keys', initialKey: 62, rows: [
+		{ keys: [62, 63, 64, 65, 66, 67, 13],
+			starts: [0, 1.5, 3, 4.5, 6, 7.5, 9], spans: [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 2.25], units: 11.25 },
+		{ keys: [68, 69, 70, 71, 72, 73, 52],
+			starts: [0, 1.5, 3, 4.5, 6, 7.5, 9], spans: [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 2.25], units: 11.25 },
+		{ keys: [0, 74, 11, 12, 25, 26, 27, 38, 39, 40],
+			starts: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10], spans: [2, 1, 1, 1, 1, 1, 1, 1, 1, 1.25], units: 11.25 },
+		{ keys: [41, 14, 54, 60, 61, 58],
+			starts: [0, 1.5, 3, 4.5, 6, 8.75], spans: [1.5, 1.5, 1.5, 1.5, 1.5, 1.25], units: 11.25 },
+		{
+			keys: [53, 55, 56, 57, 59],
+			starts: [1.5, 2.75, 7.5, 8.75, 10],
+			spans: [1.25, 4.75, 1.25, 1.25, 1.25],
+			units: 11.25,
 			nextPage: { start: 0, span: 1.5 },
 		},
 	] },
