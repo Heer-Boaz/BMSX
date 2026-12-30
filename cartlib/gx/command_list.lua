@@ -143,14 +143,21 @@ function command_list.discard(draw)
 	draw.word_count = draw.sent_count
 end
 
+-- The list itself again, after a layer that zoom.lua made larger or smaller.
+function command_list.leave_layer(draw)
+	draw.words, draw.word_capacity = draw.list_words, draw.list_capacity
+	draw.word_count, draw.sent_count = draw.list_count, draw.list_sent
+	draw.magnify = nil
+end
+
 function command_list.begin(draw, draw_mode, target_origin)
+	if draw.magnify then command_list.leave_layer(draw) end
 	-- The packets of the frame before can still be on their way.
 	if draw.sent_count ~= 0 then wait() end
 	local words<const>: *word = draw.words
 	words[0] = gp0.draw_mode | draw_mode
 	draw.word_count, draw.sent_count = 1, 0
 	draw.draw_mode = draw_mode
-	draw.magnify = nil
 	local target_x<const> = target_origin & 0x0000ffff
 	local target_y<const> = target_origin >> 16
 	draw.page_x = target_x
