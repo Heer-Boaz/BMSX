@@ -222,7 +222,7 @@ export class HostOverlayMenu {
 	private readonly highlightRect: RectRenderSubmission = { kind: RectRenderKind.Fill, area: { left: 0, top: 0, right: 1, bottom: 1, z: 921 }, color: COLOR_HIGHLIGHT, layer: LAYER_2D_IDE };
 	private readonly titleGlyphs: GlyphRenderSubmission = { x: 0, y: 0, z: 922, items: TITLE_TEXT, item_start: 0, item_end: TITLE_TEXT.length, font: null, color: COLOR_TITLE, has_background_color: false, background_color: 0xff000000, layer: LAYER_2D_IDE };
 	private readonly fpsGlyphs: GlyphRenderSubmission = { x: 0, y: 0, z: 922, items: '', item_start: 0, item_end: 0, font: null, color: COLOR_TITLE, has_background_color: true, background_color: COLOR_USAGE_PANEL, layer: LAYER_2D_IDE };
-	/** What a shortcut has done, for a moment. */
+	/** What came of saving or loading, for a moment. */
 	private readonly noticeGlyphs: GlyphRenderSubmission = { x: 0, y: 0, z: 922, items: '', item_start: 0, item_end: 0, font: null, color: COLOR_TEXT, has_background_color: true, background_color: COLOR_USAGE_PANEL, layer: LAYER_2D_IDE };
 	private noticeEndMs = 0;
 	private readonly usagePanelRect: RectRenderSubmission = { kind: RectRenderKind.Fill, area: { left: USAGE_X - 4, top: USAGE_Y - 4, right: USAGE_X - 4 + USAGE_PANEL_WIDTH, bottom: USAGE_Y - 4 + USAGE_PANEL_HEIGHT, z: USAGE_Z }, color: COLOR_USAGE_PANEL, layer: LAYER_2D_IDE };
@@ -462,8 +462,9 @@ export class HostOverlayMenu {
 		} else if ((request & HostOverlayRequest.ToggleMenu) !== 0) {
 			this.transitionTo(this.page === HostOverlayPage.Closed ? HostOverlayPage.Options : HostOverlayPage.Closed);
 		} else if (request !== HostOverlayRequest.None && this.page === HostOverlayPage.Closed && this.saves!.ready) {
-			if ((request & HostOverlayRequest.QuickSave) !== 0) void this.quickSave(this.saves!);
-			else void this.quickLoad(this.saves!);
+			if ((request & HostOverlayRequest.QuickSave) !== 0) void this.save(this.saves!, HostSaves.QUICK);
+			else if (this.saves!.pictures[HostSaves.QUICK] === null) this.showNotice('NO QUICK SAVE');
+			else void this.load(this.saves!, HostSaves.QUICK);
 		}
 		const currentTimeMs = this.input.getPlayerInput(1).pollTimestampMs;
 		this.measureFps(currentTimeMs);
@@ -473,14 +474,12 @@ export class HostOverlayMenu {
 		return result;
 	}
 
-	/** A quick save takes the place of the last one, without a question. */
-	private async quickSave(saves: HostSaves): Promise<void> {
-		this.showNotice(await saves.save(HostSaves.QUICK) ? 'SAVED' : 'NOT SAVED');
+	private async save(saves: HostSaves, slot: number): Promise<void> {
+		this.showNotice(await saves.save(slot) ? 'SAVED' : 'NOT SAVED');
 	}
 
-	private async quickLoad(saves: HostSaves): Promise<void> {
-		if (saves.pictures[HostSaves.QUICK] === null) this.showNotice('NO QUICK SAVE');
-		else this.showNotice(await saves.load(HostSaves.QUICK) ? 'LOADED' : 'NOT LOADED');
+	private async load(saves: HostSaves, slot: number): Promise<void> {
+		this.showNotice(await saves.load(slot) ? 'LOADED' : 'NOT LOADED');
 	}
 
 	private showNotice(text: string): void {
@@ -569,7 +568,11 @@ export class HostOverlayMenu {
 		switch (view.tickInput(this.uiInput)) {
 			case HostSavesAction.Stay: break;
 			case HostSavesAction.Back: this.transitionTo(HostOverlayPage.Options); break;
-			case HostSavesAction.Loaded: this.transitionTo(HostOverlayPage.Closed); break;
+			case HostSavesAction.Save: void this.save(this.saves!, view.selected); break;
+			case HostSavesAction.Load:
+				void this.load(this.saves!, view.selected);
+				this.transitionTo(HostOverlayPage.Closed);
+				break;
 		}
 		return HostMenuInput.Active;
 	}
@@ -700,6 +703,7 @@ export class HostOverlayMenu {
 		if (this.page === HostOverlayPage.Saves) {
 			const view = this.savesView!;
 			view.update(this.presenter.visibleViewportBounds, this.presenter.default_font, this.uiInput);
+			if (this.layoutNotice()) view.queue(Host2DKind.Glyphs, this.noticeGlyphs);
 			this.publishRenderCommands(view.frame);
 			return;
 		}
@@ -811,13 +815,7 @@ export class HostOverlayMenu {
 			this.fpsGlyphs.y = presenter.visibleViewportBounds.top + 8;
 			this.queueCommand(Host2DKind.Glyphs, this.fpsGlyphs);
 		}
-		if (this.input.getPlayerInput(1).pollTimestampMs < this.noticeEndMs) {
-			const { noticeGlyphs: notice } = this, bounds = presenter.visibleViewportBounds;
-			notice.font = presenter.default_font;
-			notice.x = bounds.left + 8;
-			notice.y = bounds.bottom - 8 - notice.font.lineHeight;
-			this.queueCommand(Host2DKind.Glyphs, notice);
-		}
+		if (this.layoutNotice()) this.queueCommand(Host2DKind.Glyphs, this.noticeGlyphs);
 		if (presenter.show_resource_usage_gizmo) {
 			const { frameScheduler, machine } = this.runtime;
 			const font = presenter.default_font;
@@ -831,6 +829,16 @@ export class HostOverlayMenu {
 				font,
 			);
 		}
+	}
+
+	/** Whether there is still one to show. */
+	private layoutNotice(): boolean {
+		if (this.input.getPlayerInput(1).pollTimestampMs >= this.noticeEndMs) return false;
+		const { noticeGlyphs: notice, presenter } = this, bounds = presenter.visibleViewportBounds;
+		notice.font = presenter.default_font;
+		notice.x = bounds.left + 8;
+		notice.y = bounds.bottom - 8 - notice.font.lineHeight;
+		return true;
 	}
 
 	private layoutUsageGizmo(bounds: Readonly<RectBounds>): void {

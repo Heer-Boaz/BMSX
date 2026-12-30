@@ -19,7 +19,7 @@ const AREA_WIDTH = COLUMNS * SLOT_WIDTH + (COLUMNS - 1) * SLOT_GAP, AREA_HEIGHT 
 const ACCEPT = HostSaves.SLOTS, BACK = HostSaves.SLOTS + 1;
 
 export const enum HostSavesPurpose { Save, Load }
-export const enum HostSavesAction { Stay, Back, Loaded }
+export const enum HostSavesAction { Stay, Back, Save, Load }
 
 const TEXTS = {
 	[HostSavesPurpose.Save]: { title: 'SAVE', question: 'REPLACE THIS SAVE?', accept: 'REPLACE', quickKey: `QUICK ${HOST_QUICK_SAVE_KEY_CODE}` },
@@ -29,7 +29,7 @@ const TEXTS = {
 /** The pictures of the saves, to choose where to save or what to load. */
 export class HostSavesView {
 	private purpose = HostSavesPurpose.Save;
-	private selected = HostSaves.QUICK + 1;
+	public selected = HostSaves.QUICK + 1;
 	private hovered = -1;
 	private asks = false;
 	private readonly dialog = new HostConfirmDialog();
@@ -64,7 +64,7 @@ export class HostSavesView {
 		if (this.asks) {
 			const choice = this.dialog.tickInput(ui);
 			if (choice !== ConfirmChoice.None) this.asks = false;
-			return choice === ConfirmChoice.Accept ? this.carryOut() : HostSavesAction.Stay;
+			return choice === ConfirmChoice.Accept ? this.action : HostSavesAction.Stay;
 		}
 		const target = this.hovered = ui.pointerValid ? this.targetAt(ui.pointerPosition.x, ui.pointerPosition.y) : -1;
 		const clicked = ui.activatePointer(target);
@@ -83,18 +83,11 @@ export class HostSavesView {
 		if (this.saves.pictures[this.selected] !== null) {
 			this.asks = true;
 			this.dialog.ask(TEXTS[this.purpose].question, TEXTS[this.purpose].accept);
-		} else if (this.purpose === HostSavesPurpose.Save) void this.saves.save(this.selected);
-		return HostSavesAction.Stay;
-	}
-
-	private carryOut(): HostSavesAction {
-		if (this.purpose === HostSavesPurpose.Save) {
-			void this.saves.save(this.selected);
 			return HostSavesAction.Stay;
 		}
-		void this.saves.load(this.selected);
-		return HostSavesAction.Loaded;
+		return this.canChoose ? this.action : HostSavesAction.Stay;
 	}
+	private get action(): HostSavesAction { return this.purpose === HostSavesPurpose.Save ? HostSavesAction.Save : HostSavesAction.Load; }
 
 	private targetAt(x: number, y: number): number {
 		if (point_in_rect(x, y, this.back.area)) return BACK;
@@ -165,7 +158,7 @@ export class HostSavesView {
 		this.queue(Host2DKind.Glyphs, label);
 	}
 
-	private queue(kind: Host2DKind, ref: Host2DRef): void {
+	public queue(kind: Host2DKind, ref: Host2DRef): void {
 		const at = this.frame.commandCount++;
 		this.commandKinds[at] = kind; this.commandRefs[at] = ref;
 	}
