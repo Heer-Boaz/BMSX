@@ -3,8 +3,7 @@ import { Host2DKind, type Host2DRef } from 'bmsx-machine/render/host_overlay/com
 import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
 import { RectRenderKind, type RectRenderSubmission } from 'bmsx-machine/render/shared/submissions';
-import { InputControllerGamepadButtonBit as Button } from 'bmsx-machine/machine/devices/input/contracts';
-import type { HostUiInput } from './input/ui';
+import { BACK_BUTTON, CONFIRM_BUTTON, type HostUiInput } from './input/ui';
 import { createLabel, HostMarkedButton, setLabelText, textWidth } from './marked_button';
 
 export const enum ConfirmChoice { None = -1, Accept, Cancel }
@@ -32,14 +31,14 @@ export class HostConfirmDialog {
 	public tickInput(ui: HostUiInput): ConfirmChoice {
 		const target = this.hoveredChoice = ui.pointerValid ? this.selectAt(ui.pointerPosition.x, ui.pointerPosition.y) : ConfirmChoice.None;
 		if (ui.activatePointer(target)) return target;
-		return ui.buttonJustPressed(Button.B) ? ConfirmChoice.Cancel : ui.buttonJustPressed(Button.A) ? ConfirmChoice.Accept : ConfirmChoice.None;
+		return ui.buttonJustPressed(BACK_BUTTON) ? ConfirmChoice.Cancel : ui.buttonJustPressed(CONFIRM_BUTTON) ? ConfirmChoice.Accept : ConfirmChoice.None;
 	}
 	private selectAt(x: number, y: number): ConfirmChoice {
 		if (point_in_rect(x, y, this.accept.area)) return ConfirmChoice.Accept;
 		return point_in_rect(x, y, this.cancel.area) ? ConfirmChoice.Cancel : ConfirmChoice.None;
 	}
 	public update(bounds: Readonly<RectBounds>, font: BFont, ui: HostUiInput): void {
-		const accept = ui.buttonMark(Button.A), cancel = ui.buttonMark(Button.B);
+		const accept = ui.buttonMark(CONFIRM_BUTTON), cancel = ui.buttonMark(BACK_BUTTON);
 		const { question, acceptText } = this;
 		const questionWidth = textWidth(font, question.items as string);
 		const acceptWidth = HostMarkedButton.width(font, accept, textWidth(font, acceptText)), cancelWidth = HostMarkedButton.width(font, cancel, textWidth(font, CANCEL_TEXT));

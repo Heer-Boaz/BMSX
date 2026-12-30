@@ -26,6 +26,8 @@ const KEYBOARD_BINDINGS = [
 ] as const;
 /** How a button looks on the device: a coloured pad button, or a key; the same shape shows the buttons that have a name. */
 export type ButtonMark = { label: string; key: boolean; color: number; labelColor: number };
+/** The button that does what is chosen, and the one that goes back. */
+export const CONFIRM_BUTTON = InputControllerGamepadButtonBit.A, BACK_BUTTON = InputControllerGamepadButtonBit.B;
 type MarkedButton = InputControllerGamepadButtonBit.A | InputControllerGamepadButtonBit.B | InputControllerGamepadButtonBit.X;
 type MarkedPadButton = MarkedButton | InputControllerGamepadButtonBit.Y | InputControllerGamepadButtonBit.LeftBumper | InputControllerGamepadButtonBit.RightBumper
 	| InputControllerGamepadButtonBit.Select | InputControllerGamepadButtonBit.Start;
