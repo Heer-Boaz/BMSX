@@ -516,7 +516,7 @@ export class BrowserInputHub implements InputSource {
 			this.gestureSurface.setPointerCapture(event.pointerId);
 			return;
 		}
-		if (this.onscreenKeyboard?.beginContact(event.pointerId, event.target, active)) {
+		if (this.onscreenKeyboard?.beginContact(event.pointerId, event.target, event.clientX, event.clientY, active)) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			this.gestureSurface.setPointerCapture(event.pointerId);
@@ -555,7 +555,7 @@ export class BrowserInputHub implements InputSource {
 			event.stopImmediatePropagation();
 			return;
 		}
-		if (this.onscreenKeyboard?.endContact(event.pointerId, false)) {
+		if (this.onscreenKeyboard?.endContact(event.pointerId, event.clientX, event.clientY, false)) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			return;
@@ -574,7 +574,7 @@ export class BrowserInputHub implements InputSource {
 			event.stopImmediatePropagation();
 			return;
 		}
-		if (this.onscreenKeyboard?.endContact(event.pointerId, true)) {
+		if (this.onscreenKeyboard?.endContact(event.pointerId, event.clientX, event.clientY, true)) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			return;
@@ -651,7 +651,7 @@ export class BrowserInputHub implements InputSource {
 			event.stopImmediatePropagation();
 			return;
 		}
-		if (this.onscreenKeyboard?.moveContact(event.pointerId, active)) {
+		if (this.onscreenKeyboard?.moveContact(event.pointerId, event.clientX, event.clientY, active)) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			return;

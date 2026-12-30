@@ -388,6 +388,7 @@ body.boot-error, body.boot-error #boot {
 	border-radius: 12px 12px 0 0;
 	background: inherit;
 }
+.bmsx-touch-keyboard-close[aria-pressed="true"] { border-color: #e2f7ff; color: #e2f7ff; }
 .bmsx-touch-keyboard-close svg {
 	display: block;
 	width: 24px;

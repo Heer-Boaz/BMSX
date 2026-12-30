@@ -21,6 +21,10 @@ export class BrowserOnscreenKeyboard {
 	private readonly contactKeys: number[] = [];
 	private readonly contactActive: boolean[] = [];
 	private contactCount = 0;
+	/** The contact that holds the close tab down, and whether it is still on the tab. */
+	private closeContact = -1;
+	private closePressed = false;
+	private closeBounds: DOMRect | undefined;
 	private animationId = 0;
 	private renderedRevision = -1;
 	private renderedPage = -1;
@@ -59,7 +63,7 @@ export class BrowserOnscreenKeyboard {
 	public ownsContact(id: number): boolean { return this.contactIndex(id) >= 0; }
 
 	/** Every new panel contact is owned, including key gutters, the next-page keys and the close tab. */
-	public beginContact(id: number, target: EventTarget, active: boolean): boolean {
+	public beginContact(id: number, target: EventTarget, x: number, y: number, active: boolean): boolean {
 		if (!this.panel.contains(target as Node)) return false;
 		const index = this.contactCount++;
 		if (index === this.contactSources.length) this.contactSources.push(this.model.allocateSource());
@@ -82,16 +86,27 @@ export class BrowserOnscreenKeyboard {
 			}
 		} else if (active && button !== null) {
 			// Besides the keys, the panel has the close tab and one next-page key on each page.
-			if (button === this.closeButton) this.onClose();
-			else this.model.command(this.contactSources[index], OnScreenKeyboardCommand.TogglePage);
+			if (button !== this.closeButton) this.model.command(this.contactSources[index], OnScreenKeyboardCommand.TogglePage);
+			else if (this.closeContact < 0) {
+				// Like a host command, the tab acts on a release inside it: a thumb
+				// that lands on it by accident slides away and the keyboard stays.
+				this.closeContact = id;
+				this.closeBounds = button.getBoundingClientRect();
+				this.setClosePressed(this.onCloseTab(x, y));
+			}
 		}
 		return true;
 	}
 
 	/** Contact leases retain their chosen key, independently of pointer motion or page changes. */
-	public moveContact(id: number, active: boolean): boolean {
+	public moveContact(id: number, x: number, y: number, active: boolean): boolean {
 		const index = this.contactIndex(id);
 		if (index < 0) return false;
+		if (id === this.closeContact) {
+			if (active) this.setClosePressed(this.onCloseTab(x, y));
+			else this.releaseCloseTab();
+			return true;
+		}
 		if (!this.model.visible || this.contactKeys[index] < 0 || active === this.contactActive[index]) return true;
 		this.contactActive[index] = active;
 		if (active) {
@@ -100,9 +115,16 @@ export class BrowserOnscreenKeyboard {
 		return true;
 	}
 
-	public endContact(id: number, cancelled: boolean): boolean {
+	public endContact(id: number, x: number, y: number, cancelled: boolean): boolean {
 		const index = this.contactIndex(id);
 		if (index < 0) return false;
+		let close = false;
+		if (id === this.closeContact) {
+			// The tab moves with the height of a page, so the release reads where it stands now.
+			this.closeBounds = this.closeButton.getBoundingClientRect();
+			close = !cancelled && this.onCloseTab(x, y);
+			this.releaseCloseTab();
+		}
 		const source = this.contactSources[index];
 		// The shared source owner sees both touch and controller chords; only a
 		// completed native tap can latch its genuinely unused held modifier.
@@ -113,6 +135,7 @@ export class BrowserOnscreenKeyboard {
 		this.contactKeys[index] = this.contactKeys[last];
 		this.contactActive[index] = this.contactActive[last];
 		this.contactSources[last] = source;
+		if (close) this.onClose();
 		return true;
 	}
 
@@ -120,6 +143,7 @@ export class BrowserOnscreenKeyboard {
 	public cancelContacts(): void {
 		for (let index = 0; index < this.contactCount; index += 1) this.model.releaseSource(this.contactSources[index]);
 		this.contactCount = 0;
+		this.releaseCloseTab();
 		if (this.model.visible) this.onClose();
 	}
 
@@ -130,6 +154,22 @@ export class BrowserOnscreenKeyboard {
 		this.animationId = 0;
 		this.panel.hidden = true;
 		this.document.body.classList.remove('bmsx-touch-keyboard-visible');
+	}
+
+	private onCloseTab(x: number, y: number): boolean {
+		const { left, top, right, bottom } = this.closeBounds;
+		return x >= left && x < right && y >= top && y < bottom;
+	}
+
+	private releaseCloseTab(): void {
+		this.closeContact = -1;
+		this.setClosePressed(false);
+	}
+
+	private setClosePressed(pressed: boolean): void {
+		if (pressed === this.closePressed) return;
+		this.closePressed = pressed;
+		this.closeButton.setAttribute('aria-pressed', pressed ? 'true' : 'false');
 	}
 
 	private contactIndex(id: number): number {
@@ -143,6 +183,7 @@ export class BrowserOnscreenKeyboard {
 			// Closing releases shared key state, but native contacts stay owned until
 			// their actual up/cancel. Reopening cannot reinterpret those held fingers.
 			for (let index = 0; index < this.contactCount; index += 1) this.contactKeys[index] = -1;
+			this.releaseCloseTab();
 		}
 		this.modelVisible = visible;
 		this.scheduleRender();
