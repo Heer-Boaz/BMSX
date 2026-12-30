@@ -8,21 +8,23 @@ import type { BrowserStartup } from './boot';
 import type { BrowserBootMedia } from './media';
 import { BrowserOnscreenKeyboard } from './onscreen_keyboard';
 import { BrowserHostControls } from './host_controls';
+import { HostSaves, type HostSaveStorage } from '../common/saves';
 import { BROWSER_KEYBOARD_PAGES } from './onscreen_keyboard_layout';
 
 declare const BMSX_BROWSER_DEBUG: boolean;
 
 /** The machine with the host services the browser host runs it with: overlay menu, on-screen
  * keyboard and host controls bound to the page. */
-export function createBrowserMachine(startup: BrowserStartup, media: BrowserBootMedia) {
+export function createBrowserMachine(startup: BrowserStartup, media: BrowserBootMedia, saveStorage: HostSaveStorage | null) {
 	const { input, browserInput, logOutput } = startup;
 	const machine = createPresentedMachine(media.systemRom, media.cartridgeRom, startup.machineModel, input, startup.videoOutput, startup.videoBackend, true);
 	const services = createHostServices(machine, new HostAudioDevice(startup.audio), logOutput);
-	const { runtime, presenter } = machine;
-	const { rewind, execution } = services;
+	const { runtime, presenter, presentation } = machine;
+	const { rewind, execution, frameSession, audioOutput } = services;
+	const saves = saveStorage === null ? null : new HostSaves(saveStorage, runtime, presenter, presentation, frameSession, audioOutput, logOutput);
 	const keyboardModel = new OnScreenKeyboard(input, BROWSER_KEYBOARD_PAGES);
 	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, undefined);
-	const hostOverlayMenu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction, startup.menuOptions);
+	const hostOverlayMenu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction, startup.menuOptions, saves);
 	browserInput.setOnscreenKeyboard(new BrowserOnscreenKeyboard(document, keyboardModel, () => hostOverlayMenu.dismiss(HostOverlayOutcome.Cancel)));
 	browserInput.setForegroundPointerCapture(keyboardInteraction.capturesPointer);
 	browserInput.setHostControls(new BrowserHostControls(document, hostOverlayMenu.requestToggleKeyboard, hostOverlayMenu.requestToggleMenu));

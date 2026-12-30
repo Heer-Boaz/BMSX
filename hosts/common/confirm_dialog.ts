@@ -3,7 +3,8 @@ import { Host2DKind, type Host2DRef } from 'bmsx-machine/render/host_overlay/com
 import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
 import { RectRenderKind, type RectRenderSubmission } from 'bmsx-machine/render/shared/submissions';
-import type { ButtonMark } from './input/ui';
+import { InputControllerGamepadButtonBit as Button } from 'bmsx-machine/machine/devices/input/contracts';
+import type { HostUiInput } from './input/ui';
 import { createLabel, HostMarkedButton, setLabelText, textWidth } from './marked_button';
 
 export const enum ConfirmChoice { None = -1, Accept, Cancel }
@@ -14,7 +15,7 @@ const CANCEL_TEXT = 'CANCEL';
 /** A question over the menu, answered by one of two buttons. */
 export class HostConfirmDialog {
 	public static readonly COMMANDS = 3 + 2 * HostMarkedButton.COMMANDS;
-	public hoveredChoice = ConfirmChoice.None;
+	private hoveredChoice = ConfirmChoice.None;
 	private acceptText = '';
 	private readonly border: RectRenderSubmission = { kind: RectRenderKind.Fill, area: { ...create_rect_bounds(), z: 923 }, color: 0xff5bc6ff, layer: LAYER_2D_IDE };
 	private readonly panel: RectRenderSubmission = { kind: RectRenderKind.Fill, area: { ...create_rect_bounds(), z: 924 }, color: 0xff070b10, layer: LAYER_2D_IDE };
@@ -27,11 +28,18 @@ export class HostConfirmDialog {
 		this.acceptText = acceptText;
 		this.hoveredChoice = ConfirmChoice.None;
 	}
-	public selectAt(x: number, y: number): ConfirmChoice {
+	/** While the dialog asks, what is under it gets no input. */
+	public tickInput(ui: HostUiInput): ConfirmChoice {
+		const target = this.hoveredChoice = ui.pointerValid ? this.selectAt(ui.pointerPosition.x, ui.pointerPosition.y) : ConfirmChoice.None;
+		if (ui.activatePointer(target)) return target;
+		return ui.buttonJustPressed(Button.B) ? ConfirmChoice.Cancel : ui.buttonJustPressed(Button.A) ? ConfirmChoice.Accept : ConfirmChoice.None;
+	}
+	private selectAt(x: number, y: number): ConfirmChoice {
 		if (point_in_rect(x, y, this.accept.area)) return ConfirmChoice.Accept;
 		return point_in_rect(x, y, this.cancel.area) ? ConfirmChoice.Cancel : ConfirmChoice.None;
 	}
-	public update(bounds: Readonly<RectBounds>, font: BFont, accept: ButtonMark, cancel: ButtonMark): void {
+	public update(bounds: Readonly<RectBounds>, font: BFont, ui: HostUiInput): void {
+		const accept = ui.buttonMark(Button.A), cancel = ui.buttonMark(Button.B);
 		const { question, acceptText } = this;
 		const questionWidth = textWidth(font, question.items as string);
 		const acceptWidth = HostMarkedButton.width(font, accept, textWidth(font, acceptText)), cancelWidth = HostMarkedButton.width(font, cancel, textWidth(font, CANCEL_TEXT));

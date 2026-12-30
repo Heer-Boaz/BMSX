@@ -90,7 +90,7 @@ async function startBrowserStudio(): Promise<void> {
 		const workspaceFiles = workspace.kind === 'browser' ? browserFiles! : new HttpWorkspaceRecordProvider(httpSession(workspace.baseUrl));
 		const storage = workspace.kind === 'browser'
 			? new ScopedKeyValueStorage(window.localStorage, 'bmsx.standalone:') : window.localStorage;
-		const machine = createBrowserMachine(options, media);
+		const machine = createBrowserMachine(options, media, null);
 		const { runtime, presenter, audioOutput, systemOutput, runtimeTasks, presentation, execution, rewind, frameSession, hostOverlayMenu } = machine;
 		const clipboard = new BrowserClipboard();
 		const ide = await prepareWorkbenchRuntime(

@@ -22,6 +22,8 @@ import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { HostRewind } from './rewind';
 import { HostRewindTimeline, TimelineAction } from './rewind_timeline';
 import { ConfirmChoice, HostConfirmDialog } from './confirm_dialog';
+import type { HostSaves } from './saves';
+import { HostSavesAction, HostSavesPurpose, HostSavesView } from './saves_view';
 import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { HostOverlayFrame } from 'bmsx-machine/render/host_overlay/overlay_queue';
 import { RAM_BASE, RUNTIME_MANAGEMENT_SIZE } from 'bmsx-spec/bmsx/memory_map';
@@ -77,7 +79,7 @@ type HostMenuPageOption = {
 };
 
 type HostMenuCommandOption = {
-	readonly kind: 'continue' | 'keyboard' | 'rewind' | 'controls' | 'back';
+	readonly kind: 'continue' | 'save' | 'load' | 'keyboard' | 'rewind' | 'controls' | 'back';
 	readonly label: string;
 };
 
@@ -173,6 +175,7 @@ const enum HostOverlayPage {
 	Options,
 	Controls,
 	Gamepad,
+	Saves,
 	Keyboard,
 	Rewind,
 }
@@ -337,6 +340,7 @@ export class HostOverlayMenu {
 	private readonly timeline = new HostRewindTimeline();
 	private readonly controlsView: HostControlsView;
 	private readonly gamepadView = new HostGamepadView();
+	private readonly savesView: HostSavesView | null;
 	private readonly timelineFont = new Font({ variant: 'tiny' });
 
 	public constructor(
@@ -347,10 +351,12 @@ export class HostOverlayMenu {
 		private readonly execution: HostExecutionControl,
 		private readonly keyboardInteraction: HostKeyboardInteraction,
 		private readonly frontendOptions: HostMenuFrontendOptions = { settings: null, main: [], display: [], touch: null },
+		saves: HostSaves | null = null,
 	) {
 		this.presenter = presenter;
 		this.uiInput = new HostUiInput(input, presenter);
 		this.controlsView = new HostControlsView(input, frontendOptions.touch);
+		this.savesView = saves === null ? null : new HostSavesView(saves);
 		const rootOptions: HostMenuOption[] = [];
 		const displayOptions: HostMenuOption[] = [];
 		this.rootPage = { title: TITLE_TEXT, options: rootOptions, parent: null, selected: 0 };
@@ -363,8 +369,9 @@ export class HostOverlayMenu {
 			this.usageOption,
 			BACK_OPTION,
 		);
+		rootOptions.push({ kind: 'continue', label: 'CONTINUE' });
+		if (saves !== null) rootOptions.push({ kind: 'save', label: 'SAVE…' }, { kind: 'load', label: 'LOAD…' });
 		rootOptions.push(
-			{ kind: 'continue', label: 'CONTINUE' },
 			{ kind: 'rewind', label: 'REWIND' },
 			{ kind: 'keyboard', label: 'ON-SCREEN KEYBOARD' },
 			{ kind: 'controls', label: 'CONTROLS…' },
@@ -402,8 +409,15 @@ export class HostOverlayMenu {
 	}
 
 	public get executionMode(): HostMenuExecution {
-		return this.page === HostOverlayPage.Options || this.page === HostOverlayPage.Controls || this.page === HostOverlayPage.Gamepad ? HostMenuExecution.Paused
-			: this.page === HostOverlayPage.Rewind ? HostMenuExecution.Rewind : HostMenuExecution.Live;
+		switch (this.page) {
+			case HostOverlayPage.Closed:
+			case HostOverlayPage.Keyboard: return HostMenuExecution.Live;
+			case HostOverlayPage.Rewind: return HostMenuExecution.Rewind;
+			case HostOverlayPage.Options:
+			case HostOverlayPage.Controls:
+			case HostOverlayPage.Gamepad:
+			case HostOverlayPage.Saves: return HostMenuExecution.Paused;
+		}
 	}
 
 	/** Options and rewind own host input; the on-screen keyboard still types into Studio's editor. */
@@ -471,6 +485,7 @@ export class HostOverlayMenu {
 		}
 		if (this.page === HostOverlayPage.Controls) return this.tickControlsInput();
 		if (this.page === HostOverlayPage.Gamepad) return this.tickGamepadInput();
+		if (this.page === HostOverlayPage.Saves) return this.tickSavesInput(this.savesView!);
 		if (this.askedAction !== HostMenuInput.Inactive) return this.tickConfirmInput();
 		const pointerActivated = this.tickPointerInput();
 		if (this.uiInput.buttonJustPressed(BUTTON_B)) {
@@ -505,18 +520,19 @@ export class HostOverlayMenu {
 		this.dirtyText = true;
 	}
 
-	/** While the dialog asks, the menu under it gets no input. */
 	private tickConfirmInput(): HostMenuInput {
-		const pointerTarget = this.uiInput.pointerValid
-			? this.confirmDialog.selectAt(this.uiInput.pointerPosition.x, this.uiInput.pointerPosition.y) : ConfirmChoice.None;
-		const pointerChoice = this.uiInput.activatePointer(pointerTarget) ? pointerTarget : ConfirmChoice.None;
-		this.confirmDialog.hoveredChoice = pointerTarget;
-		if (this.uiInput.buttonJustPressed(BUTTON_B) || pointerChoice === ConfirmChoice.Cancel) {
-			this.askedAction = HostMenuInput.Inactive;
-		} else if (this.uiInput.buttonJustPressed(BUTTON_A) || pointerChoice === ConfirmChoice.Accept) {
-			const action = this.askedAction;
-			this.transitionTo(HostOverlayPage.Closed);
-			return action;
+		const choice = this.confirmDialog.tickInput(this.uiInput), action = this.askedAction;
+		if (choice === ConfirmChoice.Cancel) this.askedAction = HostMenuInput.Inactive;
+		if (choice !== ConfirmChoice.Accept) return HostMenuInput.Active;
+		this.transitionTo(HostOverlayPage.Closed);
+		return action;
+	}
+
+	private tickSavesInput(view: HostSavesView): HostMenuInput {
+		switch (view.tickInput(this.uiInput)) {
+			case HostSavesAction.Stay: break;
+			case HostSavesAction.Back: this.transitionTo(HostOverlayPage.Options); break;
+			case HostSavesAction.Loaded: this.transitionTo(HostOverlayPage.Closed); break;
 		}
 		return HostMenuInput.Active;
 	}
@@ -644,6 +660,12 @@ export class HostOverlayMenu {
 			this.publishRenderCommands(this.gamepadView.frame);
 			return;
 		}
+		if (this.page === HostOverlayPage.Saves) {
+			const view = this.savesView!;
+			view.update(this.presenter.visibleViewportBounds, this.presenter.default_font, this.uiInput);
+			this.publishRenderCommands(view.frame);
+			return;
+		}
 		this.clearRenderCommands();
 		const page = this.menuPage;
 		const textWasDirty = this.dirtyText || page.options.some((option, index) => option.kind === 'value' && option.getIndex() !== this.lineValue[index]);
@@ -724,7 +746,7 @@ export class HostOverlayMenu {
 			this.queueCommand(Host2DKind.Glyphs, line);
 		}
 		if (this.askedAction !== HostMenuInput.Inactive) {
-			this.confirmDialog.update(bounds, font, this.uiInput.buttonMark(BUTTON_A), this.uiInput.buttonMark(BUTTON_B));
+			this.confirmDialog.update(bounds, font, this.uiInput);
 			this.confirmDialog.queue(this.commandKinds, this.commandRefs, this.commandCount);
 			this.commandCount += HostConfirmDialog.COMMANDS;
 		}
@@ -835,6 +857,11 @@ export class HostOverlayMenu {
 				this.controlsView.open();
 				this.transitionTo(HostOverlayPage.Controls);
 				return HostMenuInput.Active;
+			case 'save':
+			case 'load':
+				this.savesView!.open(option.kind === 'save' ? HostSavesPurpose.Save : HostSavesPurpose.Load);
+				this.transitionTo(HostOverlayPage.Saves);
+				return HostMenuInput.Active;
 			case 'rewind':
 				if (this.rewind.available) this.transitionTo(HostOverlayPage.Rewind);
 				return HostMenuInput.Active;
@@ -889,6 +916,7 @@ export class HostOverlayMenu {
 			case HostOverlayPage.Options:
 			case HostOverlayPage.Controls:
 			case HostOverlayPage.Gamepad:
+			case HostOverlayPage.Saves:
 				break;
 		}
 		this.page = next;

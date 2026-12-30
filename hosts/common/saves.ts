@@ -1,0 +1,110 @@
+import type { RgbaImage } from 'bmsx-common/rgba_image';
+import { applyRuntimeSaveState, captureRuntimeSaveState, type RuntimeSaveState } from 'bmsx-machine/machine/runtime/save_state';
+import { decodeRuntimeSaveState, encodeRuntimeSaveState } from 'bmsx-machine/machine/runtime/save_state/codec';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { HostBitmap } from 'bmsx-machine/render/host_overlay/bitmap';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import type { HostAudioOutput } from './audio_output';
+import type { HostFrameSession } from './frame_session';
+import { LogLevel, type LogOutput } from './log';
+import type { RenderPresentationState } from './presentation_state';
+
+/** Where a frontend keeps the saves of a game. */
+export interface HostSaveStorage {
+	readPicture(slot: number): Promise<RgbaImage | undefined>;
+	readState(slot: number): Promise<Uint8Array>;
+	write(slot: number, picture: RgbaImage, state: Uint8Array): Promise<void>;
+}
+
+/** Saves the whole machine in a slot, with a picture of the moment, and goes back to it. */
+export class HostSaves {
+	public static readonly SLOTS = 4;
+	public static readonly PICTURE_WIDTH = 88;
+	public static readonly PICTURE_HEIGHT = 66;
+	/** An empty slot has none. */
+	public readonly pictures = new Array<HostBitmap | null>(HostSaves.SLOTS).fill(null);
+
+	public constructor(
+		private readonly storage: HostSaveStorage,
+		private readonly runtime: Runtime,
+		private readonly presenter: VideoPresenter,
+		private readonly presentation: RenderPresentationState,
+		private readonly session: HostFrameSession,
+		private readonly audioOutput: HostAudioOutput,
+		private readonly logOutput: LogOutput,
+	) {
+		for (let slot = 0; slot < HostSaves.SLOTS; slot += 1) {
+			void storage.readPicture(slot).then(picture => { if (picture !== undefined) this.showPicture(slot, picture); }, this.onError);
+		}
+	}
+
+	/** The way back from rewind to the present ends first. */
+	public get ready(): boolean { return this.session.rewind.tasks.ready && !this.session.rewind.active; }
+
+	public save(slot: number): void {
+		void this.session.rewind.tasks.schedule(async () => {
+			const { runtime, presenter } = this;
+			const picture = shrink(await presenter.captureGameFrame());
+			await presenter.backend.captureGxGpuVramSnapshot(runtime.machine.gxGpu);
+			const state = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
+			try {
+				await this.storage.write(slot, picture, state);
+				this.showPicture(slot, picture);
+			} catch (error) {
+				this.onError(error);
+			}
+		}, this.onError);
+	}
+
+	public load(slot: number): void {
+		void this.session.rewind.tasks.schedule(async () => {
+			const { runtime, presentation } = this;
+			let state: RuntimeSaveState;
+			try {
+				state = decodeRuntimeSaveState(await this.storage.readState(slot),
+					runtime.machine.memory.ramByteCount(), runtime.machine.gxGpu.readVramSnapshotBytes().byteLength);
+			} catch (error) {
+				this.onError(error);
+				return;
+			}
+			applyRuntimeSaveState(runtime, state);
+			presentation.reset(this.presenter, runtime);
+			presentation.requestRestoredPresentation();
+			this.session.syncMachineOutput(runtime, this.audioOutput);
+			this.audioOutput.restart(runtime.timing.ufpsScaled);
+		}, this.onError);
+	}
+
+	private showPicture(slot: number, picture: RgbaImage): void {
+		const bitmap = this.pictures[slot];
+		if (bitmap === null) this.pictures[slot] = new HostBitmap(picture);
+		else bitmap.update(picture.pixels, picture.width, picture.height);
+	}
+
+	private readonly onError = (error: unknown): void => {
+		this.logOutput.log(LogLevel.Error, error instanceof Error ? error.message : String(error));
+	};
+}
+
+/** Every pixel of the small picture is the average of those it covers. */
+function shrink({ width, height, pixels }: RgbaImage): RgbaImage {
+	const { PICTURE_WIDTH, PICTURE_HEIGHT } = HostSaves;
+	const small = new Uint8Array(PICTURE_WIDTH * PICTURE_HEIGHT * 4);
+	let at = 0;
+	for (let y = 0; y < PICTURE_HEIGHT; y += 1) {
+		const top = (y * height / PICTURE_HEIGHT) | 0, bottom = ((y + 1) * height / PICTURE_HEIGHT) | 0;
+		for (let x = 0; x < PICTURE_WIDTH; x += 1) {
+			const left = (x * width / PICTURE_WIDTH) | 0, right = ((x + 1) * width / PICTURE_WIDTH) | 0;
+			let red = 0, green = 0, blue = 0;
+			for (let row = top; row < bottom; row += 1) {
+				for (let source = (row * width + left) * 4, end = (row * width + right) * 4; source < end; source += 4) {
+					red += pixels[source]; green += pixels[source + 1]; blue += pixels[source + 2];
+				}
+			}
+			const count = (bottom - top) * (right - left);
+			small[at] = red / count; small[at + 1] = green / count; small[at + 2] = blue / count; small[at + 3] = 255;
+			at += 4;
+		}
+	}
+	return { width: PICTURE_WIDTH, height: PICTURE_HEIGHT, pixels: small };
+}

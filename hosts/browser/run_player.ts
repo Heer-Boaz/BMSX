@@ -2,14 +2,16 @@ import { parseCartridgePackage } from 'bmsx-spec/rompack/image';
 import { runHostFrame } from '../common/host_frame';
 import { completeBrowserBoot, prepareBrowserStartup, showBrowserBootError } from './boot';
 import { createBrowserMachine, runBrowserFrames } from './machine';
-import type { BrowserBootMedia } from './media';
+import { browserCartridgePath, type BrowserBootMedia } from './media';
+import { BrowserSaveStorage } from './save_storage';
 
 declare const BMSX_BROWSER_DEBUG: boolean;
 
 export async function runBrowserPlayer(pendingMedia: Promise<BrowserBootMedia>): Promise<void> {
 	try {
 		const [media, startup] = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, pendingMedia);
-		const machine = createBrowserMachine(startup, media);
+		const machine = createBrowserMachine(startup, media,
+			new BrowserSaveStorage(new URL(browserCartridgePath(document.body.dataset.defaultRom), window.location.href).pathname));
 		startup.controlView?.showButtons(parseCartridgePackage(media.cartridgeRom).manifest.buttons);
 		const { runtime, presenter, audioOutput, systemOutput, presentation, frameSession, hostOverlayMenu } = machine;
 		runtime.resetForSystemBoot();
