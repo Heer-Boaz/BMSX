@@ -15,9 +15,7 @@ import {
 	HOST_MENU_KEY_CODE,
 	HOST_ON_SCREEN_KEYBOARD_BUTTON,
 	HOST_MENU_HOLD_MS,
-	HOST_QUICK_LOAD_BUTTON,
 	HOST_QUICK_LOAD_KEY_CODE,
-	HOST_QUICK_SAVE_BUTTON,
 	HOST_QUICK_SAVE_KEY_CODE,
 } from './input/shortcuts';
 import { Font } from 'bmsx-machine/render/shared/bmsx_font';
@@ -407,10 +405,6 @@ export class HostOverlayMenu {
 		if (saves !== null) {
 			shortcuts.registerHostKey(HOST_QUICK_SAVE_KEY_CODE, this.requestQuickSave);
 			shortcuts.registerHostKey(HOST_QUICK_LOAD_KEY_CODE, this.requestQuickLoad);
-			for (let playerIndex = 1; playerIndex <= Input.PLAYERS_MAX; playerIndex += 1) {
-				shortcuts.registerControlShortcut(playerIndex, HOST_QUICK_SAVE_BUTTON, { kind: 'press', onPressed: this.requestQuickSave }, ControlSource.Gamepad);
-				shortcuts.registerControlShortcut(playerIndex, HOST_QUICK_LOAD_BUTTON, { kind: 'press', onPressed: this.requestQuickLoad }, ControlSource.Gamepad);
-			}
 		}
 		for (let index = 0; index < USAGE_BAR_COUNT; index += 1) {
 			const rowY = USAGE_Y + index * USAGE_ROW_HEIGHT;
@@ -446,8 +440,8 @@ export class HostOverlayMenu {
 	public readonly requestToggleKeyboard = (): void => { this.pendingRequest |= HostOverlayRequest.ToggleKeyboard; };
 	public readonly requestOpenRewind = (): void => { if (this.input.playsGame) this.pendingRequest |= HostOverlayRequest.OpenRewind; };
 
-	private readonly requestQuickSave = (): void => { this.pendingRequest |= HostOverlayRequest.QuickSave; };
-	private readonly requestQuickLoad = (): void => { this.pendingRequest |= HostOverlayRequest.QuickLoad; };
+	public readonly requestQuickSave = (): void => { this.pendingRequest |= HostOverlayRequest.QuickSave; };
+	public readonly requestQuickLoad = (): void => { this.pendingRequest |= HostOverlayRequest.QuickLoad; };
 
 	public tickInput(): HostMenuInput {
 		const request = this.pendingRequest;

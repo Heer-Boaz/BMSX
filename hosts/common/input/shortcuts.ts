@@ -20,8 +20,8 @@ export const HOST_MENU_HOLD_MS = 500;
 export const HOST_CONTROL_KEYS: Readonly<Record<string, string>> = { select: 'ControlRight', start: 'AltRight', lb: 'ShiftLeft', rb: 'ShiftRight' };
 export const HOST_SUPERVISOR_KEY_CODE = 'ScrollLock';
 export const HOST_MENU_KEY_CODE = 'F10';
-/** As in RetroArch. */
-export const HOST_QUICK_SAVE_KEY_CODE = 'F2', HOST_QUICK_LOAD_KEY_CODE = 'F4';
+/** As in blueMSX: F1 to F5 are keys of the MSX, and its games use them. */
+export const HOST_QUICK_SAVE_KEY_CODE = 'F8', HOST_QUICK_LOAD_KEY_CODE = 'F7';
 
 export const enum ControlSource {
 	Keyboard = 1,
