@@ -63,7 +63,7 @@ export function executeHostMenuAction(
 		case HostMenuInput.Inactive:
 		case HostMenuInput.Active:
 			return false;
-		case HostMenuInput.RebootCart:
+		case HostMenuInput.RebootSystem:
 			void session.rewind.tasks.schedule(async () => rebootMachine(
 				session,
 				screen,

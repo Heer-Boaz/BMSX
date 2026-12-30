@@ -472,7 +472,7 @@ int main(int argc, char** argv) {
 		press(quickMenu);
 		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
 		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
-		press(menuAccept); press(menuAccept); // Reboot cart from the paused menu.
+		press(menuAccept); press(menuAccept); // Reboot the system from the paused menu.
 		for (int index = 0; index < 5; ++index) frame();
 		require(!audioSuspended && capture().machineState.schedulerNowCycles < savedCycles,
 			"menu reboot starts a running new timeline and releases audio suspension");

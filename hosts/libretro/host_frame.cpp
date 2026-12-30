@@ -30,7 +30,7 @@ LibretroFrameResult runLibretroFrame(
 	const HostMenuInput hostMenuInput =
 		overlayMenu.tickInput(runtime, presenter, rewind, input.pollTimestampMs());
 	switch (hostMenuInput) {
-		case HostMenuInput::RebootCart:
+		case HostMenuInput::RebootSystem:
 			return LibretroFrameResult::RebootRequested;
 		case HostMenuInput::ExitGame:
 			return LibretroFrameResult::ExitRequested;

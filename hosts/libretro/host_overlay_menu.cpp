@@ -77,7 +77,7 @@ constexpr HostMenuOptionDef kRootOptions[] = {
 	{HostMenuOptionId::OnScreenKeyboard, "ON-SCREEN KEYBOARD", nullptr, 0},
 	{HostMenuOptionId::ControlsPage, "CONTROLS…", nullptr, 0},
 	{HostMenuOptionId::DisplayPage, "DISPLAY…", nullptr, 0},
-	{HostMenuOptionId::RebootCart, "RESTART GAME", nullptr, 0},
+	{HostMenuOptionId::RebootSystem, "REBOOT SYSTEM", nullptr, 0},
 	{HostMenuOptionId::ExitGame, "EXIT GAME", nullptr, 0},
 };
 constexpr HostMenuOptionDef kDisplayOptions[] = {
@@ -682,7 +682,7 @@ i32 HostOverlayMenu::optionIndex(const VideoPresenter& presenter, const HostMenu
 		case HostMenuOptionId::Back:
 		case HostMenuOptionId::Rewind:
 		case HostMenuOptionId::OnScreenKeyboard: return 0;
-		case HostMenuOptionId::RebootCart: return 0;
+		case HostMenuOptionId::RebootSystem: return 0;
 		case HostMenuOptionId::ExitGame: return 0;
 	}
 	return 0;
@@ -708,7 +708,7 @@ void HostOverlayMenu::setOptionIndex(VideoPresenter& presenter, const HostMenuOp
 		case HostMenuOptionId::Back:
 		case HostMenuOptionId::Rewind:
 		case HostMenuOptionId::OnScreenKeyboard: break;
-		case HostMenuOptionId::RebootCart: break;
+		case HostMenuOptionId::RebootSystem: break;
 		case HostMenuOptionId::ExitGame: break;
 	}
 }
@@ -748,8 +748,8 @@ HostMenuInput HostOverlayMenu::activateSelected(VideoPresenter& presenter, HostR
 		case HostMenuOptionId::OnScreenKeyboard:
 			transitionTo(Page::Keyboard, rewind);
 			return HostMenuInput::Inactive;
-		case HostMenuOptionId::RebootCart:
-			ask(HostMenuInput::RebootCart, "RESTART THE GAME?", "RESTART");
+		case HostMenuOptionId::RebootSystem:
+			ask(HostMenuInput::RebootSystem, "REBOOT THE SYSTEM?", "REBOOT");
 			return HostMenuInput::Active;
 		case HostMenuOptionId::ExitGame:
 			ask(HostMenuInput::ExitGame, "EXIT THE GAME?", "EXIT");

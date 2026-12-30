@@ -25,7 +25,7 @@ function executeWorkbenchHostMenuAction(
 		case HostMenuInput.Inactive:
 		case HostMenuInput.Active:
 			return false;
-		case HostMenuInput.RebootCart: {
+		case HostMenuInput.RebootSystem: {
 			const operation = performReboot(ide.boots, ide.editor, ide.execution, ide.overlayRenderer, ide.logOutput,
 				ide.runTargets, { action: 'reboot' });
 			void operation.completion.then(result => {

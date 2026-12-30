@@ -27,7 +27,7 @@ class HostRewind;
 enum class HostMenuInput : u8 {
 	Inactive,
 	Active,
-	RebootCart,
+	RebootSystem,
 	ExitGame,
 	SuspendGame,
 };
@@ -58,7 +58,7 @@ enum class HostMenuOptionId : i32 {
 	HostShowFps,
 	OnScreenKeyboard,
 	Rewind,
-	RebootCart,
+	RebootSystem,
 	ExitGame,
 };
 

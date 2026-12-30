@@ -58,7 +58,7 @@ export type HostMenuValueOption = {
 export const enum HostMenuInput {
 	Inactive,
 	Active,
-	RebootCart,
+	RebootSystem,
 	ExitGame,
 }
 
@@ -71,7 +71,7 @@ export const enum HostMenuExecution {
 type HostMenuActionOption = {
 	readonly kind: 'action';
 	readonly label: string;
-	readonly action: HostMenuInput.RebootCart | HostMenuInput.ExitGame;
+	readonly action: HostMenuInput.RebootSystem | HostMenuInput.ExitGame;
 	readonly question: string;
 	readonly acceptText: string;
 };
@@ -384,7 +384,7 @@ export class HostOverlayMenu {
 			{ kind: 'controls', label: 'CONTROLS…' },
 			{ kind: 'page', label: displayPage.title, page: displayPage },
 			...frontendOptions.main,
-			{ kind: 'action', label: 'RESTART GAME', action: HostMenuInput.RebootCart, question: 'RESTART THE GAME?', acceptText: 'RESTART' },
+			{ kind: 'action', label: 'REBOOT SYSTEM', action: HostMenuInput.RebootSystem, question: 'REBOOT THE SYSTEM?', acceptText: 'REBOOT' },
 			{ kind: 'action', label: 'EXIT GAME', action: HostMenuInput.ExitGame, question: 'EXIT THE GAME?', acceptText: 'EXIT' },
 		);
 		this.menuPage = this.rootPage;
