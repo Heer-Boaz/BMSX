@@ -13,11 +13,29 @@ void setLabelText(GlyphRenderSubmission& label, std::string_view text);
 // The last column of a glyph is the space to the next one.
 i32 textWidth(BFont& font, const std::string& text);
 
+// The button of a gamepad or keyboard, as it looks there.
+class HostButtonMark final {
+public:
+	static constexpr size_t COMMANDS = 2;
+	// Takes the layers z and z + 1.
+	explicit HostButtonMark(f32 z);
+	static i32 width(BFont& font, const ButtonMark& mark);
+	// In the middle of the height.
+	void layout(i32 left, i32 top, i32 height, BFont& font, const ButtonMark& mark);
+	void queue(Host2DKind* kinds, Host2DRef* refs) const;
+
+private:
+	RectRenderSubmission key;
+	HostImageRenderSubmission padButton;
+	GlyphRenderSubmission label;
+	bool showsKey = false;
+};
+
 // A mouse button that shows the pad button or the key that does the same.
 class HostMarkedButton final {
 public:
 	static constexpr i32 HEIGHT = 15;
-	static constexpr size_t COMMANDS = 4;
+	static constexpr size_t COMMANDS = 2 + HostButtonMark::COMMANDS;
 	// Takes the layers z to z + 2.
 	explicit HostMarkedButton(f32 z);
 	const RectBounds& area() const { return rect.area; }
@@ -30,10 +48,11 @@ public:
 	void queue(Host2DKind* kinds, Host2DRef* refs) const;
 
 private:
-	RectRenderSubmission rect, key;
-	HostImageRenderSubmission padButton, icon;
-	GlyphRenderSubmission label, text;
-	bool showsKey = false, showsIcon = false;
+	RectRenderSubmission rect;
+	HostButtonMark mark;
+	HostImageRenderSubmission icon;
+	GlyphRenderSubmission text;
+	bool showsIcon = false;
 	// Returns where the text or the icon starts.
 	i32 layoutMark(i32 left, i32 top, i32 width, BFont& font, const ButtonMark& mark, bool hovered);
 };

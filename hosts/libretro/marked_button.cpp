@@ -16,9 +16,6 @@ void configureRect(RectRenderSubmission& rect, f32 z) {
 	rect.layer = Layer2D::IDE;
 }
 
-i32 markWidth(BFont& font, const ButtonMark& mark) {
-	return mark.key ? textWidth(font, mark.label) + 2 * kKeyPadding : kPadButtonSize;
-}
 }
 
 void configureLabel(GlyphRenderSubmission& label, f32 z, u32 color) {
@@ -35,20 +32,50 @@ void setLabelText(GlyphRenderSubmission& label, std::string_view text) {
 
 i32 textWidth(BFont& font, const std::string& text) { return static_cast<i32>(font.measure(text)) - 1; }
 
-HostMarkedButton::HostMarkedButton(f32 z) {
-	configureRect(rect, z);
-	configureRect(key, z + 1.0f);
+HostButtonMark::HostButtonMark(f32 z) {
+	configureRect(key, z);
 	padButton.imgid = "pad_button";
-	padButton.pos.z = z + 1.0f;
+	padButton.pos.z = z;
 	padButton.layer = Layer2D::IDE;
+	configureLabel(label, z + 1.0f, kTextColor);
+}
+
+i32 HostButtonMark::width(BFont& font, const ButtonMark& mark) {
+	return mark.key ? textWidth(font, mark.label) + 2 * kKeyPadding : kPadButtonSize;
+}
+
+void HostButtonMark::layout(i32 left, i32 top, i32 height, BFont& font, const ButtonMark& mark) {
+	const i32 markWidth = width(font, mark), lineHeight = static_cast<i32>(font.lineHeight());
+	const i32 textTop = top + ((height - lineHeight + 1) >> 1);
+	showsKey = mark.key;
+	if (mark.key) {
+		write_rect_bounds(key.area, left, textTop - kKeyPadding, left + markWidth, textTop + lineHeight + kKeyPadding - 1);
+		key.color = mark.color;
+	} else {
+		padButton.pos.x = static_cast<f32>(left); padButton.pos.y = static_cast<f32>(top + ((height - kPadButtonSize) >> 1));
+		padButton.colorize = mark.color;
+	}
+	setLabelText(label, mark.label);
+	label.font = &font;
+	label.color = mark.labelColor;
+	label.x = static_cast<f32>(left + ((markWidth - textWidth(font, mark.label)) >> 1)); label.y = static_cast<f32>(textTop);
+}
+
+void HostButtonMark::queue(Host2DKind* kinds, Host2DRef* refs) const {
+	if (showsKey) { kinds[0] = Host2DKind::Rect; refs[0].rect = &key; }
+	else { kinds[0] = Host2DKind::Img; refs[0].img = &padButton; }
+	kinds[1] = Host2DKind::Glyphs; refs[1].glyphs = &label;
+}
+
+HostMarkedButton::HostMarkedButton(f32 z) : mark(z + 1.0f) {
+	configureRect(rect, z);
 	icon.pos.z = z + 2.0f;
 	icon.layer = Layer2D::IDE;
-	configureLabel(label, z + 2.0f, kTextColor);
 	configureLabel(text, z + 2.0f, kTextColor);
 }
 
 i32 HostMarkedButton::width(BFont& font, const ButtonMark& mark, i32 contentWidth) {
-	return markWidth(font, mark) + contentWidth + 3 * kPadding;
+	return HostButtonMark::width(font, mark) + contentWidth + 3 * kPadding;
 }
 
 void HostMarkedButton::layoutText(i32 left, i32 top, BFont& font, const ButtonMark& mark, const std::string& text, bool hovered) {
@@ -57,7 +84,7 @@ void HostMarkedButton::layoutText(i32 left, i32 top, BFont& font, const ButtonMa
 	setLabelText(this->text, text);
 	this->text.font = &font;
 	this->text.color = hovered ? kHoveredTextColor : kTextColor;
-	this->text.x = static_cast<f32>(contentLeft); this->text.y = label.y;
+	this->text.x = static_cast<f32>(contentLeft); this->text.y = static_cast<f32>(top + ((HEIGHT - static_cast<i32>(font.lineHeight()) + 1) >> 1));
 }
 
 void HostMarkedButton::layoutIcon(i32 left, i32 top, BFont& font, const ButtonMark& mark, const char* imgid, bool hovered) {
@@ -69,30 +96,15 @@ void HostMarkedButton::layoutIcon(i32 left, i32 top, BFont& font, const ButtonMa
 }
 
 i32 HostMarkedButton::layoutMark(i32 left, i32 top, i32 width, BFont& font, const ButtonMark& mark, bool hovered) {
-	const i32 markLeft = left + kPadding, markSize = markWidth(font, mark), lineHeight = static_cast<i32>(font.lineHeight());
-	const i32 textTop = top + ((HEIGHT - lineHeight + 1) >> 1);
 	write_rect_bounds(rect.area, left, top, left + width, top + HEIGHT);
 	rect.color = hovered ? kHoveredColor : kButtonColor;
-	showsKey = mark.key;
-	if (mark.key) {
-		write_rect_bounds(key.area, markLeft, textTop - kKeyPadding, markLeft + markSize, textTop + lineHeight + kKeyPadding - 1);
-		key.color = mark.color;
-	} else {
-		padButton.pos.x = static_cast<f32>(markLeft); padButton.pos.y = static_cast<f32>(top + (HEIGHT - kPadButtonSize) / 2);
-		padButton.colorize = mark.color;
-	}
-	setLabelText(label, mark.label);
-	label.font = &font;
-	label.color = mark.labelColor;
-	label.x = static_cast<f32>(markLeft + ((markSize - textWidth(font, mark.label)) >> 1)); label.y = static_cast<f32>(textTop);
-	return markLeft + markSize + kPadding;
+	this->mark.layout(left + kPadding, top, HEIGHT, font, mark);
+	return left + HostButtonMark::width(font, mark) + 2 * kPadding;
 }
 
 void HostMarkedButton::queue(Host2DKind* kinds, Host2DRef* refs) const {
 	kinds[0] = Host2DKind::Rect; refs[0].rect = &rect;
-	if (showsKey) { kinds[1] = Host2DKind::Rect; refs[1].rect = &key; }
-	else { kinds[1] = Host2DKind::Img; refs[1].img = &padButton; }
-	kinds[2] = Host2DKind::Glyphs; refs[2].glyphs = &label;
+	mark.queue(kinds + 1, refs + 1);
 	if (showsIcon) { kinds[3] = Host2DKind::Img; refs[3].img = &icon; }
 	else { kinds[3] = Host2DKind::Glyphs; refs[3].glyphs = &text; }
 }

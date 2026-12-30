@@ -9,46 +9,49 @@ import { hostSystemAtlasImage } from 'bmsx-machine/render/host_overlay/atlas';
 import { Host2DKind, type Host2DRef } from 'bmsx-machine/render/host_overlay/commands';
 import type { HostOverlayFrame } from 'bmsx-machine/render/host_overlay/overlay_queue';
 import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import { InputControllerGamepadButtonBit as Button } from 'bmsx-machine/machine/devices/input/contracts';
+import { Font } from 'bmsx-machine/render/shared/bmsx_font';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { point_in_rect } from 'bmsx-common/rect';
+import { createLabel, HostButtonMark, setLabelText, textWidth } from './marked_button';
+import { GAMEPAD_MARKS, type ButtonMark } from './input/ui';
 import { OnScreenKeyboard } from './input/on_screen_keyboard';
 import { ON_SCREEN_KEYBOARD_POSITION_TARGET, ON_SCREEN_KEYBOARD_TARGET_COUNT, ON_SCREEN_KEY_INDEX_BY_CODE, type OnScreenKeyboardRow } from './input/on_screen_keyboard_keys';
 
-const TITLES = ['KEYBOARD: TEXT', 'KEYBOARD: SYMBOLS', 'KEYBOARD: FN'] as const;
-const HELP_LINES = [
-	'A PRESS  B SPACE  X BKSP  Y SHIFT',
-	'L/R CURSOR  LT/RT HOME/END',
-	'START ENTER  SEL+B DEL  SEL+Y PAGE',
-	'SEL+X CLOSE  SEL+L/R HOME/END',
-] as const;
+const TITLE = 'KEYBOARD', WITH = '+', PAGE = 'PAGE', CLOSE = 'CLOSE';
 const UNIT_WIDTH = 13;
 const KEY_GAP = 1;
 const ROW_GAP = 2;
 const PANEL_PADDING = 4;
 const TITLE_GAP = 3;
-const HELP_GAP = 3;
-const HELP_LINE_GAP = 1;
+const HEADER_HEIGHT = 12;
+const MARK_GAP = 2;
+const HINT_GAP = 6;
 const COLOR_PANEL = 0xc00a0e14;
 const COLOR_KEY = 0x80bccbdb;
 const COLOR_KEY_SELECTED = 0xff7eb4d9;
 const COLOR_KEY_PRESSED = 0xffffe09a;
 const COLOR_SHADOW = 0xff080c12;
 const COLOR_TEXT = 0xffefefef;
-const COLOR_DIM = 0xffb2b2b2;
 const COLOR_TITLE = 0xff5bc6ff;
-const COMMAND_COUNT = 3 + ON_SCREEN_KEYBOARD_TARGET_COUNT * 3 + HELP_LINES.length * 2;
-const KEY_ICONS = [
-	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('Backspace'), image: 'keyboard_backspace' },
+/** The keys that a gamepad button presses show that button. */
+type KeyIcon = { readonly target: number; readonly image: HostImageRenderSubmission['imgid']; readonly mark?: ButtonMark };
+const KEY_ICONS: readonly KeyIcon[] = [
+	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('Backspace'), image: 'keyboard_backspace', mark: GAMEPAD_MARKS[Button.X] },
 	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('Tab'), image: 'keyboard_tab' },
 	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('CapsLock'), image: 'keyboard_caps_lock' },
-	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('Enter'), image: 'keyboard_enter' },
-	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('ShiftLeft'), image: 'keyboard_shift' },
-	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('Space'), image: 'keyboard_space' },
-	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('ArrowLeft'), image: 'keyboard_arrow_left' },
+	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('Enter'), image: 'keyboard_enter', mark: GAMEPAD_MARKS[Button.Start] },
+	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('ShiftLeft'), image: 'keyboard_shift', mark: GAMEPAD_MARKS[Button.Y] },
+	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('Space'), image: 'keyboard_space', mark: GAMEPAD_MARKS[Button.B] },
+	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('ArrowLeft'), image: 'keyboard_arrow_left', mark: GAMEPAD_MARKS[Button.LeftBumper] },
 	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('ArrowDown'), image: 'keyboard_arrow_down' },
 	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('ArrowUp'), image: 'keyboard_arrow_up' },
-	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('ArrowRight'), image: 'keyboard_arrow_right' },
+	{ target: ON_SCREEN_KEY_INDEX_BY_CODE.get('ArrowRight'), image: 'keyboard_arrow_right', mark: GAMEPAD_MARKS[Button.RightBumper] },
 	{ target: ON_SCREEN_KEYBOARD_POSITION_TARGET, image: 'keyboard_dock_bottom' },
-] as const;
+];
+/** The panel, the title and what closes the keyboard or shows its other keys, then the keys. */
+const HEADER_COMMANDS = 6 + 3 * HostButtonMark.COMMANDS;
+const COMMAND_COUNT = HEADER_COMMANDS + ON_SCREEN_KEYBOARD_TARGET_COUNT * 3 + KEY_ICONS.length * HostButtonMark.COMMANDS;
 
 /** Bitmap presentation of an explicitly owned keyboard model. */
 export class HostOnScreenKeyboard {
@@ -58,21 +61,22 @@ export class HostOnScreenKeyboard {
 		color: COLOR_PANEL,
 		layer: LAYER_2D_IDE,
 	};
-	private readonly titleGlyphs: GlyphRenderSubmission = {
-		x: 0, y: 0, z: 922, items: TITLES[0], item_start: 0, item_end: TITLES[0].length,
-		font: null, color: COLOR_TITLE, has_background_color: false,
-		background_color: 0xff000000,
-		layer: LAYER_2D_IDE,
-	};
-	private readonly titleShadow: GlyphRenderSubmission = { ...this.titleGlyphs, color: COLOR_SHADOW, z: 921 };
-	private readonly helpGlyphs = new Array<GlyphRenderSubmission>(HELP_LINES.length);
-	private readonly helpShadows = new Array<GlyphRenderSubmission>(HELP_LINES.length);
+	private readonly titleGlyphs = createLabel(922, COLOR_TITLE);
+	private readonly titleShadow = createLabel(921, COLOR_SHADOW);
+	private readonly selectMark = new HostButtonMark(921);
+	private readonly pageMark = new HostButtonMark(921);
+	private readonly closeMark = new HostButtonMark(921);
+	private readonly withGlyphs = createLabel(922, COLOR_TEXT);
+	private readonly pageGlyphs = createLabel(922, COLOR_TEXT);
+	private readonly closeGlyphs = createLabel(922, COLOR_TEXT);
+	private readonly markFont = new Font({ variant: 'tiny' });
 	private readonly keyRects = new Array<RectRenderSubmission>(ON_SCREEN_KEYBOARD_TARGET_COUNT);
 	private readonly keyGlyphs = new Array<GlyphRenderSubmission>(ON_SCREEN_KEYBOARD_TARGET_COUNT);
 	private readonly keyShadows = new Array<GlyphRenderSubmission>(ON_SCREEN_KEYBOARD_TARGET_COUNT);
 	private readonly keyIconIndices = new Int16Array(ON_SCREEN_KEYBOARD_TARGET_COUNT).fill(-1);
 	private readonly keyIcons = new Array<HostImageRenderSubmission>(KEY_ICONS.length);
 	private readonly keyIconShadows = new Array<HostImageRenderSubmission>(KEY_ICONS.length);
+	private readonly keyMarks = KEY_ICONS.map(() => new HostButtonMark(922));
 	private readonly commandKinds = new Array<Host2DKind>(COMMAND_COUNT);
 	private readonly commandRefs = new Array<Host2DRef>(COMMAND_COUNT);
 	private readonly renderFrame: HostOverlayFrame = {
@@ -97,12 +101,11 @@ export class HostOnScreenKeyboard {
 		private readonly presenter: VideoPresenter,
 		public readonly model: OnScreenKeyboard,
 	) {
-		this.commandKinds[0] = Host2DKind.Rect;
-		this.commandRefs[0] = this.panelRect;
-		this.commandKinds[1] = Host2DKind.Glyphs;
-		this.commandRefs[1] = this.titleShadow;
-		this.commandKinds[2] = Host2DKind.Glyphs;
-		this.commandRefs[2] = this.titleGlyphs;
+		setLabelText(this.titleGlyphs, TITLE);
+		setLabelText(this.titleShadow, TITLE);
+		setLabelText(this.withGlyphs, WITH);
+		setLabelText(this.pageGlyphs, PAGE);
+		setLabelText(this.closeGlyphs, CLOSE);
 		this.renderedShift = model.shiftActive;
 		for (let index = 0; index < KEY_ICONS.length; index += 1) {
 			const definition = KEY_ICONS[index];
@@ -139,18 +142,6 @@ export class HostOnScreenKeyboard {
 			const shadow: GlyphRenderSubmission = { ...glyphs, color: COLOR_SHADOW, z: 921 };
 			this.keyShadows[index] = shadow;
 		}
-		for (let index = 0; index < HELP_LINES.length; index += 1) {
-			const line = HELP_LINES[index];
-			const glyphs: GlyphRenderSubmission = {
-				x: 0, y: 0, z: 922, items: line, item_start: 0, item_end: line.length,
-				font: null, color: COLOR_DIM, has_background_color: false,
-				background_color: 0xff000000,
-				layer: LAYER_2D_IDE,
-			};
-			this.helpGlyphs[index] = glyphs;
-			const shadow: GlyphRenderSubmission = { ...glyphs, color: COLOR_SHADOW, z: 921 };
-			this.helpShadows[index] = shadow;
-		}
 	}
 
 	public togglePosition(): void {
@@ -172,7 +163,7 @@ export class HostOnScreenKeyboard {
 		const model = this.model;
 		if (model.page !== this.renderedPage) {
 			this.renderedPage = model.page;
-			this.rebuildPageCommands();
+			this.publishedRows = model.rows;
 			this.layoutWidth = -1;
 		}
 		if (model.shiftActive !== this.renderedShift) {
@@ -204,28 +195,32 @@ export class HostOnScreenKeyboard {
 		this.renderFrame.logicalHeight = presenter.displayedViewportSize.y;
 		presenter.hostOverlayQueue.publishHostMenuFrame(this.renderFrame);
 	}
-	private rebuildPageCommands(): void {
-		this.publishedRows = this.model.rows;
-		const title = TITLES[this.model.page];
-		this.titleGlyphs.items = title;
-		this.titleGlyphs.item_end = title.length;
-		this.titleShadow.items = title;
-		this.titleShadow.item_end = title.length;
-		let command = 3;
+	private rebuildCommands(): void {
+		const { commandKinds, commandRefs } = this;
+		commandKinds[0] = Host2DKind.Rect; commandRefs[0] = this.panelRect;
+		commandKinds[1] = Host2DKind.Glyphs; commandRefs[1] = this.titleShadow;
+		commandKinds[2] = Host2DKind.Glyphs; commandRefs[2] = this.titleGlyphs;
+		commandKinds[3] = Host2DKind.Glyphs; commandRefs[3] = this.withGlyphs;
+		commandKinds[4] = Host2DKind.Glyphs; commandRefs[4] = this.pageGlyphs;
+		commandKinds[5] = Host2DKind.Glyphs; commandRefs[5] = this.closeGlyphs;
+		this.selectMark.queue(commandKinds, commandRefs, 6);
+		this.pageMark.queue(commandKinds, commandRefs, 6 + HostButtonMark.COMMANDS);
+		this.closeMark.queue(commandKinds, commandRefs, 6 + 2 * HostButtonMark.COMMANDS);
+		let command = HEADER_COMMANDS;
 		for (const row of this.model.rows) for (const key of row.keys) {
 			this.commandKinds[command] = Host2DKind.Rect; this.commandRefs[command++] = this.keyRects[key];
 			const icon = this.keyIconIndices[key];
 			if (icon >= 0) {
 				this.commandKinds[command] = Host2DKind.Img; this.commandRefs[command++] = this.keyIconShadows[icon];
 				this.commandKinds[command] = Host2DKind.Img; this.commandRefs[command++] = this.keyIcons[icon];
+				if (KEY_ICONS[icon].mark !== undefined) {
+					this.keyMarks[icon].queue(this.commandKinds, this.commandRefs, command);
+					command += HostButtonMark.COMMANDS;
+				}
 			} else {
 				this.commandKinds[command] = Host2DKind.Glyphs; this.commandRefs[command++] = this.keyShadows[key];
 				this.commandKinds[command] = Host2DKind.Glyphs; this.commandRefs[command++] = this.keyGlyphs[key];
 			}
-		}
-		for (let index = 0; index < this.helpGlyphs.length; index += 1) {
-			this.commandKinds[command] = Host2DKind.Glyphs; this.commandRefs[command++] = this.helpShadows[index];
-			this.commandKinds[command] = Host2DKind.Glyphs; this.commandRefs[command++] = this.helpGlyphs[index];
 		}
 		this.renderFrame.commandCount = command;
 	}
@@ -239,8 +234,6 @@ export class HostOnScreenKeyboard {
 			if (icon >= 0) this.keyIcons[icon].colorize = color;
 			else this.keyGlyphs[key].color = color;
 		}
-		this.helpGlyphs[1].color = model.isKeyHighlighted(ON_SCREEN_KEY_INDEX_BY_CODE.get('Home'))
-			|| model.isKeyHighlighted(ON_SCREEN_KEY_INDEX_BY_CODE.get('End')) ? COLOR_KEY_PRESSED : COLOR_DIM;
 	}
 	private layoutKeys(): void {
 		const presenter = this.presenter;
@@ -255,22 +248,16 @@ export class HostOnScreenKeyboard {
 		const unitWidth = Math.min(UNIT_WIDTH, (((viewportWidth - PANEL_PADDING * 2 + KEY_GAP) / maxUnits) | 0) - KEY_GAP);
 		const keyboardWidth = maxUnits * (unitWidth + KEY_GAP) - KEY_GAP;
 		const keysHeight = rows.length * keyHeight + (rows.length - 1) * ROW_GAP;
-		const helpHeight = HELP_LINES.length * lineHeight + (HELP_LINES.length - 1) * HELP_LINE_GAP;
 		const panelWidth = keyboardWidth + PANEL_PADDING * 2;
-		const panelHeight = PANEL_PADDING * 2 + lineHeight + TITLE_GAP + keysHeight + HELP_GAP + helpHeight;
+		const panelHeight = PANEL_PADDING * 2 + HEADER_HEIGHT + TITLE_GAP + keysHeight;
 		const left = bounds.left + (((viewportWidth - panelWidth) / 2) | 0);
 		const top = this.bottomDocked ? bounds.bottom - PANEL_PADDING - panelHeight : bounds.top + PANEL_PADDING;
 		this.panelRect.area.left = left;
 		this.panelRect.area.top = top;
 		this.panelRect.area.right = left + panelWidth;
 		this.panelRect.area.bottom = top + panelHeight;
-		this.titleGlyphs.font = font;
-		this.titleGlyphs.x = bounds.left + (((viewportWidth - font.measure(this.titleGlyphs.items as string)) / 2) | 0);
-		this.titleGlyphs.y = top + PANEL_PADDING;
-		this.titleShadow.font = font;
-		this.titleShadow.x = this.titleGlyphs.x + 1;
-		this.titleShadow.y = this.titleGlyphs.y + 1;
-		const keyTop = top + PANEL_PADDING + lineHeight + TITLE_GAP;
+		this.layoutHeader(left + PANEL_PADDING, top + PANEL_PADDING, left + PANEL_PADDING + keyboardWidth, font);
+		const keyTop = top + PANEL_PADDING + HEADER_HEIGHT + TITLE_GAP;
 		for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
 			const row = rows[rowIndex];
 			const rowWidth = row.units * (unitWidth + KEY_GAP) - KEY_GAP;
@@ -289,7 +276,11 @@ export class HostOnScreenKeyboard {
 				if (iconIndex >= 0) {
 					const icon = this.keyIcons[iconIndex], shadow = this.keyIconShadows[iconIndex];
 					const source = hostSystemAtlasImage(icon.imgid);
-					icon.pos.x = keyLeft + (((width - source.width) / 2) | 0);
+					const mark = KEY_ICONS[iconIndex].mark;
+					const markWidth = mark === undefined ? 0 : HostButtonMark.width(this.markFont, mark) + MARK_GAP;
+					const contentLeft = keyLeft + (((width - markWidth - source.width) / 2) | 0);
+					if (mark !== undefined) this.keyMarks[iconIndex].layout(contentLeft, keyY, keyHeight, this.markFont, mark);
+					icon.pos.x = contentLeft + markWidth;
 					icon.pos.y = keyY + (((keyHeight - source.height) / 2) | 0);
 					icon.flip.flip_v = index === ON_SCREEN_KEYBOARD_POSITION_TARGET && this.bottomDocked;
 					shadow.pos.x = icon.pos.x + 1;
@@ -298,9 +289,8 @@ export class HostOnScreenKeyboard {
 					continue;
 				}
 				const glyphs = this.keyGlyphs[index];
-				const textWidth = font.measure(glyphs.items as string);
 				glyphs.font = font;
-				glyphs.x = keyLeft + (((width - textWidth) / 2) | 0);
+				glyphs.x = keyLeft + (((width - font.measure(glyphs.items as string)) / 2) | 0);
 				glyphs.y = keyY + (((keyHeight - lineHeight) / 2) | 0);
 				const shadow = this.keyShadows[index];
 				shadow.font = font;
@@ -308,16 +298,31 @@ export class HostOnScreenKeyboard {
 				shadow.y = glyphs.y + 1;
 			}
 		}
-		const helpTop = keyTop + keysHeight + HELP_GAP;
-		for (let index = 0; index < HELP_LINES.length; index += 1) {
-			const glyphs = this.helpGlyphs[index];
-			glyphs.font = font;
-			glyphs.x = bounds.left + (((viewportWidth - font.measure(HELP_LINES[index])) / 2) | 0);
-			glyphs.y = helpTop + index * (lineHeight + HELP_LINE_GAP);
-			const shadow = this.helpShadows[index];
-			shadow.font = font;
-			shadow.x = glyphs.x + 1;
-			shadow.y = glyphs.y + 1;
-		}
+		this.rebuildCommands();
+	}
+	/** The title on the left, and on the right the buttons that no key shows. */
+	private layoutHeader(left: number, top: number, right: number, font: BFont): void {
+		const textTop = top + ((HEADER_HEIGHT - font.lineHeight + 1) >> 1);
+		let x = right;
+		const placeText = (glyphs: GlyphRenderSubmission, text: string): void => {
+			x -= textWidth(font, text);
+			glyphs.font = font; glyphs.x = x; glyphs.y = textTop;
+			x -= MARK_GAP;
+		};
+		const placeMark = (button: HostButtonMark, mark: ButtonMark): void => {
+			x -= HostButtonMark.width(this.markFont, mark);
+			button.layout(x, top, HEADER_HEIGHT, this.markFont, mark);
+			x -= MARK_GAP;
+		};
+		placeText(this.closeGlyphs, CLOSE);
+		placeMark(this.closeMark, GAMEPAD_MARKS[Button.X]);
+		x -= HINT_GAP;
+		placeText(this.pageGlyphs, PAGE);
+		placeMark(this.pageMark, GAMEPAD_MARKS[Button.Y]);
+		placeText(this.withGlyphs, WITH);
+		placeMark(this.selectMark, GAMEPAD_MARKS[Button.Select]);
+		this.titleGlyphs.font = this.titleShadow.font = font;
+		this.titleGlyphs.x = left; this.titleGlyphs.y = textTop;
+		this.titleShadow.x = left + 1; this.titleShadow.y = textTop + 1;
 	}
 }

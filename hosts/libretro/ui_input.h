@@ -9,8 +9,10 @@ class LibretroInput;
 namespace HostUiInputSource {
 constexpr u8 None = 0, Keyboard = 1, Gamepad = 2, LeftStick = 4, Pointer = 8;
 }
-// How a button looks on the device: a coloured pad button, or a key.
+// How a button looks on the device: a coloured pad button, or a key; the same shape shows the buttons that have a name.
 struct ButtonMark { std::string label; bool key; u32 color, labelColor; };
+// The buttons that have a mark, by position, in the letters and colours of the pad.
+const ButtonMark& gamepadButtonMark(InputControllerGamepadButtonBit button, bool nintendoLetters);
 class HostUiInput {
 public:
 	i32 pointerX = 0, pointerY = 0;

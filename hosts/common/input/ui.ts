@@ -24,16 +24,22 @@ const KEYBOARD_BINDINGS = [
 	{ mask: 1 << InputControllerGamepadButtonBit.Left, code: 'ArrowLeft' },
 	{ mask: 1 << InputControllerGamepadButtonBit.Right, code: 'ArrowRight' },
 ] as const;
-/** How a button looks on the device: a coloured pad button, or a key. */
+/** How a button looks on the device: a coloured pad button, or a key; the same shape shows the buttons that have a name. */
 export type ButtonMark = { label: string; key: boolean; color: number; labelColor: number };
 type MarkedButton = InputControllerGamepadButtonBit.A | InputControllerGamepadButtonBit.B | InputControllerGamepadButtonBit.X;
+type MarkedPadButton = MarkedButton | InputControllerGamepadButtonBit.Y | InputControllerGamepadButtonBit.LeftBumper | InputControllerGamepadButtonBit.RightBumper
+	| InputControllerGamepadButtonBit.Select | InputControllerGamepadButtonBit.Start;
 const keyMark = (label: string): ButtonMark => ({ label, key: true, color: 0xffefefef, labelColor: 0xff070b10 });
-const padMark = (label: string, color: number): ButtonMark => ({ label, key: false, color, labelColor: 0xffffffff });
+const padMark = (label: string, color: number, labelColor = 0xffffffff): ButtonMark => ({ label, key: false, color, labelColor });
+const namedMark = (label: string): ButtonMark => ({ label, key: true, color: 0xff54586a, labelColor: 0xffffffff });
 const KEYBOARD_MARKS: Readonly<Record<MarkedButton, ButtonMark>> = {
 	[InputControllerGamepadButtonBit.A]: keyMark('X'), [InputControllerGamepadButtonBit.B]: keyMark('C'), [InputControllerGamepadButtonBit.X]: keyMark('SPACE'),
 };
-const GAMEPAD_MARKS: Readonly<Record<MarkedButton, ButtonMark>> = {
+export const GAMEPAD_MARKS: Readonly<Record<MarkedPadButton, ButtonMark>> = {
 	[InputControllerGamepadButtonBit.A]: padMark('A', 0xff1f9a3f), [InputControllerGamepadButtonBit.B]: padMark('B', 0xffe0202c), [InputControllerGamepadButtonBit.X]: padMark('X', 0xff2468e8),
+	[InputControllerGamepadButtonBit.Y]: padMark('Y', 0xfff0b414, 0xff070b10),
+	[InputControllerGamepadButtonBit.LeftBumper]: namedMark('LB'), [InputControllerGamepadButtonBit.RightBumper]: namedMark('RB'),
+	[InputControllerGamepadButtonBit.Select]: namedMark('SELECT'), [InputControllerGamepadButtonBit.Start]: namedMark('START'),
 };
 const KEYBOARD_BINDING_INDEX_BY_CODE = new Map<string, number>();
 for (let index = 0; index < KEYBOARD_BINDINGS.length; index++) KEYBOARD_BINDING_INDEX_BY_CODE.set(KEYBOARD_BINDINGS[index].code, index);

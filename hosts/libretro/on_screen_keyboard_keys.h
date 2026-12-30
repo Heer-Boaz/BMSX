@@ -117,17 +117,17 @@ inline constexpr std::array<f32, 14> nativePage0Row1Starts{0, 2, 3, 4, 5, 6, 7, 
 inline constexpr std::array<f32, 14> nativePage0Row1Spans{2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 inline constexpr std::array<i16, 13> nativePage0Row2Keys{28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40};
 inline constexpr std::array<f32, 13> nativePage0Row2Starts{0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
-inline constexpr std::array<f32, 13> nativePage0Row2Spans{2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2};
+inline constexpr std::array<f32, 13> nativePage0Row2Spans{2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3};
 inline constexpr std::array<i16, 12> nativePage0Row3Keys{41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52};
 inline constexpr std::array<f32, 12> nativePage0Row3Starts{0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
 inline constexpr std::array<f32, 12> nativePage0Row3Spans{2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2};
 inline constexpr std::array<i16, 8> nativePage0Row4Keys{53, 54, 55, 56, 57, 58, 59, ON_SCREEN_KEYBOARD_POSITION_TARGET};
-inline constexpr std::array<f32, 8> nativePage0Row4Starts{0, 2, 4, 10, 11, 12, 13, 14};
-inline constexpr std::array<f32, 8> nativePage0Row4Spans{2, 2, 6, 1, 1, 1, 1, 2};
+inline constexpr std::array<f32, 8> nativePage0Row4Starts{0, 2, 4, 8, 10, 11, 12, 14};
+inline constexpr std::array<f32, 8> nativePage0Row4Spans{2, 2, 4, 2, 1, 1, 2, 2};
 inline constexpr std::array<OnScreenKeyboardRow, 5> nativePage0Rows{{
 	{nativePage0Row0Keys, nativePage0Row0Starts, nativePage0Row0Spans, 16},
 	{nativePage0Row1Keys, nativePage0Row1Starts, nativePage0Row1Spans, 15},
-	{nativePage0Row2Keys, nativePage0Row2Starts, nativePage0Row2Spans, 15},
+	{nativePage0Row2Keys, nativePage0Row2Starts, nativePage0Row2Spans, 16},
 	{nativePage0Row3Keys, nativePage0Row3Starts, nativePage0Row3Spans, 14},
 	{nativePage0Row4Keys, nativePage0Row4Starts, nativePage0Row4Spans, 16},
 }};
@@ -138,15 +138,15 @@ inline constexpr std::array<i16, 11> nativePage1Row1Keys{74, 11, 12, 25, 26, 27,
 inline constexpr std::array<f32, 11> nativePage1Row1Starts{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 inline constexpr std::array<f32, 11> nativePage1Row1Spans{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 inline constexpr std::array<i16, 7> nativePage1Row2Keys{0, 14, 13, 52, 40, 60, 61};
-inline constexpr std::array<f32, 7> nativePage1Row2Starts{0, 2, 4, 6, 8, 10, 12};
-inline constexpr std::array<f32, 7> nativePage1Row2Spans{2, 2, 2, 2, 2, 2, 2};
+inline constexpr std::array<f32, 7> nativePage1Row2Starts{0, 2, 4, 6, 8, 11, 13};
+inline constexpr std::array<f32, 7> nativePage1Row2Spans{2, 2, 2, 2, 3, 2, 2};
 inline constexpr std::array<i16, 6> nativePage1Row3Keys{41, 53, 54, 28, 55, ON_SCREEN_KEYBOARD_POSITION_TARGET};
 inline constexpr std::array<f32, 6> nativePage1Row3Starts{0, 2, 4, 6, 8, 12};
 inline constexpr std::array<f32, 6> nativePage1Row3Spans{2, 2, 2, 2, 4, 2};
 inline constexpr std::array<OnScreenKeyboardRow, 4> nativePage1Rows{{
 	{nativePage1Row0Keys, nativePage1Row0Starts, nativePage1Row0Spans, 10},
 	{nativePage1Row1Keys, nativePage1Row1Starts, nativePage1Row1Spans, 11},
-	{nativePage1Row2Keys, nativePage1Row2Starts, nativePage1Row2Spans, 14},
+	{nativePage1Row2Keys, nativePage1Row2Starts, nativePage1Row2Spans, 15},
 	{nativePage1Row3Keys, nativePage1Row3Starts, nativePage1Row3Spans, 14},
 }};
 inline constexpr std::array<i16, 6> nativePage2Row0Keys{62, 63, 64, 65, 66, 67};
@@ -157,14 +157,14 @@ inline constexpr std::array<f32, 6> nativePage2Row1Starts{0, 2, 4, 6, 8, 10};
 inline constexpr std::array<f32, 6> nativePage2Row1Spans{2, 2, 2, 2, 2, 2};
 inline constexpr std::array<i16, 6> nativePage2Row2Keys{0, 13, 60, 61, 52, 40};
 inline constexpr std::array<f32, 6> nativePage2Row2Starts{0, 2, 4, 6, 8, 10};
-inline constexpr std::array<f32, 6> nativePage2Row2Spans{2, 2, 2, 2, 2, 2};
+inline constexpr std::array<f32, 6> nativePage2Row2Spans{2, 2, 2, 2, 2, 3};
 inline constexpr std::array<i16, 6> nativePage2Row3Keys{41, 53, 54, 28, 55, ON_SCREEN_KEYBOARD_POSITION_TARGET};
 inline constexpr std::array<f32, 6> nativePage2Row3Starts{0, 2, 4, 6, 8, 12};
 inline constexpr std::array<f32, 6> nativePage2Row3Spans{2, 2, 2, 2, 4, 2};
 inline constexpr std::array<OnScreenKeyboardRow, 4> nativePage2Rows{{
 	{nativePage2Row0Keys, nativePage2Row0Starts, nativePage2Row0Spans, 12},
 	{nativePage2Row1Keys, nativePage2Row1Starts, nativePage2Row1Spans, 12},
-	{nativePage2Row2Keys, nativePage2Row2Starts, nativePage2Row2Spans, 12},
+	{nativePage2Row2Keys, nativePage2Row2Starts, nativePage2Row2Spans, 13},
 	{nativePage2Row3Keys, nativePage2Row3Starts, nativePage2Row3Spans, 14},
 }};
 inline constexpr std::array<OnScreenKeyboardPage, 3> NATIVE_KEYBOARD_PAGES{{

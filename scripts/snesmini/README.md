@@ -116,8 +116,9 @@ running.
 Python's Tk support, an X11/WSLg evdev keyboard and a connected Clovercon; it
 does not stream video. Choose either mode in the window:
 
-- **Gamepad:** arrows are the D-pad; Z/X are B/A, A/S are Y/X, D/C are L/R,
-  Enter is Start, Backspace is Select and F5 is RESET. Click any displayed
+- **Gamepad:** the same keys as CONTROLS in the menu: arrows are the D-pad, X/C are
+  B/A, Z/S are Y/X, A/D are L/R, Enter is Start and right Ctrl is Select. F5 is
+  RESET. Click any displayed
   binding and press a key to change it. Bindings are saved on the PC in
   `${XDG_CONFIG_HOME:-~/.config}/bmsx/snesmini-keys.json`.
 - **Keyboard:** supported physical keys, including F1–F15 and the numeric

@@ -5,11 +5,11 @@ import os
 from pathlib import Path
 
 
-# Linux evdev key codes. The labels are only for display in the control window.
+# Linux evdev key codes, the same keys as CONTROLS in the menu. The labels are only for display in the control window.
 DEFAULT_BINDINGS = {
     "up": (103, "Up"), "down": (108, "Down"), "left": (105, "Left"), "right": (106, "Right"),
-    "a": (45, "X"), "b": (44, "Z"), "x": (31, "S"), "y": (30, "A"),
-    "l": (32, "D"), "r": (46, "C"), "start": (28, "Enter"), "select": (14, "Backspace"),
+    "a": (46, "C"), "b": (45, "X"), "x": (31, "S"), "y": (44, "Z"),
+    "l": (30, "A"), "r": (32, "D"), "start": (28, "Enter"), "select": (97, "Right Ctrl"),
     "reset": (63, "F5"),
 }
 
