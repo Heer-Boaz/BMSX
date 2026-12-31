@@ -45,20 +45,20 @@ function screen_boundary_component:on_attach()
 	end
 end
 
--- An object can spawn after this update's capture and before its resolution.
 function screen_boundary_component:on_activate()
-	self:capture()
+	local spatial<const> = self:resolve_footprint()
+	self:retain_pose(spatial.wox, spatial.woy)
 end
 
--- The pose before movement, which the resolution compares with.
-function screen_boundary_component:capture()
-	local spatial<const> = self:resolve_footprint()
-	self.old_x = spatial.wox
-	self.old_y = spatial.woy
-	self.old_left = spatial.wox + self._footprint_left
-	self.old_top = spatial.woy + self._footprint_top
-	self.old_right = spatial.wox + self._footprint_right
-	self.old_bottom = spatial.woy + self._footprint_bottom
+-- The pose that the next resolution compares with. It is that of the last one, so whatever moves the object in
+-- between counts, in any phase of the update.
+function screen_boundary_component:retain_pose(x, y)
+	self.old_x = x
+	self.old_y = y
+	self.old_left = x + self._footprint_left
+	self.old_top = y + self._footprint_top
+	self.old_right = x + self._footprint_right
+	self.old_bottom = y + self._footprint_bottom
 end
 
 function screen_boundary_component:set_local_bounds(left, top, right, bottom)

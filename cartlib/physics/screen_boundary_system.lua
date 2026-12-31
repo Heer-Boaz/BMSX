@@ -62,9 +62,12 @@ local emit_boundary_events<const> = function(payload, obj, component)
 	end
 	edge = y + component._footprint_bottom
 	if edge > component.old_bottom and (edge > bottom or y + component._footprint_top >= bottom) then
-		dispatch_boundary_event(payload, component,
-			y + component._footprint_top < bottom, 'down', component.old_y, x, y)
+		if not dispatch_boundary_event(payload, component,
+			y + component._footprint_top < bottom, 'down', component.old_y, x, y) then return end
+		component:resolve_footprint()
+		x, y = spatial.wox, spatial.woy
 	end
+	component:retain_pose(x, y)
 end
 
 function screen_boundary_system.update()

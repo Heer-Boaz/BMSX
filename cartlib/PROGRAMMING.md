@@ -2124,6 +2124,8 @@ that works with the GTE too has to set it up each time that it draws.
 
 Move the camera after the objects that it follows have their final place. A state's
 `update` runs before the screen-boundary system; a gameplay timeline runs after it.
+That system compares each object with where it was at its last check, so an object that
+moves after it is stopped at the edge one update later.
 
 ## Asking what overlaps
 
