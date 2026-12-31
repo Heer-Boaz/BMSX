@@ -11,6 +11,7 @@ function space.new(id)
 		_active_objects_by_definition = {},
 		_active_visuals = {},
 		_visuals_ordered = true,
+		_retired_visual_count = 0,
 	}, space)
 end
 
@@ -38,9 +39,24 @@ end
 
 -- The visuals of a space stand in the order they are drawn in: by order plus
 -- presentation order, and among equals by admission. A change only marks the
--- list. The next draw puts it right in one pass: a visual that still stands
--- right costs one comparison with the one before it, and one that does not
--- walks back to its place.
+-- list, and the next draw puts it right.
+local drawn_before<const> = function(a, b)
+	local a_key<const> = a.order + a.presentation_order
+	local b_key<const> = b.order + b.presentation_order
+	return a_key < b_key or (a_key == b_key and a._visual_sequence < b._visual_sequence)
+end
+
+-- Visuals taken out of the list while it is put right; empty in between.
+local misplaced<const> = {}
+
+function space:visual_order_changed()
+	self._visuals_ordered = false
+end
+
+-- One pass closes the places of retired visuals and compares each visual with
+-- the last one kept. Two neighbours that changed places swap. Of any other
+-- wrong pair either can be the one that moved, so both come out; only these are
+-- sorted, and go back in from the end of the list.
 function space:ordered_visuals()
 	local visuals<const> = self._active_visuals
 	if self._visuals_ordered then
@@ -48,55 +64,83 @@ function space:ordered_visuals()
 	end
 	local count<const> = #visuals
 	local kept = 0
-	local last_key = 0
-	local last_sequence = 0
+	local misplaced_count = 0
+	local last, last_key
 	for index = 1, count do
 		local visual<const> = visuals[index]
-		-- A retired visual left false in its place.
 		if visual then
 			local key<const> = visual.order + visual.presentation_order
-			local sequence<const> = visual._visual_sequence
-			local slot = kept + 1
-			if kept == 0 or key > last_key or (key == last_key and sequence > last_sequence) then
-				last_key = key
-				last_sequence = sequence
-			else
-				local after = visuals[kept]
-				while true do
-					visuals[slot] = after
-					after._active_visual_index = slot
-					slot = slot - 1
-					if slot == 1 then break end
-					after = visuals[slot - 1]
-					local after_key<const> = after.order + after.presentation_order
-					if after_key < key or (after_key == key and after._visual_sequence < sequence) then break end
+			if kept == 0 or key > last_key or (key == last_key and visual._visual_sequence > last._visual_sequence) then
+				kept = kept + 1
+				if kept ~= index then
+					visuals[kept] = visual
+					visual._active_visual_index = kept
 				end
-			end
-			kept = kept + 1
-			if slot ~= index then
-				visuals[slot] = visual
-				visual._active_visual_index = slot
+				last = visual
+				last_key = key
+			elseif kept == 1 or drawn_before(visuals[kept - 1], visual) then
+				visuals[kept] = visual
+				visual._active_visual_index = kept
+				kept = kept + 1
+				visuals[kept] = last
+				last._active_visual_index = kept
+			else
+				misplaced[misplaced_count + 1] = last
+				misplaced_count = misplaced_count + 2
+				misplaced[misplaced_count] = visual
+				kept = kept - 1
+				last = visuals[kept]
+				last_key = last.order + last.presentation_order
 			end
 		end
 	end
-	for index = kept + 1, count do
+	local slot = kept + misplaced_count
+	for index = slot + 1, count do
 		visuals[index] = nil
 	end
+	if misplaced_count ~= 0 then
+		table.sort(misplaced, drawn_before)
+		for index = misplaced_count, 1, -1 do
+			local visual<const> = misplaced[index]
+			misplaced[index] = nil
+			local key<const> = visual.order + visual.presentation_order
+			while kept ~= 0 do
+				local before<const> = visuals[kept]
+				local before_key<const> = before.order + before.presentation_order
+				if before_key < key or (before_key == key and before._visual_sequence < visual._visual_sequence) then break end
+				visuals[slot] = before
+				before._active_visual_index = slot
+				slot = slot - 1
+				kept = kept - 1
+			end
+			visuals[slot] = visual
+			visual._active_visual_index = slot
+			slot = slot - 1
+		end
+	end
+	self._retired_visual_count = 0
 	self._visuals_ordered = true
 	return visuals
 end
 
+-- Retired visuals leave their places open until the next draw. A space that is
+-- not drawn closes them here, once they are more than half of the list.
 function space:_admit_visual(comp)
 	local visuals<const> = self._active_visuals
+	if self._retired_visual_count > #visuals >> 1 then
+		self:ordered_visuals()
+	end
 	local index<const> = #visuals + 1
 	visuals[index] = comp
 	comp._active_visual_index = index
 	self._visuals_ordered = false
 end
 
+-- False in its place keeps the others in their order.
 function space:_retire_visual(comp)
 	self._active_visuals[comp._active_visual_index] = false
 	comp._active_visual_index = nil
+	self._retired_visual_count = self._retired_visual_count + 1
 	self._visuals_ordered = false
 end
 
