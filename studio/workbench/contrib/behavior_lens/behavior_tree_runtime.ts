@@ -29,7 +29,7 @@ const EXECUTION_FIELDS = [
 	['enabled', 'COMPONENT ENABLED'], ['_execution_waiting', 'WAITING FOR COMPLETION'],
 	['_execution_request_pending', 'EXECUTION REQUESTED'], ['_active_service_count', 'ACTIVE SERVICE COUNT'],
 	['_execution_state', 'EXECUTION MEMORY'], ['_active_services', 'SERVICE MEMORY'],
-	['evaluate', 'EVALUATOR'], ['operand', 'OPERAND'], ['reset', 'RESET'],
+	['evaluate', 'EVALUATOR'], ['reset', 'RESET'],
 ] as const;
 
 /** This component's stored layout names its values, including nil slots. Never use programs_by_id. */

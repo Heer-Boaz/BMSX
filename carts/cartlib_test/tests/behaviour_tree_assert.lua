@@ -4,7 +4,9 @@ local bt_component<const> = require('cartlib/behaviour_tree/bt_component')
 local result<const> = require('cartlib/behaviour_tree/result')
 local running<const>, success<const>, failure<const> = result.running, result.success, result.failure
 
-local update<const> = function(tree) return tree.evaluate(tree.owner, tree, tree.operand) end
+local update<const> = function(tree) return tree.evaluate(tree.owner, tree) end
+-- A timeline that does not come to its end.
+local playing<const> = function() return { playing = true } end
 
 local plant<const> = function(definition, owner)
 	library.register('tree', definition)
@@ -53,10 +55,10 @@ return {
 			local tree<const> = bt_component.new(walker, 'walker')
 			for round = 1, 2 do
 				for step = 1, 3 do
-					assert(tree.evaluate(walker, tree, tree.operand) ~= success)
+					assert(tree.evaluate(walker, tree) ~= success)
 					assert(walker.steps == (round - 1) * 3 + step)
 				end
-				assert(tree.evaluate(walker, tree, tree.operand) == success)
+				assert(tree.evaluate(walker, tree) == success)
 				assert(walker.steps == round * 3)
 			end
 		end,
@@ -78,10 +80,10 @@ return {
 			local tree<const> = bt_component.new(chooser, 'chooser')
 			for _, name in ipairs({ 'walk', 'strike' }) do
 				chooser.considerations = { walk = 0, strike = 0 }
-				assert(tree.evaluate(chooser, tree, tree.operand) == failure)
+				assert(tree.evaluate(chooser, tree) == failure)
 				chooser.considerations[name] = 0.5
 				for _ = 1, 20 do
-					assert(tree.evaluate(chooser, tree, tree.operand) == success)
+					assert(tree.evaluate(chooser, tree) == success)
 					assert(chooser.chosen == name)
 				end
 			end
@@ -154,7 +156,7 @@ return {
 					{ utility = needs('duty'), child = { type = 'timeline', timeline_id = 'work' } },
 				},
 			} }, { hunger = 0.2, duty = 0.4, stops = 0 })
-			villager.timelines = { play = function() end, stop = function() villager.stops = villager.stops + 1 end }
+			villager.timelines = { get = playing, play = function() end, stop = function() villager.stops = villager.stops + 1 end }
 			local wait<const> = function() for _ = 1, 3 do update(tree) end end
 			update(tree)
 			villager.hunger = 0.6
@@ -243,7 +245,7 @@ return {
 			end
 			local new_dancer<const> = function()
 				local dancer<const> = { stops = 0 }
-				dancer.timelines = { play = function() end, stop = function() dancer.stops = dancer.stops + 1 end }
+				dancer.timelines = { get = playing, play = function() end, stop = function() dancer.stops = dancer.stops + 1 end }
 				return dancer
 			end
 			for _, watch in ipairs({ when('sees_thief', 'lower_priority'), is_set(key, 'lower_priority') }) do

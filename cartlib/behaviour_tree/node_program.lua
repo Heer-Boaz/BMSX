@@ -8,12 +8,16 @@ local task_program<const> = require('cartlib/behaviour_tree/task_program')
 local timeline_task<const> = require('cartlib/behaviour_tree/timeline_task')
 local wait_task<const> = require('cartlib/behaviour_tree/wait_task')
 
--- Authored nodes are lowered once into a retained evaluator graph. Composite
--- cursors, decorators, Tasks and Services allocate dense component-owned
--- execution slots while the definition is admitted. Sequence and the selectors
+-- Each authored node is lowered once into an evaluator, however many places of the
+-- tree it hangs in: what differs between those places is only where its slots are,
+-- and that comes with the call (execution_layout.lua). Sequence and the selectors
 -- retain only their active child; Simple Parallel selects its execution policy
 -- before the frame path. The resulting evaluator allocates nothing and never
 -- interprets authored nodes.
+--
+-- Every part is lowered to evaluate(target, execution, execution_state, base), a
+-- reset with the same arguments if there is anything to break off, and the layout of
+-- its slots.
 
 local node_program<const> = {}
 local result_waiting<const> = result.waiting
@@ -21,9 +25,6 @@ local result_running<const> = result.running
 local result_success<const> = result.success
 local result_failure<const> = result.failure
 local compile_by_type<const> = {}
-local compile_node
-
-local allocate_state_slot<const> = execution_layout.allocate_slot
 
 local return_success<const> = function()
 	return result_success
@@ -33,152 +34,164 @@ local return_failure<const> = function()
 	return result_failure
 end
 
-local compile_children<const> = function(children, layout, has_lower_priorities)
-	local evaluators<const>, operands<const>, resetters<const>, branches<const> = {}, {}, {}, {}
-	for index = 1, #children do
-		local evaluate<const>, operand<const>, reset<const>, branch<const> =
-			compile_node(children[index], layout, has_lower_priorities)
-		evaluators[index] = evaluate
-		operands[index] = operand
-		resetters[index] = reset or false
-		branches[index] = branch or false
+local compile_node<const> = function(node, compilation)
+	local code_by_node<const> = compilation.code_by_node
+	local code = code_by_node[node]
+	blua32.trace(compilation, 'bt.compile.node', node, code)
+	if code ~= nil then
+		return code
 	end
-	return evaluators, operands, resetters, branches
+	local evaluate, reset, layout = compile_by_type[node.type](node, compilation)
+	local services<const>, decorators<const> = node.services, node.decorators
+	if services ~= nil then
+		evaluate, reset, layout = service_program.compile(services, evaluate, reset, layout)
+	end
+	local branch
+	if decorators ~= nil then
+		evaluate, reset, layout, branch = decorator_program.compile(decorators, compilation, evaluate, reset, layout)
+	end
+	code = { evaluate = evaluate, reset = reset, layout = layout, branch = branch }
+	code_by_node[node] = code
+	blua32.trace(compilation, 'bt.compile.code', node, code)
+	return code
 end
 
--- Collapse before constructing dense child lists: their false reset marker is
--- storage-only, not the optional callback returned by compile_node.
-compile_by_type.sequence = function(node, layout)
-	local children<const> = node.children
-	local child_count<const> = #children
+local refuse_takeover<const> = function(branch)
+	if branch ~= nil and branch.takes_over ~= nil then
+		error('observer_aborts lower_priority and both need a selector with a fixed order as parent')
+	end
+end
+
+local compile_child<const> = function(node, compilation)
+	local code<const> = compile_node(node, compilation)
+	refuse_takeover(code.branch)
+	return code.evaluate, code.reset, code.layout
+end
+
+-- The first slot is for the child that is active, the children stand behind it.
+local compile_children<const> = function(nodes, compilation, has_lower_priorities)
+	local evaluators<const>, resetters<const>, offsets<const>, branches<const> = {}, {}, {}, {}
+	local layout<const> = execution_layout.new(1)
+	for index = 1, #nodes do
+		local code<const> = compile_node(nodes[index], compilation)
+		if not has_lower_priorities then
+			refuse_takeover(code.branch)
+		end
+		evaluators[index] = code.evaluate
+		resetters[index] = code.reset or false
+		offsets[index] = execution_layout.enclose(layout, code.layout)
+		branches[index] = code.branch or false
+	end
+	return { evaluators = evaluators, resetters = resetters, offsets = offsets, branches = branches, layout = layout }
+end
+
+compile_by_type.sequence = function(node, compilation)
+	local child_count<const> = #node.children
 	if child_count == 0 then
-		return return_success
+		return return_success, nil, execution_layout.stateless
 	end
 	if child_count == 1 then
-		return compile_node(children[1], layout)
+		return compile_child(node.children[1], compilation)
 	end
-	local evaluators<const>, operands<const>, resetters<const> = compile_children(children, layout)
-	local state_slot<const> = allocate_state_slot(layout)
-	local reset<const> = function(target, execution, execution_state)
-		local child_index<const> = execution_state[state_slot]
-		execution_state[state_slot] = nil
-		if child_index ~= nil then
-			local reset_child<const> = resetters[child_index]
-			if reset_child then
-				reset_child(target, execution, execution_state)
-			end
-		end
-	end
-	return function(target, execution)
-		local execution_state<const> = execution._execution_state
-		local child_index = execution_state[state_slot] or 1
+	local children<const> = compile_children(node.children, compilation)
+	local evaluators<const>, resetters<const>, offsets<const> = children.evaluators, children.resetters, children.offsets
+	return function(target, execution, execution_state, base)
+		local child_index = execution_state[base] or 1
 		while child_index <= child_count do
-			local status<const> = evaluators[child_index](target, execution, operands[child_index])
+			local status<const> = evaluators[child_index](target, execution, execution_state, base + offsets[child_index])
 			if status ~= result_success then
-				if status < result_success then
-					execution_state[state_slot] = child_index
-				else
-					execution_state[state_slot] = nil
-				end
+				execution_state[base] = status < result_success and child_index
 				return status
 			end
 			child_index = child_index + 1
 		end
-		execution_state[state_slot] = nil
+		execution_state[base] = false
 		return result_success
-	end, nil, reset
-end
-
-compile_by_type.selector = function(node, layout)
-	local children<const> = node.children
-	if #children == 0 then
-		return return_failure
-	end
-	if #children == 1 then
-		return compile_node(children[1], layout, true)
-	end
-	return selector_program.compile_fixed(layout, compile_children(children, layout, true))
-end
-
-compile_by_type.random_selector = function(node, layout)
-	return selector_program.compile_random(layout, compile_children(node.children, layout))
-end
-
-local compile_choices<const> = function(choices, layout)
-	local children<const> = {}
-	for index = 1, #choices do
-		children[index] = choices[index].child
-	end
-	return compile_children(children, layout)
-end
-
-compile_by_type.weighted_random_selector = function(node, layout)
-	local evaluators<const>, operands<const>, resetters<const>, branches<const> = compile_choices(node.choices, layout)
-	return selector_program.compile_weighted_random(layout, evaluators, operands, resetters, branches, node.choices)
-end
-
-compile_by_type.utility_selector = function(node, layout)
-	local evaluators<const>, operands<const>, resetters<const>, branches<const> = compile_choices(node.choices, layout)
-	return selector_program.compile_utility(
-		layout,
-		evaluators,
-		operands,
-		resetters,
-		branches,
-		node.choices,
-		node.reconsider
-	)
-end
-
-local compile_simple_parallel_reset<const> = function(reset_main, reset_background, main_status_slot)
-	return function(target, execution, execution_state)
-		if main_status_slot ~= nil then
-			execution_state[main_status_slot] = nil
+	end, function(target, execution, execution_state, base)
+		local child_index<const> = execution_state[base]
+		if child_index then
+			execution_state[base] = false
+			local reset_child<const> = resetters[child_index]
+			if reset_child then
+				reset_child(target, execution, execution_state, base + offsets[child_index])
+			end
 		end
+	end, children.layout
+end
+
+compile_by_type.selector = function(node, compilation)
+	local child_count<const> = #node.children
+	if child_count == 0 then
+		return return_failure, nil, execution_layout.stateless
+	end
+	if child_count == 1 then
+		local code<const> = compile_node(node.children[1], compilation)
+		return code.evaluate, code.reset, code.layout
+	end
+	return selector_program.compile_fixed(compile_children(node.children, compilation, true))
+end
+
+compile_by_type.random_selector = function(node, compilation)
+	return selector_program.compile_random(compile_children(node.children, compilation))
+end
+
+local compile_choices<const> = function(choices, compilation)
+	local nodes<const> = {}
+	for index = 1, #choices do
+		nodes[index] = choices[index].child
+	end
+	return compile_children(nodes, compilation)
+end
+
+compile_by_type.weighted_random_selector = function(node, compilation)
+	return selector_program.compile_weighted_random(compile_choices(node.choices, compilation), node.choices)
+end
+
+compile_by_type.utility_selector = function(node, compilation)
+	return selector_program.compile_utility(compile_choices(node.choices, compilation), node.choices, node.reconsider)
+end
+
+local compile_parallel_abort_background<const> = function(node, compilation)
+	local layout<const> = execution_layout.new(0)
+	local evaluate_main<const>, reset_main<const>, main_layout<const> = compile_child(node.main_task, compilation)
+	local evaluate_background<const>, reset_background<const>, background_layout<const> =
+		compile_child(node.background_tree, compilation)
+	execution_layout.enclose(layout, main_layout)
+	local background_offset<const> = execution_layout.enclose(layout, background_layout)
+	local reset<const> = function(target, execution, execution_state, base)
 		if reset_main ~= nil then
-			reset_main(target, execution, execution_state)
+			reset_main(target, execution, execution_state, base)
 		end
 		if reset_background ~= nil then
-			reset_background(target, execution, execution_state)
+			reset_background(target, execution, execution_state, base + background_offset)
 		end
 	end
-end
-
-local compile_simple_parallel_abort_background<const> = function(
-	_layout,
-	evaluate_main,
-	main_operand,
-	reset_main,
-	evaluate_background,
-	background_operand,
-	reset_background,
-	has_event_driven_task
-)
-	local reset<const> = compile_simple_parallel_reset(reset_main, reset_background)
-	if not has_event_driven_task then
-		return function(target, execution)
-			local main_status<const> = evaluate_main(target, execution, main_operand)
+	if not layout.is_event_driven then
+		return function(target, execution, execution_state, base)
+			local main_status<const> = evaluate_main(target, execution, execution_state, base)
 			if main_status ~= result_running then
-				reset(target, execution, execution._execution_state)
+				reset(target, execution, execution_state, base)
 				return main_status
 			end
-			local background_status<const> = evaluate_background(target, execution, background_operand)
+			local background_base<const> = base + background_offset
+			local background_status<const> = evaluate_background(target, execution, execution_state, background_base)
 			if background_status ~= result_running and reset_background ~= nil then
-				reset_background(target, execution, execution._execution_state)
+				reset_background(target, execution, execution_state, background_base)
 			end
 			return result_running
-		end, nil, reset
+		end, reset, layout
 	end
-	return function(target, execution)
-		local main_status<const> = evaluate_main(target, execution, main_operand)
+	return function(target, execution, execution_state, base)
+		local main_status<const> = evaluate_main(target, execution, execution_state, base)
 		if main_status >= result_success then
-			reset(target, execution, execution._execution_state)
+			reset(target, execution, execution_state, base)
 			return main_status
 		end
-		local background_status<const> = evaluate_background(target, execution, background_operand)
+		local background_base<const> = base + background_offset
+		local background_status<const> = evaluate_background(target, execution, execution_state, background_base)
 		if background_status >= result_success then
 			if reset_background ~= nil then
-				reset_background(target, execution, execution._execution_state)
+				reset_background(target, execution, execution_state, background_base)
 			end
 			return result_running
 		end
@@ -186,86 +199,81 @@ local compile_simple_parallel_abort_background<const> = function(
 			return result_running
 		end
 		return result_waiting
-	end, nil, reset
+	end, reset, layout
 end
 
-local compile_simple_parallel_wait_for_background<const> = function(
-	layout,
-	evaluate_main,
-	main_operand,
-	reset_main,
-	evaluate_background,
-	background_operand,
-	reset_background,
-	has_event_driven_task
-)
+-- The status of the main Task is in the first slot.
+local compile_parallel_wait_for_background<const> = function(node, compilation)
 	-- An already-running main Task leaves an admitted background tree to finish
 	-- regardless of its eventual result. A main Task that fails on its first
 	-- search never admits the background; UE only forces that first background
 	-- search for immediate success.
-	local main_status_slot<const> = allocate_state_slot(layout)
-	local reset<const> = compile_simple_parallel_reset(reset_main, reset_background, main_status_slot)
-	if not has_event_driven_task then
-		return function(target, execution)
-			local execution_state<const> = execution._execution_state
-			local previous_main_status<const> = execution_state[main_status_slot]
+	local layout<const> = execution_layout.new(1)
+	local evaluate_main<const>, reset_main<const>, main_layout<const> = compile_child(node.main_task, compilation)
+	local evaluate_background<const>, reset_background<const>, background_layout<const> =
+		compile_child(node.background_tree, compilation)
+	execution_layout.enclose(layout, main_layout)
+	local background_offset<const> = execution_layout.enclose(layout, background_layout)
+	local reset<const> = function(target, execution, execution_state, base)
+		execution_state[base] = false
+		if reset_main ~= nil then
+			reset_main(target, execution, execution_state, base + 1)
+		end
+		if reset_background ~= nil then
+			reset_background(target, execution, execution_state, base + background_offset)
+		end
+	end
+	if not layout.is_event_driven then
+		return function(target, execution, execution_state, base)
+			local previous_main_status<const> = execution_state[base]
 			local main_status = previous_main_status
-			if main_status == nil or main_status == result_running then
-				main_status = evaluate_main(target, execution, main_operand)
-				if previous_main_status == nil and main_status == result_failure then
-					reset(target, execution, execution_state)
+			if not main_status or main_status == result_running then
+				main_status = evaluate_main(target, execution, execution_state, base + 1)
+				if not previous_main_status and main_status == result_failure then
+					reset(target, execution, execution_state, base)
 					return result_failure
 				end
-				if main_status == result_running then
-					if previous_main_status == nil then
-						execution_state[main_status_slot] = result_running
-					end
-				else
-					execution_state[main_status_slot] = main_status
+				if main_status ~= previous_main_status then
+					execution_state[base] = main_status
 				end
 			end
-			local background_status<const> = evaluate_background(target, execution, background_operand)
+			local background_base<const> = base + background_offset
+			local background_status<const> = evaluate_background(target, execution, execution_state, background_base)
 			if background_status ~= result_running then
 				if main_status >= result_success then
-					reset(target, execution, execution_state)
+					reset(target, execution, execution_state, base)
 					return main_status
 				end
 				if reset_background ~= nil then
-					reset_background(target, execution, execution_state)
+					reset_background(target, execution, execution_state, background_base)
 				end
 			end
 			return result_running
-		end, nil, reset
+		end, reset, layout
 	end
-	return function(target, execution)
-		local execution_state<const> = execution._execution_state
-		local previous_main_status<const> = execution_state[main_status_slot]
+	return function(target, execution, execution_state, base)
+		local previous_main_status<const> = execution_state[base]
 		local main_status = previous_main_status
-		if main_status == nil or main_status == result_running then
-			main_status = evaluate_main(target, execution, main_operand)
-			if previous_main_status == nil and main_status == result_failure then
-				reset(target, execution, execution_state)
+		if not main_status or main_status == result_running then
+			main_status = evaluate_main(target, execution, execution_state, base + 1)
+			if not previous_main_status and main_status == result_failure then
+				reset(target, execution, execution_state, base)
 				return result_failure
 			end
-			if main_status < result_success then
-				if previous_main_status == nil then
-					execution_state[main_status_slot] = result_running
-				end
-			else
-				execution_state[main_status_slot] = main_status
-			end
+			execution_state[base] = main_status < result_success and result_running or main_status
 		end
-		local background_status<const> = evaluate_background(target, execution, background_operand)
+		local background_base<const> = base + background_offset
+		local background_status<const> = evaluate_background(target, execution, execution_state, background_base)
 		if main_status >= result_success then
 			if background_status >= result_success then
-				reset(target, execution, execution_state)
+				reset(target, execution, execution_state, base)
 				return main_status
 			end
 			return background_status
 		end
 		if background_status >= result_success then
 			if reset_background ~= nil then
-				reset_background(target, execution, execution_state)
+				reset_background(target, execution, execution_state, background_base)
 			end
 			return result_running
 		end
@@ -273,12 +281,12 @@ local compile_simple_parallel_wait_for_background<const> = function(
 			return result_running
 		end
 		return result_waiting
-	end, nil, reset
+	end, reset, layout
 end
 
-local compile_simple_parallel_by_finish_mode<const> = {
-	abort_background = compile_simple_parallel_abort_background,
-	wait_for_background = compile_simple_parallel_wait_for_background,
+local compile_parallel_by_finish_mode<const> = {
+	abort_background = compile_parallel_abort_background,
+	wait_for_background = compile_parallel_wait_for_background,
 }
 
 -- UE Simple Parallel admits one main Task and one background subtree. The main
@@ -286,21 +294,8 @@ local compile_simple_parallel_by_finish_mode<const> = {
 -- following tree update while the main Task remains active. Finish mode is
 -- resolved here so the 50 Hz evaluator contains neither a mode branch nor a
 -- child loop/state array.
-compile_by_type.simple_parallel = function(node, layout)
-	local event_driven_task_count<const> = layout.event_driven_task_count
-	local evaluate_main<const>, main_operand<const>, reset_main<const> = compile_node(node.main_task, layout)
-	local evaluate_background<const>, background_operand<const>, reset_background<const> =
-		compile_node(node.background_tree, layout)
-	return compile_simple_parallel_by_finish_mode[node.finish_mode](
-		layout,
-		evaluate_main,
-		main_operand,
-		reset_main,
-		evaluate_background,
-		background_operand,
-		reset_background,
-		layout.event_driven_task_count ~= event_driven_task_count
-	)
+compile_by_type.simple_parallel = function(node, compilation)
+	return compile_parallel_by_finish_mode[node.finish_mode](node, compilation)
 end
 
 compile_by_type.task = task_program.compile
@@ -310,33 +305,6 @@ compile_by_type.wait = wait_task.compile
 compile_by_type.set_blackboard = blackboard_program.compile_set
 compile_by_type.add_blackboard = blackboard_program.compile_add
 
-compile_node = function(node, layout, has_lower_priorities)
-	local execution_index<const> = execution_layout.allocate_execution_index(layout)
-	local node_type<const> = node.type
-	blua32.trace(layout, 'bt.compile.node', node, execution_index, true, layout.state_slot_count, node_type)
-	local evaluate, operand, reset = compile_by_type[node_type](node, layout)
-	local services<const> = node.services
-	if services ~= nil then
-		evaluate, operand, reset = service_program.compile(services, layout, evaluate, operand, reset)
-	end
-	local branch
-	local decorators<const> = node.decorators
-	if decorators ~= nil then
-		evaluate, operand, reset, branch = decorator_program.compile(
-			decorators,
-			layout,
-			evaluate,
-			operand,
-			reset,
-			has_lower_priorities
-		)
-	end
-	blua32.trace(layout, 'bt.compile.node', node, execution_index, false, layout.state_slot_count, node_type, evaluate, operand, reset)
-	return evaluate, operand, reset, branch
-end
-
-function node_program.compile(root, layout)
-	return compile_node(root, layout)
-end
+node_program.compile = compile_child
 
 return node_program

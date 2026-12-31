@@ -23,7 +23,6 @@ function bt_component.new(owner, tree_id)
 		self.blackboard = blackboard.new(program.blackboard_layout, self)
 	end
 	self.evaluate = program.evaluate
-	self.operand = program.operand
 	self.reset = program.reset
 	self._execution_request_pending = false
 	self._execution_waiting = false
@@ -44,7 +43,7 @@ end
 function bt_component:abort()
 	local reset<const> = self.reset
 	if reset ~= nil then
-		reset(self.owner, self, self._execution_state)
+		reset(self.owner, self)
 	end
 	self._execution_request_pending = false
 	self._execution_waiting = false
@@ -61,14 +60,6 @@ function bt_component:request_execution()
 	self._execution_request_pending = true
 	self._execution_waiting = false
 	self:set_tick_clock_enabled(clock.gameplay, true)
-end
-
--- Latent completion publishes directly into the compiler-owned task slot and
--- readmits execution. The producer callback is retained by the task program;
--- no event lookup, listener allocation or frame polling is involved.
-function bt_component:finish_latent_task(status_slot, task_result)
-	self._execution_state[status_slot] = task_result
-	self:request_execution()
 end
 
 -- A tree with only externally completed work leaves the gameplay lane. Active

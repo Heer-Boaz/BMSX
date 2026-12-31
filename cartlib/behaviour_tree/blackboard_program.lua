@@ -1,3 +1,4 @@
+local execution_layout<const> = require('cartlib/behaviour_tree/execution_layout')
 local result<const> = require('cartlib/behaviour_tree/result')
 
 -- Blackboard selectors and operations are resolved while a tree is admitted.
@@ -6,6 +7,7 @@ local result<const> = require('cartlib/behaviour_tree/result')
 
 local blackboard_program<const> = {}
 local result_success<const> = result.success
+local stateless<const> = execution_layout.stateless
 local compile_test_by_operation<const> = {}
 
 compile_test_by_operation.equal = function(slot, value)
@@ -56,29 +58,29 @@ compile_test_by_operation.is_not_set = function(slot)
 	end
 end
 
-function blackboard_program.compile_test(definition, layout)
-	local slot<const> = layout.blackboard_layout.slots_by_selector[definition.key]
+function blackboard_program.compile_test(definition, compilation)
+	local slot<const> = compilation.blackboard_layout.slots_by_selector[definition.key]
 	return compile_test_by_operation[definition.operation](slot, definition.value)
 end
 
-function blackboard_program.compile_set(node, layout)
-	local slot<const> = layout.blackboard_layout.slots_by_selector[node.key]
+function blackboard_program.compile_set(node, compilation)
+	local slot<const> = compilation.blackboard_layout.slots_by_selector[node.key]
 	local value<const> = node.value
 	return function(_target, execution)
 		execution.blackboard:_set_slot(slot, value)
 		return result_success
-	end
+	end, nil, stateless
 end
 
-function blackboard_program.compile_add(node, layout)
-	local slot<const> = layout.blackboard_layout.slots_by_selector[node.key]
+function blackboard_program.compile_add(node, compilation)
+	local slot<const> = compilation.blackboard_layout.slots_by_selector[node.key]
 	local value<const> = node.value
 	return function(_target, execution)
 		local board<const> = execution.blackboard
 		local values<const> = board._values
 		board:_set_slot(slot, values[slot] + value)
 		return result_success
-	end
+	end, nil, stateless
 end
 
 return blackboard_program

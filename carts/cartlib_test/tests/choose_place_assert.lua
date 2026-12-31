@@ -81,7 +81,7 @@ return { kind = 'unit', tests = {
 		local open<const>, left<const>, right<const>, far<const> = { x = 60, y = 100 }, { x = 100, y = 80 }, { x = 160, y = 80 }, { x = 100, y = 900 }
 		local soldier<const> = { x = 50, y = 100, yard = { far, right, open, left }, places = ranking.new(), hunter = { x = 100, y = 10 }, looks = 0, shots = 0 }
 		local tree<const> = bt_component.new(soldier, 'soldier')
-		local update<const> = function() soldier.looks = 0 tree.evaluate(soldier, tree, tree.operand) end
+		local update<const> = function() soldier.looks = 0 tree.evaluate(soldier, tree) end
 		local is_at<const> = function(place) return soldier.x == place.x and soldier.y == place.y end
 		update()
 		assert(is_at(left) and soldier.shots == 0) -- past the nearest one, which is in sight

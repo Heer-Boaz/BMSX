@@ -4,8 +4,11 @@ local bt_component<const> = require('cartlib/behaviour_tree/bt_component')
 local compile_recorder<const> = {}
 compile_recorder.__index = compile_recorder
 
-local node_recorder<const> = {}
-node_recorder.__index = node_recorder
+local placement_recorder<const> = {}
+placement_recorder.__index = placement_recorder
+
+local code_recorder<const> = {}
+code_recorder.__index = code_recorder
 
 local completion_recorder<const> = {}
 completion_recorder.__index = completion_recorder
@@ -20,44 +23,48 @@ local program_capture<const> = {}
 local bound_program<const> = {}
 
 -- This is a compilation probe, not a source graph or a per-actor runtime
--- tracer. A declaration may be shared by several lowering occurrences.
--- Its temporary identity map is released with the compiler-owned layout.
-function node_recorder:record(node, execution_index, entering, slot_count, node_type, evaluate, operand, reset)
-	local nodes<const> = self.nodes
-	if entering then
-		local declaration = self.declarations[node]
-		if declaration == nil then
-			declaration = self.declaration_count + 1
-			self.declaration_count = declaration
-			self.declarations[node] = declaration
-		end
-		nodes.declaration[execution_index] = declaration
-		nodes.parent[execution_index] = self.parent
-		nodes.type[execution_index] = node_type
-		nodes.first_slot[execution_index] = slot_count + 1
-		self.parent = execution_index
-	else
-		nodes.last_slot[execution_index] = slot_count
-		-- Enter events keep parents dense, even when result columns contain nil.
-		nodes.subtree_end[execution_index] = #nodes.parent
-		nodes.evaluate[execution_index] = evaluate
-		nodes.operand[execution_index] = operand
-		nodes.reset[execution_index] = reset
-		self.parent = nodes.parent[execution_index]
+-- tracer. The compiler reports a node in each place where it hangs, and its
+-- code once. `nodes` has a row for each compiled node, in the order in which
+-- the compiler came to them; `occurrences` counts the nodes of the subtree in
+-- all their places, the node itself included.
+-- The temporary identity map is released with the compilation.
+function placement_recorder:record(node, code)
+	local capture<const> = self.capture
+	local nodes<const>, parent<const> = capture.nodes, capture.parent
+	if code == nil then
+		local row<const> = #nodes.type + 1
+		capture.rows[node] = row
+		nodes.type[row] = node.type
+		nodes.occurrences[row] = 1
+		capture.parents[row] = parent
+		capture.parent = row
+	elseif parent ~= 0 then
+		nodes.occurrences[parent] = nodes.occurrences[parent] + nodes.occurrences[capture.rows[node]]
 	end
 end
 
-function completion_recorder:record(compiled)
-	local layout<const> = self.layout
+function code_recorder:record(node, code)
 	local capture<const> = self.capture
+	local nodes<const>, row<const> = capture.nodes, capture.rows[node]
+	local parent<const> = capture.parents[row]
+	nodes.slot_count[row] = code.layout.slot_count
+	nodes.evaluate[row] = code.evaluate
+	nodes.reset[row] = code.reset or false
+	if parent ~= 0 then
+		nodes.occurrences[parent] = nodes.occurrences[parent] + nodes.occurrences[row]
+	end
+	capture.parent = parent
+end
+
+function completion_recorder:record(compiled, layout)
+	local nodes<const> = self.capture.nodes
 	local record<const> = {
-		nodes = capture.nodes,
-		node_count = layout.execution_index_count,
-		declaration_count = capture.declaration_count,
-		slot_count = layout.state_slot_count,
-		flag_slots = layout.flag_slots,
-		record_slots = layout.record_slots,
-		service_count = layout.service_count,
+		nodes = nodes,
+		node_count = nodes.occurrences[1],
+		declaration_count = #nodes.type,
+		slot_count = layout.slot_count,
+		memory_slots = layout.memory_slots,
+		service_count = #layout.service_offsets,
 	}
 	compiled[program_capture] = record
 	self.owner.programs[compiled] = record
@@ -82,29 +89,16 @@ function compile_recorder.new()
 	return self
 end
 
-function compile_recorder:record(layout)
-	local capture<const> = setmetatable({
-		nodes = {
-			declaration = {},
-			parent = {},
-			type = {},
-			first_slot = {},
-			last_slot = {},
-			subtree_end = {},
-			evaluate = {},
-			operand = {},
-			reset = {},
-		},
-		declarations = {},
-		declaration_count = 0,
+function compile_recorder:record(compilation)
+	local capture<const> = {
+		nodes = { type = {}, occurrences = {}, slot_count = {}, evaluate = {}, reset = {} },
+		rows = {},
+		parents = {},
 		parent = 0,
-	}, node_recorder)
-	blua32.trace_sink(layout, 'bt.compile.node', capture)
-	blua32.trace_sink(layout, 'bt.compile.end', setmetatable({
-		layout = layout,
-		capture = capture,
-		owner = self,
-	}, completion_recorder))
+	}
+	blua32.trace_sink(compilation, 'bt.compile.node', setmetatable({ capture = capture }, placement_recorder))
+	blua32.trace_sink(compilation, 'bt.compile.code', setmetatable({ capture = capture }, code_recorder))
+	blua32.trace_sink(compilation, 'bt.compile.end', setmetatable({ capture = capture, owner = self }, completion_recorder))
 end
 
 function compile_recorder:dispose()

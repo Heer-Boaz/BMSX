@@ -4,7 +4,7 @@ local blackboard<const> = require('cartlib/behaviour_tree/blackboard')
 local bt_component<const> = require('cartlib/behaviour_tree/bt_component')
 local result<const> = require('cartlib/behaviour_tree/result')
 
-local update<const> = function(tree) return tree.evaluate(tree.owner, tree, tree.operand) end
+local update<const> = function(tree) return tree.evaluate(tree.owner, tree) end
 
 -- A keeper sees the ball where it was `reaction` updates ago, and dives when it comes near.
 local reaction<const> = 4

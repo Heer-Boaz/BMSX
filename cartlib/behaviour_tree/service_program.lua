@@ -5,7 +5,7 @@ local result<const> = require('cartlib/behaviour_tree/result')
 -- lifecycle callbacks and their node-memory requirement; a tree placement
 -- selects the Service and authors its scheduling policy. The execution
 -- component owns activity, integer cadence accumulators, optional per-agent
--- node memory and a preallocated dense lane of active tick callbacks. That lane
+-- node memory and a preallocated dense lane of active Services. That lane
 -- is advanced before Blackboard execution requests and the tree evaluator. A
 -- branch transition changes the retained lane; recursive subtree traversal is
 -- not used as a Service scheduler.
@@ -22,15 +22,11 @@ local result<const> = require('cartlib/behaviour_tree/result')
 
 local service_program<const> = {}
 local result_success<const> = result.success
-local allocate_slot<const> = execution_layout.allocate_slot
-local allocate_flag<const> = execution_layout.allocate_flag
-local allocate_node_memory<const> = execution_layout.allocate_node_memory
 
-local remove_active_service<const> = function(execution, tick)
-	local active_services<const> = execution._active_services
-	local active_service_count<const> = execution._active_service_count
+local remove_active_service<const> = function(execution, base)
+	local active_services<const>, active_service_count<const> = execution._active_services, execution._active_service_count
 	local position = 1
-	while active_services[position] ~= tick do
+	while active_services[position] ~= base do
 		position = position + 1
 	end
 	for index = position, active_service_count - 1 do
@@ -40,7 +36,9 @@ local remove_active_service<const> = function(execution, tick)
 	execution._active_service_count = active_service_count - 1
 end
 
-local compile_service<const> = function(definition, layout)
+-- A ticking Service has its phase and the updates since its last tick in its first two slots. Its node
+-- memory comes behind them.
+local compile_service<const> = function(definition)
 	local service<const> = definition.service
 	local on_search_start<const> = service.on_search_start
 	local on_become_relevant<const> = service.on_become_relevant
@@ -49,65 +47,58 @@ local compile_service<const> = function(definition, layout)
 	local tick_on_search_start<const> = definition.tick_on_search_start
 	local restart_timer_on_each_activation<const> = definition.restart_timer_on_each_activation
 	local uses_node_memory<const> = service.node_memory
-	local memory_slot
-	if uses_node_memory then
-		memory_slot = allocate_node_memory(layout)
-	end
+	local memory_offset<const> = on_tick ~= nil and 2 or 0
+	local layout<const> = uses_node_memory and execution_layout.new(memory_offset + 1, memory_offset)
+		or execution_layout.new(memory_offset)
 	local tick
-	local phase_slot
-	local elapsed_slot
 	if on_tick ~= nil then
 		local interval<const> = definition.interval
 		local period_units<const> = interval.period_units
 		local units_per_tick<const> = interval.units_per_tick
-		phase_slot = allocate_slot(layout)
-		elapsed_slot = allocate_slot(layout)
-		tick = function(target, execution)
-			local execution_state<const> = execution._execution_state
-			local phase<const> = execution_state[phase_slot] + units_per_tick
-			local elapsed<const> = execution_state[elapsed_slot] + 1
+		tick = function(target, execution, execution_state, base)
+			local phase<const> = execution_state[base] + units_per_tick
+			local elapsed<const> = execution_state[base + 1] + 1
 			if phase < period_units then
-				execution_state[phase_slot] = phase
-				execution_state[elapsed_slot] = elapsed
+				execution_state[base] = phase
+				execution_state[base + 1] = elapsed
 				return
 			end
-			execution_state[phase_slot] = phase - period_units
-			execution_state[elapsed_slot] = 0
+			execution_state[base] = phase - period_units
+			execution_state[base + 1] = 0
 			if uses_node_memory then
-				on_tick(target, execution_state[memory_slot], execution, elapsed)
+				on_tick(target, execution_state[base + memory_offset], execution, elapsed)
 			else
 				on_tick(target, execution, elapsed)
 			end
 		end
-		layout.service_count = layout.service_count + 1
+		layout.service_offsets[1], layout.service_ticks[1] = 0, tick
 	end
-	local start<const> = function(target, execution)
-		local execution_state<const> = execution._execution_state
+	local start<const> = function(target, execution, execution_state, base)
 		if on_tick ~= nil then
-			if restart_timer_on_each_activation or execution_state[phase_slot] == nil then
-				execution_state[phase_slot] = 0
-				execution_state[elapsed_slot] = 0
+			if restart_timer_on_each_activation or not execution_state[base] then
+				execution_state[base] = 0
+				execution_state[base + 1] = 0
 			end
 		end
 		if on_search_start ~= nil then
 			if uses_node_memory then
-				on_search_start(target, execution_state[memory_slot], execution)
+				on_search_start(target, execution_state[base + memory_offset], execution)
 			else
 				on_search_start(target, execution)
 			end
 		end
 		if tick_on_search_start then
 			if uses_node_memory then
-				on_tick(target, execution_state[memory_slot], execution, 0)
+				on_tick(target, execution_state[base + memory_offset], execution, 0)
 			else
 				on_tick(target, execution, 0)
 			end
-			execution_state[phase_slot] = 0
-			execution_state[elapsed_slot] = 0
+			execution_state[base] = 0
+			execution_state[base + 1] = 0
 		end
 		if on_become_relevant ~= nil then
 			if uses_node_memory then
-				on_become_relevant(target, execution_state[memory_slot], execution)
+				on_become_relevant(target, execution_state[base + memory_offset], execution)
 			else
 				on_become_relevant(target, execution)
 			end
@@ -115,125 +106,100 @@ local compile_service<const> = function(definition, layout)
 		if tick ~= nil then
 			local active_service_count<const> = execution._active_service_count + 1
 			execution._active_service_count = active_service_count
-			execution._active_services[active_service_count] = tick
+			execution._active_services[active_service_count] = base
 		end
 	end
-	local stop
-	if tick == nil then
-		if on_cease_relevant == nil then
-			return start
+	if tick == nil and on_cease_relevant == nil then
+		return start, nil, layout
+	end
+	return start, function(target, execution, execution_state, base)
+		if tick ~= nil then
+			remove_active_service(execution, base)
 		end
-		if uses_node_memory then
-			local stop_with_memory<const> = function(target, execution)
-				on_cease_relevant(
-					target,
-					execution._execution_state[memory_slot],
-					execution
-				)
-			end
-			stop = stop_with_memory
-		else
-			local stop_without_memory<const> = function(target, execution)
+		if on_cease_relevant ~= nil then
+			if uses_node_memory then
+				on_cease_relevant(target, execution_state[base + memory_offset], execution)
+			else
 				on_cease_relevant(target, execution)
 			end
-			stop = stop_without_memory
 		end
-		return start, stop
-	end
-	if on_cease_relevant == nil then
-		local stop_without_callback<const> = function(_target, execution)
-			remove_active_service(execution, tick)
-		end
-		stop = stop_without_callback
-	elseif uses_node_memory then
-		local stop_with_memory<const> = function(target, execution)
-			remove_active_service(execution, tick)
-			on_cease_relevant(
-				target,
-				execution._execution_state[memory_slot],
-				execution
-			)
-		end
-		stop = stop_with_memory
-	else
-		local stop_without_memory<const> = function(target, execution)
-			remove_active_service(execution, tick)
-			on_cease_relevant(target, execution)
-		end
-		stop = stop_without_memory
-	end
-	return start, stop
+	end, layout
 end
 
-function service_program.compile(definitions, layout, evaluate, operand, reset_child)
+-- The Services of one node, as if they were one.
+local compile_services<const> = function(definitions)
 	local service_count<const> = #definitions
-	local starts<const> = {}
-	local stops<const> = {}
-	local stop_count = 0
-	for index = 1, service_count do
-		local start<const>, stop<const> = compile_service(definitions[index], layout)
-		starts[index] = start
-		if stop ~= nil then
-			stop_count = stop_count + 1
-			stops[stop_count] = stop
-		end
-	end
-	local active_slot<const> = allocate_flag(layout)
-	local start_services
-	local stop_services
 	if service_count == 1 then
-		start_services = starts[1]
-	else
-		start_services = function(target, execution)
-			for index = 1, service_count do
-				starts[index](target, execution)
+		return compile_service(definitions[1])
+	end
+	local starts<const>, stops<const>, offsets<const> = {}, {}, {}
+	local layout<const> = execution_layout.new(0)
+	for index = 1, service_count do
+		local start<const>, stop<const>, service_layout<const> = compile_service(definitions[index])
+		starts[index] = start
+		stops[index] = stop or false
+		offsets[index] = execution_layout.enclose(layout, service_layout)
+	end
+	return function(target, execution, execution_state, base)
+		for index = 1, service_count do
+			starts[index](target, execution, execution_state, base + offsets[index])
+		end
+	end, function(target, execution, execution_state, base)
+		for index = 1, service_count do
+			local stop<const> = stops[index]
+			if stop then
+				stop(target, execution, execution_state, base + offsets[index])
 			end
 		end
-	end
-	if stop_count == 1 then
-		stop_services = stops[1]
-	elseif stop_count > 1 then
-		stop_services = function(target, execution)
-			for index = 1, stop_count do
-				stops[index](target, execution)
-			end
-		end
-	end
-	local reset<const> = function(target, execution, execution_state)
-		if execution_state[active_slot] then
-			execution_state[active_slot] = false
+	end, layout
+end
+
+-- Whether the Services are active is in the first slot. Then they come, and what they belong to behind them.
+function service_program.compile(definitions, evaluate, reset_child, child_layout)
+	local layout<const> = execution_layout.new(1)
+	local start_services<const>, stop_services<const>, services_layout<const> = compile_services(definitions)
+	execution_layout.enclose(layout, services_layout)
+	local child_offset<const> = execution_layout.enclose(layout, child_layout)
+	local reset<const> = function(target, execution, execution_state, base)
+		if execution_state[base] then
+			execution_state[base] = false
 			if stop_services ~= nil then
-				stop_services(target, execution)
+				stop_services(target, execution, execution_state, base + 1)
 			end
 		end
 		if reset_child ~= nil then
-			reset_child(target, execution, execution_state)
+			reset_child(target, execution, execution_state, base + child_offset)
 		end
 	end
-	return function(target, execution)
-		local execution_state<const> = execution._execution_state
-		if not execution_state[active_slot] then
-			execution_state[active_slot] = true
-			start_services(target, execution)
+	return function(target, execution, execution_state, base)
+		if not execution_state[base] then
+			execution_state[base] = true
+			start_services(target, execution, execution_state, base + 1)
 		end
-		local status<const> = evaluate(target, execution, operand)
+		local status<const> = evaluate(target, execution, execution_state, base + child_offset)
 		if status >= result_success then
-			reset(target, execution, execution_state)
+			reset(target, execution, execution_state, base)
 		end
 		return status
-	end, nil, reset
+	end, reset, layout
 end
 
-function service_program.compile_runtime(layout)
-	local service_count<const> = layout.service_count
-	if service_count == 0 then
+-- The callbacks that tick the Services of a tree, or nil if there are none. An active Service is known by
+-- its base only, and this tells what to call for it.
+function service_program.compile_ticks(layout)
+	local offsets<const>, ticks<const> = layout.service_offsets, layout.service_ticks
+	if #offsets == 0 then
 		return nil
 	end
-	return function(target, execution)
+	local tick_by_base<const> = {}
+	for index = 1, #offsets do
+		tick_by_base[execution_layout.root_base + offsets[index]] = ticks[index]
+	end
+	return function(target, execution, execution_state)
 		local active_services<const> = execution._active_services
-		local active_service_count<const> = execution._active_service_count
-		for index = 1, active_service_count do
-			active_services[index](target, execution)
+		for index = 1, execution._active_service_count do
+			local base<const> = active_services[index]
+			tick_by_base[base](target, execution, execution_state, base)
 		end
 	end
 end

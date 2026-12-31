@@ -2393,6 +2393,37 @@ A condition is a question. The tree asks it as often as it likes, so it rolls no
 changes nothing. To do something now and then, begin a `sequence` with a task that rolls the
 dice, or give the alternatives a weight.
 
+## One branch in several places
+
+A branch that is needed more than once is made once. Hang the same table in each place:
+
+```lua
+local strike_back<const> = { type = 'sequence', children = { step_aside, strike } }
+
+{ type = 'selector', children = {
+	{ type = 'sequence', children = { wait_for_the_blow, strike_back } },
+	{ type = 'sequence', children = { taunt, strike_back } },
+} }
+```
+
+A table is compiled once, however often it hangs in the tree. Every place still remembers its
+own things: a `wait` counts for itself in each of them, and so do node memory, loops and
+Services. One more place costs an actor only the few slots that the branch remembers. A
+function that builds the branch anew at every call gives another table, and that is compiled
+again. So keep what it made, and hang that:
+
+```lua
+local strikes<const> = {}
+for name, attack in pairs(attacks) do strikes[name] = new_strike(attack) end
+```
+
+What differs between two places cannot be in the shared table. That includes its decorators and
+its Services: put them on a node around it, such as a `sequence` with one child, which adds nothing
+to an update of the tree.
+
+A task without node memory gets `(target, execution)`. The tree may pass more behind them, for
+itself, so do not give such a function a third parameter of its own.
+
 ## An opponent who reacts late
 
 `cartlib/util/history` keeps the records of the last updates. A behaviour tree that looks

@@ -13,7 +13,7 @@ function bt_system.update()
 	local components<const> = component_view.components
 	for i = 1, #components do
 		local component<const> = components[i]
-		component.evaluate(component.owner, component, component.operand)
+		component.evaluate(component.owner, component)
 	end
 end
 

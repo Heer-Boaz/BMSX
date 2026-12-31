@@ -13,218 +13,149 @@ local result<const> = require('cartlib/behaviour_tree/result')
 -- only when that interval expires.
 --
 -- Stateless callbacks receive (target, execution). A task with node_memory
--- receives (target, node_memory, execution). Authored task identity is carried
--- by the callback itself rather than an untyped runtime parameter operand.
+-- receives (target, node_memory, execution).
+--
+-- The first slot of a task with an activity tells whether it is active, and its
+-- node memory comes next. The updates until its next tick are in the last one.
 
 local task_program<const> = {}
 local result_running<const> = result.running
 local result_success<const> = result.success
-local allocate_slot<const> = execution_layout.allocate_slot
-local allocate_node_memory<const> = execution_layout.allocate_node_memory
+local stateless<const> = execution_layout.stateless
 
-local compile_ticking_task<const> = function(layout, tick, abort, uses_node_memory)
-	if not uses_node_memory and abort == nil then
-		return tick
-	end
-	local memory_slot
-	local evaluate
-	if uses_node_memory then
-		memory_slot = allocate_node_memory(layout)
-		local evaluate_with_memory<const> = function(target, execution)
-			return tick(target, execution._execution_state[memory_slot], execution)
-		end
-		evaluate = evaluate_with_memory
-	else
-		local evaluate_without_memory<const> = function(target, execution)
-			return tick(target, execution)
-		end
-		evaluate = evaluate_without_memory
-	end
+local compile_reset<const> = function(abort, uses_node_memory)
 	if abort == nil then
-		return evaluate
+		return function(_target, _execution, execution_state, base)
+			execution_state[base] = false
+		end
 	end
-	local active_slot<const> = allocate_slot(layout)
-	local reset
 	if uses_node_memory then
-		local reset_with_memory<const> = function(target, execution, execution_state)
-			if execution_state[active_slot] then
-				execution_state[active_slot] = nil
-				abort(target, execution_state[memory_slot], execution)
+		return function(target, execution, execution_state, base)
+			if execution_state[base] then
+				execution_state[base] = false
+				abort(target, execution_state[base + 1], execution)
 			end
 		end
-		reset = reset_with_memory
-	else
-		local reset_without_memory<const> = function(target, execution, execution_state)
-			if execution_state[active_slot] then
-				execution_state[active_slot] = nil
-				abort(target, execution)
-			end
-		end
-		reset = reset_without_memory
 	end
-	return function(target, execution)
-		local execution_state<const> = execution._execution_state
-		local status<const> = evaluate(target, execution)
-		if status < result_success then
-			execution_state[active_slot] = true
-		else
-			execution_state[active_slot] = nil
+	return function(target, execution, execution_state, base)
+		if execution_state[base] then
+			execution_state[base] = false
+			abort(target, execution)
 		end
-		return status
-	end, nil, reset
+	end
 end
 
-local compile_latent_task<const> = function(
-	layout,
-	execute,
-	tick,
-	abort,
-	uses_node_memory,
-	interval_ticks
-)
-	local memory_slot
-	if uses_node_memory then
-		memory_slot = allocate_node_memory(layout)
-	end
-	local active_slot<const> = allocate_slot(layout)
-	local reset
+local compile_ticking_task<const> = function(tick, abort, uses_node_memory)
 	if abort == nil then
-		local reset_without_abort<const> = function(_target, _execution, execution_state)
-			execution_state[active_slot] = nil
+		if not uses_node_memory then
+			return tick, nil, stateless
 		end
-		reset = reset_without_abort
-	elseif uses_node_memory then
-		local reset_with_memory<const> = function(target, execution, execution_state)
-			if execution_state[active_slot] then
-				execution_state[active_slot] = nil
-				abort(target, execution_state[memory_slot], execution)
-			end
-		end
-		reset = reset_with_memory
-	else
-		local reset_without_memory<const> = function(target, execution, execution_state)
-			if execution_state[active_slot] then
-				execution_state[active_slot] = nil
-				abort(target, execution)
-			end
-		end
-		reset = reset_without_memory
+		return function(target, execution, execution_state, base)
+			return tick(target, execution_state[base], execution)
+		end, nil, execution_layout.new(1, 0)
 	end
-	if interval_ticks ~= nil then
-		local remaining_slot<const> = allocate_slot(layout)
-		if uses_node_memory then
-			return function(target, execution)
-				local execution_state<const> = execution._execution_state
-				local status
-				if execution_state[active_slot] then
-					local remaining<const> = execution_state[remaining_slot] - 1
-					if remaining > 0 then
-						execution_state[remaining_slot] = remaining
-						return result_running
-					end
-					execution_state[remaining_slot] = interval_ticks
-					status = tick(target, execution_state[memory_slot], execution)
-				else
-					if execute == nil then
-						status = result_running
-					else
-						status = execute(target, execution_state[memory_slot], execution)
-					end
-					if status < result_success then
-						execution_state[remaining_slot] = interval_ticks
-					end
-				end
-				if status < result_success then
-					execution_state[active_slot] = true
-				else
-					execution_state[active_slot] = nil
-				end
-				return status
-			end, nil, reset
-		end
-		return function(target, execution)
-			local execution_state<const> = execution._execution_state
+	if uses_node_memory then
+		return function(target, execution, execution_state, base)
+			local status<const> = tick(target, execution_state[base + 1], execution)
+			execution_state[base] = status < result_success
+			return status
+		end, compile_reset(abort, true), execution_layout.new(2, 1)
+	end
+	return function(target, execution, execution_state, base)
+		local status<const> = tick(target, execution)
+		execution_state[base] = status < result_success
+		return status
+	end, compile_reset(abort), execution_layout.new(1)
+end
+
+local compile_interval_task<const> = function(execute, tick, abort, uses_node_memory, interval_ticks)
+	if uses_node_memory then
+		return function(target, execution, execution_state, base)
 			local status
-			if execution_state[active_slot] then
-				local remaining<const> = execution_state[remaining_slot] - 1
+			if execution_state[base] then
+				local remaining<const> = execution_state[base + 2] - 1
 				if remaining > 0 then
-					execution_state[remaining_slot] = remaining
+					execution_state[base + 2] = remaining
 					return result_running
 				end
-				execution_state[remaining_slot] = interval_ticks
-				status = tick(target, execution)
+				execution_state[base + 2] = interval_ticks
+				status = tick(target, execution_state[base + 1], execution)
 			else
 				if execute == nil then
 					status = result_running
 				else
-					status = execute(target, execution)
+					status = execute(target, execution_state[base + 1], execution)
 				end
-				if status < result_success then
-					execution_state[remaining_slot] = interval_ticks
-				end
+				execution_state[base + 2] = interval_ticks
 			end
-			if status < result_success then
-				execution_state[active_slot] = true
-			else
-				execution_state[active_slot] = nil
-			end
+			execution_state[base] = status < result_success
 			return status
-		end, nil, reset
+		end, compile_reset(abort, true), execution_layout.new(3, 1)
 	end
+	return function(target, execution, execution_state, base)
+		local status
+		if execution_state[base] then
+			local remaining<const> = execution_state[base + 1] - 1
+			if remaining > 0 then
+				execution_state[base + 1] = remaining
+				return result_running
+			end
+			execution_state[base + 1] = interval_ticks
+			status = tick(target, execution)
+		else
+			if execute == nil then
+				status = result_running
+			else
+				status = execute(target, execution)
+			end
+			execution_state[base + 1] = interval_ticks
+		end
+		execution_state[base] = status < result_success
+		return status
+	end, compile_reset(abort), execution_layout.new(2)
+end
+
+local compile_latent_task<const> = function(execute, tick, abort, uses_node_memory)
 	if uses_node_memory then
-		return function(target, execution)
-			local execution_state<const> = execution._execution_state
-			local memory<const> = execution_state[memory_slot]
+		return function(target, execution, execution_state, base)
+			local memory<const> = execution_state[base + 1]
 			local status
-			if execution_state[active_slot] then
+			if execution_state[base] then
 				status = tick(target, memory, execution)
 			else
 				status = execute(target, memory, execution)
 			end
-			if status < result_success then
-				execution_state[active_slot] = true
-			else
-				execution_state[active_slot] = nil
-			end
+			execution_state[base] = status < result_success
 			return status
-		end, nil, reset
+		end, compile_reset(abort, true), execution_layout.new(2, 1)
 	end
-	return function(target, execution)
-		local execution_state<const> = execution._execution_state
+	return function(target, execution, execution_state, base)
 		local status
-		if execution_state[active_slot] then
+		if execution_state[base] then
 			status = tick(target, execution)
 		else
 			status = execute(target, execution)
 		end
-		if status < result_success then
-			execution_state[active_slot] = true
-		else
-			execution_state[active_slot] = nil
-		end
+		execution_state[base] = status < result_success
 		return status
-	end, nil, reset
+	end, compile_reset(abort), execution_layout.new(1)
 end
 
-function task_program.compile(node, layout)
+function task_program.compile(node)
 	local task<const> = node.task
 	local tick<const> = task.tick
 	if tick == nil then
-		return task.execute
+		return task.execute, nil, stateless
 	end
 	local execute<const> = task.execute
 	local interval_ticks<const> = node.interval_ticks
-	if execute == nil and interval_ticks == nil then
-		return compile_ticking_task(layout, tick, task.abort, task.node_memory)
+	if interval_ticks ~= nil then
+		return compile_interval_task(execute, tick, task.abort, task.node_memory, interval_ticks)
 	end
-	return compile_latent_task(
-		layout,
-		execute,
-		tick,
-		task.abort,
-		task.node_memory,
-		interval_ticks
-	)
+	if execute == nil then
+		return compile_ticking_task(tick, task.abort, task.node_memory)
+	end
+	return compile_latent_task(execute, tick, task.abort, task.node_memory)
 end
 
 return task_program
