@@ -137,12 +137,7 @@ local update_revision = 0
 local executing_tick_group
 local mutation_boundary_request
 local visual_sequence
-local visual_revision = 0
 local draw_commands<const> = command_list.new(cartlib_render_commands, render_command_capacity)
--- Retained visual-order-sorted render lane; entries past the count are nil.
-local render_visuals<const> = {}
-local render_visual_count
-local render_visual_revision = -1
 local page_size = 0
 local draw_page = 0
 local display_page
@@ -168,16 +163,6 @@ pending_component_detach_count = 0
 mutation_barrier_open = false
 clearing = false
 visual_sequence = 0
-render_visual_count = 0
-
-local visual_order_less<const> = function(a, b)
-	local a_order<const> = a.order + a.presentation_order
-	local b_order<const> = b.order + b.presentation_order
-	if a_order ~= b_order then
-		return a_order < b_order
-	end
-	return a._visual_sequence < b._visual_sequence
-end
 
 local add_world_object<const> = function(obj)
 	local index<const> = #objects + 1
@@ -217,7 +202,6 @@ local commit_active_space<const> = function(space_id)
 		view.objects = selected:definition_bucket(view.definition_id)
 	end
 	component_work.select_space(selected)
-	visual_revision = visual_revision + 1
 end
 
 -- Definitions are registered by prefab.define; World owns their lookup for
@@ -306,12 +290,8 @@ local reconcile_active_object<const> = function(obj)
 end
 
 local retire_component<const> = function(comp, object_space)
-	local visual_was_active<const> = comp._active_visual_index ~= nil
 	component_work.deactivate_component(comp, object_space)
 	object_space:deactivate_component(comp)
-	if visual_was_active and object_space == active_space then
-		visual_revision = visual_revision + 1
-	end
 end
 
 local reconcile_active_component<const> = function(comp)
@@ -326,18 +306,13 @@ local reconcile_active_component<const> = function(comp)
 			end
 			object_space:activate_component(comp, visual_sequence)
 			component_work.reconcile_component(comp, object_space)
-			if comp._active_visual_index ~= nil and object_space == active_space then
-				visual_revision = visual_revision + 1
-			end
 		end
 	elseif not admitted then
 		retire_component(comp, object_space)
 	else
 		component_work.reconcile_component(comp, object_space)
-		if comp.is_visual
-		and object_space:reconcile_component_visual(comp)
-		and object_space == active_space then
-			visual_revision = visual_revision + 1
+		if comp.is_visual then
+			object_space:reconcile_component_visual(comp)
 		end
 	end
 end
@@ -652,10 +627,6 @@ local flush_objects<const> = function()
 		index = index + 1
 	end
 	pending_object_count = 0
-end
-
-function world.visual_order_changed()
-	visual_revision = visual_revision + 1
 end
 
 local commit_spawn<const> = function(obj)
@@ -1169,14 +1140,6 @@ commit_mutation_barrier = function()
 			pending_mutation_mask = pending_mutation_mask - mutation_disposal
 			flush_disposals()
 		end
-		-- Retire a stale render snapshot before unload completion can construct
-		-- its replacement scene. Keep the revision stale for the next draw.
-		if render_visual_revision ~= visual_revision then
-			for index = 1, render_visual_count do
-				render_visuals[index] = nil
-			end
-			render_visual_count = 0
-		end
 		if (pending_mutation_mask & mutation_clear) ~= 0 then
 			pending_mutation_mask = pending_mutation_mask - mutation_clear
 			commit_clear()
@@ -1255,31 +1218,12 @@ function world.update()
 	return runner()
 end
 
-local rebuild_render_visuals<const> = function()
-	local revision<const> = visual_revision
-	if revision == render_visual_revision then
-		return
-	end
-
-	local active_visuals<const> = active_space:active_visuals()
-	local visual_count<const> = #active_visuals
-	for i = 1, visual_count do
-		render_visuals[i] = active_visuals[i]
-	end
-	for i = visual_count + 1, render_visual_count do
-		render_visuals[i] = nil
-	end
-	table.sort(render_visuals, visual_order_less)
-	render_visual_count = visual_count
-	render_visual_revision = revision
-end
-
 local build_render_commands<const> = function(target_page)
 	command_list.begin(draw_commands, gp0.draw_mode_blend_half, target_page)
 	draw_commands:clear(target_page, page_size, clear_color)
-	rebuild_render_visuals()
-	for i = 1, render_visual_count do
-		local visual<const> = render_visuals[i]
+	local visuals<const> = active_space:ordered_visuals()
+	for i = 1, #visuals do
+		local visual<const> = visuals[i]
 		if visual.owner.visible and visual.visible then
 			visual:draw(draw_commands)
 			if draw_commands.word_count - draw_commands.sent_count >= render_command_part then
