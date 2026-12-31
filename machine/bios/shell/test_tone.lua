@@ -120,6 +120,9 @@ local boom_voice<const> = 7
 local crash_voice<const> = 8
 local bell_voice<const> = 9
 local voice_count<const> = 15
+local voice_words<const> = 26
+-- The command queue holds the words of nine voices.
+local queue_voices<const> = 9
 local chord_mask<const> = 0x7f
 local opening_mask<const> = 0x1ff
 
@@ -180,6 +183,10 @@ end
 
 local finish_transfer<const> = function()
 	while (port[8] & 4) ~= 0 do end
+end
+
+local finish_commands<const> = function()
+	while (port[6] & 0xffff) ~= 0 do end
 end
 
 local clear<const> = function(offset, count)
@@ -272,13 +279,25 @@ function test_tone.idle()
 	return (port[6] & 0xffff) == 0 and port[13] == 0
 end
 
--- Leave the APU as reset left it, without the noise and the echoes in its memory.
+-- Leave the APU as reset left it: without the tune in its voices, and without the noise and the
+-- echoes in its memory. A cart writes only the words its own sound needs.
 function test_tone.close()
 	port[0] = port[56] + lead_samples
 	for index = 0, 14 do
 		write(effects_first + index, 0)
 	end
-	while (port[6] & 0xffff) ~= 0 do end
+	local start = 0
+	for voice = 0, voice_count - 1 do
+		if voice % queue_voices == 0 then
+			finish_commands()
+			start = port[56] + lead_samples
+		end
+		port[0] = start + voice
+		for word = 0, voice_words - 1 do
+			write((voice << 5) + word, 0)
+		end
+	end
+	finish_commands()
 	clear(0, noise_words)
 	clear(recording_ram, effects_ram_words)
 	port[15] = 0xffffffff

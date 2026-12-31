@@ -129,6 +129,12 @@ test('the monitor capitalizes code on screen, not strings, comments or output', 
 	assert.ok(transcript.endsWith(literal + '\n'));
 });
 
+test('the boot tune leaves the voices as reset left them', () => {
+	// The cart starts every voice with the words a plain sound needs: each is at full level and at its own pitch.
+	const transcript = consoleSession('dist/monitor_test.rom', new ConsoleScript().wait(150).request().type('LUA boot_tune_left'));
+	assert.equal(after(transcript, 'BMSX BIOS MONITOR'), 'LEVEL 00000000 PITCH 00000000 LATE 0 DROPPED 0\n');
+});
+
 test('the test screen gives the same results in TypeScript and C++, and boots the cart on Enter', () => {
 	// Tab opens it during the countdown; it runs every test once and Tab then repeats the sound.
 	const script = new ConsoleScript().wait(10).key('Tab', 160).key('Tab', 60).key('Enter', 60);
