@@ -49,11 +49,11 @@ function image.draw_source_rect(address, draw, source_x, source_y, width, height
 		draw:mode(mode)
 	end
 	local index<const> = draw.word_count
-	local words<const>: *word = draw.words
-	words[index] = command
-	words[index + 1] = gp0.projected_xy(x, y)
-	words[index + 2] = gp0.uv(u, v) | (clut or (origin & 0xffff0000))
-	words[index + 3] = gp0.pair16(width, height)
+	local packet<const>: *gp0_textured_rectangle_packet = draw.words + index * sizeof(word)
+	packet.command = command
+	packet.position = gp0.projected_xy(x, y)
+	packet.uv = gp0.uv(u, v) | (clut or (origin & 0xffff0000))
+	packet.size = gp0.pair16(width, height)
 	draw.word_count = index + 4
 end
 
@@ -83,16 +83,16 @@ function image.draw_quad(address, draw,
 		gp0.polygon_mode(draw, mode)
 	end
 	local index<const> = draw.word_count
-	local words<const>: *word = draw.words
-	words[index] = command
-	words[index + 1] = gp0.projected_xy(x0, y0)
-	words[index + 2] = gp0.uv(u + u0, v + v0) | (clut or (origin & 0xffff0000))
-	words[index + 3] = gp0.projected_xy(x1, y1)
-	words[index + 4] = gp0.uv_texpage(u + u1, v + v1, mode)
-	words[index + 5] = gp0.projected_xy(x2, y2)
-	words[index + 6] = gp0.uv(u + u2, v + v2)
-	words[index + 7] = gp0.projected_xy(x3, y3)
-	words[index + 8] = gp0.uv(u + u3, v + v3)
+	local packet<const>: *gp0_textured_quad_packet = draw.words + index * sizeof(word)
+	packet.command = command
+	packet.position0 = gp0.projected_xy(x0, y0)
+	packet.uv0 = gp0.uv(u + u0, v + v0) | (clut or (origin & 0xffff0000))
+	packet.position1 = gp0.projected_xy(x1, y1)
+	packet.uv1 = gp0.uv_texpage(u + u1, v + v1, mode)
+	packet.position2 = gp0.projected_xy(x2, y2)
+	packet.uv2 = gp0.uv(u + u2, v + v2)
+	packet.position3 = gp0.projected_xy(x3, y3)
+	packet.uv3 = gp0.uv(u + u3, v + v3)
 	draw.word_count = index + 9
 end
 

@@ -72,6 +72,27 @@ struct gp0_triangle_packet
 	position2: word
 end
 
+struct gp0_gouraud_triangle_packet
+	command: word
+	position0: word
+	color1: word
+	position1: word
+	color2: word
+	position2: word
+end
+
+struct gp0_textured_quad_packet
+	command: word
+	position0: word
+	uv0: word
+	position1: word
+	uv1: word
+	position2: word
+	uv2: word
+	position3: word
+	uv3: word
+end
+
 struct gp0_textured_triangle_packet
 	command: word
 	position0: word
@@ -271,17 +292,16 @@ function draw_list:mask(mode_word)
 	self.word_count = index + 1
 end
 
-local emit_rect_color<const> = function(self, opcode, x0, y0, x1, y1, color)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = opcode | gp0.argb_to_rgb(color)
-	words[index + 1] = gp0.projected_xy(x0, y0)
-	words[index + 2] = gp0.projected_xy(x1 - x0, y1 - y0)
-	self.word_count = index + 3
-end
-
+-- The plain shapes each write their own packet through one address: a shared
+-- writer would cost every shape a second call. A size is not below zero, so
+-- its nearest whole number needs no look at the sign.
 function draw_list:rect(x0, y0, x1, y1, color)
-	emit_rect_color(self, gp0.draw_rectangle, x0, y0, x1, y1, color)
+	local index<const> = self.word_count
+	local packet<const>: *gp0_rectangle_packet = self.words + index * sizeof(word)
+	packet.command = gp0.draw_rectangle | gp0.argb_to_rgb(color)
+	packet.position = gp0.projected_xy(x0, y0)
+	packet.size = gp0.pair16((x1 - x0 + 0.5) // 1, (y1 - y0 + 0.5) // 1)
+	self.word_count = index + 3
 end
 
 -- Horizontal rectangle spans retain one origin, height and color while their
@@ -308,7 +328,12 @@ function draw_list:horizontal_rect_span(indices, count, y_offsets, widths, x, y,
 end
 
 function draw_list:semitransparent_rect(x0, y0, x1, y1, color)
-	emit_rect_color(self, gp0.draw_semitransparent_rectangle, x0, y0, x1, y1, color)
+	local index<const> = self.word_count
+	local packet<const>: *gp0_rectangle_packet = self.words + index * sizeof(word)
+	packet.command = gp0.draw_semitransparent_rectangle | gp0.argb_to_rgb(color)
+	packet.position = gp0.projected_xy(x0, y0)
+	packet.size = gp0.pair16((x1 - x0 + 0.5) // 1, (y1 - y0 + 0.5) // 1)
+	self.word_count = index + 3
 end
 
 function draw_list:line(x0, y0, x1, y1, color)
@@ -320,23 +345,26 @@ function draw_list:line(x0, y0, x1, y1, color)
 	self.word_count = index + 3
 end
 
-local emit_quad_color<const> = function(self, opcode, x0, y0, x1, y1, x2, y2, x3, y3, color)
+function draw_list:quad(x0, y0, x1, y1, x2, y2, x3, y3, color)
 	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = opcode | gp0.argb_to_rgb(color)
-	words[index + 1] = gp0.projected_xy(x0, y0)
-	words[index + 2] = gp0.projected_xy(x1, y1)
-	words[index + 3] = gp0.projected_xy(x2, y2)
-	words[index + 4] = gp0.projected_xy(x3, y3)
+	local packet<const>: *gp0_quad_packet = self.words + index * sizeof(word)
+	packet.command = gp0.draw_quad | gp0.argb_to_rgb(color)
+	packet.position0 = gp0.projected_xy(x0, y0)
+	packet.position1 = gp0.projected_xy(x1, y1)
+	packet.position2 = gp0.projected_xy(x2, y2)
+	packet.position3 = gp0.projected_xy(x3, y3)
 	self.word_count = index + 5
 end
 
-function draw_list:quad(x0, y0, x1, y1, x2, y2, x3, y3, color)
-	emit_quad_color(self, gp0.draw_quad, x0, y0, x1, y1, x2, y2, x3, y3, color)
-end
-
 function draw_list:semitransparent_quad(x0, y0, x1, y1, x2, y2, x3, y3, color)
-	emit_quad_color(self, gp0.draw_semitransparent_quad, x0, y0, x1, y1, x2, y2, x3, y3, color)
+	local index<const> = self.word_count
+	local packet<const>: *gp0_quad_packet = self.words + index * sizeof(word)
+	packet.command = gp0.draw_semitransparent_quad | gp0.argb_to_rgb(color)
+	packet.position0 = gp0.projected_xy(x0, y0)
+	packet.position1 = gp0.projected_xy(x1, y1)
+	packet.position2 = gp0.projected_xy(x2, y2)
+	packet.position3 = gp0.projected_xy(x3, y3)
+	self.word_count = index + 5
 end
 
 function draw_list:triangle(x0, y0, x1, y1, x2, y2, color)
@@ -442,24 +470,28 @@ function draw_list:quad_words(command_word, sxy0_word, sxy1_word, sxy2_word, sxy
 	self.word_count = index + 5
 end
 
-local emit_gouraud_triangle<const> = function(self, opcode, x0, y0, color0, x1, y1, color1, x2, y2, color2)
+function draw_list:gouraud_triangle(x0, y0, color0, x1, y1, color1, x2, y2, color2)
 	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = opcode | gp0.argb_to_rgb(color0)
-	words[index + 1] = gp0.projected_xy(x0, y0)
-	words[index + 2] = gp0.argb_to_rgb(color1)
-	words[index + 3] = gp0.projected_xy(x1, y1)
-	words[index + 4] = gp0.argb_to_rgb(color2)
-	words[index + 5] = gp0.projected_xy(x2, y2)
+	local packet<const>: *gp0_gouraud_triangle_packet = self.words + index * sizeof(word)
+	packet.command = gp0.draw_gouraud_triangle | gp0.argb_to_rgb(color0)
+	packet.position0 = gp0.projected_xy(x0, y0)
+	packet.color1 = gp0.argb_to_rgb(color1)
+	packet.position1 = gp0.projected_xy(x1, y1)
+	packet.color2 = gp0.argb_to_rgb(color2)
+	packet.position2 = gp0.projected_xy(x2, y2)
 	self.word_count = index + 6
 end
 
-function draw_list:gouraud_triangle(x0, y0, color0, x1, y1, color1, x2, y2, color2)
-	emit_gouraud_triangle(self, gp0.draw_gouraud_triangle, x0, y0, color0, x1, y1, color1, x2, y2, color2)
-end
-
 function draw_list:semitransparent_gouraud_triangle(x0, y0, color0, x1, y1, color1, x2, y2, color2)
-	emit_gouraud_triangle(self, gp0.draw_semitransparent_gouraud_triangle, x0, y0, color0, x1, y1, color1, x2, y2, color2)
+	local index<const> = self.word_count
+	local packet<const>: *gp0_gouraud_triangle_packet = self.words + index * sizeof(word)
+	packet.command = gp0.draw_semitransparent_gouraud_triangle | gp0.argb_to_rgb(color0)
+	packet.position0 = gp0.projected_xy(x0, y0)
+	packet.color1 = gp0.argb_to_rgb(color1)
+	packet.position1 = gp0.projected_xy(x1, y1)
+	packet.color2 = gp0.argb_to_rgb(color2)
+	packet.position2 = gp0.projected_xy(x2, y2)
+	self.word_count = index + 6
 end
 
 -- The producer chooses the opcode. Only variable rectangles carry a size.
