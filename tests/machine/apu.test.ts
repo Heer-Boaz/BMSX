@@ -673,4 +673,33 @@ return apu[13], apu[15]`);
 	}
 });
 
+test('RESET leaves the APU as power-on does: no voice, no waiting command, counters at 0 and every slot word 0', () => {
+	assert.deepEqual(outcome('reset', setup + `
+-- A slot that ends at once, a voice that slides down behind a slow attack, and a command that waits.
+apu[0] = apu[56] + 32
+patch(0x8c000000, 1)
+put(4, 1)
+put(7, 0x4000)
+put(8, 5)
+put(12, 932)
+put(0x8000, 3)
+apu[0] = apu[56] + 100000
+put(0x8003, 1)
+wait(64)
+local active<const>, ended<const>, waiting<const> = apu[13], apu[53], apu[6] & 0xffff
+apu[33] = 1
+local sequence<const> = apu[56]
+local idle<const>, flags<const>, ends<const>, queue<const> = apu[13], apu[15], apu[53], apu[6]
+-- The same slot with only the words a plain sound needs: it is at full level and at its own pitch.
+apu[0] = apu[56] + 32
+patch(0x8c000000, 1)
+put(4, 1)
+put(0x8000, 1)
+wait(64)
+apu[17] = 0
+return active, ended, waiting, sequence, idle, flags, ends, queue, apu[19], apu[20]`), {
+		values: [1, 1, 1, 0, 0, 0, 0, 0x01000000, 0x03800000, 65536],
+	});
+});
+
 sameOnNativeMachine();

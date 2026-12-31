@@ -172,6 +172,7 @@ export class AudioController {
 			case 16: r[16] = (r[16] & ~word) | s.newMark; break;
 			case 23: if (word & 1) s.music.purge = s.music.count; break;
 			case 24: if (word & 1) s.live.purge = s.live.count; break;
+			case 33: if (word & 1) this.reset(); break;
 			case 11: case 17: case 27: case 32: case 50:
 				r[index] = word;
 				return;
