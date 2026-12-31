@@ -5,6 +5,7 @@ import { PNG } from 'pngjs';
 
 import { HostPauseReason } from 'bmsx-hosts/common/execution_control';
 import { runHostFrame } from 'bmsx-hosts/common/host_frame';
+import { executeHostUpdate } from 'bmsx-hosts/common/machine_step';
 import { HostOverlayMenu, HostMenuExecution } from 'bmsx-hosts/common/host_overlay_menu';
 import { HostOnScreenKeyboard } from 'bmsx-hosts/common/host_on_screen_keyboard';
 import { HostKeyboardInteraction } from 'bmsx-hosts/common/input/host_keyboard_interaction';
@@ -66,7 +67,7 @@ async function main(): Promise<void> {
 	const frame = async () => {
 		const publishedSequence = presenter.gameFrameSequence;
 		clock.advance(runtime.timing.frameDurationMs);
-		runHostFrame(session, runtime, presenter, input, audioOutput, output, log, presentation, menu, clock.now());
+		runHostFrame(session, runtime, presenter, input, audioOutput, output, log, presentation, menu, executeHostUpdate, clock.now());
 		await new Promise<void>(resolve => setImmediate(resolve));
 		if (rewind.seeking && !rewind.playing) assert.equal(presenter.gameFrameSequence, publishedSequence, 'seek reconstruction must retain the published game image');
 		assert.equal(runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE), 0, 'real cart fault');

@@ -1,5 +1,6 @@
 import { parseCartridgePackage } from 'bmsx-spec/rompack/image';
 import { runHostFrame } from '../common/host_frame';
+import { executeHostUpdate } from '../common/machine_step';
 import { completeBrowserBoot, prepareBrowserStartup, showBrowserBootError } from './boot';
 import { createBrowserMachine, runBrowserFrames } from './machine';
 import { browserCartridgePath, type BrowserBootMedia } from './media';
@@ -25,7 +26,7 @@ export async function runBrowserPlayer(pendingMedia: Promise<BrowserBootMedia>):
 		systemOutput.flush(runtime, startup.logOutput);
 		audioOutput.device.select(audioOutput);
 		runBrowserFrames(startup, machine, currentTime => runHostFrame(frameSession, runtime, presenter, startup.input, audioOutput,
-			systemOutput, startup.logOutput, presentation, hostOverlayMenu, currentTime));
+			systemOutput, startup.logOutput, presentation, hostOverlayMenu, executeHostUpdate, currentTime));
 		completeBrowserBoot();
 	} catch (error) {
 		showBrowserBootError(error);

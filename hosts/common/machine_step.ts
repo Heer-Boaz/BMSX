@@ -24,6 +24,16 @@ export function serviceNextGxBackendRequest(runtime: Runtime, backend: GPUBacken
 	runtime.frameScheduler.synchronizeBackendService();
 }
 
+/** Runs the machine for one host frame. */
+export type HostUpdate = (
+	session: HostFrameSession,
+	runtime: Runtime,
+	presenter: VideoPresenter,
+	audioOutput: HostAudioOutput,
+	screen: RenderPresentationState,
+	hostDeltaMs: number,
+) => void;
+
 export function executeHostUpdate(
 	session: HostFrameSession,
 	runtime: Runtime,

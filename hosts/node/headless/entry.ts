@@ -2,6 +2,7 @@
 import * as fs from 'node:fs/promises';
 
 import { runHostFrame } from '../../common/host_frame';
+import { executeHostUpdate } from '../../common/machine_step';
 import { RemoteInput } from '../../common/input/remote_input';
 import { HostControlSession } from './control_session';
 import { bootHeadlessMachine, createHeadlessFrames, createHeadlessMachine, headlessControlCaptureDirectory, playHeadless,
@@ -24,7 +25,7 @@ async function main(): Promise<void> {
 	const machine = createHeadlessMachine(systemRom, cartridgeRom, clock, true);
 	bootHeadlessMachine(machine);
 	const frame: HeadlessFrame = currentTime => runHostFrame(machine.frameSession, machine.runtime, machine.presenter, machine.input,
-		machine.audioOutput, machine.systemOutput, machine.logOutput, machine.presentation, machine.hostOverlayMenu, currentTime);
+		machine.audioOutput, machine.systemOutput, machine.logOutput, machine.presentation, machine.hostOverlayMenu, executeHostUpdate, currentTime);
 	switch (options.mode.kind) {
 		case 'plain':
 			await playHeadless(machine, clock, frames, options.ttlMs, frame);

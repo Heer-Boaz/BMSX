@@ -10,7 +10,7 @@ import type { RenderPresentationState } from './presentation_state';
 import type { SystemOutputLog } from './system_output_log';
 import type { HostFrameSession } from './frame_session';
 import { HostExecutionIntent } from './execution_control';
-import { executeHostUpdate } from './machine_step';
+import type { HostUpdate } from './machine_step';
 
 const MAX_HOST_FRAME_DELTA_MS = 250;
 
@@ -48,7 +48,7 @@ function rebootMachine(
 	audioOutput.muteSystem(false);
 }
 
-export function executeHostMenuAction(
+function executeHostMenuAction(
 	menuInput: HostMenuInput,
 	session: HostFrameSession,
 	screen: RenderPresentationState,
@@ -163,6 +163,7 @@ export function runHostFrame(
 	logOutput: LogOutput,
 	screen: RenderPresentationState,
 	hostOverlayMenu: HostOverlayMenu,
+	update: HostUpdate,
 	currentTime: number,
 ): HostFrameRunResult {
 	const hostDeltaMs = beginHostFrame(
@@ -205,7 +206,7 @@ export function runHostFrame(
 		hostMenuInput,
 	);
 	if (action === HostFrameAction.Execute) {
-		executeHostUpdate(
+		update(
 			session,
 			runtime,
 			presenter,
