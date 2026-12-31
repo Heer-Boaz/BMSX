@@ -176,15 +176,12 @@ function setupShadedTriangle(software: GxGpuSoftwareState, blend: boolean, check
 		} else if (level) {
 			for (let lane = 0; lane < 4; ++lane) {
 				const word = shadeAttributes(r, g, b, gxGpuSoftwareDitherOffset(left + lane, y)) | mask;
-				for (let i = target + lane; i < end; i += 4) {
-					if (!(pixels[i] & check)) pixels[i] = word;
-				}
+				for (let i = target + lane; i < end; i += 4) gxGpuSoftwareWriteRgb555(pixels, i, word, false, 0, check, 0);
 			}
 		} else {
 			for (let i = target, x = left; i < end; ++i, ++x) {
-				if (!(pixels[i] & check)) {
-					pixels[i] = shadeAttributes(r, g, b, dithered ? gxGpuSoftwareDitherOffset(x, y) : 0) | mask;
-				}
+				const pixel = shadeAttributes(r, g, b, dithered ? gxGpuSoftwareDitherOffset(x, y) : 0);
+				gxGpuSoftwareWriteRgb555(pixels, i, pixel, false, 0, check, mask);
 				r = (r + dr) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
 				g = (g + dg) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
 				b = (b + db) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;

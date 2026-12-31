@@ -120,6 +120,28 @@ void setupOpaqueTriangle(GxGpuSoftwareState& software) {
 	}
 }
 
+// A span in whole blocks. Spans start on eight-word boundaries so neither
+// edge can overrun physical VRAM. A single block can hold both clip masks.
+struct BlockSpan {
+	u32 x;
+	u32 target;
+	u32 length;
+	u32 leftMask;
+	u32 rightMask;
+};
+
+inline BlockSpan blockSpan(const GxGpuSoftwareState& software, GxGpuTriangleSpan edge) {
+	const u32 x = edge.left & ~7u;
+	return {
+		x,
+		static_cast<u32>(gxGpuSoftwareVramIndex(software, x, edge.y)),
+		(edge.right - x + 7u) >> 3u,
+		(1u << (edge.left & 7u)) - 1u,
+		// An exclusive end at the block boundary leaves all eight lanes writable.
+		(0xffu << (((edge.right - 1u) & 7u) + 1u)) & 0xffu,
+	};
+}
+
 // An opaque pixel goes straight to VRAM, a blended one to its block. A
 // gradient that only runs down the screen has one colour per span. The
 // dither pattern repeats within a block, so its first block serves them all.
@@ -145,14 +167,10 @@ void setupShadedTriangle(GxGpuSoftwareState& software) {
 				continue;
 			}
 		}
-		const u32 x = edge.left & ~7u;
+		const auto [x, target, length, leftMask, rightMask] = blockSpan(software, edge);
 		const u32 y = edge.y;
-		const u32 target = static_cast<u32>(gxGpuSoftwareVramIndex(software, x, y));
-		const u32 length = (edge.right - x + 7u) >> 3u;
-		// An exclusive end at the block boundary leaves all eight lanes writable.
-		const u32 rightMask = (0xffu << (((edge.right - 1u) & 7u) + 1u)) & 0xffu;
-		[[maybe_unused]] auto* blocks = Direct ? nullptr : queue.reserve(software, length);
-		u32 drawMask = (1u << (edge.left & 7u)) - 1u;
+		[[maybe_unused]] auto* blocks = Direct ? queue.data.data() : queue.reserve(software, length);
+		u32 drawMask = leftMask;
 #if defined(__ARM_NEON) || defined(__SSE2__)
 		AttributeLanes r(attr[2], dx[2]), g(attr[3], dx[3]), b(blue, spans.blueDx);
 		const auto dither = ditherLanes(x, y);
@@ -213,22 +231,18 @@ void setupFlatBlocks(GxGpuSoftwareState& software) {
 	for (u32 row = 0; row < spans.count; ++row) {
 		const auto edge = spans.edges[row];
 		if (edge.left == edge.right) continue;
-		const u32 x = edge.left & ~7u;
-		const u32 target = static_cast<u32>(gxGpuSoftwareVramIndex(software, x, edge.y));
-		const u32 length = (edge.right - x + 7u) >> 3u;
-		auto* blocks = queue.reserve(software, length);
-		for (u32 i = 0; i < length; ++i) {
-			blocks[i].target = target + i * GX_GPU_BLOCK_PIXELS;
+		const auto span = blockSpan(software, edge);
+		auto* blocks = queue.reserve(software, span.length);
+		for (u32 i = 0; i < span.length; ++i) {
+			blocks[i].target = span.target + i * GX_GPU_BLOCK_PIXELS;
 			blocks[i].drawMask = 0;
 			std::fill_n(blocks[i].pixels, GX_GPU_BLOCK_PIXELS, spans.solid);
 		}
-		blocks[0].drawMask = (1u << (edge.left & 7u)) - 1u;
-		blocks[length - 1].drawMask |= (0xffu << (((edge.right - 1u) & 7u) + 1u)) & 0xffu;
+		blocks[0].drawMask = span.leftMask;
+		blocks[span.length - 1].drawMask |= span.rightMask;
 	}
 }
 
-// Spans start on eight-word boundaries so neither edge can overrun physical
-// VRAM. A single block can contain both the left and right clipping mask.
 template<bool Shaded, bool Swizzled>
 void setupTriangleBlocks(GxGpuSoftwareState& software) {
 	auto& queue = software.blocks;
@@ -240,21 +254,17 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 	for (u32 row = 0; row < spans.count; ++row) {
 		const auto& edge = spans.edges[row];
 		if (edge.left == edge.right) continue;
-		const u32 x = edge.left & ~7u;
-		const u32 target = static_cast<u32>(gxGpuSoftwareVramIndex(software, x, edge.y));
-		const u32 length = (edge.right - x + 7u) >> 3u;
-		// An exclusive end at the block boundary leaves all eight lanes writable.
-		const u32 rightMask = (0xffu << (((edge.right - 1u) & 7u) + 1u)) & 0xffu;
-		auto* blocks = queue.reserve(software, length);
-		u32 drawMask = (1u << (edge.left & 7u)) - 1u;
+		const auto span = blockSpan(software, edge);
+		auto* blocks = queue.reserve(software, span.length);
+		u32 drawMask = span.leftMask;
 		const auto& attr = spans.uvrg[row];
 #if defined(__ARM_NEON) || defined(__SSE2__)
 		AttributeLanes u(attr[0], dx[0]), v(attr[1], dx[1]);
 		AttributeLanes r(attr[2], dx[2]), g(attr[3], dx[3]), b(spans.blue[row], spans.blueDx);
 #endif
-		for (u32 i = 0; i < length; ++i) {
+		for (u32 i = 0; i < span.length; ++i) {
 			auto& block = blocks[i];
-			block.target = target + i * GX_GPU_BLOCK_PIXELS;
+			block.target = span.target + i * GX_GPU_BLOCK_PIXELS;
 			block.drawMask = drawMask;
 #if defined(__ARM_NEON) || defined(__SSE2__)
 			if constexpr (Swizzled) {
@@ -293,7 +303,7 @@ void setupTriangleBlocks(GxGpuSoftwareState& software) {
 #endif
 			drawMask = 0;
 		}
-		blocks[length - 1].drawMask |= rightMask;
+		blocks[span.length - 1].drawMask |= span.rightMask;
 	}
 }
 
