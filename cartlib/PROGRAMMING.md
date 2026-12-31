@@ -1948,8 +1948,9 @@ frames = timeline.build_frame_sequence({
 }),
 ```
 
-The value of a frame is the image. With a `hold` of 1.5 the images stay 1 and 2 frames by turns,
-with 0.5 every other one is left out. In the ROM a series is a word with the count, and then the
+The value of a frame is the image. `step = 2` shows every other image, to make a movement faster
+without shorter frames. With a `hold` of 1.5 the images stay 1 and 2 frames by turns, which can look
+uneven. In the ROM a series is a word with the count, and then the
 images: with `local walk<const>: *word = rom.images_walk`, `walk[0]` is the count and `walk[1]`
 the first image.
 

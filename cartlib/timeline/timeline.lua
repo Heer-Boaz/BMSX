@@ -55,14 +55,14 @@ end
 local timeline<const> = { play_rate = 1 }
 timeline.__index = timeline
 
--- Numbered images from ROM, counted from the start of the series: with a hold of 1.5 they stay 1 and 2 frames by
--- turns, and with a hold below 1 some are left out.
+-- Numbered images from ROM: with a step of 2 every other one. A hold counts from the start of the series: with 1.5 they
+-- stay 1 and 2 frames by turns, and below 1 some are left out.
 local append_images<const> = function(frames, entry)
 	local images<const>: *word = entry.images
 	local first<const>, last<const>, hold<const> = entry.first or 1, entry.last or images[0], entry.hold or 1
-	local step<const>, before<const> = first <= last and 1 or -1, #frames
+	local step<const>, before<const> = first <= last and (entry.step or 1) or -(entry.step or 1), #frames
 	for index = first, last, step do
-		local shown<const> = (((index - first) * step + 1) * hold // 1) | 0
+		local shown<const> = (((index - first) // step + 1) * hold // 1) | 0
 		for frame = #frames + 1, before + shown do frames[frame] = images[index] end
 	end
 end

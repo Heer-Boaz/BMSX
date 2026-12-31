@@ -171,6 +171,8 @@ return {
 			end
 			assert(shown({ images = rom.images_step }) == '123')
 			assert(shown({ images = rom.images_step, first = 3, last = 2, hold = 2 }) == '3322')
+			assert(shown({ images = rom.images_step, step = 2, hold = 2 }) == '1133')
+			assert(shown({ images = rom.images_step, first = 3, last = 1, step = 2 }) == '31')
 			assert(shown({ images = rom.images_step, hold = 1.5 }) == '1223')
 			assert(shown({ images = rom.images_step, hold = 0.5 }) == '2')
 		end,
