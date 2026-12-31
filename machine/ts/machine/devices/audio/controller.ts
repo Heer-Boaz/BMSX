@@ -12,12 +12,14 @@ import { DmaEndpoint } from '../dma/endpoints';
 import type { IrqController } from '../irq/controller';
 import type { ApuOutputMixer } from './output';
 import type { ApuOutputRing } from './output_ring';
-import { AudioControllerState, copyAudioState } from './save_state';
+import { AudioControllerState, copyAudioDeviceState, copyAudioState } from './save_state';
 import { publishQueue, pushRecord } from './command_fifo';
 import { finishTransfer, publishTransfer, reserveTransfer, startTransfer, updateRequests, writeCapacity } from './sample_transfer';
 
+const emptyState = new AudioControllerState();
+
 export class AudioController {
-	private state = new AudioControllerState();
+	private readonly state = new AudioControllerState();
 	private lastCycle = 0;
 	private cpuHz = APU_SAMPLE_RATE_HZ;
 	private held = false;
@@ -57,13 +59,15 @@ export class AudioController {
 
 	public reset(): void {
 		this.dispose();
-		const ram = this.state.sampleRam;
-		ram.fill(0);
-		this.state = new AudioControllerState();
-		this.state.sampleRam = ram;
-		this.state.effects.registers[0] = 0x40004000;
+		this.resetState();
+		this.state.sampleRam.fill(0);
 		this.lastCycle = this.scheduler.currentNowCycles();
-		this.held = false;
+	}
+
+	// The RESET register: all the chip holds but its sample RAM.
+	private resetState(): void {
+		copyAudioDeviceState(this.state, emptyState);
+		this.state.effects.registers[0] = 0x40004000;
 	}
 
 	public captureState(sampleRam: Uint8Array = new Uint8Array(APU_SAMPLE_RAM_BYTES)): AudioControllerState {
@@ -76,7 +80,6 @@ export class AudioController {
 
 	public restoreState(state: AudioControllerState, now: number): void {
 		copyAudioState(this.state, state);
-		this.held = false;
 		this.lastCycle = now;
 		this.audioOutput.outputRing.clear();
 		this.audioOutput.rebind(this.state, this.memory);
@@ -172,7 +175,12 @@ export class AudioController {
 			case 16: r[16] = (r[16] & ~word) | s.newMark; break;
 			case 23: if (word & 1) s.music.purge = s.music.count; break;
 			case 24: if (word & 1) s.live.purge = s.live.count; break;
-			case 33: if (word & 1) this.reset(); break;
+			case 33:
+				if (word & 1) {
+					this.resetState();
+					updateRequests(this.dma, t);
+				}
+				break;
 			case 11: case 17: case 27: case 32: case 50:
 				r[index] = word;
 				return;

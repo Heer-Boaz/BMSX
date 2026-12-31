@@ -41,6 +41,7 @@ private:
 	static u32 readThunk(void*, u32, MappedBusSignals);
 	static void writeThunk(void*, u32, u32, MappedBusSignals);
 	static bool readyThunk(void*, u32, MappedBusSignals);
+	void resetState();
 	u32 pending();
 	void updateIrq();
 	u32 read(u32 addr, u32 signals);

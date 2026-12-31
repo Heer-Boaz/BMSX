@@ -673,7 +673,7 @@ return apu[13], apu[15]`);
 	}
 });
 
-test('RESET leaves the APU as power-on does: no voice, no waiting command, counters at 0 and every slot word 0', () => {
+test('RESET stops every voice, drops the waiting commands, and puts the counters and every slot word at 0', () => {
 	assert.deepEqual(outcome('reset', setup + `
 -- A slot that ends at once, a voice that slides down behind a slow attack, and a command that waits.
 apu[0] = apu[56] + 32
@@ -701,5 +701,15 @@ return active, ended, waiting, sequence, idle, flags, ends, queue, apu[19], apu[
 		values: [1, 1, 1, 0, 0, 0, 0, 0x01000000, 0x03800000, 65536],
 	});
 });
+
+vector('RESET keeps what is in sample RAM', `
+apu[27] = 1
+apu[52] = 1
+apu[51] = 0x11111111
+wait(4)
+apu[33] = 1
+patch(0x80000000, 4)
+put(23, 128)
+put(0x8000, 1)`, [1,1,2,2,3,3,4,4,0,0]);
 
 sameOnNativeMachine();

@@ -36,11 +36,15 @@ bool AudioController::readyThunk(void* context, u32, MappedBusSignals signals) {
 
 void AudioController::reset() {
 	dispose();
-	static_cast<AudioDeviceState&>(state) = {};
+	resetState();
 	std::fill(state.sampleRam.begin(), state.sampleRam.end(), 0);
-	state.effects.registers[0] = 0x40004000;
 	lastCycle = scheduler.currentNowCycles();
-	held = false;
+}
+
+// The RESET register: all the chip holds but its sample RAM.
+void AudioController::resetState() {
+	static_cast<AudioDeviceState&>(state) = {};
+	state.effects.registers[0] = 0x40004000;
 }
 
 void AudioController::captureState(AudioControllerState& storage) {
@@ -52,7 +56,6 @@ void AudioController::captureState(AudioControllerState& storage) {
 void AudioController::restoreState(const AudioControllerState& saved, i64 now) {
 	static_cast<AudioDeviceState&>(state) = saved;
 	copyMemoryImage(state.sampleRam.data(), saved.sampleRam.data(), state.sampleRam.size());
-	held = false;
 	lastCycle = now;
 	audioOutput.outputRing.clear();
 	audioOutput.rebind(state, memory);
@@ -148,7 +151,12 @@ void AudioController::write(u32 addr, u32 word, u32 signals) {
 		case 16: r[16] = (r[16] & ~word) | s.newMark; break;
 		case 23: if (word & 1) s.music.purge = s.music.count; break;
 		case 24: if (word & 1) s.live.purge = s.live.count; break;
-		case 33: if (word & 1) reset(); break;
+		case 33:
+			if (word & 1) {
+				resetState();
+				updateRequests(dma, t);
+			}
+			break;
 		case 11: case 17: case 27: case 32: case 50:
 			r[index] = word;
 			return;

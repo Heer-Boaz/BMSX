@@ -68,6 +68,7 @@ local recording_right<const> = 0x8000
 local recording_samples<const> = 4096
 local recording_bytes<const> = recording_samples * 2
 local reverb_ram<const> = 0xf0000
+local effects_ram_words<const> = 0x8000
 local reverb_ram_words<const> = 0x4000
 local noise_words<const> = 2048
 local hash_seed<const> = 0x811c9dc5
@@ -180,6 +181,14 @@ local finish_transfer<const> = function()
 	while (port[8] & 4) ~= 0 do end
 end
 
+local clear<const> = function(offset, count)
+	start_transfer(offset, count, transfer_write)
+	for _ = 1, count do
+		port[51] = 0
+	end
+	finish_transfer()
+end
+
 function test_tone.play()
 	-- Random codes in the compressed format sound as noise.
 	local noise = 1
@@ -262,8 +271,12 @@ function test_tone.idle()
 	return (port[6] & 0xffff) == 0 and port[13] == 0
 end
 
--- Leave the APU as reset left it.
+-- Leave the APU as reset left it, and sample RAM without the noise and the echoes. RESET keeps
+-- sample RAM: the first stops the tune, the second comes after the transfers that clear it.
 function test_tone.close()
+	port[33] = 1
+	clear(0, noise_words)
+	clear(recording_ram, effects_ram_words)
 	port[33] = 1
 end
 

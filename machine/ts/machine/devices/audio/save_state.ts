@@ -146,7 +146,8 @@ function copyApuVoiceState(target: ApuVoiceState, state: ApuVoiceState): void {
 	target.endTime = state.endTime;
 }
 
-export function copyAudioState(target: AudioControllerState, state: AudioControllerState): void {
+/** Everything but sample RAM. */
+export function copyAudioDeviceState(target: AudioControllerState, state: AudioControllerState): void {
 	target.registers.set(state.registers);
 	copyApuQueueState(target.music, state.music);
 	copyApuQueueState(target.live, state.live);
@@ -166,8 +167,12 @@ export function copyAudioState(target: AudioControllerState, state: AudioControl
 	target.sampleSequence = state.sampleSequence;
 	target.apuFaultCode = state.apuFaultCode;
 	target.apuFaultDetail = state.apuFaultDetail;
-	target.sampleRam.set(state.sampleRam);
 	target.raised = state.raised;
 	target.newEnd = state.newEnd;
 	target.newMark = state.newMark;
+}
+
+export function copyAudioState(target: AudioControllerState, state: AudioControllerState): void {
+	copyAudioDeviceState(target, state);
+	target.sampleRam.set(state.sampleRam);
 }
