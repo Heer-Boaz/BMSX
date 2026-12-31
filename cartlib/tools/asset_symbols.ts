@@ -86,6 +86,25 @@ export function placeLinkedRomAssets(entries: RomAsset[], linkerMap: readonly Li
 	}
 }
 
+/** Images named `walk_1`, `walk_2` and so on, without a gap, are a series: `images_walk` is its count and the images. */
+function emitImageSeries(assetList: ReadonlyArray<RomAsset>, externs: string[], lines: string[]): void {
+	const series = new Map<string, (string | undefined)[]>();
+	for (const asset of assetList) {
+		const numbered = asset.type === 'image' ? /^(.+)_([1-9]\d*)$/.exec(asset.resid) : null;
+		if (numbered === null) continue;
+		const [, name, number] = numbered;
+		let images = series.get(name);
+		if (!images) series.set(name, images = []);
+		images[Number(number) - 1] = romAssetSymbolName('image', asset.resid);
+	}
+	for (const [id, images] of series) {
+		if (images.length < 2 || images.includes(undefined)) continue;
+		const name = romAssetSymbolName('images', id);
+		externs.push(`rodata ${name}: word[] = { ${images.length}, ${images.join(', ')} }`);
+		lines.push(`	${name} = ${name},`);
+	}
+}
+
 /** The export descriptor is compile-time only. Escaping tables and typed
  * storage live in the BLua image; every asset but a document is a link value
  * the link binds to its data object symbol. No module initializer runs in the guest. */
@@ -113,6 +132,7 @@ export function buildRomAssetSymbolModule(assetList: ReadonlyArray<RomAsset>): s
 		// A bin's length is known before the link places it.
 		if (asset.type === 'bin') lines.push(`	${name}_len = ${asset.buffer!.byteLength},`);
 	}
+	emitImageSeries(assetList, externs, lines);
 	lines.push(`	image_geometry_bytes = ${imageGeometryBytes},`, `	shape_geometry_bytes = ${shapeGeometryBytes},`, '}');
 	emitRomDocuments(assetList, linked, lines);
 	lines.push('return assets');

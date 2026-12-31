@@ -55,7 +55,19 @@ end
 local timeline<const> = { play_rate = 1 }
 timeline.__index = timeline
 
--- An entry holds one value, or repeats a sequence of its own.
+-- Numbered images from ROM, counted from the start of the series: with a hold of 1.5 they stay 1 and 2 frames by
+-- turns, and with a hold below 1 some are left out.
+local append_images<const> = function(frames, entry)
+	local images<const>: *word = entry.images
+	local first<const>, last<const>, hold<const> = entry.first or 1, entry.last or images[0], entry.hold or 1
+	local step<const>, before<const> = first <= last and 1 or -1, #frames
+	for index = first, last, step do
+		local shown<const> = (((index - first) * step + 1) * hold // 1) | 0
+		for frame = #frames + 1, before + shown do frames[frame] = images[index] end
+	end
+end
+
+-- An entry holds one value, shows a series of images, or repeats a sequence of its own.
 local append_frame_sequence
 append_frame_sequence = function(frames, sequence)
 	for index = 1, #sequence do
@@ -64,6 +76,8 @@ append_frame_sequence = function(frames, sequence)
 			for _ = 1, entry.repetitions do
 				append_frame_sequence(frames, entry.sequence)
 			end
+		elseif entry.images then
+			append_images(frames, entry)
 		else
 			local hold<const> = entry.hold or 1
 			for _ = 1, hold do

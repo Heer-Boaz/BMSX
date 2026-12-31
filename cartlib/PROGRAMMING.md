@@ -1936,6 +1936,27 @@ frames = timeline.build_frame_sequence({
 To repeat a whole timeline a number of times, set `repetitions` in its
 definition instead.
 
+Images named `walk_1`, `walk_2` and so on, without a gap, are a series. The build lists them as
+`rom.images_walk`, and an entry shows all of them, or the ones from `first` to `last`, backward
+when `last` is the lower one:
+
+```lua
+frames = timeline.build_frame_sequence({
+	{ images = rom.images_walk, last = 4 },
+	{ images = rom.images_walk, first = 5, hold = 1.5 },
+	{ images = rom.images_walk, first = 4, last = 1 },
+}),
+```
+
+The value of a frame is the image. With a `hold` of 1.5 the images stay 1 and 2 frames by turns,
+with 0.5 every other one is left out. In the ROM a series is a word with the count, and then the
+images: with `local walk<const>: *word = rom.images_walk`, `walk[0]` is the count and `walk[1]`
+the first image.
+
+A playback can begin further on: `start_frame` in the options of `play`, or in the `play_options`
+of a state, is the first frame that it shows. That is how a run takes over from a walk with the
+same foot in front.
+
 During `once` playback an `apply` function gets every frame exactly once, so it
 may add up movement. The first frame is applied when playback starts. A playback
 started before its timeline tick in the same update, for example by a button or a

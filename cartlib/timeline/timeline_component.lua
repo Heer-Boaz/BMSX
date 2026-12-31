@@ -332,11 +332,13 @@ function timeline_component:play(id, opts, on_finished, finished_context, bindin
 	local owner<const> = self.owner
 	local rewind
 	local snap
+	local start_frame
 	local params
 	local bindings
 	local frame_count
 	local play_rate = 1
 	if opts ~= nil then
+		start_frame = opts.start_frame
 		rewind = opts.rewind
 		snap = opts.snap_to_start
 		params = opts.params
@@ -389,7 +391,9 @@ function timeline_component:play(id, opts, on_finished, finished_context, bindin
 	entry:set_play_rate(play_rate)
 	entry.playing = true
 	schedule_timeline(self, entry)
-	if snap and (program.length > 0 or program.continuous) then
+	if start_frame ~= nil then
+		entry:seek(owner, start_frame)
+	elseif snap and (program.length > 0 or program.continuous) then
 		entry:snap_to_start(owner)
 	end
 	return entry

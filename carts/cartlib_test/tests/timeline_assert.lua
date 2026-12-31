@@ -161,6 +161,32 @@ return {
 			})
 			assert(table.concat(frames) == 'aabccbcca')
 		end,
+		a_frame_sequence_shows_a_series_of_images = function()
+			local rom<const> = require('data')
+			local names<const> = { [rom.image_step_1] = '1', [rom.image_step_2] = '2', [rom.image_step_3] = '3' }
+			local shown<const> = function(entry)
+				local frames<const> = timeline_module.build_frame_sequence({ entry })
+				for i = 1, #frames do frames[i] = names[frames[i]] end
+				return table.concat(frames)
+			end
+			assert(shown({ images = rom.images_step }) == '123')
+			assert(shown({ images = rom.images_step, first = 3, last = 2, hold = 2 }) == '3322')
+			assert(shown({ images = rom.images_step, hold = 1.5 }) == '1223')
+			assert(shown({ images = rom.images_step, hold = 0.5 }) == '2')
+		end,
+		playback_begins_at_its_start_frame = function()
+			local owner<const> = setmetatable({ id = 'later' }, world_object)
+			world_object._initialize(owner)
+			local timelines<const> = timeline_component.new(owner, { clock_mode = 'manual' })
+			timelines:register('run', {
+				frames = { 'a', 'b', 'c', 'd' }, playback_mode = 'loop', clock_source = timeline_clock_source.manual,
+			})
+			local run<const> = timelines:play('run', { start_frame = 2 })
+			assert(run:value() == 'c')
+			timelines:advance('run')
+			timelines:advance('run')
+			assert(run:value() == 'a')
+		end,
 		apply_gets_every_frame_once = function()
 			local library<const> = require('cartlib/fsm/library')
 			local component<const> = require('cartlib/fsm/fsm_component')
