@@ -1,6 +1,7 @@
 import { GX_GPU_TEXTURE_MODE_DIRECT16 } from 'bmsx-spec/gx/gp0';
 import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import {
+	GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK,
 	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
 	gxGpuCommandGouraud,
 	gxGpuCommandRawTextureEnabled,
@@ -105,19 +106,101 @@ export class GxGpuBlockBuffer {
 	}
 }
 
-// A flat, opaque span starts at its first covered word. E6 applies at the
-// store, without staging a row of identical source blocks.
-function setupOpaqueTriangle(software: GxGpuSoftwareState, check: boolean): void {
+// One word across a span. E6 applies at the store, without staging a row
+// of identical source blocks.
+function fillSpan(vram: Uint16Array, word: number, target: number, end: number, check: number): void {
+	if (check) {
+		for (let i = target; i < end; ++i) gxGpuSoftwareWriteRgb555(vram, i, word, false, 0, check, 0);
+	} else vram.fill(word, target, end);
+}
+
+function setupOpaqueTriangle(software: GxGpuSoftwareState, check: number): void {
 	const spans = software.triangle;
-	const vram = software.vram;
 	const word = spans.solid | software.blocks.mask;
 	for (let row = 0; row < spans.count; ++row) {
-		if (spans.left[row] === spans.right[row]) continue;
-		const target = gxGpuSoftwareVramIndex(software, spans.left[row], spans.y[row]);
-		const end = target + spans.right[row] - spans.left[row];
-		if (check) {
-			for (let i = target; i < end; ++i) gxGpuSoftwareWriteRgb555(vram, i, word, false, 0, 0x8000, 0);
-		} else vram.fill(word, target, end);
+		const left = spans.left[row], right = spans.right[row];
+		if (left === right) continue;
+		const target = gxGpuSoftwareVramIndex(software, left, spans.y[row]);
+		fillSpan(software.vram, word, target, target + right - left, check);
+	}
+}
+
+// Queues the blocks of a span with the coverage of both edges.
+function reserveSpan(software: GxGpuSoftwareState, left: number, right: number, y: number): number {
+	const queue = software.blocks;
+	const x = left & ~7;
+	const target = gxGpuSoftwareVramIndex(software, x, y);
+	const count = (right - x + 7) >>> 3;
+	const first = queue.reserve(software, count);
+	for (let i = 0; i < count; ++i) {
+		queue.target[first + i] = target + i * GX_GPU_BLOCK_PIXELS;
+		queue.drawMask[first + i] = 0;
+	}
+	queue.drawMask[first] = (1 << (left - x)) - 1;
+	// An exclusive end at the block boundary leaves all eight lanes writable.
+	queue.drawMask[first + count - 1] |= 0xff << (((right - 1) & 7) + 1);
+	return first;
+}
+
+function shadeAttributes(r: number, g: number, b: number, dither: number): number {
+	return gxGpuSoftwareShadeRgb555(r >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,
+		g >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, b >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, dither);
+}
+
+// An opaque pixel goes straight to VRAM, a blended one to its block. A
+// gradient that only runs down the screen has one colour per span, which
+// dithering turns into a pattern of four words.
+function setupShadedTriangle(software: GxGpuSoftwareState, blend: boolean, check: number): void {
+	const queue = software.blocks;
+	const spans = software.triangle;
+	const dithered = (queue.state & GxGpuBlockState.Dither) !== 0;
+	const pixels = blend ? queue.pixels : software.vram;
+	const mask = blend ? 0 : queue.mask;
+	const dr = spans.dx[2], dg = spans.dx[3], db = spans.blueDx;
+	const level = (dr | dg | db) === 0;
+	for (let row = 0; row < spans.count; ++row) {
+		const left = spans.left[row], right = spans.right[row];
+		if (left === right) continue;
+		const y = spans.y[row];
+		const phase = left & 7;
+		// The 20-bit sums wrap, so they stay small integers while they advance.
+		let r = (spans.uvrg[row * 4 + 2] + phase * dr) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
+		let g = (spans.uvrg[row * 4 + 3] + phase * dg) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
+		let b = (spans.blue[row] + phase * db) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
+		const target = blend
+			? reserveSpan(software, left, right, y) * GX_GPU_BLOCK_PIXELS + phase
+			: gxGpuSoftwareVramIndex(software, left, y);
+		const end = target + right - left;
+		if (level && !dithered) {
+			fillSpan(pixels, shadeAttributes(r, g, b, 0) | mask, target, end, check);
+		} else if (level) {
+			for (let lane = 0; lane < 4; ++lane) {
+				const word = shadeAttributes(r, g, b, gxGpuSoftwareDitherOffset(left + lane, y)) | mask;
+				for (let i = target + lane; i < end; i += 4) {
+					if (!(pixels[i] & check)) pixels[i] = word;
+				}
+			}
+		} else {
+			for (let i = target, x = left; i < end; ++i, ++x) {
+				if (!(pixels[i] & check)) {
+					pixels[i] = shadeAttributes(r, g, b, dithered ? gxGpuSoftwareDitherOffset(x, y) : 0) | mask;
+				}
+				r = (r + dr) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
+				g = (g + dg) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
+				b = (b + db) & GX_GPU_TRIANGLE_ATTRIBUTE_ACCUMULATOR_MASK;
+			}
+		}
+	}
+}
+
+function setupFlatBlocks(software: GxGpuSoftwareState): void {
+	const queue = software.blocks;
+	const spans = software.triangle;
+	for (let row = 0; row < spans.count; ++row) {
+		const left = spans.left[row], right = spans.right[row];
+		if (left === right) continue;
+		const first = reserveSpan(software, left, right, spans.y[row]);
+		queue.pixels.fill(spans.solid, first * GX_GPU_BLOCK_PIXELS, queue.count * GX_GPU_BLOCK_PIXELS);
 	}
 }
 
@@ -126,79 +209,35 @@ export function setupTriangleBlocks(software: GxGpuSoftwareState): void {
 	const spans = software.triangle;
 	const cache = software.textureCache;
 	const state = queue.state;
-	const textured = (state & GxGpuBlockState.Texture) !== 0;
 	const shaded = (state & GxGpuBlockState.Shade) !== 0;
-	const flat = !textured && !shaded;
-	if (flat && !(state & GxGpuBlockState.Blend)) {
-		setupOpaqueTriangle(software, (state & GxGpuBlockState.CheckMask) !== 0);
+	if (!(state & GxGpuBlockState.Texture)) {
+		const blend = (state & GxGpuBlockState.Blend) !== 0;
+		// Blending reads VRAM at the flush, and applies E6 there.
+		const check = !blend && (state & GxGpuBlockState.CheckMask) ? 0x8000 : 0;
+		if (shaded) setupShadedTriangle(software, blend, check);
+		else if (blend) setupFlatBlocks(software);
+		else setupOpaqueTriangle(software, check);
 		return;
 	}
-	const dithered = (state & GxGpuBlockState.Dither) !== 0;
 	const swizzled = (state >>> GxGpuBlockState.TextureShift & 3) < GX_GPU_TEXTURE_MODE_DIRECT16;
-	const direct = !textured && !(state & GxGpuBlockState.Blend);
-	const check = (state & GxGpuBlockState.CheckMask) ? 0x8000 : 0;
 	const dx = spans.dx;
 	for (let row = 0; row < spans.count; ++row) {
-		if (spans.left[row] === spans.right[row]) continue;
-		const x = spans.left[row] & ~7;
-		const y = spans.y[row];
-		const target = gxGpuSoftwareVramIndex(software, x, y);
-		const phase = spans.left[row] - x;
-		const count = (spans.right[row] - x + 7) >>> 3;
-		// An exclusive end at the block boundary leaves all eight lanes writable.
-		const rightMask = (0xff << (((spans.right[row] - 1) & 7) + 1)) & 0xff;
+		const left = spans.left[row], right = spans.right[row];
+		if (left === right) continue;
 		const attr = row * 4;
-		const firstBlock = direct ? 0 : queue.reserve(software, count);
-		let drawMask = (1 << phase) - 1;
-		if (flat) {
-			const first = firstBlock * GX_GPU_BLOCK_PIXELS;
-			const end = first + count * GX_GPU_BLOCK_PIXELS;
-			queue.pixels.fill(spans.solid, first, end);
-			for (let i = 0; i < count; ++i) {
-				if (i + 1 === count) drawMask |= rightMask;
-				queue.target[firstBlock + i] = target + i * GX_GPU_BLOCK_PIXELS;
-				queue.drawMask[firstBlock + i] = drawMask;
-				drawMask = 0;
+		const first = reserveSpan(software, left, right, spans.y[row]) * GX_GPU_BLOCK_PIXELS;
+		const end = queue.count * GX_GPU_BLOCK_PIXELS;
+		for (let dst = first; dst < end; ++dst) {
+			const pos = dst - first;
+			const u = ((spans.uvrg[attr] + pos * dx[0]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & cache.andX;
+			const v = ((spans.uvrg[attr + 1] + pos * dx[1]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & cache.andY;
+			if (swizzled) queue.samples[dst] = gxGpuSoftwareTextureOffset(u, v);
+			else queue.addresses[dst] = ((cache.directX + u) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1)) + v * cache.directStride;
+			if (shaded) {
+				queue.red[dst] = (spans.uvrg[attr + 2] + pos * dx[2]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
+				queue.green[dst] = (spans.uvrg[attr + 3] + pos * dx[3]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
+				queue.blue[dst] = (spans.blue[row] + pos * spans.blueDx) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
 			}
-			continue;
-		}
-		for (let i = 0; i < count; ++i) {
-			if (i + 1 === count) drawMask |= rightMask;
-			const offset = target + i * GX_GPU_BLOCK_PIXELS;
-			const block = firstBlock + i;
-			if (!direct) {
-				queue.target[block] = offset;
-				queue.drawMask[block] = drawMask;
-			}
-			for (let lane = 0; lane < GX_GPU_BLOCK_PIXELS; ++lane) {
-				const pos = i * GX_GPU_BLOCK_PIXELS + lane;
-				const dst = block * GX_GPU_BLOCK_PIXELS + lane;
-				if (textured) {
-					const u = ((spans.uvrg[attr] + pos * dx[0]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & cache.andX;
-					const v = ((spans.uvrg[attr + 1] + pos * dx[1]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & cache.andY;
-					if (swizzled) queue.samples[dst] = gxGpuSoftwareTextureOffset(u, v);
-					else queue.addresses[dst] = ((cache.directX + u) & (GX_GPU_VRAM_X_ADDRESS_PERIOD - 1)) + v * cache.directStride;
-					if (shaded) {
-						queue.red[dst] = (spans.uvrg[attr + 2] + pos * dx[2]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
-						queue.green[dst] = (spans.uvrg[attr + 3] + pos * dx[3]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
-						queue.blue[dst] = (spans.blue[row] + pos * spans.blueDx) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS;
-					}
-				} else {
-					const dither = dithered ? gxGpuSoftwareDitherOffset(x + pos, y) : 0;
-					const pixel = gxGpuSoftwareShadeRgb555(
-						(spans.uvrg[attr + 2] + pos * dx[2]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS & 255,
-						(spans.uvrg[attr + 3] + pos * dx[3]) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS & 255,
-						(spans.blue[row] + pos * spans.blueDx) >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS & 255,
-						dither);
-					const keep = drawMask & (1 << lane);
-					if (direct) {
-						if (!keep) gxGpuSoftwareWriteRgb555(software.vram, offset + lane, pixel, false, 0, check, queue.mask);
-					} else {
-						queue.pixels[dst] = pixel;
-					}
-				}
-			}
-			drawMask = 0;
 		}
 	}
 }
