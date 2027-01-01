@@ -169,14 +169,7 @@ local build_program_captures<const> = function(values)
 	if values.has_apply_function then
 		statements[#statements + 1] = local_statement(
 			symbols.apply_function,
-			member_expression(symbols.program, 'apply_function'),
-			true
-		)
-	end
-	if values.has_frame_appliers then
-		statements[#statements + 1] = local_statement(
-			symbols.frame_appliers,
-			member_expression(symbols.program, 'frame_appliers'),
+			member_expression(symbols.program, 'apply'),
 			true
 		)
 	end
@@ -472,7 +465,7 @@ function evaluation_program_syntax.build(values)
 		symbols.evaluate_scrub,
 	})
 	statements[#statements + 1] = return_statement({
-		function_expression({ symbols.program }, block(factory_body)),
+		function_expression({ symbols.program, symbols.frame_appliers }, block(factory_body)),
 	})
 	return syntax_factory.chunk(block(statements))
 end

@@ -12,45 +12,6 @@ local timeline_track_evaluator<const> = require('cartlib/timeline/track_evaluato
 -- and are not retained in the length-dependent track program.
 local track_program<const> = {}
 local empty_defs<const> = {}
-local empty_event_lane<const> = {
-	by_frame = {},
-	keys = {},
-	count = 0,
-	time_keys = {},
-	time_count = 0,
-}
-local empty_directional_events<const> = {
-	forward = empty_event_lane,
-	backward = empty_event_lane,
-}
-local empty_events<const> = {
-	empty_directional_events,
-	empty_directional_events,
-	empty_directional_events,
-}
-local empty_tags<const> = {
-	intervals = {},
-	interval_count = 0,
-	boundaries = {},
-	boundary_count = 0,
-	boundaries_by_frame = {},
-	time_intervals = {},
-	time_interval_count = 0,
-	time_boundaries = {},
-	time_boundary_count = 0,
-	tags = {},
-	tag_count = 0,
-}
-local empty_steps<const> = {
-	by_frame = {},
-	reverse_by_frame = {},
-	tracks = {},
-	track_count = 0,
-	time_keys = {},
-	time_key_count = 0,
-	time_tracks = {},
-	time_track_count = 0,
-}
 local empty_prepared<const> = {
 	sample_track_count = 0, sample_time_track_count = 0,
 	has_spatial_frame_channels = false, has_spatial_time_channels = false,
@@ -68,17 +29,6 @@ local empty_prepared<const> = {
 	step_defs = empty_defs,
 	scalar_program = scalar_channel.empty_program,
 	output_paths = {}, writer_outputs = {}, spatial_groups = {}, spatial_cache_count = 0,
-	starts = empty_defs,
-}
-track_program.empty = {
-	value_track_count = 0,
-	play_value_runner = nil,
-	position_value_runner = nil,
-	events = empty_events,
-	tags = empty_tags,
-	steps = empty_steps,
-	scalar_channels = scalar_channel.empty,
-	spatial_runners = {}, spatial_initial_segments = {}, spatial_cache_count = 0,
 	starts = empty_defs,
 }
 local event_forward_directions<const> = { forward = true, both = true }
@@ -422,15 +372,13 @@ end
 local compile_events<const> = function(prepared, length)
 	local event_defs<const> = prepared.event_defs
 	if #event_defs == 0 then
-		return empty_events
+		return nil
 	end
 	local has_seek_events<const> = prepared.seek_event_shape ~= 0
 	local has_scrub_events<const> = prepared.scrub_event_shape ~= 0
-	local events<const> = {
-		new_directional_events(),
-		has_seek_events and new_directional_events() or empty_directional_events,
-		has_scrub_events and new_directional_events() or empty_directional_events,
-	}
+	local events<const> = { [play_event_index] = new_directional_events() }
+	if has_seek_events then events[seek_event_index] = new_directional_events() end
+	if has_scrub_events then events[scrub_event_index] = new_directional_events() end
 	local order = 0
 	for track_index = 1, #event_defs do
 		local track<const> = event_defs[track_index]
@@ -480,7 +428,7 @@ end
 
 local compile_tags<const> = function(tag_defs, length)
 	if #tag_defs == 0 then
-		return empty_tags
+		return nil
 	end
 	local intervals<const> = {}
 	local boundaries<const> = {}
@@ -564,19 +512,19 @@ local compile_tags<const> = function(tag_defs, length)
 	for index = 1, #time_boundaries do
 		time_boundaries[index].order = nil
 	end
-	return {
+	local compiled<const> = {
 		intervals = intervals,
 		interval_count = #intervals,
 		boundaries = boundaries,
 		boundary_count = #boundaries,
 		boundaries_by_frame = boundaries_by_frame,
-		time_intervals = time_intervals,
-		time_interval_count = #time_intervals,
-		time_boundaries = time_boundaries,
-		time_boundary_count = #time_boundaries,
 		tags = tags,
 		tag_count = #tags,
 	}
+	if #time_intervals > 0 then
+		compiled.time_intervals, compiled.time_boundaries = time_intervals, time_boundaries
+	end
+	return compiled
 end
 
 local compile_time_boundary_state<const> = function(time_tracks, time_keys, time_ms)
@@ -611,7 +559,7 @@ end
 
 local compile_steps<const> = function(step_defs, length, duration_ms)
 	if #step_defs == 0 then
-		return empty_steps
+		return nil
 	end
 	local by_frame<const> = {}
 	local reverse_by_frame<const> = {}
@@ -715,29 +663,29 @@ end
 
 function track_program.compile(prepared, length, duration_ms)
 	if prepared == empty_prepared then
-		return track_program.empty
+		return nil
 	end
-	local scalar_channels<const> = scalar_channel.compile(prepared.scalar_program, length)
-	local spatial_runners<const> = {}
-	local spatial_initial_segments<const> = {}
-	for index = 1, #prepared.spatial_groups do
-		spatial_runners[index] = scalar_channel.compile_spatial(prepared.spatial_groups[index], length, spatial_initial_segments)
-	end
-	local packed_address<const> = prepared.packed_frame_steps
 	local tracks<const> = {
-		spatial_runners = spatial_runners, spatial_initial_segments = spatial_initial_segments,
-		spatial_cache_count = prepared.spatial_cache_count,
-		starts = prepared.starts,
-		value_track_count = prepared.value_track_count,
-		play_value_runner = nil,
-		position_value_runner = nil,
 		events = compile_events(prepared, length),
 		tags = compile_tags(prepared.tag_defs, length),
-		steps = packed_address ~= nil
-			and packed_steps.bind(packed_address, prepared.step_defs)
-			or compile_steps(prepared.step_defs, length, duration_ms),
-		scalar_channels = scalar_channels,
+		scalar_channels = scalar_channel.compile(prepared.scalar_program, length),
 	}
+	if #prepared.starts > 0 then tracks.starts = prepared.starts end
+	local packed_address<const> = prepared.packed_frame_steps
+	if packed_address ~= nil then
+		tracks.steps = packed_steps.bind(packed_address, prepared.step_defs)
+	else
+		tracks.steps = compile_steps(prepared.step_defs, length, duration_ms)
+	end
+	local spatial_groups<const> = prepared.spatial_groups
+	if #spatial_groups > 0 then
+		local runners<const>, initial_segments<const> = {}, {}
+		for index = 1, #spatial_groups do
+			runners[index] = scalar_channel.compile_spatial(spatial_groups[index], length, initial_segments)
+		end
+		tracks.spatial_runners, tracks.spatial_initial_segments = runners, initial_segments
+		tracks.spatial_cache_count = prepared.spatial_cache_count
+	end
 	if prepared.value_track_count > 0 then
 		tracks.play_value_runner, tracks.position_value_runner = prepared.value_runner_factory(tracks)
 	end

@@ -103,13 +103,13 @@ local bind_child<const> = function(parent_entry, child_entry, clip)
 	else
 		child_entry.primary_binding = nil
 	end
-	local child_program<const> = child_entry.program
-	if child_program.binding_count == 1 then
+	local binding_ids<const> = child_entry.program.binding_ids
+	if binding_ids == nil then
 		return
 	end
 	local bindings<const> = child_entry.bindings
 	bindings[1] = child_entry.primary_binding
-	for binding_index = 2, child_program.binding_count do
+	for binding_index = 2, #binding_ids do
 		local parent_index<const> = binding_indices[binding_index]
 		if parent_index == 1 then
 			bindings[binding_index] = parent_entry.primary_binding
@@ -153,15 +153,17 @@ local reserve_record<const> = function(record, program, clip, records, phase)
 		error('presentation timeline cannot write a physical transform')
 	end
 	record.phase = phase
-	if program.has_evaluation_callbacks or (clip and (clip.on_loop or clip.on_turn)) then
+	if program.evaluation.has_callbacks or (clip and (clip.on_loop or clip.on_turn)) then
 		record.evaluation_context = record.evaluation_context or table.create(0, 12)
 	end
-	if program.binding_count > 1 then record.bindings = reserve_vector(record.bindings, program.binding_count) end
-	record.output_receivers = reserve_vector(record.output_receivers, #program.output_paths)
-	record.channel_writers = reserve_vector(record.channel_writers, #program.writer_outputs)
-	timeline_track_evaluator.reserve(record, program.tracks, reserve_vector)
+	local binding_ids<const>, output_paths<const> = program.binding_ids, program.output_paths
+	local writer_outputs<const>, tracks<const> = program.writer_outputs, program.tracks
+	if binding_ids then record.bindings = reserve_vector(record.bindings, #binding_ids) end
+	if output_paths then record.output_receivers = reserve_vector(record.output_receivers, #output_paths) end
+	if writer_outputs then record.channel_writers = reserve_vector(record.channel_writers, #writer_outputs) end
+	if tracks then timeline_track_evaluator.reserve(record, tracks, reserve_vector) end
 	local sequence<const> = program.subsequences
-	if sequence.clip_count > 0 then
+	if sequence then
 		local state<const> = record.sequence_state or { entries = records, active_count = 0, candidate_generation = 0 }
 		state.active_entries = reserve_vector(state.active_entries, sequence.clip_count)
 		state.candidate_entries = reserve_vector(state.candidate_entries, sequence.clip_count)
@@ -190,16 +192,16 @@ local initialize_record<const> = function(record, program, base)
 	record.program = program
 	record.position_ms = 0
 	record.duration_ms = program.duration_ms
-	record.last_frame = program.last_frame
+	record.last_frame = program.length - 1
 	record.ended = false
 	record.candidate_generation = nil
 	timeline_track_evaluator.init_entry(record)
-	local state<const> = record.sequence_state
+	local state<const>, sequence<const> = record.sequence_state, program.subsequences
 	if state then
 		state.base = base
 		state.candidate_count = 0
 		state.candidate_snapshot_current = false
-		state.active_runners = program.subsequences.active_runners
+		state.active_runners = sequence and sequence.active_runners
 		state.active_runner = nil
 		state.next_boundary_index = 1
 		state.play_backward = nil
@@ -337,16 +339,13 @@ local process_position_clip<const> = function(
 	if initial then
 		source_time_ms = clamp(previous_time_ms, start_time_ms, end_time_ms)
 	end
-	local evaluate = child_entry.program.evaluate_scrub
-	if method == jump_update_method then
-		evaluate = child_entry.program.evaluate_jump
-	end
+	local evaluation<const> = child_entry.program.evaluation
 	clip.position_transform(
 		child_entry,
 		owner,
 		source_time_ms,
 		time_ms,
-		evaluate,
+		method == jump_update_method and evaluation.jump or evaluation.scrub,
 		initial
 	)
 	child_entry.ended = false
@@ -697,13 +696,6 @@ function sequence_evaluator.bind_position(program, method)
 			time_ms,
 			method
 		)
-	end
-end
-
-function sequence_evaluator.sync_entry(entry, owner, time_ms)
-	local sequence<const> = entry.program.subsequences
-	if sequence.clip_count > 0 then
-		evaluate_position(sequence, entry, owner, time_ms, time_ms, jump_update_method)
 	end
 end
 

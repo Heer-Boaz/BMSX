@@ -260,8 +260,11 @@ return {
 		frame_and_step_outputs = function()
 			local apply<const> = require('cartlib/timeline/apply')
 			local frame<const> = { nested = { [300] = 7 } }
-			local appliers<const>, paths<const> = apply.compile_frames({ frame, { nested = { [300] = 8 } } }, 1)
-			assert(#paths == 1 and paths[1].path[1] == 'nested' and paths[1].path[2] == 300)
+			local track_paths<const> = { { binding_index = 1, path = { 'count' } } }
+			local appliers<const>, paths<const>
+				= apply.compile_frames({ frame, { nested = { [300] = 8 } } }, track_paths)
+			assert(#paths == 2 and paths[1] == track_paths[1] and #track_paths == 1)
+			assert(paths[2].path[1] == 'nested' and paths[2].path[2] == 300)
 			local out<const> = {}
 			local entry<const> = {
 				output_receivers = { {}, out },

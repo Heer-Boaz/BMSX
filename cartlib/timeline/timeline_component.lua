@@ -147,10 +147,12 @@ local resolve_timeline_bindings<const> = function(entry, program, primary_bindin
 	entry.primary_binding = primary_binding
 	local bindings<const> = entry.bindings
 	if not bindings then return end
-	for index = program.binding_count + 1, #bindings do bindings[index] = nil end
+	local binding_ids<const> = program.binding_ids
+	local count<const> = binding_ids and #binding_ids or 1
+	for index = count + 1, #bindings do bindings[index] = nil end
 	bindings[1] = primary_binding
-	for index = 2, program.binding_count do
-		bindings[index] = binding_overrides[program.binding_ids[index]]
+	for index = 2, count do
+		bindings[index] = binding_overrides[binding_ids[index]]
 	end
 end
 
@@ -193,27 +195,31 @@ end
 -- Registration never walks output paths on a stopped transport.
 -- The first registration configures the transport. Later definitions only
 -- reserve storage; they cannot interrupt playback or move it to another lane.
-function timeline_component:register(id, definition, bindings, config)
-	local program<const> = timeline_program.compile(definition)
+function timeline_component:register(id, definition, bindings)
+	return self:admit(id, timeline_program.compile(definition), nil, bindings)
+end
+
+-- The same for a program which is compiled already: a state machine keeps its
+-- programs, not the definitions they came from.
+function timeline_component:admit(id, program, config, bindings)
 	local existing<const> = self._entries_by_id[id]
 	if existing then
-		if existing.default_definition == definition then return existing end
-		local programs<const> = existing.programs or { [existing.default_definition] = existing.default_program }
+		if existing.default_program == program then return existing end
+		local programs<const> = existing.programs or { [existing.default_program] = true }
 		existing.programs = programs
-		if not programs[definition] then
-			programs[definition] = program
+		if not programs[program] then
+			programs[program] = true
 			timeline_sequence_evaluator.reserve(existing, program)
 		end
 		return existing
 	end
 	local entry<const> = timeline.new(id, program)
 	config = (self._schedules and self._schedules[id]) or config
-	entry.default_definition = definition
 	entry.default_program = program
-	entry.phase = (config and config.phase) or definition.phase or 'presentation'
-	entry.clock_source = (config and config.clock_source) or definition.clock_source or timeline_clock_source.gameplay
+	entry.phase = (config and config.phase) or program.phase or 'presentation'
+	entry.clock_source = (config and config.clock_source) or program.clock_source or timeline_clock_source.gameplay
 	local auto_tick = config and config.auto_tick
-	if auto_tick == nil then auto_tick = definition.auto_tick end
+	if auto_tick == nil then auto_tick = program.auto_tick end
 	if auto_tick == nil then auto_tick = program.continuous or program.frame_duration ~= 0 end
 	entry.auto_tick = auto_tick and entry.clock_source ~= timeline_clock_source.manual
 	if bindings ~= nil then self:set_default_bindings(entry, bindings) end
@@ -239,11 +245,11 @@ end
 -- its concrete recipients must already exist, including nested static clips;
 -- direct seek immediately consumes those captured receivers.
 function timeline_component:define(id, definition, bindings)
-	local entry<const> = self:register(id, definition, bindings)
-	if entry.default_definition ~= definition or entry.program ~= entry.default_program then
+	local program<const> = timeline_program.compile(definition)
+	local entry<const> = self:admit(id, program, nil, bindings)
+	if entry.default_program ~= program or entry.program ~= program then
 		end_playback(self, entry)
-		local program<const> = entry.programs[definition]
-		entry.default_definition, entry.default_program = definition, program
+		entry.default_program = program
 		timeline_sequence_evaluator.select(entry, program)
 		entry:rewind()
 		entry.params = program.default_params
@@ -251,7 +257,7 @@ function timeline_component:define(id, definition, bindings)
 		if bindings then self:set_default_bindings(entry, bindings) end
 		entry.primary_binding = default_target(entry, self.owner)
 	end
-	resolve_timeline_bindings(entry, entry.program, entry.primary_binding, entry.default_bindings)
+	resolve_timeline_bindings(entry, program, entry.primary_binding, entry.default_bindings)
 	channel_binding.resolve(entry)
 	timeline_sequence_evaluator.resolve_entry(entry)
 	return entry
@@ -355,10 +361,9 @@ function timeline_component:play(id, opts, on_finished, finished_context, bindin
 	if snap == nil then
 		snap = true
 	end
-	local definition<const> = (binding and binding.def) or (opts and opts.def)
-	local program = entry.default_program
-	if definition and definition ~= entry.default_definition then
-		program = entry.programs[definition]
+	local program = binding and binding.program
+	if program == nil then
+		program = opts and opts.def and timeline_program.compile(opts.def) or entry.default_program
 	end
 	if program ~= entry.program then
 		clear_entry_state(entry, owner)

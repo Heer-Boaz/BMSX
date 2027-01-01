@@ -42,17 +42,17 @@ retain_frame_shape = function(cache, frame)
 end
 
 local emit_frame
-emit_frame = function(fn, node, path, paths, path_offset)
+emit_frame = function(fn, node, path, paths)
 	for key, value in pairs(node) do
 		local depth<const> = #path + 1
 		path[depth] = key
 		if type(value) == 'table' then
-			emit_frame(fn, value, path, paths, path_offset)
+			emit_frame(fn, value, path, paths)
 		else
 			local retained<const> = {}
 			paths[#paths + 1] = { binding_index = 1, path = retained }
 			emit.argument(fn, 1, 'output_receivers')
-			emit.field(fn, path_offset + #paths)
+			emit.field(fn, #paths)
 			emit.argument(fn, 2, path[1])
 			retained[1] = path[1]
 			for i = 2, depth do
@@ -65,9 +65,10 @@ emit_frame = function(fn, node, path, paths, path_offset)
 	end
 end
 
-function timeline_apply.compile_frames(frames, path_offset)
+-- The places which the frames write follow those of the tracks.
+function timeline_apply.compile_frames(frames, track_paths)
 	local frame_appliers<const> = {}
-	local output_paths<const> = {}
+	local output_paths<const> = table.copy(track_paths)
 	local applier_by_frame<const> = {}
 	local shape_cache<const> = {}
 	for i = 1, #frames do
@@ -78,7 +79,7 @@ function timeline_apply.compile_frames(frames, path_offset)
 			apply_frame = shape[complete_shape]
 			if apply_frame == nil then
 				local fn<const> = emit.new(2, '[timeline.apply.frame]')
-				emit_frame(fn, frame, {}, output_paths, path_offset)
+				emit_frame(fn, frame, {}, output_paths)
 				apply_frame = emit.finish(fn)
 				shape[complete_shape] = apply_frame
 			end

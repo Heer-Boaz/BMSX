@@ -6,19 +6,7 @@ local sequence_evaluator_syntax<const> = require('cartlib/timeline/sequence_eval
 local sequence_program<const> = {}
 local compile_syntax<const> = lua_compiler.compile_syntax
 local active_runner_by_count<const> = {}
-local empty_clips<const> = {}
-sequence_program.empty = {
-	clips = empty_clips,
-	clips_by_start = empty_clips,
-	boundary_times = empty_clips,
-	boundary_clip_indices = empty_clips,
-	boundary_count = 0,
-	position_tree_max_end_time_ms = empty_clips,
-	position_tree_leaf_count = 0,
-	clip_count = 0,
-	duration_ms = 0,
-	requires_frame_sampling = false,
-}
+local primary_binding_ids<const> = { 'target' }
 
 local active_runner<const> = function(count)
 	local existing<const> = active_runner_by_count[count]
@@ -52,7 +40,7 @@ end
 
 function sequence_program.compile(definitions, parent_binding_index_by_id, playback_mode_by_name, compile_timeline)
 	if #definitions == 0 then
-		return sequence_program.empty
+		return nil
 	end
 	local clips<const> = {}
 	local clips_by_start<const> = {}
@@ -62,13 +50,16 @@ function sequence_program.compile(definitions, parent_binding_index_by_id, playb
 	for index = 1, #definitions do
 		local definition<const> = definitions[index]
 		local program<const> = compile_timeline(definition.sequence)
-		if program.requires_frame_sampling then
+		local subsequences<const> = program.subsequences
+		if program.evaluation.has_callbacks
+		or subsequences ~= nil and subsequences.requires_frame_sampling then
 			requires_frame_sampling = true
 		end
 		local binding_overrides<const> = definition.bindings
 		local binding_indices<const> = {}
-		for binding_index = 1, program.binding_count do
-			local child_binding_id<const> = program.binding_ids[binding_index]
+		local binding_ids<const> = program.binding_ids or primary_binding_ids
+		for binding_index = 1, #binding_ids do
+			local child_binding_id<const> = binding_ids[binding_index]
 			local parent_binding_id = child_binding_id
 			if binding_overrides ~= nil and binding_overrides[child_binding_id] ~= nil then
 				parent_binding_id = binding_overrides[child_binding_id]
@@ -91,7 +82,7 @@ function sequence_program.compile(definitions, parent_binding_index_by_id, playb
 				definition.duration_ms,
 				program.duration_ms,
 				program.continuous,
-				program.has_evaluation_callbacks,
+				program.evaluation.has_callbacks,
 				definition.on_loop ~= nil,
 				definition.on_turn ~= nil
 			)

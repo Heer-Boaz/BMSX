@@ -37,11 +37,44 @@ local evaluation_environment<const> = {
 }
 local evaluation_factory_by_shape<const> = {}
 
+-- Most programs only hand the value of a frame to their callback, or only count
+-- frames for who reads them. They all share these evaluators.
+local write_evaluation_context<const> = timeline_evaluation_context.write
+local apply_evaluator<const> = function(method)
+	return function(entry, _owner, previous_frame, frame, previous_time_ms, time_ms, direction, flags)
+		local program<const> = entry.program
+		local sample<const> = flags & sample_flag ~= 0
+		local evaluation<const> = write_evaluation_context(
+			entry.evaluation_context,
+			program,
+			method,
+			previous_frame,
+			frame,
+			previous_time_ms,
+			time_ms,
+			direction,
+			sample,
+			flags
+		)
+		if sample then
+			program.apply(entry.primary_binding, evaluation.value, entry.params, evaluation)
+		end
+	end
+end
+local apply_evaluation<const> = {
+	play = apply_evaluator(play_method),
+	jump = apply_evaluator(jump_method),
+	scrub = apply_evaluator(scrub_method),
+	has_callbacks = true,
+}
+local evaluate_nothing<const> = function() end
+local idle_evaluation<const> = { play = evaluate_nothing, jump = evaluate_nothing, scrub = evaluate_nothing }
+
 -- Program admission cooks track shape and traversal policy into method-specific
 -- evaluators. Engine-internal ranges stay in registers; only authored callback
 -- programs materialize the named evaluation table they expose to cart code.
-function evaluation_program.compile(program)
-	local prepared_tracks<const> = program.prepared_tracks
+-- The second result tells whether there is anything to evaluate.
+function evaluation_program.compile(program, prepared_tracks, frame_appliers)
 	local has_values<const> = prepared_tracks.value_track_count > 0
 	local has_position_values<const> = prepared_tracks.has_frame_steps or prepared_tracks.has_time_steps
 	local scalar_program<const> = prepared_tracks.scalar_program
@@ -59,10 +92,10 @@ function evaluation_program.compile(program)
 	local has_play_events<const> = play_event_shape ~= 0
 	local has_seek_events<const> = seek_event_shape ~= 0
 	local has_scrub_events<const> = scrub_event_shape ~= 0
-	local has_apply_function<const> = program.apply_function ~= nil
-	local has_frame_appliers<const> = program.apply_frames
-	local has_subsequences<const> = program.subsequences.clip_count > 0
-	local has_evaluation_context<const> = program.has_evaluation_callbacks
+	local has_apply_function<const> = program.apply ~= nil
+	local has_frame_appliers<const> = frame_appliers ~= nil
+	local has_subsequences<const> = program.subsequences ~= nil
+	local has_evaluation_context<const> = has_apply_function or value_has_evaluation_context
 	local shape = 0
 	if has_values then
 		shape = shape | shape_values
@@ -92,7 +125,8 @@ function evaluation_program.compile(program)
 	if has_starts then
 		shape = shape | shape_starts
 	end
-	local has_evaluation_work<const> = shape ~= 0
+	if shape == 0 then return idle_evaluation, false end
+	if shape == shape_apply_function | shape_evaluation_context then return apply_evaluation, true end
 	local syntax_values<const> = {
 		has_frame_steps = prepared_tracks.has_frame_steps,
 		has_time_steps = prepared_tracks.has_time_steps,
@@ -120,9 +154,11 @@ function evaluation_program.compile(program)
 		factories_by_operands = {}
 		evaluation_factory_by_shape[shape] = factories_by_operands
 	end
+	local evaluation<const> = { has_callbacks = has_evaluation_context }
 	local factory<const> = factories_by_operands[operand_signature]
 	if factory ~= nil then
-		return factory, has_evaluation_work
+		evaluation.play, evaluation.jump, evaluation.scrub = factory(program, frame_appliers)
+		return evaluation, true
 	end
 	local has_position_difference<const> = has_tags
 		or has_position_values
@@ -166,7 +202,8 @@ function evaluation_program.compile(program)
 		evaluation_environment
 	)()
 	factories_by_operands[operand_signature] = compiled_factory
-	return compiled_factory, has_evaluation_work
+	evaluation.play, evaluation.jump, evaluation.scrub = compiled_factory(program, frame_appliers)
+	return evaluation, true
 end
 
 return evaluation_program

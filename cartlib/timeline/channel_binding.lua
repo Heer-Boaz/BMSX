@@ -22,10 +22,11 @@ end
 
 function binding.resolve(entry)
 	local program<const> = entry.program
-	local paths<const> = program.output_paths
 	local receivers<const> = entry.output_receivers
 	if receivers then
-		for index = 1, #paths do
+		local paths<const> = program.output_paths
+		local path_count<const> = paths and #paths or 0
+		for index = 1, path_count do
 			local output<const> = paths[index]
 			local receiver = binding.target(entry, output.binding_index)
 			local path<const> = output.path
@@ -37,12 +38,13 @@ function binding.resolve(entry)
 			end
 			receivers[index] = receiver
 		end
-		for index = #paths + 1, #receivers do receivers[index] = nil end
+		for index = path_count + 1, #receivers do receivers[index] = nil end
 	end
-	local outputs<const> = program.writer_outputs
 	local writers<const> = entry.channel_writers
 	if not writers then return end
-	for index = 1, #outputs do
+	local outputs<const> = program.writer_outputs
+	local output_count<const> = outputs and #outputs or 0
+	for index = 1, output_count do
 		local output<const> = outputs[index]
 		local receiver<const> = binding.target(entry, output.binding_index)
 		local channels<const> = receiver.timeline_channels
@@ -62,7 +64,7 @@ function binding.resolve(entry)
 			writers[index] = writer
 		end
 	end
-	for index = #outputs + 1, #writers do writers[index] = nil end
+	for index = output_count + 1, #writers do writers[index] = nil end
 end
 
 return binding

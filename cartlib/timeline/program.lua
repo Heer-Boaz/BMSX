@@ -1,13 +1,16 @@
 local clock<const> = require('cartlib/clock')
+local timeline_apply<const> = require('cartlib/timeline/apply')
 local timeline_evaluation_program<const> = require('cartlib/timeline/evaluation_program')
-local frame_advance<const> = require('cartlib/timeline/frame_advance')
 local timeline_frame_program<const> = require('cartlib/timeline/frame_program')
 local timeline_playback<const> = require('cartlib/timeline/playback')
 local timeline_sequence_program<const> = require('cartlib/timeline/sequence_program')
 local timeline_track_program<const> = require('cartlib/timeline/track_program')
+local select_transport<const> = require('cartlib/timeline/timeline').select_transport
 
 -- A definition is admitted into immutable evaluation data. Each timeline owns
 -- one mutable playback record with its resolved bindings and evaluator state.
+-- A program holds only what it has: most of them are a length, a duration and a
+-- callback, and a game keeps hundreds of them.
 local timeline_program<const> = {}
 local playback_mode_by_name<const> = {
 	once = timeline_playback.mode.once,
@@ -15,7 +18,6 @@ local playback_mode_by_name<const> = {
 	pingpong = timeline_playback.mode.pingpong,
 }
 local empty_defs<const> = {}
-local primary_binding_ids<const> = { 'target' }
 local primary_binding_index_by_id<const> = { target = 1 }
 -- Active timelines own their compiled programs. Cached programs can contain
 -- authored callbacks that capture the definition used to create them.
@@ -23,7 +25,7 @@ local program_by_definition<const> = setmetatable({}, { __mode = 'kv' })
 
 local compile_bindings<const> = function(binding_defs)
 	if #binding_defs == 0 then
-		return primary_binding_ids, primary_binding_index_by_id
+		return nil, primary_binding_index_by_id
 	end
 	local ids<const> = { 'target' }
 	local index_by_id<const> = { target = 1 }
@@ -73,58 +75,57 @@ function timeline_program.compile(definition)
 		playback_mode_by_name,
 		timeline_program.compile
 	)
-	local apply_function
-	if type(definition.apply) == 'function' then
-		apply_function = definition.apply
+	local frames<const>, length<const>, source_length<const>
+		= timeline_frame_program.expand(frame_source, definition.repetitions or 1)
+	if not continuous then
+		duration_ms = length * frame_duration
+	elseif duration_ms == nil and subsequences ~= nil then
+		duration_ms = subsequences.duration_ms
 	end
-	local apply_frames<const> = definition.apply ~= nil and apply_function == nil
-	local has_evaluation_callbacks<const> = apply_function ~= nil
-		or prepared_tracks.has_evaluation_callbacks
-	local requires_frame_sampling<const> = has_evaluation_callbacks
-		or subsequences.requires_frame_sampling
-	local playback_mode<const> = playback_mode_by_name[definition.playback_mode or 'once']
-	local program<const> = {
-		requires_physical = prepared_tracks.requires_physical,
-		output_paths = prepared_tracks.output_paths,
-		writer_outputs = prepared_tracks.writer_outputs,
-		repetitions = definition.repetitions or 1,
-		frame_duration = frame_duration,
-		playback_mode = playback_mode,
-		advance_frame = frame_advance[playback_mode],
-		continuous = continuous,
-		duration_ms = duration_ms,
-		binding_ids = binding_ids,
-		binding_index_by_id = binding_index_by_id,
-		binding_count = #binding_ids,
-		prepared_tracks = prepared_tracks,
-		tracks = timeline_track_program.empty,
-		subsequences = subsequences,
-		apply_frames = apply_frames,
-		apply_function = apply_function,
-		has_evaluation_callbacks = has_evaluation_callbacks,
-		requires_frame_sampling = requires_frame_sampling,
-		default_binding = definition.target,
-		default_params = definition.params,
-		frames = {},
-		length = 0,
-	}
-	program.evaluation_factory, program.has_evaluation_work = timeline_evaluation_program.compile(program)
-	if program.duration_ms == nil and subsequences.clip_count > 0 then
-		program.duration_ms = subsequences.duration_ms
+	local output_paths = prepared_tracks.output_paths
+	local writer_outputs<const> = prepared_tracks.writer_outputs
+	local apply = definition.apply
+	local frame_appliers
+	if apply ~= nil and type(apply) ~= 'function' then
+		apply = nil
+		frame_appliers, output_paths = timeline_apply.compile_frames(frames, output_paths)
 	end
-	timeline_frame_program.compile(program, frame_source or timeline_frame_program.empty_frames)
+	local program<const> = { frame_duration = frame_duration, length = length, duration_ms = duration_ms }
+	program.frames, program.source_length, program.apply = frames, source_length, apply
+	program.continuous = continuous
+	program.binding_ids = binding_ids
+	program.default_binding, program.default_params = definition.target, definition.params
+	program.phase, program.clock_source, program.auto_tick
+		= definition.phase, definition.clock_source, definition.auto_tick
+	program.tracks = timeline_track_program.compile(prepared_tracks, length, duration_ms)
+	program.subsequences = subsequences
+	program.requires_physical = prepared_tracks.requires_physical
+	if #output_paths > 0 then program.output_paths = output_paths end
+	if #writer_outputs > 0 then program.writer_outputs = writer_outputs end
+	local evaluation<const>, has_evaluation_work<const>
+		= timeline_evaluation_program.compile(program, prepared_tracks, frame_appliers)
+	program.evaluation = evaluation
+	program.evaluate_play = evaluation.play
+	program.transport = select_transport(
+		program,
+		playback_mode_by_name[definition.playback_mode or 'once'],
+		has_evaluation_work,
+		evaluation.has_callbacks or subsequences ~= nil and subsequences.requires_frame_sampling
+	)
 	-- Breadth-first offsets keep siblings contiguous, even when the same
 	-- definition occurs several times in one tree. Leaves need no layout.
-	if subsequences.clip_count > 0 then
+	if subsequences ~= nil then
 		local layout<const> = { { program = program } }
 		local index = 1
 		while index <= #layout do
 			local node<const> = layout[index]
 			node.base = #layout
 			local children<const> = node.program.subsequences
-			for i = 1, children.clip_count do
-				local clip<const> = children.clips[i]
-				layout[#layout + 1] = { program = clip.program, clip = clip, parent = index }
+			if children ~= nil then
+				for i = 1, children.clip_count do
+					local clip<const> = children.clips[i]
+					layout[#layout + 1] = { program = clip.program, clip = clip, parent = index }
+				end
 			end
 			index = index + 1
 		end

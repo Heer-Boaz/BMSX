@@ -41,7 +41,7 @@ function execution.new(definition, target, frame_work_owner, frame_work_changed)
 		local timelines<const> = target.timelines
 		for i = 1, #registrations do
 			local binding<const> = registrations[i]
-			timelines:register(binding.id, binding.def, nil, binding)
+			timelines:admit(binding.id, binding.program, binding)
 		end
 	end
 	frame_program.refresh(self)

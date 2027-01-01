@@ -1,4 +1,5 @@
 local clamp<const> = require('cartlib/util/clamp')
+local frame_advance<const> = require('cartlib/timeline/frame_advance')
 local timeline_frame_program<const> = require('cartlib/timeline/frame_program')
 local timeline_playback<const> = require('cartlib/timeline/playback')
 
@@ -119,7 +120,6 @@ local range<const> = function(frame_count)
 	return {
 		__timelinerange = true,
 		length = frame_count,
-		source_length = frame_count,
 	}
 end
 
@@ -420,28 +420,30 @@ end
 function timeline:advance(owner)
 	self.wrapped = false
 	self.frame_elapsed = 0
-	return self.program:advance_frame(self, owner)
+	local program<const> = self.program
+	return program.transport.advance_frame(program, self, owner)
 end
 
-local update_timed_frames<const> = function(self, owner, delta_time)
-	self.wrapped = false
-	local frame_elapsed = self.frame_elapsed + delta_time
-	local program<const> = self.program
-	local frame_duration<const> = program.frame_duration
-	if frame_elapsed < frame_duration then
+local timed_frames<const> = function(advance_frame)
+	return function(self, owner, delta_time)
+		self.wrapped = false
+		local frame_elapsed = self.frame_elapsed + delta_time
+		local program<const> = self.program
+		local frame_duration<const> = program.frame_duration
+		if frame_elapsed < frame_duration then
+			self.frame_elapsed = frame_elapsed
+			return false
+		end
+		repeat
+			frame_elapsed = frame_elapsed - frame_duration
+			if advance_frame(program, self, owner) then
+				self.frame_elapsed = frame_elapsed
+				return true
+			end
+		until frame_elapsed < frame_duration
 		self.frame_elapsed = frame_elapsed
 		return false
 	end
-	local advance_frame<const> = program.advance_frame
-	repeat
-		frame_elapsed = frame_elapsed - frame_duration
-		if advance_frame(program, self, owner) then
-			self.frame_elapsed = frame_elapsed
-			return true
-		end
-	until frame_elapsed < frame_duration
-	self.frame_elapsed = frame_elapsed
-	return false
 end
 
 -- A frame sequence with no evaluation work advances its retained transport
@@ -533,45 +535,42 @@ local update_timed_loop<const> = function(self, owner, delta_time)
 	return false
 end
 
-local select_updater<const> = function(program, positioned)
-	if not program.continuous then
-		if program.frame_duration <= 0 then
-			return timeline.advance
-		end
-		if program.playback_mode == playback_loop
-		and program.length > 0 then
-			if not program.has_evaluation_work then
-				return update_timed_loop_transport
-			end
-			if not program.requires_frame_sampling then
-				return update_timed_loop
-			end
-		end
-		return update_timed_frames
+-- A program is compiled for one transport. Its `initial` updater publishes the
+-- first frame or moment, `steady` goes on from there, and `advance_frame` takes
+-- one step of a program with frames without looking at the time.
+local frame_transport<const> = function(update, mode)
+	return { initial = update, steady = update, advance_frame = frame_advance[mode] }
+end
+local stepped_transports<const> = {}
+local timed_transports<const> = {}
+for mode, advance_frame in pairs(frame_advance) do
+	stepped_transports[mode] = frame_transport(timeline.advance, mode)
+	timed_transports[mode] = frame_transport(timed_frames(advance_frame), mode)
+end
+local loop_without_work<const> = frame_transport(update_timed_loop_transport, playback_loop)
+local loop_by_range<const> = frame_transport(update_timed_loop, playback_loop)
+local unbounded_transport<const> = {
+	initial = update_continuous_unbounded_initial, steady = update_continuous_unbounded,
+}
+local continuous_transports<const> = {
+	[playback_once] = { initial = update_continuous_once_initial, steady = update_continuous_once },
+	[playback_loop] = { initial = update_continuous_loop_initial, steady = update_continuous_loop },
+	[timeline_playback.mode.pingpong] = {
+		initial = update_continuous_pingpong_initial, steady = update_continuous_pingpong,
+	},
+}
+
+local select_transport<const> = function(program, mode, has_evaluation_work, requires_frame_sampling)
+	if program.continuous then
+		if program.duration_ms == nil then return unbounded_transport end
+		return continuous_transports[mode]
 	end
-	if program.duration_ms == nil then
-		if not positioned then
-			return update_continuous_unbounded_initial
-		end
-		return update_continuous_unbounded
+	if program.frame_duration <= 0 then return stepped_transports[mode] end
+	if mode == playback_loop and program.length > 0 then
+		if not has_evaluation_work then return loop_without_work end
+		if not requires_frame_sampling then return loop_by_range end
 	end
-	local mode<const> = program.playback_mode
-	if mode == playback_once then
-		if not positioned then
-			return update_continuous_once_initial
-		end
-		return update_continuous_once
-	end
-	if mode == playback_loop then
-		if not positioned then
-			return update_continuous_loop_initial
-		end
-		return update_continuous_loop
-	end
-	if not positioned then
-		return update_continuous_pingpong_initial
-	end
-	return update_continuous_pingpong
+	return timed_transports[mode]
 end
 
 function timeline.new(id, program)
@@ -579,8 +578,8 @@ function timeline.new(id, program)
 		id = id,
 		program = program,
 		duration_ms = program.duration_ms,
-		last_frame = program.last_frame,
-		update = select_updater(program, false),
+		last_frame = program.length - 1,
+		update = program.transport.initial,
 		head = timelinestart_index,
 		frame_elapsed = 0,
 		position_ms = 0,
@@ -597,7 +596,8 @@ function timeline:set_play_rate(play_rate)
 	else
 		self.play_rate = play_rate
 	end
-	bind_update(self, select_updater(self.program, self.head >= 0))
+	local transport<const> = self.program.transport
+	bind_update(self, self.head >= 0 and transport.steady or transport.initial)
 end
 
 -- A playback may select a nonempty prefix of an immutable frame program.
@@ -606,7 +606,7 @@ end
 function timeline:set_frame_count(frame_count)
 	local program<const> = self.program
 	if frame_count == nil then
-		self.last_frame = program.last_frame
+		self.last_frame = program.length - 1
 		self.duration_ms = program.duration_ms
 		return
 	end
@@ -622,7 +622,7 @@ function timeline:value()
 end
 
 function timeline:rewind()
-	bind_update(self, select_updater(self.program, false))
+	bind_update(self, self.program.transport.initial)
 	self.head = timelinestart_index
 	self.frame_elapsed = 0
 	self.position_ms = 0
@@ -649,7 +649,7 @@ local move_to<const> = function(self, owner, frame, evaluate)
 		flags = initial_sample_range_flags
 	end
 	self.head = current_frame
-	bind_update(self, select_updater(program, true))
+	bind_update(self, program.transport.steady)
 	self.frame_elapsed = 0
 	self.position_ms = time_ms
 	self.ended = false
@@ -673,7 +673,7 @@ end
 -- A seek reconstructs destination state. Event tracks remain play-only unless
 -- they explicitly opt into swept seek dispatch with `fire_on_seek`.
 function timeline:seek(owner, frame)
-	return move_to(self, owner, frame, self.program.evaluate_jump)
+	return move_to(self, owner, frame, self.program.evaluation.jump)
 end
 
 local move_time<const> = function(self, owner, requested_time_ms, evaluate)
@@ -711,7 +711,7 @@ local move_time<const> = function(self, owner, requested_time_ms, evaluate)
 		direction = -1
 	end
 	self.head = frame
-	bind_update(self, select_updater(program, true))
+	bind_update(self, program.transport.steady)
 	if program.continuous then
 		self.frame_elapsed = 0
 	else
@@ -740,11 +740,11 @@ function timeline:advance_time_to(owner, time_ms)
 end
 
 function timeline:seek_time(owner, time_ms)
-	return move_time(self, owner, time_ms, self.program.evaluate_jump)
+	return move_time(self, owner, time_ms, self.program.evaluation.jump)
 end
 
 function timeline:scrub_time(owner, time_ms)
-	return move_time(self, owner, time_ms, self.program.evaluate_scrub)
+	return move_time(self, owner, time_ms, self.program.evaluation.scrub)
 end
 
 function timeline:snap_to_start(owner)
@@ -757,7 +757,7 @@ function timeline:snap_to_start(owner)
 	end
 	self.head = 0
 	local program<const> = self.program
-	bind_update(self, select_updater(program, true))
+	bind_update(self, program.transport.steady)
 	self.frame_elapsed = 0
 	self.position_ms = 0
 	self.ended = false
@@ -792,6 +792,7 @@ return {
 	playback_mode = playback_mode,
 	playback_boundary = playback_boundary,
 	timeline = timeline,
+	select_transport = select_transport,
 	range = range,
 	frame_at_or_after = frame_at_or_after,
 	build_frame_sequence = build_frame_sequence,

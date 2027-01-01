@@ -130,6 +130,7 @@
 
 local clock<const> = require('cartlib/clock')
 local frame_program<const> = require('cartlib/fsm/frame_program')
+local timeline_program<const> = require('cartlib/timeline/program')
 
 -- A compiled state holds only what it has: an absent field means none, or
 -- false. Every state of every registered machine stays in work memory, so a
@@ -359,11 +360,12 @@ local compile_timelines<const> = function(compilation, definition, timelines)
 	local root<const> = compilation.root
 	local bindings
 	for key, config in pairs(timelines) do
-		local binding<const> = { id = config.id or key, def = config.def }
+		local program<const> = config.def and timeline_program.compile(config.def)
+		local binding<const> = { id = config.id or key, program = program }
 		binding.phase = config.phase
 		binding.clock_source = config.clock_source
 		binding.auto_tick = config.auto_tick
-		if config.def then
+		if program then
 			root.registrations = root.registrations or {}
 			local registrations<const> = root.registrations
 			registrations[#registrations + 1] = binding

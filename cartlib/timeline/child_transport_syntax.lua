@@ -50,7 +50,7 @@ function child_transport_syntax.emit_captures(statements, values, symbols)
 		)
 		statements[#statements + 1] = local_statement(
 			symbols.last_frame,
-			program_member(symbols, 'last_frame'),
+			target_member(symbols, 'last_frame'),
 			true
 		)
 	end

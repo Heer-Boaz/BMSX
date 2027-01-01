@@ -31,12 +31,6 @@ scalar_channel.empty_program = {
 	runner_factory = nil,
 }
 
-scalar_channel.empty = {
-	track_count = 0,
-	cached_segment_count = 0,
-	initial_cached_segments = {},
-}
-
 local analyze_tracks<const> = function(analysis, tracks, time_domain)
 	local track_count<const> = #tracks
 	if track_count > 1 or (track_count == 1 and #tracks[1].keys > 2) then
@@ -303,7 +297,7 @@ end
 
 function scalar_channel.compile(program, length)
 	if program == scalar_channel.empty_program then
-		return scalar_channel.empty
+		return nil
 	end
 	local initial_cached_segments<const> = {}
 	local linear_track<const>, linear_tracks<const>

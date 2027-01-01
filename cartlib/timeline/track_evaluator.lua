@@ -244,7 +244,7 @@ local apply_time_tag_range<const> = function(
 	include_current
 )
 	local boundaries<const> = tags.time_boundaries
-	local count<const> = tags.time_boundary_count
+	local count<const> = #boundaries
 	if direction > 0 then
 		if current < boundaries[1].time_ms
 		or (current == boundaries[1].time_ms and not include_current)
@@ -293,9 +293,6 @@ local apply_time_tag_range<const> = function(
 end
 
 local sync_tags<const> = function(tags, entry, owner, frame, time_ms)
-	if tags.tag_count == 0 then
-		return
-	end
 	local state<const> = entry.track_state
 	local target_counts<const> = state.target_tag_counts
 	for index = 1, tags.tag_count do
@@ -308,11 +305,14 @@ local sync_tags<const> = function(tags, entry, owner, frame, time_ms)
 			target_counts[tag_index] = target_counts[tag_index] + 1
 		end
 	end
-	for index = 1, tags.time_interval_count do
-		local interval<const> = tags.time_intervals[index]
-		if time_ms >= interval.start_time_ms and time_ms < interval.end_time_ms then
-			local tag_index<const> = interval.tag_index
-			target_counts[tag_index] = target_counts[tag_index] + 1
+	local time_intervals<const> = tags.time_intervals
+	if time_intervals then
+		for index = 1, #time_intervals do
+			local interval<const> = time_intervals[index]
+			if time_ms >= interval.start_time_ms and time_ms < interval.end_time_ms then
+				local tag_index<const> = interval.tag_index
+				target_counts[tag_index] = target_counts[tag_index] + 1
+			end
 		end
 	end
 	local counts<const> = state.tag_counts
@@ -326,10 +326,6 @@ local sync_tags<const> = function(tags, entry, owner, frame, time_ms)
 		end
 		counts[index] = current_count
 	end
-end
-
-function track_evaluator.sync_tags(entry, owner, frame, time_ms)
-	sync_tags(entry.program.tracks.tags, entry, owner, frame, time_ms)
 end
 
 function track_evaluator.bind_position_tags(program)
@@ -352,24 +348,24 @@ function track_evaluator.bind_play_tags(program)
 			local duration_ms<const> = entry.duration_ms
 			if direction > 0 then
 				apply_tag_range(tags, entry, owner, previous, last_frame, 1, false, true)
-				if tags.time_boundary_count > 0 then
+				if tags.time_boundaries then
 					apply_time_tag_range(tags, entry, owner, previous_time_ms, duration_ms, 1, false, true)
 				end
 				-- A prefix can end inside an interval. Retire that cycle's
 				-- retained tags without traversing or emitting its clipped end.
 				track_evaluator.clear_tags(entry, owner)
 				apply_tag_range(tags, entry, owner, 0, current, 1, true, true)
-				if tags.time_boundary_count > 0 then
+				if tags.time_boundaries then
 					apply_time_tag_range(tags, entry, owner, 0, time_ms, 1, true, true)
 				end
 			else
 				apply_tag_range(tags, entry, owner, previous, 0, -1, true, true)
-				if tags.time_boundary_count > 0 then
+				if tags.time_boundaries then
 					apply_time_tag_range(tags, entry, owner, previous_time_ms, 0, -1, true, true)
 				end
 				sync_tags(tags, entry, owner, last_frame, duration_ms)
 				apply_tag_range(tags, entry, owner, last_frame, current, -1, false, false)
-				if tags.time_boundary_count > 0 then
+				if tags.time_boundaries then
 					apply_time_tag_range(tags, entry, owner, duration_ms, time_ms, -1, false, false)
 				end
 			end
@@ -386,7 +382,7 @@ function track_evaluator.bind_play_tags(program)
 				apply_tag_range(tags, entry, owner, previous, current, -1, true, false)
 			end
 		end
-		if tags.time_boundary_count == 0 then return end
+		if not tags.time_boundaries then return end
 		if previous < 0 then
 			apply_time_tag_range(tags, entry, owner, previous_time_ms, time_ms, 1, true, true)
 		elseif direction > 0 then
@@ -594,53 +590,50 @@ function track_evaluator.capture_starts(entry, sources)
 end
 
 function track_evaluator.reserve(entry, tracks, reserve_vector)
-	entry.channel_starts = reserve_vector(entry.channel_starts, #tracks.starts)
-	entry.cached_spatial_segments = reserve_vector(entry.cached_spatial_segments, tracks.spatial_cache_count)
-	entry.cached_scalar_segments = reserve_vector(entry.cached_scalar_segments, tracks.scalar_channels.cached_segment_count)
-	local count<const> = tracks.tags.tag_count
-	if count > 0 then
+	local starts<const>, scalar_channels<const>, tags<const> = tracks.starts, tracks.scalar_channels, tracks.tags
+	if starts then entry.channel_starts = reserve_vector(entry.channel_starts, #starts) end
+	if tracks.spatial_runners then
+		entry.cached_spatial_segments = reserve_vector(entry.cached_spatial_segments, tracks.spatial_cache_count)
+	end
+	if scalar_channels then
+		entry.cached_scalar_segments
+			= reserve_vector(entry.cached_scalar_segments, scalar_channels.cached_segment_count)
+	end
+	if tags then
 		local state<const> = entry.track_state or {}
-		state.tag_counts = reserve_vector(state.tag_counts, count)
-		state.target_tag_counts = reserve_vector(state.target_tag_counts, count)
+		state.tag_counts = reserve_vector(state.tag_counts, tags.tag_count)
+		state.target_tag_counts = reserve_vector(state.target_tag_counts, tags.tag_count)
 		entry.track_state = state
 	end
 end
 
 function track_evaluator.init_entry(entry)
 	local tracks<const> = entry.program.tracks
-	local steps<const> = tracks.steps
-	position_time_step_cursor(entry, steps, entry.position_ms)
-	local spatial_count<const> = tracks.spatial_cache_count
-	if spatial_count > 0 then
-		local segments<const> = entry.cached_spatial_segments
-		for index = 1, spatial_count do segments[index] = tracks.spatial_initial_segments[index] end
+	if not tracks then return end
+	local steps<const>, scalar_channels<const>, tags<const> = tracks.steps, tracks.scalar_channels, tracks.tags
+	if steps then position_time_step_cursor(entry, steps, entry.position_ms) end
+	if tracks.spatial_runners then
+		local segments<const>, initial_segments<const> = entry.cached_spatial_segments, tracks.spatial_initial_segments
+		for index = 1, tracks.spatial_cache_count do segments[index] = initial_segments[index] end
 	end
-	local scalar_channels<const> = tracks.scalar_channels
-	local cached_segment_count<const> = scalar_channels.cached_segment_count
-	if cached_segment_count > 0 then
-		local segments<const> = entry.cached_scalar_segments
-		local initial_cached_segments<const> = scalar_channels.initial_cached_segments
-		for index = 1, cached_segment_count do
-			segments[index] = initial_cached_segments[index]
+	if scalar_channels then
+		local segments<const>, initial_segments<const>
+			= entry.cached_scalar_segments, scalar_channels.initial_cached_segments
+		for index = 1, scalar_channels.cached_segment_count do segments[index] = initial_segments[index] end
+	end
+	if tags then
+		local state<const> = entry.track_state
+		for index = 1, tags.tag_count do
+			state.tag_counts[index] = 0
+			state.target_tag_counts[index] = 0
 		end
-	end
-
-	local tag_count<const> = tracks.tags.tag_count
-	if tag_count == 0 then
-		return
-	end
-	local state<const> = entry.track_state
-	for index = 1, tag_count do
-		state.tag_counts[index] = 0
-		state.target_tag_counts[index] = 0
 	end
 end
 
 function track_evaluator.clear_tags(entry, owner)
-	local tags<const> = entry.program.tracks.tags
-	if tags.tag_count == 0 then
-		return
-	end
+	local tracks<const> = entry.program.tracks
+	local tags<const> = tracks and tracks.tags
+	if not tags then return end
 	local counts<const> = entry.track_state.tag_counts
 	for index = 1, tags.tag_count do
 		if counts[index] > 0 then
