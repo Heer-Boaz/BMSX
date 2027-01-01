@@ -38,7 +38,7 @@ inline void startTransfer(AudioControllerState& s, u32 mode) {
 		t.stop = 1;
 	} else if (t.mode == 0 && mode <= 4) {
 		t.mode = mode;
-		t.address = s.registers[50] & 0xffffc;
+		t.address = s.registers[50] & 0x3fffc;
 		t.decoder = s.registers[32];
 		t.remaining = s.registers[27];
 		t.head = 0;
@@ -51,7 +51,7 @@ inline void reserveTransfer(AudioControllerState& s) {
 	if (t.mode == 3) {
 		t.reserved = std::min<i64>(t.remaining, std::min<i64>(24, 48 - t.count));
 		for (u32 i = 0; i < t.reserved; ++i) {
-			const auto address = (t.address + 4 * i) & 0xffffc;
+			const auto address = (t.address + 4 * i) & 0x3fffc;
 			t.download[i] = readLE32(s.sampleRam.data() + address);
 		}
 	} else {
@@ -67,7 +67,7 @@ inline void publishTransfer(AudioControllerState& s) {
 			t.fifo[(t.head + t.count) % 48] = t.download[i];
 			++t.count;
 		}
-		t.address = (t.address + 4 * t.reserved) & 0xffffc;
+		t.address = (t.address + 4 * t.reserved) & 0x3fffc;
 	} else {
 		for (u32 i = 0; i < t.reserved; ++i) {
 			const auto word = t.fifo[t.head];
@@ -79,11 +79,11 @@ inline void publishTransfer(AudioControllerState& s) {
 					t.decoder = stepBadp(first, byte & 15);
 					const auto pair = (first & 65535) | (t.decoder << 16);
 					writeLE32(s.sampleRam.data() + t.address, pair);
-					t.address = (t.address + 4) & 0xffffc;
+					t.address = (t.address + 4) & 0x3fffc;
 				}
 			} else {
 				writeLE32(s.sampleRam.data() + t.address, word);
-				t.address = (t.address + 4) & 0xffffc;
+				t.address = (t.address + 4) & 0x3fffc;
 			}
 		}
 		t.count -= t.reserved;

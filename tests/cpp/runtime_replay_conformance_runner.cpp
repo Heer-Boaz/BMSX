@@ -224,7 +224,7 @@ int main(int argc, char** argv) {
 		// Keep changing every byte in both device banks. They fill the
 		// page pool before the checkpoint slots run out.
 		history.stop();
-		history.start({32, 128, runtime.timing.cpuHz * 4, 54u << 20, false});
+		history.start({32, 128, runtime.timing.cpuHz * 4, 41u << 20, false});
 		checkpoint();
 		retained.clear();
 		bmsx::u32 random = 17;

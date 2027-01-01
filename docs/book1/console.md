@@ -30,7 +30,7 @@ RAM are reached through the GPU and APU, not by CPU address.
 | CPU clock | 33,868,800 Hz |
 | Main RAM | 4 MiB |
 | VRAM | 2 MiB: drawing areas, textures, palettes, display pictures |
-| Sample RAM | 512 KiB |
+| Sample RAM | 256 KiB |
 | DMA | 2 channels |
 | GTE | Transformation, perspective and lighting, register based |
 | GEO | 2D geometry and collision, on records in memory |

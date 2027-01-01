@@ -41,7 +41,7 @@ Separate from the address space:
 | Memory | Size | Access |
 |---|---|---|
 | VRAM | 2 MiB | GPU commands; see the [GPU chapter](gpu.md#sec-gpu) |
-| APU sample RAM | 512 KiB | APU transfer port; see [sample RAM transfer](apu.md#sec-apu-sample-ram-transfer) |
+| APU sample RAM | 256 KiB | APU transfer port; see [sample RAM transfer](apu.md#sec-apu-sample-ram-transfer) |
 
 ## Main RAM {#sec-memory-reserved-and-cartridge-storage-in-main-ram}
 

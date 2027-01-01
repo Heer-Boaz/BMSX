@@ -3,7 +3,7 @@ import { BadpDecoder, badpPredictor, stepBadp } from 'bmsx-common/badp_decoder';
 import { readI16LE } from 'bmsx-common/endian';
 import { lowSignedHalfword, highSignedHalfword, shiftRightSigned, toSignedWord } from '../../common/numeric';
 import type { Memory } from '../../memory/memory';
-import { APU_BADP_MAX_STEP_Q16, APU_SAMPLE_RATE_HZ } from 'bmsx-spec/audio/apu';
+import { APU_BADP_MAX_STEP_Q16, APU_SAMPLE_RAM_ADDRESS_MASK, APU_SAMPLE_RATE_HZ } from 'bmsx-spec/audio/apu';
 import type { ApuVoiceState, AudioControllerState } from './save_state';
 
 // Derived on binding, never serialized.
@@ -80,8 +80,8 @@ export function bindSource(memory: Memory, ram: Uint8Array, v: ApuVoiceState, so
 	if (!badp && format === 2) return true;
 	if (!rom) {
 		source.bytes = ram;
-		source.offset = base & 0xfffff;
-		source.mask = 0xfffff;
+		source.offset = base & APU_SAMPLE_RAM_ADDRESS_MASK;
+		source.mask = APU_SAMPLE_RAM_ADDRESS_MASK;
 		return true;
 	}
 	const frames = v.words[v.bank + 1];

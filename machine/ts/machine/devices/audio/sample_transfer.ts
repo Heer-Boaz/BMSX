@@ -36,7 +36,7 @@ export function startTransfer(s: AudioControllerState, mode: number): void {
 		t.stop = 1;
 	} else if (t.mode === 0 && mode <= 4) {
 		t.mode = mode;
-		t.address = s.registers[50] & 0xffffc;
+		t.address = s.registers[50] & 0x3fffc;
 		t.decoder = s.registers[32];
 		t.remaining = s.registers[27];
 		t.head = 0;
@@ -49,7 +49,7 @@ export function reserveTransfer(s: AudioControllerState): void {
 	if (t.mode === 3) {
 		t.reserved = Math.min(t.remaining, Math.min(24, 48 - t.count));
 		for (let i = 0; i < t.reserved; ++i) {
-			const address = (t.address + 4 * i) & 0xffffc;
+			const address = (t.address + 4 * i) & 0x3fffc;
 			t.download[i] = readLE32(s.sampleRam, address);
 		}
 	} else {
@@ -65,7 +65,7 @@ export function publishTransfer(s: AudioControllerState): void {
 			t.fifo[(t.head + t.count) % 48] = t.download[i];
 			++t.count;
 		}
-		t.address = (t.address + 4 * t.reserved) & 0xffffc;
+		t.address = (t.address + 4 * t.reserved) & 0x3fffc;
 	} else {
 		for (let i = 0; i < t.reserved; ++i) {
 			const word = t.fifo[t.head];
@@ -77,11 +77,11 @@ export function publishTransfer(s: AudioControllerState): void {
 					t.decoder = stepBadp(first, byte & 15);
 					const pair = (first & 65535) | (t.decoder << 16);
 					writeLE32(s.sampleRam, t.address, pair);
-					t.address = (t.address + 4) & 0xffffc;
+					t.address = (t.address + 4) & 0x3fffc;
 				}
 			} else {
 				writeLE32(s.sampleRam, t.address, word);
-				t.address = (t.address + 4) & 0xffffc;
+				t.address = (t.address + 4) & 0x3fffc;
 			}
 		}
 		t.count -= t.reserved;

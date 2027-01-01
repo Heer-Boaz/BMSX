@@ -180,7 +180,7 @@ async function main(): Promise<void> {
 	verify(newEnd);
 
 	history.stop();
-	history.start({ ...recording, bankBudget: 54 << 20 });
+	history.start({ ...recording, bankBudget: 41 << 20 });
 	checkpoint();
 	retained.clear();
 	let random = 17;

@@ -61,8 +61,8 @@ inline bool bindSource(Memory& memory, const u8* ram, ApuVoiceState& v, ApuSourc
 	if (!badp && format == 2) return true;
 	if (!rom) {
 		source.view.data_ = ram;
-		source.offset = base & 0xfffff;
-		source.mask = 0xfffff;
+		source.offset = base & APU_SAMPLE_RAM_ADDRESS_MASK;
+		source.mask = APU_SAMPLE_RAM_ADDRESS_MASK;
 		return true;
 	}
 	const auto frames = i64(v.words[v.bank + 1]);

@@ -28,8 +28,8 @@ export function renderEffects(s: ApuEffectsState, ram: Uint8Array, dryL: number,
 		const triangle = 2 * Math.min(phase, 65535 - phase) - 32768;
 		const mod = (triangle * (g[7] >>> 16)) >> 15;
 		s.phase = (phase + g[7]) & 65535;
-		aL = delayTap(ram, 0xe0000, s.headA, (g[5] + mod) & 0xffffff);
-		aR = delayTap(ram, 0xe8000, s.headA, (g[6] - mod) & 0xffffff);
+		aL = delayTap(ram, 0x20000, s.headA, (g[5] + mod) & 0xffffff);
+		aR = delayTap(ram, 0x28000, s.headA, (g[6] - mod) & 0xffffff);
 		const feedback = lowSignedHalfword(g[3]);
 		const cross = highSignedHalfword(g[3]);
 		s.writes[0] = clamp(sendAL, -8388608, 8388607) + ((aL * feedback) >> 14) + ((aR * cross) >> 14);
@@ -49,7 +49,7 @@ export function renderEffects(s: ApuEffectsState, ram: Uint8Array, dryL: number,
 			for (let i = c; i < 4; i += 2) {
 				const shift = c * 16;
 				const delay = g[8 + (i >> 1)] >>> shift;
-				const k = readI16LE(ram, 0xf0000 + i * 8192 + ((h - delay) & 4095) * 2);
+				const k = readI16LE(ram, 0x30000 + i * 8192 + ((h - delay) & 4095) * 2);
 				const damp = lowSignedHalfword(g[13 + (i >> 1)] >>> shift);
 				const feedback = lowSignedHalfword(g[11 + (i >> 1)] >>> shift);
 				const z = s.damped[i];
@@ -58,7 +58,7 @@ export function renderEffects(s: ApuEffectsState, ram: Uint8Array, dryL: number,
 				sum += k;
 			}
 			const w = sum >> 1;
-			const t = readI16LE(ram, 0xf8000 + c * 16384 + ((h - (g[10] >>> (c * 16))) & 8191) * 2);
+			const t = readI16LE(ram, 0x38000 + c * 16384 + ((h - (g[10] >>> (c * 16))) & 8191) * 2);
 			const r = t - ((ap * w) >> 14);
 			s.writes[6 + c] = w + shiftRightSigned(ap * r, 14);
 			if (c === 0) rL = r;
@@ -77,17 +77,17 @@ export function renderEffects(s: ApuEffectsState, ram: Uint8Array, dryL: number,
 export function publishEffects(s: ApuEffectsState, ram: Uint8Array): void {
 	if (s.registers[16] & 1) {
 		const offset = (s.headA & 16383) * 2;
-		writeTap(ram, 0xe0000 + offset, s.writes[0]);
-		writeTap(ram, 0xe8000 + offset, s.writes[1]);
+		writeTap(ram, 0x20000 + offset, s.writes[0]);
+		writeTap(ram, 0x28000 + offset, s.writes[1]);
 		s.headA = (s.headA + 1) & 65535;
 	}
 	if (s.registers[16] & 2) {
 		for (let i = 0; i < 4; ++i) {
-			writeTap(ram, 0xf0000 + i * 8192 + (s.headB & 4095) * 2, s.writes[2 + i]);
+			writeTap(ram, 0x30000 + i * 8192 + (s.headB & 4095) * 2, s.writes[2 + i]);
 		}
 		const offset = (s.headB & 8191) * 2;
-		writeTap(ram, 0xf8000 + offset, s.writes[6]);
-		writeTap(ram, 0xfc000 + offset, s.writes[7]);
+		writeTap(ram, 0x38000 + offset, s.writes[6]);
+		writeTap(ram, 0x3c000 + offset, s.writes[7]);
 		s.headB = (s.headB + 1) & 65535;
 	}
 }

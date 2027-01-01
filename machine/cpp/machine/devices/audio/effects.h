@@ -31,8 +31,8 @@ inline u32 renderEffects(ApuEffectsState& s, const u8* ram, i64 dryL, i64 dryR,
 		const auto triangle = 2 * std::min<i64>(phase, 65535 - phase) - 32768;
 		const auto mod = (triangle * (g[7] >> 16)) >> 15;
 		s.phase = (phase + g[7]) & 65535;
-		aL = delayTap(ram, 0xe0000, s.headA, (g[5] + mod) & 0xffffff);
-		aR = delayTap(ram, 0xe8000, s.headA, (g[6] - mod) & 0xffffff);
+		aL = delayTap(ram, 0x20000, s.headA, (g[5] + mod) & 0xffffff);
+		aR = delayTap(ram, 0x28000, s.headA, (g[6] - mod) & 0xffffff);
 		const auto feedback = lowSignedHalfword(g[3]);
 		const auto cross = highSignedHalfword(g[3]);
 		s.writes[0] = std::clamp<i64>(sendAL, -8388608, 8388607) + ((aL * feedback) >> 14) + ((aR * cross) >> 14);
@@ -52,7 +52,7 @@ inline u32 renderEffects(ApuEffectsState& s, const u8* ram, i64 dryL, i64 dryR,
 			for (u32 i = c; i < 4; i += 2) {
 				const auto shift = c * 16;
 				const auto delay = g[8 + (i >> 1)] >> shift;
-				const auto k = readI16LE(ram + 0xf0000 + i * 8192 + ((h - delay) & 4095) * 2);
+				const auto k = readI16LE(ram + 0x30000 + i * 8192 + ((h - delay) & 4095) * 2);
 				const auto damp = lowSignedHalfword(g[13 + (i >> 1)] >> shift);
 				const auto feedback = lowSignedHalfword(g[11 + (i >> 1)] >> shift);
 				const auto z = s.damped[i];
@@ -61,7 +61,7 @@ inline u32 renderEffects(ApuEffectsState& s, const u8* ram, i64 dryL, i64 dryR,
 				sum += k;
 			}
 			const auto w = sum >> 1;
-			const auto t = readI16LE(ram + 0xf8000 + c * 16384 + ((h - (g[10] >> (c * 16))) & 8191) * 2);
+			const auto t = readI16LE(ram + 0x38000 + c * 16384 + ((h - (g[10] >> (c * 16))) & 8191) * 2);
 			const auto r = t - ((ap * w) >> 14);
 			s.writes[6 + c] = w + shiftRightSigned(i64(ap) * r, 14);
 			if (c == 0) rL = r;
@@ -80,17 +80,17 @@ inline u32 renderEffects(ApuEffectsState& s, const u8* ram, i64 dryL, i64 dryR,
 inline void publishEffects(ApuEffectsState& s, u8* ram) {
 	if (s.registers[16] & 1) {
 		const auto offset = (s.headA & 16383) * 2;
-		writeTap(ram, 0xe0000 + offset, s.writes[0]);
-		writeTap(ram, 0xe8000 + offset, s.writes[1]);
+		writeTap(ram, 0x20000 + offset, s.writes[0]);
+		writeTap(ram, 0x28000 + offset, s.writes[1]);
 		s.headA = (s.headA + 1) & 65535;
 	}
 	if (s.registers[16] & 2) {
 		for (u32 i = 0; i < 4; ++i) {
-			writeTap(ram, 0xf0000 + i * 8192 + (s.headB & 4095) * 2, s.writes[2 + i]);
+			writeTap(ram, 0x30000 + i * 8192 + (s.headB & 4095) * 2, s.writes[2 + i]);
 		}
 		const auto offset = (s.headB & 8191) * 2;
-		writeTap(ram, 0xf8000 + offset, s.writes[6]);
-		writeTap(ram, 0xfc000 + offset, s.writes[7]);
+		writeTap(ram, 0x38000 + offset, s.writes[6]);
+		writeTap(ram, 0x3c000 + offset, s.writes[7]);
 		s.headB = (s.headB + 1) & 65535;
 	}
 }

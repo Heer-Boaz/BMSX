@@ -5,7 +5,7 @@ them into one stereo output at 44,100 frames per second. Each voice plays
 8-bit or 16-bit PCM, BADP compressed sound or a square wave, with its own
 pitch, volume, loop, filter and fade.
 
-Voices play directly from system ROM, cartridge ROM or the APU's 512 KiB
+Voices play directly from system ROM, cartridge ROM or the APU's 256 KiB
 sample RAM. Several voices may play the same sample data, each at its own
 position. Sample RAM is loaded through a transfer port, by the CPU or by DMA,
 while the voices keep playing.
@@ -20,7 +20,7 @@ PLAY command to CMD. Commands pass through a sixteen-entry command queue.
 | Voices | 16 (slots 0–15) |
 | Sample formats | PCM8, PCM16, BADP (4-bit compressed), square wave; mono or stereo |
 | Output | Stereo, 16-bit, 44,100 frames per second |
-| Sample RAM | 512 KiB; voice address `40000000H`–`4007FFFFH` |
+| Sample RAM | 256 KiB; voice address `40000000H`–`4003FFFFH` |
 | Command queue | 16 commands |
 | Transfer FIFO | 16 words |
 | Transfer speed | 1,058,400 words per second (32 cycles per word) |
@@ -170,7 +170,7 @@ The area SOURCE_ADDR to SOURCE_ADDR + SOURCE_BYTES must lie within:
 |---|---|
 | System ROM | The fitted system ROM, from `00000000H` |
 | Cartridge ROM | The fitted ROM of the cartridge |
-| Sample RAM | `40000000H`–`4007FFFFH` |
+| Sample RAM | `40000000H`–`4003FFFFH` |
 
 Otherwise PLAY fails with fault SOURCE_RANGE and the slot keeps its previous
 voice. The APU reads the samples while the voice plays; do not change them.
@@ -208,14 +208,16 @@ Example: mono PCM16 frames 0, 10000, −10000, 0 at 22,050 Hz give the output
 
 ### Sample memory size {#sec-apu-size-a-pcm-source}
 
-| Format | Bytes per frame | One second at 44.1 kHz | Frames in 512 KiB |
+| Format | Bytes per frame | One second at 44.1 kHz | Frames in 128 KiB |
 |---|---:|---:|---:|
-| 8-bit mono | 1 | 44,100 | 524,288 |
-| 8-bit stereo | 2 | 88,200 | 262,144 |
-| 16-bit mono | 2 | 88,200 | 262,144 |
-| 16-bit stereo | 4 | 176,400 | 131,072 |
+| 8-bit mono | 1 | 44,100 | 131,072 |
+| 8-bit stereo | 2 | 88,200 | 65,536 |
+| 16-bit mono | 2 | 88,200 | 65,536 |
+| 16-bit stereo | 4 | 176,400 | 32,768 |
 
-Sample RAM is shared by all voices.
+Sample RAM is shared by all voices. The lower 128 KiB (offsets `00000H`–`1FFFFH`)
+holds samples. The upper 128 KiB (offsets `20000H`–`3FFFFH`) is the delay memory
+of the effects unit; do not load samples there.
 
 ## Pitch, loops and duration {#sec-apu-source-phase-rate-and-duration}
 
@@ -503,7 +505,7 @@ transfer is DONE: select STOP after the transfer.
 
 ### Addresses {#sec-apu-private-ram-and-the-two-address-forms}
 
-Sample RAM is 524,288 bytes and is cleared at reset. The CPU cannot address
+Sample RAM is 262,144 bytes and is cleared at reset. The CPU cannot address
 it directly: an access to `40000000H` causes a bus fault (UNMAPPED).
 
 | Address | Register | Function |
