@@ -165,7 +165,16 @@ static void* present_main(void* argument) {
 		pthread_mutex_unlock(&scanout->lock);
 
 		const uint64_t wait_start_ns = monotonic_ns();
-		if (scanout->client_wait_sync(scanout->egl, fence, 0, EGL_FOREVER_KHR) != EGL_CONDITION_SATISFIED_KHR) {
+		// The Mali kernel driver (r4p0) can miss the wake-up of a fence wait: it
+		// marks the wait done and then looks for a sleeper without a barrier in
+		// between. It reads that mark again when a timed wait ends, so a wait in
+		// slices sees the fence at most one refresh late. A wait without an end
+		// never returns, and the kernel lets nothing interrupt it.
+		EGLint fence_state;
+		do {
+			fence_state = scanout->client_wait_sync(scanout->egl, fence, 0, SNESMINI_VBLANK_PERIOD_NS);
+		} while (fence_state == EGL_TIMEOUT_EXPIRED_KHR);
+		if (fence_state != EGL_CONDITION_SATISFIED_KHR) {
 			host_fatal("Mali scanout fence wait failed");
 		}
 		const uint64_t fence_wait_ns = monotonic_ns() - wait_start_ns;
@@ -191,6 +200,7 @@ static void* present_main(void* argument) {
 		stats->shown++;
 		stats->fence_wait_ns += fence_wait_ns;
 		if (fence_wait_ns > stats->fence_wait_max_ns) stats->fence_wait_max_ns = fence_wait_ns;
+		if (fence_wait_ns >= SNESMINI_VBLANK_PERIOD_NS) stats->fence_late++;
 		if (scanout->timed) {
 			// A submitted frame can wait for more than one refresh. Time
 			// the completed flips, not the calls that queued them.

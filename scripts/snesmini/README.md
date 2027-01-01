@@ -235,7 +235,9 @@ but the Mini's scaled disp2 layer fetches it with the wrong pixel layout.
 The display thread waits for the GPU fence, queues the new page and releases
 the old page at vertical blank. The renderer waits only on actual reuse.
 `page_wait` measures that wait; `fence_wait` measures the display thread's
-wait. The cumulative `shown` and wait statistics include warmup. For rates
+wait. It waits in slices of one refresh, because the Mali kernel driver can
+miss the wake-up of a fence wait; `fence_late` counts the waits that ran to the
+end of a slice. The cumulative `shown` and wait statistics include warmup. For rates
 near the fixed 60 Hz output the host locks the start of work to the display
 phase. It starts with a 2 ms lead and increases it after late flips, up to a
 quarter of a refresh. It carries the fractional difference for 59.94 Hz instead of changing

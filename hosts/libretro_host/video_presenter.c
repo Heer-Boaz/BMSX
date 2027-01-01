@@ -407,14 +407,15 @@ static void scanout_close(void) {
 	SnesminiScanoutStatistics statistics;
 	snesmini_scanout_close(&statistics);
 	fprintf(stderr,
-			"[libretro-host] scanout %ux%u shown=%llu page_wait_avg_us=%llu page_wait_max_us=%llu fence_wait_avg_us=%llu fence_wait_max_us=%llu\n",
+			"[libretro-host] scanout %ux%u shown=%llu page_wait_avg_us=%llu page_wait_max_us=%llu fence_wait_avg_us=%llu fence_wait_max_us=%llu fence_late=%llu\n",
 			presenter->scanout_width,
 			presenter->scanout_height,
 			(unsigned long long)statistics.shown,
 			(unsigned long long)(statistics.shown ? statistics.page_wait_ns / statistics.shown / 1000u : 0u),
 			(unsigned long long)(statistics.page_wait_max_ns / 1000u),
 			(unsigned long long)(statistics.shown ? statistics.fence_wait_ns / statistics.shown / 1000u : 0u),
-			(unsigned long long)(statistics.fence_wait_max_ns / 1000u));
+			(unsigned long long)(statistics.fence_wait_max_ns / 1000u),
+			(unsigned long long)statistics.fence_late);
 	if (statistics.timed_flips > 1u) {
 		fprintf(stderr, "[libretro-host][scanout] %ux%u timed_flips=%llu elapsed_ns=%llu max_interval_ns=%llu\n",
 				presenter->scanout_width, presenter->scanout_height,

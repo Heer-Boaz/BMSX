@@ -31,6 +31,8 @@ typedef struct SnesminiScanoutStatistics {
 	uint64_t page_wait_max_ns;
 	uint64_t fence_wait_ns;
 	uint64_t fence_wait_max_ns;
+	// Waits that ran to the end of a slice: a missed wake-up, or a slow frame.
+	uint64_t fence_late;
 } SnesminiScanoutStatistics;
 
 // Allocates the buffers at the given size and returns their EGLImages.
