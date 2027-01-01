@@ -1,7 +1,7 @@
 -- One machine per actor. Numeric slots follow the definition's preorder
 -- execution layout; there is no actor-local child map. Slot one is the
 -- machine itself, so the public root selection is the actual selection.
-local fsm<const> = require('cartlib/fsm/fsm')
+local find_state<const> = require('cartlib/fsm/fsm').find_state
 local input<const> = require('cartlib/input/input')
 local tags<const> = require('cartlib/fsm/tags')
 local frame_program<const> = require('cartlib/fsm/frame_program')
@@ -10,14 +10,14 @@ local execution<const> = { active_frame_work = false }
 execution.__index = execution
 
 local bind_record<const> = function(self, def, record)
-	if def.state_count ~= 0 then record.current_id = def.initial end
+	if def.states then record.current_id = def.initial end
 	local patterns<const> = def.input_patterns
 	if patterns then
 		local player<const> = self.target.player_index
 		local players<const> = def.input_player_indices
 		local bindings<const> = {}
 		for i = 1, #patterns do
-			bindings[i] = input.bind(players and players[i] or player, def.root.clock_source, patterns[i])
+			bindings[i] = input.bind(players and players[i] or player, self.definition.clock_source, patterns[i])
 		end
 		record.input_bindings = bindings
 	end
@@ -87,32 +87,33 @@ local deactivate<const> = function(self, def)
 	local bindings<const> = def.timelines
 	if bindings then
 		local timelines<const> = self.target.timelines
-		for i = 1, #bindings do
-			local binding<const> = bindings[i]
-			if binding.autoplay then timelines:release(binding, self) end
-		end
+		for i = 1, #bindings do timelines:release(bindings[i], self) end
 	end
+end
+
+local finish_timeline<const> = function(_target, machine, binding)
+	machine:enter_critical_section()
+	machine:execute_transition(binding.state, binding.on_finished)
+	machine:leave_critical_section()
 end
 
 local enter<const> = function(self, def)
 	activate(self, def)
 	local next_state
-	if def.parent and def.entering_state then
+	if def.entering_state then
 		next_state = def.entering_state(self.target, def)
 	end
 	local bindings<const> = def.timelines
 	if bindings then
 		for i = 1, #bindings do
 			local binding<const> = bindings[i]
-			if binding.autoplay then
-				local options = binding.play_options
-				local target<const> = binding.target_path and self[def.slot].timeline_targets[i]
-				if binding.select_options then options = binding.select_options(self.target) end
-				self.target.timelines:play(binding.id, options, binding.on_finished, self, binding, target)
-			end
+			local options = binding.play_options
+			local target<const> = binding.target_path and self[def.slot].timeline_targets[i]
+			if binding.select_options then options = binding.select_options(self.target) end
+			self.target.timelines:play(binding.id, options, binding.on_finished and finish_timeline, self, binding, target)
 		end
 	end
-	if next_state and next_state ~= fsm.no_op then self:transition_to(next_state, def) end
+	if next_state then self:transition_to(next_state, def) end
 end
 
 function execution:enter_critical_section()
@@ -123,17 +124,18 @@ function execution:leave_critical_section()
 	self.critical_section_counter = self.critical_section_counter - 1
 	if self.critical_section_counter == 0 and self.transition_queue[1] ~= nil then
 		self:process_transition_queue()
-		return true
 	end
 end
 
-function execution:execute_transition(def, kind, transition, payload, emitter, event_type)
-	if kind == fsm.transition_path then
-		self:queue_transition(transition)
-	elseif kind == fsm.transition_callback then
-		local next_state<const> = transition(self.target, def, payload, emitter, event_type)
-		if next_state and next_state ~= fsm.no_op then self:transition_to(next_state, def) end
+function execution:execute_transition(def, transition, payload, emitter, event_type)
+	if not transition then return end
+	local decide<const> = transition.decide
+	if not decide then
+		self:queue_transition(transition, def)
+		return
 	end
+	local next_state<const> = decide(self.target, def, payload, emitter, event_type)
+	if next_state then self:transition_to(next_state, def) end
 end
 
 -- Resetting a compound touches only its interval of mutable records, not
@@ -142,7 +144,7 @@ local reset_region<const> = function(self, def)
 	local layout<const> = self.definition.execution_layout
 	for i = def.slot, def.last_slot do
 		local child<const>, record<const> = layout[i], self[i]
-		if child.state_count ~= 0 then
+		if child.states then
 			record.current_id = child.initial
 		end
 	end
@@ -151,27 +153,27 @@ end
 -- The main path enters before parallel regions. An explicit descendant
 -- suppresses intermediate defaults; only actual selections run guards.
 local enter_children
-enter_children = function(self, def, plan, index)
-	local key
-	if plan and index <= plan.count then key = plan[index * 2 - 1] end
-	if key ~= nil and not plan[index * 2] then
-		self:transition_to_state(def, key, plan, index + 1)
+enter_children = function(self, def, target)
+	local step
+	if target and target ~= def then
+		step = target
+		while step.parent ~= def do step = step.parent end
+	end
+	if step and not step.is_concurrent then
+		self:transition_to_state(step, target)
 	else
 		local child<const> = def.states[self[def.slot].current_id]
 		if child then
 			enter(self, child)
-			if child.state_count ~= 0 then enter_children(self, child) end
+			if child.states then enter_children(self, child) end
 		end
 	end
-	for i = 1, def.concurrent_state_count do
-		local child<const> = def.concurrent_states[i]
-		enter(self, child)
-		if child.state_count ~= 0 then
-			if child.id == key then
-				enter_children(self, child, plan, index + 1)
-			else
-				enter_children(self, child)
-			end
+	local concurrent<const> = def.concurrent_states
+	if concurrent then
+		for i = 1, #concurrent do
+			local child<const> = concurrent[i]
+			enter(self, child)
+			if child.states then enter_children(self, child, child == step and target) end
 		end
 	end
 end
@@ -181,18 +183,20 @@ function execution:start()
 	self.started = true
 	local def<const> = self.definition
 	enter(self, def)
-	if def.state_count ~= 0 then enter_children(self, def) end
-	if not self:leave_critical_section() then
-		frame_program.refresh(self)
-		if def.has_tags then tags.sync(self) end
-	end
+	if def.states then enter_children(self, def) end
+	self:leave_critical_section()
+	frame_program.refresh(self)
+	if def.has_tags then tags.sync(self) end
 end
 
 -- Disposal releases the same bindings as exit without invoking game callbacks.
 local leave
 leave = function(self, def, exiting)
-	if def.state_count ~= 0 then
-		for i = def.concurrent_state_count, 1, -1 do leave(self, def.concurrent_states[i], exiting) end
+	if def.states then
+		local concurrent<const> = def.concurrent_states
+		if concurrent then
+			for i = #concurrent, 1, -1 do leave(self, concurrent[i], exiting) end
+		end
 		local child<const> = def.states[self[def.slot].current_id]
 		if child then leave(self, child, exiting) end
 	end
@@ -200,10 +204,12 @@ leave = function(self, def, exiting)
 	deactivate(self, def)
 end
 
-function execution:transition_to_state(parent, id, plan, index, request)
+-- Select a child of an active region, on the way to the target: the child
+-- itself or a descendant. True when no guard refused.
+function execution:transition_to_state(child, target, request)
+	local parent<const> = child.parent
 	local region<const> = self[parent.slot]
-	local previous_id<const> = region.current_id
-	local previous<const>, child<const> = parent.states[previous_id], parent.states[id]
+	local previous<const> = parent.states[region.current_id]
 	if (previous and previous.can_exit and not previous.can_exit(self.target, previous))
 		or (child.can_enter and not child.can_enter(self.target, child)) then
 		blua32.trace(self, 'fsm.transition', parent, previous, child, false)
@@ -212,97 +218,113 @@ function execution:transition_to_state(parent, id, plan, index, request)
 	if previous then
 		leave(self, previous, true)
 		-- The first changed region owns the exit. Descendant entries on
-		-- this plan have no previous selection. Retire only competing
+		-- the way have no previous selection. Retire only competing
 		-- requests from the exited branch, not independent regions.
 		local queue<const> = self.transition_queue
-		for i = request + 1, #queue do
-			local pending<const> = queue[i]
-			if pending then
-				local source = pending.origin
+		for i = request + 2, #queue, 2 do
+			if queue[i] then
+				local source = queue[i + 1]
 				while source and source ~= previous do source = source.parent end
 				if source then queue[i] = false end
 			end
 		end
 		if self.definition.has_tags then tags.adjust(self, previous, -1) end
 	end
-	region.current_id = id
+	region.current_id = child.id
 	blua32.trace(self, 'fsm.transition', parent, previous, child, true)
-	if child.state_count ~= 0 then
+	if child.states then
 		reset_region(self, child)
-		local ctx = child
-		for i = index, plan.count do
-			if not plan[i * 2] then self[ctx.slot].current_id = nil end
-			ctx = ctx.states[plan[i * 2 - 1]]
+		local state = target
+		while state ~= child do
+			local above<const> = state.parent
+			if not state.is_concurrent then self[above.slot].current_id = nil end
+			state = above
 		end
 	end
 	if self.definition.has_tags then tags.adjust(self, child, 1) end
 	enter(self, child)
-	if child.state_count ~= 0 then enter_children(self, child, plan, index) end
+	if child.states then enter_children(self, child, target) end
+	return true
 end
 
 function execution:transition_to(path, origin)
-	self:queue_transition(fsm.bind_state_path(origin or self.definition, path))
+	origin = origin or self.definition
+	local target<const> = find_state(self.definition, origin, path)
+	if target then self:queue_transition(target, origin) end
 end
 
--- Plans already belong to a source definition. Append references, never
--- per-request records. A cancelled request keeps its position until drain.
-function execution:queue_transition(plan)
+-- A request is the state to go to and the state which asked, in two places of
+-- the queue, never a record. A cancelled request keeps its position until drain.
+function execution:queue_transition(target, origin)
 	local queue<const> = self.transition_queue
-	queue[#queue + 1] = plan
+	local count<const> = #queue
+	queue[count + 1] = target
+	queue[count + 2] = origin
 	if self.critical_section_counter == 0 then self:process_transition_queue() end
 end
 
+-- A request for what is selected already changes nothing: no tags or frame work
+-- to find again. Carts ask that every tick, to keep walking for instance.
 function execution:process_transition_queue()
 	self.critical_section_counter = 1
 	local queue<const> = self.transition_queue
+	local changed
 	local i = 1
 	while queue[i] ~= nil do
-		local plan<const> = queue[i]
-		if plan then
-			local ctx = plan.start
-			for n = 1, plan.count do
-				local key<const> = plan[n * 2 - 1]
-				if not plan[n * 2] and self[ctx.slot].current_id ~= key then
-					self:transition_to_state(ctx, key, plan, n + 1, i)
-					break
-				end
-				ctx = ctx.states[key]
+		local target<const> = queue[i]
+		if target then
+			-- Of the states on the way, the highest that is not selected yet.
+			local state, parent = target, target.parent
+			local step
+			while parent do
+				if not state.is_concurrent and self[parent.slot].current_id ~= state.id then step = state end
+				state, parent = parent, parent.parent
 			end
+			if step and self:transition_to_state(step, target, i) then changed = true end
 		end
-		i = i + 1
+		i = i + 2
 	end
 	for j = i - 1, 1, -1 do queue[j] = nil end
 	self.critical_section_counter = 0
-	frame_program.refresh(self)
-	if self.definition.has_tags then tags.sync(self) end
+	if changed then
+		frame_program.refresh(self)
+		if self.definition.has_tags then tags.sync(self) end
+	end
 end
 
-function execution:matches_state_path(plan)
-	if plan.count == 0 then return false end
-	local ctx = self.definition
-	for i = 1, plan.count do
-		local key<const> = plan[i * 2 - 1]
-		if not plan[i * 2] and self[ctx.slot].current_id ~= key then return false end
-		ctx = ctx.states[key]
+function execution:matches_state_path(state)
+	local parent = state.parent
+	while parent do
+		if not state.is_concurrent and self[parent.slot].current_id ~= state.id then return false end
+		state, parent = parent, parent.parent
 	end
 	return true
 end
 
 local dispatch
 dispatch = function(self, def, channel, name, payload, emitter, emitter_id)
-	if def.state_count ~= 0 then
+	if def.states then
 		local child<const> = def.states[self[def.slot].current_id]
 		local handled = child and dispatch(self, child, channel, name, payload, emitter, emitter_id)
-		for i = 1, def.concurrent_state_count do
-			if dispatch(self, def.concurrent_states[i], channel, name, payload, emitter, emitter_id) then handled = true end
+		local concurrent<const> = def.concurrent_states
+		if concurrent then
+			for i = 1, #concurrent do
+				if dispatch(self, concurrent[i], channel, name, payload, emitter, emitter_id) then handled = true end
+			end
 		end
 		if handled then return true end
 	end
-	local handler<const> = def[channel][name]
-	if not handler or (channel == 'listen' and not handler.unfiltered and emitter_id ~= (handler.emitter or self.target.id)) then
-		return false
+	local transitions<const> = def[channel]
+	if not transitions then return false end
+	local transition<const> = transitions[name]
+	if transition == nil then return false end
+	if channel == 'listen' then
+		local emitters<const> = def.listen_emitters
+		local expected = emitters and emitters[name]
+		if expected == nil then expected = self.target.id end
+		if expected and emitter_id ~= expected then return false end
 	end
-	self:execute_transition(def, handler.kind, handler.transition, payload, emitter, name)
+	self:execute_transition(def, transition, payload, emitter, name)
 	return true
 end
 
@@ -315,7 +337,7 @@ end
 
 function execution:update()
 	self.critical_section_counter = 1
-	self.definition.frame_evaluator(self)
+	self.definition.frame_evaluator(self, self.definition)
 	self.critical_section_counter = 0
 	if self.transition_queue[1] ~= nil then self:process_transition_queue() end
 end

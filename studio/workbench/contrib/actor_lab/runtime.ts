@@ -220,22 +220,19 @@ export class ActorRuntimeTree {
 	}
 
 	private states(guest: SuspendedGuestSession, parent: RetainedActorNode, machine: Value, component: Value, definition: Value): void {
-		const ids = valuePayload(guest.readStringMember(definition, 'state_ids'));
-		const stateCount = guest.cpu.gc.tables.length(ids);
-		if (stateCount === 0) {
+		const states = guest.readStringMember(definition, 'states');
+		if (isNil(states)) {
 			this.finishChildren(parent, 0);
 			return;
 		}
-		const children = valuePayload(guest.readStringMember(definition, 'states'));
 		const current = guest.readStringMember(runtimeStateRecord(guest, machine, definition), 'current_id');
-		for (let i = 1; i <= stateCount; i += 1) {
-			const id = guest.cpu.gc.tables.getInteger(ids, i);
-			const child = guest.cpu.gc.tables.get(children, id);
+		let count = 0;
+		guest.visitTableEntries(states, (id, child) => {
 			const active = parent.active && (valuesEqual(current, id) || guest.isTruthy(guest.readStringMember(child, 'is_concurrent')));
-			const node = this.node(guest, parent, i - 1, 'state', child, machine, component, id, active);
+			const node = this.node(guest, parent, count++, 'state', child, machine, component, id, active);
 			this.states(guest, node, machine, component, child);
-		}
-		this.finishChildren(parent, stateCount, true);
+		});
+		this.finishChildren(parent, count, true);
 	}
 }
 

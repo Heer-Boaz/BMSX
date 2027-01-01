@@ -3,9 +3,8 @@
 -- (studio/workbench/contrib/behavior_lens/state_machine_runtime.ts, actor_lab/runtime.ts).
 local base_component<const> = require('cartlib/component/base_component')
 local event_emitter<const> = require('cartlib/event_emitter')
-local fsm<const> = require('cartlib/fsm/fsm')
+local find_state<const> = require('cartlib/fsm/fsm').find_state
 local execution<const> = require('cartlib/fsm/execution')
-local bind_machine_state_path<const> = fsm.bind_state_path
 
 local fsm_component<const> = {}
 fsm_component.__index = fsm_component
@@ -105,7 +104,7 @@ local append_bound_machine<const> = function(bound, machine, path)
 	local count<const> = bound.count + 1
 	bound.count = count
 	bound[count * 2 - 1] = machine
-	bound[count * 2] = bind_machine_state_path(machine.definition, path)
+	bound[count * 2] = find_state(machine.definition, machine.definition, path)
 end
 
 local deliver<const> = function(self, channel, event_name, payload, emitter, emitter_id)
@@ -139,7 +138,7 @@ function fsm_component:on_bind()
 		for j = 1, #events do
 			local event<const> = events[j]
 			local filters = filters_by_event[event.name]
-			if event.unfiltered then
+			if event.emitter == false then
 				filters_by_event[event.name] = unfiltered_emitter
 			elseif filters ~= unfiltered_emitter then
 				if not filters then
@@ -255,7 +254,7 @@ end
 -- machine.
 function fsm_component:transition_to(path)
 	local bound<const> = self:bind_state_path(path)
-	bound[1]:queue_transition(bound[2])
+	bound[1]:queue_transition(bound[2], bound[1].definition)
 end
 
 function fsm_component:dispose()

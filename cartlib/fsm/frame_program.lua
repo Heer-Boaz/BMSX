@@ -3,14 +3,17 @@ local frame_program<const> = {}
 -- Only regions store a changing answer. A leaf's work is fixed at compile time.
 local refresh
 refresh = function(machine, def)
-	if not def.has_subtree_frame_work then return false end
-	if def.state_count == 0 then return true end
+	if not def.frame_evaluator then return false end
+	if not def.states then return true end
 	local region<const> = machine[def.slot]
-	local active = def.has_local_frame_work
+	local active = def.has_local_frame_work == true
 	local current<const> = def.states[region.current_id]
 	if current and refresh(machine, current) then active = true end
-	for i = 1, def.frame_concurrent_state_count do
-		if refresh(machine, def.frame_concurrent_states[i]) then active = true end
+	local concurrent<const> = def.frame_concurrent_states
+	if concurrent then
+		for i = 1, #concurrent do
+			if refresh(machine, concurrent[i]) then active = true end
+		end
 	end
 	region.active_frame_work = active
 	return active
@@ -24,52 +27,54 @@ function frame_program.refresh(machine)
 end
 
 local evaluate_child<const> = function(machine, child)
-	if child.frame_evaluator and (child.state_count == 0 or machine[child.slot].active_frame_work) then
-		child.frame_evaluator(machine)
+	if child.frame_evaluator and (not child.states or machine[child.slot].active_frame_work) then
+		child.frame_evaluator(machine, child)
 	end
 end
 
--- Compile the ordered current / concurrent / input / update lanes once.
-function frame_program.bind_state_evaluator(def, no_op)
-	local update<const> = def.update
-	local inputs<const> = def.input_handler_count
-	local concurrent<const> = def.frame_concurrent_states
-	local count<const> = def.frame_concurrent_state_count
-	local current_work<const> = def.has_current_frame_work
-	local slot<const> = def.slot
-	if count == 0 and inputs == 0 and not update then
-		-- An active region whose only work is its current child necessarily
-		-- has an active child. No second admission check is needed.
-		return function(machine)
-			def.states[machine[slot].current_id].frame_evaluator(machine)
+-- An active region whose only work is its current child necessarily
+-- has an active child. No second admission check is needed.
+local evaluate_current<const> = function(machine, def)
+	local current<const> = def.states[machine[def.slot].current_id]
+	current.frame_evaluator(machine, current)
+end
+
+local evaluate_update<const> = function(machine, def)
+	local next_state<const> = def.update(machine.target, def)
+	if next_state then machine:transition_to(next_state, def) end
+end
+
+-- The ordered current / concurrent / input / update lanes.
+local evaluate_lanes<const> = function(machine, def)
+	local region<const>, states<const> = machine[def.slot], def.states
+	if states then
+		local current<const> = states[region.current_id]
+		if current then evaluate_child(machine, current) end
+		local concurrent<const> = def.frame_concurrent_states
+		if concurrent then
+			for i = 1, #concurrent do evaluate_child(machine, concurrent[i]) end
 		end
 	end
-	if count == 0 and inputs == 0 and not current_work then
-		return function(machine)
-			local next_state<const> = update(machine.target, def)
-			if next_state and next_state ~= no_op then machine:transition_to(next_state, def) end
-		end
-	end
-	return function(machine)
-		if current_work then
-			local current<const> = def.states[machine[slot].current_id]
-			if current then evaluate_child(machine, current) end
-		end
-		for i = 1, count do evaluate_child(machine, concurrent[i]) end
-		if inputs ~= 0 then
-			local bindings<const> = machine[slot].input_bindings
-			for i = 1, inputs do
-				if bindings[i]() then
-					machine:execute_transition(def, def.input_transition_kinds[i], def.input_transitions[i])
-					if def.input_eval_first then break end
-				end
+	local inputs<const> = region.input_bindings
+	if inputs then
+		for i = 1, #inputs do
+			if inputs[i]() then
+				machine:execute_transition(def, def.input_transitions[i])
+				if def.input_eval_first then break end
 			end
 		end
-		if update then
-			local next_state<const> = update(machine.target, def)
-			if next_state and next_state ~= no_op then machine:transition_to(next_state, def) end
-		end
 	end
+	if def.update then evaluate_update(machine, def) end
+end
+
+-- A state without frame work has no evaluator. Otherwise pick the one that
+-- visits only the lanes it has.
+function frame_program.select_evaluator(def, has_inputs, has_current_work)
+	if has_inputs or def.frame_concurrent_states or (def.update and has_current_work) then
+		return evaluate_lanes
+	end
+	if has_current_work then return evaluate_current end
+	return def.update and evaluate_update
 end
 
 return frame_program

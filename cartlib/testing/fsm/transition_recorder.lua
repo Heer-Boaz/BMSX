@@ -1,7 +1,17 @@
 local clock<const> = require('cartlib/clock')
+local describe_state<const> = require('cartlib/fsm/fsm').describe_state
 
 local transition_recorder<const> = {}
 transition_recorder.__index = transition_recorder
+
+local name_states
+name_states = function(state, names)
+	names[state] = describe_state(state)
+	if state.states then
+		for _, child in pairs(state.states) do name_states(child, names) end
+	end
+	return names
+end
 
 -- The recorder is loaded only into a traced Scenario cartridge. Immutable
 -- instance identity lives in fields 1-3; field 4 publishes complete records
@@ -22,12 +32,13 @@ function transition_recorder.new(machine, capacity)
 	end
 	local self<const> = setmetatable({
 		machine.target.id .. '.' .. machine.definition.id,
-		machine.definition.def_id,
+		machine.definition.id,
 		capacity,
 		0,
 		records,
 	}, transition_recorder)
 	self.machine = machine
+	self.names = name_states(machine.definition, {})
 	blua32.trace_sink(machine, 'fsm.transition', self)
 	return self
 end
@@ -41,10 +52,11 @@ function transition_recorder:record(lane, previous, target, committed)
 	-- A changed slot generation also exposes overwrite before publication.
 	record[1] = sequence
 	record[2] = clock.milliseconds()
-	record[3] = lane.def_id
+	local names<const> = self.names
+	record[3] = names[lane]
 	-- A direct descendant entry starts at the region before a child is selected.
-	record[4] = previous and previous.def_id or lane.def_id
-	record[5] = target.def_id
+	record[4] = names[previous or lane]
+	record[5] = names[target]
 	record[6] = committed
 	self[4] = sequence
 end

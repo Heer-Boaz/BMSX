@@ -10,7 +10,7 @@ export type FsmStatePath = {
 };
 
 /**
- * Tokenize the grammar owned by cartlib/fsm/fsm.lua:compile_definition_path_plan.
+ * Tokenize the grammar owned by cartlib/fsm/fsm.lua:read_path.
  * Keep dots and parent segments: binding must visit a descent before a later '..'.
  * Invalid authored paths remain diagnostics, never a normalized valid path.
  */

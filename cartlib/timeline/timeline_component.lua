@@ -162,10 +162,10 @@ local end_playback<const> = function(self, entry)
 end
 
 local finish_entry<const> = function(self, entry)
-	local on_finished<const>, context<const> = entry.play_on_finished, entry.play_finished_context
+	local on_finished<const>, context<const>, binding<const> = entry.play_on_finished, entry.play_finished_context, entry.playback_owner
 	end_playback(self, entry)
 	-- The callback may immediately reuse this very record. No writes after it.
-	if on_finished then on_finished(self.owner, context, entry) end
+	if on_finished then on_finished(self.owner, context, binding) end
 end
 
 function timeline_component.new(owner, configuration)
@@ -316,7 +316,7 @@ end
 function timeline_component:release(binding, machine)
 	local entry<const> = self._entries_by_id[binding.id]
 	if entry.playback_owner ~= binding or entry.play_finished_context ~= machine then return end
-	if binding.stop_on_exit then
+	if binding.stop_on_exit ~= false then
 		end_playback(self, entry)
 	else
 		entry.play_on_finished, entry.play_finished_context, entry.playback_owner = nil, nil, nil

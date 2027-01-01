@@ -13,10 +13,13 @@ adjust = function(machine, def, delta)
 			if count == 0 then refs[tag] = nil else refs[tag] = count end
 		end
 	end
-	if def.state_count == 0 then return end
+	if not def.states then return end
 	local child<const> = def.states[machine[def.slot].current_id]
 	if child then adjust(machine, child, delta) end
-	for i = 1, def.concurrent_state_count do adjust(machine, def.concurrent_states[i], delta) end
+	local concurrent<const> = def.concurrent_states
+	if concurrent then
+		for i = 1, #concurrent do adjust(machine, concurrent[i], delta) end
+	end
 end
 tags.adjust = adjust
 

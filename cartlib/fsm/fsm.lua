@@ -131,25 +131,28 @@
 local clock<const> = require('cartlib/clock')
 local frame_program<const> = require('cartlib/fsm/frame_program')
 
+-- A compiled state holds only what it has: an absent field means none, or
+-- false. Every state of every registered machine stays in work memory, so a
+-- stored default is paid for hundreds of times.
+--
+-- A transition is the state it goes to, { decide = function } when the cart
+-- decides, or false for 'no_op'. Asking a record for its field costs a tenth
+-- of asking a value for its type.
 local state_definition<const> = {}
 
 local no_op<const> = 'no_op'
 local ignored_relative_segments<const> = { [''] = true, ['.'] = true }
 local default_event_filter<const> = {}
-local unfiltered_event_filter<const> = {}
--- Compiled definition lanes are read-only once published. A leaf need
--- not own an empty child map, child order, or event-handler map.
-local empty_definition_lane<const> = {}
-local transition_no_op<const> = 0
-local transition_path<const> = 1
-local transition_callback<const> = 2
 
-local make_def_id<const> = function(id, parent)
-	if not parent then
-		return id
+-- 'machine:/state/child', for errors and traces.
+local describe_state<const> = function(state)
+	local path = ''
+	while state.parent do
+		path = '/' .. state.id .. path
+		state = state.parent
 	end
-	local separator<const> = parent.parent and '/' or ':/'
-	return parent.def_id .. separator .. id
+	if path == '' then return state.id end
+	return state.id .. ':' .. path
 end
 
 -- compile_tag_derivations: parses the raw tag_derivations table from the FSM
@@ -194,66 +197,37 @@ local compile_tag_derivations<const> = function(raw)
 	return compiled
 end
 
-local resolve_state_key<const> = function(definition, state_id)
-	local states<const> = definition.states
-	if states[state_id] then
-		return state_id
-	end
-	local underscore<const> = '_' .. state_id
-	if states[underscore] then
-		return underscore
-	end
-	local hash<const> = '#' .. state_id
-	if states[hash] then
-		return hash
-	end
-	return nil
-end
-
-local append_definition_path_segment<const> = function(plan, ctx, segment, path)
+-- One step of a path: itself, the parent, or a child by its name.
+local follow_segment<const> = function(state, segment, path)
 	if ignored_relative_segments[segment] then
-		return ctx
+		return state
 	end
 	if segment == '..' then
-		local count<const> = plan.count
-		if count > 0 then
-			plan[count * 2 - 1] = nil
-			plan[count * 2] = nil
-			plan.count = count - 1
-			return ctx.parent
-		end
-		if not ctx.parent then
+		if not state.parent then
 			error('path "' .. path .. '" attempts to go above root.')
 		end
-		plan.start = ctx.parent
-		return ctx.parent
+		return state.parent
 	end
-	local key<const> = resolve_state_key(ctx, segment)
-	if not key then
-		local states<const> = ctx.states
-		local children<const> = {}
+	local states<const> = state.states
+	if states then
+		local child<const> = states[segment] or states['_' .. segment] or states['#' .. segment]
+		if child then
+			return child
+		end
+	end
+	local children<const> = {}
+	if states then
 		for child_id in pairs(states) do
 			children[#children + 1] = child_id
 		end
-		error('no state "' .. segment .. '" under "' .. tostring(ctx.def_id) .. '". children: ' .. table.concat(children, ', '))
 	end
-	local child<const> = ctx.states[key]
-	local count<const> = plan.count + 1
-	plan.count = count
-	plan[count * 2 - 1] = key
-	plan[count * 2] = child.is_concurrent
-	return child
+	error('no state "' .. segment .. '" under "' .. describe_state(state) .. '". children: ' .. table.concat(children, ', '))
 end
 
-local compile_definition_path_plan<const> = function(origin_definition, path)
+local read_path<const> = function(origin, path)
 	local len<const> = #path
-	if len == 0 then
-		error('empty path is invalid.')
-	end
+	local state = origin
 	local i = 1
-	local absolute<const> = string.byte(path, 1) == 47
-	local ctx = absolute and origin_definition.root or origin_definition
-	local plan<const> = { origin = origin_definition, start = ctx, count = 0 }
 	while i <= len do
 		local byte<const> = string.byte(path, i)
 		if byte == 47 then
@@ -284,279 +258,256 @@ local compile_definition_path_plan<const> = function(origin_definition, path)
 			if not closed then
 				error('unterminated quoted segment in path "' .. path .. '".')
 			end
-			ctx = append_definition_path_segment(plan, ctx, segment, path)
+			state = follow_segment(state, segment, path)
 		else
 			local start<const> = i
 			while i <= len and string.byte(path, i) ~= 47 do
 				i = i + 1
 			end
-			ctx = append_definition_path_segment(plan, ctx, string.sub(path, start, i - 1), path)
+			state = follow_segment(state, string.sub(path, start, i - 1), path)
 		end
 	end
-	if not absolute and plan.start == origin_definition and plan.count == 0 then
-		error('empty path is invalid.')
-	end
-	return plan
+	return state
 end
 
-local get_definition_path_plan<const> = function(origin_definition, path)
-	local cache = origin_definition.path_plans
-	if cache then
-		local cached<const> = cache[path]
-		if cached then
-			return cached
+-- The state a path names, or false for 'no_op'. A path is read once: an
+-- absolute one for the whole machine, a relative one for the state it starts
+-- from.
+local find_state<const> = function(root, origin, path)
+	local target = root.paths[path]
+	if target ~= nil then
+		return target
+	end
+	if string.byte(path, 1) == 47 then
+		target = read_path(root, path)
+		root.paths[path] = target
+		return target
+	end
+	local paths = origin.relative_paths
+	if not paths then
+		paths = {}
+		origin.relative_paths = paths
+	end
+	target = paths[path]
+	if not target then
+		target = read_path(origin, path)
+		if target == origin then
+			error('empty path is invalid.')
 		end
-	else
-		cache = {}
-		origin_definition.path_plans = cache
+		paths[path] = target
 	end
-	local plan<const> = compile_definition_path_plan(origin_definition, path)
-	cache[path] = plan
-	return plan
+	return target
 end
 
-local compile_transition<const> = function(definition, spec)
-	local action = spec
-	if type(action) == 'table' then
-		action = action.go
+-- What exists only while one machine is compiled: the decisions by their
+-- function, which many states share, and the subscriptions by their filter.
+local compile_transition<const> = function(compilation, definition, spec)
+	if type(spec) == 'table' then
+		spec = spec.go
 	end
-	if type(action) == 'string' then
-		if action == no_op then
-			return transition_no_op
-		end
-		return transition_path, get_definition_path_plan(definition, action)
+	if type(spec) == 'string' then
+		return find_state(compilation.root, definition, spec)
 	end
-	return transition_callback, action
+	local decisions<const> = compilation.decisions
+	local decision = decisions[spec]
+	if not decision then
+		decision = { decide = spec }
+		decisions[spec] = decision
+	end
+	return decision
 end
 
--- Compile both input maps after the full tree exists. Only listeners
--- contribute to the root's subscription list, even for equal input names.
-local compile_handlers<const> = function(definition, actions, subscriptions)
-	if not actions then return empty_definition_lane end
-	local handlers<const> = {}
+local compile_transitions<const> = function(compilation, definition, actions)
+	local transitions<const> = {}
 	for name, action in pairs(actions) do
-		local kind<const>, transition<const> = compile_transition(definition, action)
-		local handler<const> = { kind = kind, transition = transition }
-		handlers[name] = handler
-		if subscriptions then
-			local emitter
-			if type(action) == 'table' then emitter = action.emitter end
-			if type(emitter) == 'table' then emitter = emitter.id end
-			local unfiltered<const> = emitter == false
-			if unfiltered then handler.unfiltered = true else handler.emitter = emitter end
-			local filters = subscriptions[name]
-			if not filters then
-				filters = {}
-				subscriptions[name] = filters
-			end
-			local key<const> = unfiltered and unfiltered_event_filter or emitter or default_event_filter
-			if not filters[key] then
-				local list<const> = definition.root.event_list
-				list[#list + 1] = { name = name, emitter = handler.emitter, unfiltered = unfiltered }
-				filters[key] = true
-			end
-		end
+		transitions[name] = compile_transition(compilation, definition, action)
 	end
-	return handlers
+	return transitions
 end
 
--- Number the mutable records in preorder. A compound's interval covers only
--- its own execution storage and that of descendants, not its stateless leaves.
-local compile_definition_transitions
-compile_definition_transitions = function(definition, subscriptions)
-	local root<const> = definition.root
-	local needs_slot = definition == root or definition.state_count ~= 0
-		or definition.input_handler_count ~= 0
-	definition.on = compile_handlers(definition, definition.on)
-	definition.listen = compile_handlers(definition, definition.listen, subscriptions)
-	local timelines<const> = definition.timelines
-	if timelines ~= nil then
-		local bindings<const> = {}
-		for key, config in pairs(timelines) do
-			local on_finished
-			if config.on_finished ~= nil then
-				local kind<const>, transition<const> = compile_transition(definition, config.on_finished)
-				on_finished = function(_target, machine)
-					machine:enter_critical_section()
-					machine:execute_transition(definition, kind, transition)
-					machine:leave_critical_section()
-				end
+-- Without an emitter a listener hears its own actor; `emitter = false` hears
+-- everyone. Equal name and emitter in several states are one subscription.
+local compile_listeners<const> = function(compilation, definition, actions)
+	local subscriptions<const> = compilation.subscriptions
+	local emitters
+	for name, action in pairs(actions) do
+		local emitter
+		if type(action) == 'table' then emitter = action.emitter end
+		if type(emitter) == 'table' then emitter = emitter.id end
+		if emitter ~= nil then
+			emitters = emitters or {}
+			emitters[name] = emitter
+		end
+		local filters = subscriptions[name]
+		if not filters then
+			filters = {}
+			subscriptions[name] = filters
+		end
+		local key<const> = emitter == nil and default_event_filter or emitter
+		if not filters[key] then
+			local list<const> = compilation.root.event_list
+			list[#list + 1] = { name = name, emitter = emitter }
+			filters[key] = true
+		end
+	end
+	definition.listen_emitters = emitters
+end
+
+-- A state keeps the timelines it plays. One with autoplay = false is only
+-- registered with the actor, for the states and the code which play it.
+local compile_timelines<const> = function(compilation, definition, timelines)
+	local root<const> = compilation.root
+	local bindings
+	for key, config in pairs(timelines) do
+		local binding<const> = { id = config.id or key, def = config.def }
+		binding.phase = config.phase
+		binding.clock_source = config.clock_source
+		binding.auto_tick = config.auto_tick
+		if config.def then
+			root.registrations = root.registrations or {}
+			local registrations<const> = root.registrations
+			registrations[#registrations + 1] = binding
+		end
+		if config.autoplay ~= false then
+			if config.stop_on_exit == false then binding.stop_on_exit = false end
+			if type(config.play_options) == 'function' then
+				binding.select_options = config.play_options
+			else
+				binding.play_options = config.play_options
 			end
-			local options, select_options = config.play_options
-			if type(options) == 'function' then select_options, options = options, nil end
-			local binding<const> = {
-				id = config.id or key,
-				phase = config.phase,
-				clock_source = config.clock_source,
-				auto_tick = config.auto_tick,
-				def = config.def,
-				autoplay = config.autoplay == nil or config.autoplay,
-				stop_on_exit = config.stop_on_exit == nil or config.stop_on_exit,
-				target_path = config.target_path,
-				play_options = options,
-				select_options = select_options,
-				on_finished = on_finished,
-			}
-			bindings[#bindings + 1] = binding
-			if config.def then
-				if root.registrations == nil then root.registrations = {} end
-				local registrations<const> = root.registrations
-				registrations[#registrations + 1] = binding
+			if config.on_finished ~= nil then
+				binding.state = definition
+				binding.on_finished = compile_transition(compilation, definition, config.on_finished)
 			end
 			if config.target_path ~= nil then
-				needs_slot = true
+				binding.target_path = config.target_path
 				definition.has_target_paths = true
 			end
+			bindings = bindings or {}
+			bindings[#bindings + 1] = binding
 		end
-		definition.timelines = bindings
 	end
-	local input_handlers<const> = definition.input_event_handlers
-	local input_count<const> = definition.input_handler_count
-	if input_count ~= 0 then
-		local patterns<const> = {}
-		local player_indices
-		local kinds<const> = {}
-		local transitions<const> = {}
-		for i = 1, input_count do
-			local entry<const> = input_handlers[i]
-			patterns[i] = entry.pattern
-			local entry_player_index<const> = entry.player_index
-			if entry_player_index ~= nil then
-				if player_indices == nil then
-					player_indices = {}
-				end
-				player_indices[i] = entry_player_index
-			end
-			kinds[i], transitions[i] = compile_transition(definition, entry)
+	definition.timelines = bindings
+end
+
+local compile_input<const> = function(compilation, definition, handlers, input_eval_first)
+	local patterns<const> = {}
+	local player_indices
+	local transitions<const> = {}
+	for i = 1, #handlers do
+		local entry<const> = handlers[i]
+		patterns[i] = entry.pattern
+		if entry.player_index ~= nil then
+			player_indices = player_indices or {}
+			player_indices[i] = entry.player_index
 		end
-		definition.input_patterns = patterns
-		definition.input_player_indices = player_indices
-		definition.input_transition_kinds = kinds
-		definition.input_transitions = transitions
+		transitions[i] = compile_transition(compilation, definition, entry)
 	end
-	definition.input_event_handlers = nil
+	definition.input_patterns = patterns
+	definition.input_player_indices = player_indices
+	definition.input_transitions = transitions
+	if input_eval_first then definition.input_eval_first = true end
+end
+
+-- Transitions name states anywhere in the machine, so they are compiled after
+-- the whole tree exists. Number the mutable records in preorder. A compound's
+-- interval covers only its own execution storage and that of descendants, not
+-- its stateless leaves.
+local compile_behavior
+compile_behavior = function(compilation, definition, source, input_eval_first)
+	local root<const> = compilation.root
+	if source.input_eval ~= nil then input_eval_first = source.input_eval == 'first' end
+	if source.on then definition.on = compile_transitions(compilation, definition, source.on) end
+	if source.listen then
+		definition.listen = compile_transitions(compilation, definition, source.listen)
+		compile_listeners(compilation, definition, source.listen)
+	end
+	if source.timelines then compile_timelines(compilation, definition, source.timelines) end
+	if source.input_event_handlers then
+		compile_input(compilation, definition, source.input_event_handlers, input_eval_first)
+	end
+	if definition.tags or definition.tag_derivations then root.has_tags = true end
 	local layout<const> = root.execution_layout
-	if needs_slot then
+	local states<const> = definition.states
+	if states or definition == root or definition.input_patterns or definition.has_target_paths then
 		local slot<const> = #layout + 1
 		definition.slot = slot
 		layout[slot] = definition
 	end
-	if definition.tags or definition.tag_derivations then root.has_tags = true end
-	if definition.state_count ~= 0 then
-		local ids<const> = definition.state_ids
-		local states<const> = definition.states
-		for i = 1, definition.state_count do
-			compile_definition_transitions(states[ids[i]], subscriptions)
+	if states then
+		for id, child in pairs(states) do
+			compile_behavior(compilation, child, source.states[id], input_eval_first)
 		end
 		definition.last_slot = #layout
 	end
-	if definition.has_subtree_frame_work then
-		definition.frame_evaluator = frame_program.bind_state_evaluator(definition, no_op)
-	end
 end
 
-function state_definition.new(id, def, root, parent)
-	local self<const> = {}
-	self.id = id
-	self.parent = parent
-	self.root = root or self
-	if self.root == self then
-		-- Machine input/update work follows its root clock. Event dispatch remains
-		-- immediate, while timelines retain their own independently authored clock.
-		self.clock_source = def.clock_source or clock.gameplay
-	end
-	self.def_id = def.def_id or make_def_id(id, parent)
+-- The tree with the callbacks, and the dense concurrent lanes that actors use
+-- instead of rediscovering topology every frame.
+local compile_tree
+compile_tree = function(id, def, parent)
+	local self<const> = { id = id, parent = parent }
 	self.initial = def.initial
-	self.on, self.listen = def.on, def.listen
 	self.update = def.update
-	self.entering_state = def.entering_state
-	self.exiting_state = def.exiting_state
-	local input_event_handlers<const> = def.input_event_handlers
-	self.is_concurrent = def.is_concurrent or false
-	local input_eval<const> = def.input_eval
-	if input_eval ~= nil then
-		self.input_eval_first = input_eval == 'first'
-	elseif parent then
-		self.input_eval_first = parent.input_eval_first
-	else
-		self.input_eval_first = false
+	if parent then
+		self.entering_state = def.entering_state
+		self.exiting_state = def.exiting_state
 	end
-	self.input_event_handlers = input_event_handlers
-	self.input_handler_count = input_event_handlers and #input_event_handlers or 0
-	self.timelines = def.timelines
+	if def.is_concurrent then self.is_concurrent = true end
 	self.actioneffects = def.actioneffects
 	local transition_guards<const> = def.transition_guards
-	self.can_enter = transition_guards and transition_guards.can_enter
-	self.can_exit = transition_guards and transition_guards.can_exit
-	self.tags = def.tags
-	if self.root == self then
-		self.tag_derivations = compile_tag_derivations(def.tag_derivations)
+	if transition_guards then
+		self.can_enter = transition_guards.can_enter
+		self.can_exit = transition_guards.can_exit
 	end
+	self.tags = def.tags
 
-	local source_states<const> = def.states
-	local states = empty_definition_lane
-	local state_ids = empty_definition_lane
-	if source_states ~= nil then
+	local states
+	local concurrent_states
+	local frame_concurrent_states
+	local has_current_frame_work = false
+	if def.states then
 		states = {}
-		state_ids = {}
-		for state_id, state_def in pairs(source_states) do
-			local child<const> = state_definition.new(state_id, state_def, self.root, self)
-			states[state_id] = child
+		for state_id, state_def in pairs(def.states) do
+			states[state_id] = compile_tree(state_id, state_def, self)
+		end
+		for _, child in pairs(states) do
+			if child.is_concurrent then
+				concurrent_states = concurrent_states or {}
+				concurrent_states[#concurrent_states + 1] = child
+				if child.frame_evaluator then
+					frame_concurrent_states = frame_concurrent_states or {}
+					frame_concurrent_states[#frame_concurrent_states + 1] = child
+				end
+			elseif child.frame_evaluator then
+				has_current_frame_work = true
+			end
 		end
 	end
 	self.states = states
-
-	-- Compiled definitions own immutable traversal order, tag membership and the
-	-- dense concurrent lane that can execute frame work. Actors use these
-	-- retained plans instead of rediscovering topology every frame.
-	local state_count = 0
-	local concurrent_states
-	local concurrent_state_count = 0
-	local frame_concurrent_states
-	local frame_concurrent_state_count = 0
-	local has_current_frame_work = false
-	for state_id, child in pairs(states) do
-		state_count = state_count + 1
-		state_ids[state_count] = state_id
-		if not child.is_concurrent and child.has_subtree_frame_work then
-			has_current_frame_work = true
-		end
-		if child.is_concurrent then
-			if concurrent_states == nil then
-				concurrent_states = {}
-			end
-			concurrent_state_count = concurrent_state_count + 1
-			concurrent_states[concurrent_state_count] = child
-			if child.has_subtree_frame_work then
-				if frame_concurrent_states == nil then
-					frame_concurrent_states = {}
-				end
-				frame_concurrent_state_count = frame_concurrent_state_count + 1
-				frame_concurrent_states[frame_concurrent_state_count] = child
-			end
-		end
-	end
-	self.state_ids = state_ids
-	self.state_count = state_count
 	self.concurrent_states = concurrent_states
-	self.concurrent_state_count = concurrent_state_count
 	self.frame_concurrent_states = frame_concurrent_states
-	self.frame_concurrent_state_count = frame_concurrent_state_count
-	self.has_current_frame_work = has_current_frame_work
-	self.has_local_frame_work = self.update ~= nil or self.input_handler_count ~= 0
-	self.has_subtree_frame_work = self.has_local_frame_work or has_current_frame_work or frame_concurrent_state_count ~= 0
-	if self.root == self then
-		self.execution_layout = {}
-		self.event_list = {}
-		compile_definition_transitions(self, {})
-	end
+	local has_inputs<const> = def.input_event_handlers ~= nil
+	if states and (def.update or has_inputs) then self.has_local_frame_work = true end
+	self.frame_evaluator = frame_program.select_evaluator(self, has_inputs, has_current_frame_work)
 	return self
 end
 
+function state_definition.new(id, def)
+	local root<const> = compile_tree(id, def)
+	-- Machine input/update work follows its root clock. Event dispatch remains
+	-- immediate, while timelines retain their own independently authored clock.
+	root.clock_source = def.clock_source or clock.gameplay
+	root.tag_derivations = compile_tag_derivations(def.tag_derivations)
+	root.paths = { [no_op] = false }
+	root.execution_layout = {}
+	root.event_list = {}
+	compile_behavior({ root = root, decisions = {}, subscriptions = {} }, root, def, false)
+	return root
+end
+
 return {
-	bind_state_path = get_definition_path_plan,
+	describe_state = describe_state,
+	find_state = find_state,
 	state_definition = state_definition,
-	transition_path = transition_path,
-	transition_callback = transition_callback,
-	no_op = no_op,
 }

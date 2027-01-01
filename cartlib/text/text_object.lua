@@ -335,11 +335,9 @@ fsm_library.register(text_object_fsm_id, {
 	},
 	on = {
 		[typing_command_start] = '/' .. text_object_state_typing,
-		[typing_command_reveal] = function(self, state)
+		[typing_command_reveal] = function(self)
 			self:apply_full_text()
-			if state.current_id ~= text_object_state_idle then
-				return '/' .. text_object_state_idle
-			end
+			return '/' .. text_object_state_idle
 		end,
 	},
 	states = {

@@ -26,7 +26,6 @@ import {
 } from './source';
 
 const SCALAR_FIELDS = [
-	'def_id',
 	'initial',
 	'clock_source',
 	'is_concurrent',

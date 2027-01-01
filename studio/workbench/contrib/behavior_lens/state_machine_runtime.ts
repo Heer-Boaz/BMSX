@@ -41,7 +41,7 @@ function stateMachineInstanceChoice(guest: SuspendedGuestSession, component: Val
 function stateMachineStateChoice(guest: SuspendedGuestSession, machine: Value, state: Value): StateMachineStateChoice {
 	const record = runtimeStateRecord(guest, machine, state);
 	const current = isNil(record) ? valueNil() : guest.readStringMember(record, 'current_id');
-	return { label: guest.formatValue(guest.readStringMember(state, 'def_id')),
+	return { label: stateMachineDefinitionName(guest, state),
 		description: isNil(current) ? '' : `CURRENT CHILD: ${guest.formatValue(current)}`, detail: '', state };
 }
 
@@ -67,17 +67,34 @@ export function readStateMachineStates(guest: SuspendedGuestSession, machine: Va
 export function readStateMachineDefinitionStates(guest: SuspendedGuestSession, root: Value): BehaviorDefinitionChoice[] {
 	const items: BehaviorDefinitionChoice[] = [];
 	visitStateMachineDefinitions(guest, root, definition => {
-		items.push({ label: guest.formatValue(guest.readStringMember(definition, 'def_id')), description: '', detail: '', definition });
+		items.push({ label: stateMachineDefinitionName(guest, definition), description: '', detail: '', definition });
 	});
 	return items;
 }
 
-/** Follow the one shared hierarchy, not parent/root backlinks. */
+/** The name `cartlib/fsm/fsm.lua:describe_state` gives: 'machine:/state/child'. */
+function stateMachineDefinitionName(guest: SuspendedGuestSession, definition: Value): string {
+	let path = '';
+	for (let parent = guest.readStringMember(definition, 'parent'); !isNil(parent); parent = guest.readStringMember(definition, 'parent')) {
+		path = `/${guest.formatValue(guest.readStringMember(definition, 'id'))}${path}`;
+		definition = parent;
+	}
+	const machine = guest.formatValue(guest.readStringMember(definition, 'id'));
+	return path === '' ? machine : `${machine}:${path}`;
+}
+
+/** Follow the one shared hierarchy, not parent backlinks. */
 function visitStateMachineDefinitions(guest: SuspendedGuestSession, definition: Value, visit: (definition: Value) => void): void {
 	visit(definition);
-	const states = valuePayload(guest.readStringMember(definition, 'states'));
-	const ids = valuePayload(guest.readStringMember(definition, 'state_ids'));
-	for (let i = 1, length = guest.cpu.gc.tables.length(ids); i <= length; i += 1) visitStateMachineDefinitions(guest, guest.cpu.gc.tables.get(states, guest.cpu.gc.tables.getInteger(ids, i)), visit);
+	const states = guest.readStringMember(definition, 'states');
+	if (!isNil(states)) guest.visitTableEntries(states, (_id, child) => visitStateMachineDefinitions(guest, child, visit));
+}
+
+/** The state a transition goes to, or the cart function inside a `{ decide }` record. */
+function transitionTarget(guest: SuspendedGuestSession, transition: Value): Value {
+	if (!guest.isTruthy(transition)) return transition;
+	const decide = guest.readStringMember(transition, 'decide');
+	return isNil(decide) ? transition : decide;
 }
 
 const DIRECT_PRESENTATION = { prefix: 'ON ', suffix: ' / EXECUTION TARGET' };
@@ -85,7 +102,7 @@ const EVENT_PRESENTATION = { prefix: 'LISTEN ', suffix: ' / EXECUTION TARGET' };
 const INPUT_PRESENTATION = { prefix: 'INPUT ', suffix: ' / EXECUTION TARGET' };
 const DEFINITION_FIELDS = [
 	['clock_source', 'CLOCK MASK'],
-	['initial', 'INITIAL CHILD'], ['is_concurrent', 'CONCURRENT'], ['state_ids', 'LOADED CHILDREN'],
+	['initial', 'INITIAL CHILD'], ['is_concurrent', 'CONCURRENT'], ['states', 'LOADED CHILDREN'],
 	['tags', 'STATE TAGS'], ['actioneffects', 'ACTIONEFFECTS'],
 	['entering_state', 'ENTER'], ['update', 'UPDATE'], ['exiting_state', 'EXIT'],
 	['can_enter', 'ENTER GUARD'], ['can_exit', 'EXIT GUARD'],
@@ -112,25 +129,30 @@ export function inspectStateMachineState(
 export function inspectStateMachineDefinition(
 	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, definition: Value, properties = new BehaviorRuntimeProperties(sources, guest),
 ): RuntimeInspectionProperty[] {
-	properties.field('definition', 'def_id', 'LOADED DEFINITION', guest.readStringMember(definition, 'def_id'),
+	properties.field('definition', 'id', 'LOADED DEFINITION', guest.readStringMember(definition, 'id'),
 		'THE SELECTED RETAINED DEFINITION. NOT A MATCH TO THE OPEN AUTHORED REGISTRATION.');
 	for (const [field, label] of DEFINITION_FIELDS) {
 		const value = guest.readStringMember(definition, field);
 		if (!isNil(value)) properties.field('definition', field, label, value);
 	}
-	guest.visitTableEntries(guest.readStringMember(definition, 'on'), (name, handler) => {
-		properties.entry('on', name, guest.readStringMember(handler, 'transition'), DIRECT_PRESENTATION,
-			'DIRECT INPUT. COMPILED TRANSITION, NOT A PREDICTED DESTINATION.');
+	const on = guest.readStringMember(definition, 'on');
+	if (!isNil(on)) guest.visitTableEntries(on, (name, transition) => {
+		properties.entry('on', name, transitionTarget(guest, transition), DIRECT_PRESENTATION, 'DIRECT INPUT. COMPILED TRANSITION, NOT A PREDICTED DESTINATION.');
 	});
-	guest.visitTableEntries(guest.readStringMember(definition, 'listen'), (name, handler) => {
-		properties.entry('listen', name, guest.readStringMember(handler, 'transition'), EVENT_PRESENTATION, `COMPILED TRANSITION. NOT AN AUTHORED PATH OR PREDICTED DESTINATION.\nEMITTER: ${guest.formatValue(guest.readStringMember(handler, 'emitter'))}\nUNFILTERED: ${guest.formatValue(guest.readStringMember(handler, 'unfiltered'))}`);
-	});
+	const listen = guest.readStringMember(definition, 'listen');
+	if (!isNil(listen)) {
+		const emitters = guest.readStringMember(definition, 'listen_emitters');
+		guest.visitTableEntries(listen, (name, transition) => {
+			const emitter = isNil(emitters) ? emitters : guest.cpu.gc.tables.get(valuePayload(emitters), name);
+			properties.entry('listen', name, transitionTarget(guest, transition), EVENT_PRESENTATION, `COMPILED TRANSITION. NOT AN AUTHORED PATH OR PREDICTED DESTINATION.\nEMITTER: ${guest.formatValue(emitter)} (NIL IS THE ACTOR ITSELF, FALSE IS ANY)`);
+		});
+	}
 	const patternValue = guest.readStringMember(definition, 'input_patterns');
 	if (!isNil(patternValue)) {
 		const patterns = valuePayload(patternValue);
 		const transitions = valuePayload(guest.readStringMember(definition, 'input_transitions'));
 		for (let i = 1, length = guest.cpu.gc.tables.length(patterns); i <= length; i += 1) {
-			properties.entry('input', valueInteger(i), guest.cpu.gc.tables.getInteger(transitions, i), INPUT_PRESENTATION,
+			properties.entry('input', valueInteger(i), transitionTarget(guest, guest.cpu.gc.tables.getInteger(transitions, i)), INPUT_PRESENTATION,
 				'COMPILED TRANSITION. THE ORIGINAL HANDLER TABLE IS NO LONGER RETAINED.', undefined, guest.cpu.gc.tables.getInteger(patterns, i));
 		}
 	}
