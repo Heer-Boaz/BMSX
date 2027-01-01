@@ -72,7 +72,6 @@ export type CpuRuntimeState = {
 	programExecutionDomainId: ExecutionDomainId;
 	systemGlobals: GlobalBankState;
 	globals: GlobalBankState;
-	executionResidencyMask: ExecutionDomainMask;
 	hardHalted: boolean;
 	rootThreadAddress: number;
 	activeThreadAddress: number;
@@ -353,7 +352,7 @@ export class CPU {
 		// String of the directories registered below.
 		this.gc.collect();
 		const validator = this.imageValidator;
-		if (validator.validate(systemBoot, this.globalBank, this.systemGlobalBank, false) !== CARTRIDGE_FAULT_NONE) {
+		if (validator.validate(systemBoot, this.globalBank, this.systemGlobalBank) !== CARTRIDGE_FAULT_NONE) {
 			throw new Error(validator.fault.reason);
 		}
 		this.systemImage = this.installImage(systemBoot);
@@ -361,7 +360,7 @@ export class CPU {
 		const cartBoot = this.executionAddressSpace.resolveDomain(CART_EXECUTION_DOMAIN_ID);
 		let cartFault = CARTRIDGE_FAULT_NONE, cartFaultAddress = 0;
 		if (cartBoot !== null) {
-			cartFault = validator.validate(cartBoot, this.globalBank, this.systemGlobalBank, false);
+			cartFault = validator.validate(cartBoot, this.globalBank, this.systemGlobalBank);
 			if (cartFault === CARTRIDGE_FAULT_NONE) this.installImage(cartBoot);
 			else cartFaultAddress = validator.fault.address;
 		}
@@ -1497,16 +1496,11 @@ export class CPU {
 		completionValues.length = this.completionValueCount;
 		for (let i = 0; i < this.completionValueCount; ++i)
 			completionValues[i] = this.completionValueSlots.get(i);
-		let executionResidencyMask = 0;
-		for (let index = 0; index < this.executionImagesByDomain.length; index += 1) {
-			if (this.executionImagesByDomain[index] !== null) executionResidencyMask |= 1 << index;
-		}
 		return {
 			activeExecutionDomainId: this.activeExecutionDomain(),
 			programExecutionDomainId: this.programExecutionDomainId,
 			systemGlobals: this.systemGlobalBank.captureState(),
 			globals: this.globalBank.captureState(),
-			executionResidencyMask,
 			hardHalted: (this.runSignals & RunSignal.HardHalted) !== 0,
 			rootThreadAddress: this.rootThread.address,
 			activeThreadAddress: this.activeThread.address,
@@ -1540,23 +1534,9 @@ export class CPU {
 		for (const bank of this.threadBanks) {
 			bank.bindAddress(0);
 		}
-		this.executionImagesByDomain.fill(null);
+		// The images are the ROM's, published at reset: a restore leaves them.
 		this.systemGlobalBank.bind(state.systemGlobals);
 		this.globalBank.bind(state.globals);
-		// The saved RAM holds the registered directories and bank names, in
-		// image order.
-		let globalNameBase = 0;
-		for (let index = 0; index < this.executionImagesByDomain.length; index += 1) {
-			if ((state.executionResidencyMask & (1 << index)) !== 0) {
-				const boot = this.executionAddressSpace.resolveDomain((index - 1) as ExecutionDomainId)!;
-				if (this.imageValidator.validate(boot, this.globalBank, this.systemGlobalBank, true) !== CARTRIDGE_FAULT_NONE) {
-					throw new Error(this.imageValidator.fault.reason);
-				}
-				this.publishImage(boot, globalNameBase);
-				globalNameBase += this.imageValidator.globalNameCount;
-			}
-		}
-		this.systemImage = this.executionImagesByDomain[SYSTEM_EXECUTION_DOMAIN_ID + 1]!;
 
 		this.rootThread.bindAddress(state.rootThreadAddress);
 		this.rootThread.bindFrameViews();

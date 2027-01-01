@@ -1094,7 +1094,6 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.u32(state.completionThreadAddress);
 	writer.u32(static_cast<u32>(state.completionValues.size()));
 	writer.u64s(state.completionValues);
-	writer.u32(state.executionResidencyMask);
 	writer.boolean(state.hardHalted);
 	writer.boolean(state.waitingForInterrupt);
 	writer.boolean(state.interruptEventPending);
@@ -1131,7 +1130,6 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.activeThreadAddress = reader.u32();
 	state.completionThreadAddress = reader.u32();
 	state.completionValues = reader.u64s(reader.u32());
-	state.executionResidencyMask = reader.u32();
 	state.hardHalted = reader.boolean();
 	state.waitingForInterrupt = reader.boolean();
 	state.interruptEventPending = reader.boolean();

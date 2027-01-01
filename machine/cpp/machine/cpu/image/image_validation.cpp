@@ -44,7 +44,7 @@ bool onChain(const u8* rom, size_t romSize, u32 romBase, u32 buckets, u32 count,
 } // namespace
 
 u32 ExecutionImageValidator::validate(const Blua32ExecutionBoot& boot, const GlobalBank& globals,
-	const GlobalBank& systemGlobals, bool registered) {
+	const GlobalBank& systemGlobals) {
 	m_system = boot.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID;
 	const Span<const u8>& rom = m_system ? m_memory.systemRomStorage() : *m_memory.cartridgeController().romStorage();
 	m_rom = rom.data();
@@ -52,8 +52,8 @@ u32 ExecutionImageValidator::validate(const Blua32ExecutionBoot& boot, const Glo
 	m_romBase = m_system ? SYSTEM_ROM_BASE : CART_ROM_BASE;
 	if (!readHeader(boot.imageAddress)) return CARTRIDGE_FAULT_IMAGE_HEADER;
 	if (!checkDirectory()) return CARTRIDGE_FAULT_STRING_DIRECTORY;
-	if (!checkNames(globalNameTableAddress, globalNameCount, globals, registered)
-		|| !checkNames(systemGlobalNameTableAddress, systemGlobalNameCount, systemGlobals, registered)) {
+	if (!checkNames(globalNameTableAddress, globalNameCount, globals)
+		|| !checkNames(systemGlobalNameTableAddress, systemGlobalNameCount, systemGlobals)) {
 		return CARTRIDGE_FAULT_GLOBAL_NAME;
 	}
 	if ((textAddress & (BLUA32_PROTO_ALIGNMENT - 1u)) != 0u || !inRom(textAddress, textByteCount)) {
@@ -151,12 +151,12 @@ bool ExecutionImageValidator::checkDirectory() {
 	return true;
 }
 
-bool ExecutionImageValidator::checkNames(u32 address, u32 count, const GlobalBank& bank, bool registered) {
+bool ExecutionImageValidator::checkNames(u32 address, u32 count, const GlobalBank& bank) {
 	m_names.resize(count);
 	for (u32 index = 0; index < count; ++index) {
 		const u32 at = address + BLUA32_GLOBAL_NAME_RECORD_SIZE * index, id = word(at);
 		const u32 flags = word(at + BLUA32_GLOBAL_NAME_FLAGS_OFFSET);
-		if (!isImageString(id) || (!registered && bank.find(id))
+		if (!isImageString(id) || bank.find(id)
 			|| (flags & ~(BLUA32_GLOBAL_CONST | BLUA32_GLOBAL_LINKED)) != 0u
 			|| flags == BLUA32_GLOBAL_LINKED) {
 			return fail(at, "BLua32 global name is invalid.");

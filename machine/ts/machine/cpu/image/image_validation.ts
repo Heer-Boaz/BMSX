@@ -93,18 +93,14 @@ export class ExecutionImageValidator {
 
 	public constructor(private readonly memory: Memory, private readonly strings: StringPool) {}
 
-	/**
-	 * `registered` is a restore: the image's names are already in the banks
-	 * and its directory in the string pool, as the saved RAM holds them.
-	 */
-	public validate(boot: Blua32ExecutionBoot, globals: GlobalBank, systemGlobals: GlobalBank, registered: boolean): number {
+	public validate(boot: Blua32ExecutionBoot, globals: GlobalBank, systemGlobals: GlobalBank): number {
 		this.system = boot.executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID;
 		this.rom = this.system ? this.memory.systemRomStorage().bytes : this.memory.cartridgeController.romStorage()!.bytes;
 		this.romBase = this.system ? SYSTEM_ROM_BASE : CART_ROM_BASE;
 		if (!this.readHeader(boot.imageAddress)) return CARTRIDGE_FAULT_IMAGE_HEADER;
 		if (!this.checkDirectory()) return CARTRIDGE_FAULT_STRING_DIRECTORY;
-		if (!this.checkNames(this.globalNameTableAddress, this.globalNameCount, globals, registered)
-			|| !this.checkNames(this.systemGlobalNameTableAddress, this.systemGlobalNameCount, systemGlobals, registered)) {
+		if (!this.checkNames(this.globalNameTableAddress, this.globalNameCount, globals)
+			|| !this.checkNames(this.systemGlobalNameTableAddress, this.systemGlobalNameCount, systemGlobals)) {
 			return CARTRIDGE_FAULT_GLOBAL_NAME;
 		}
 		if ((this.textAddress & (BLUA32_PROTO_ALIGNMENT - 1)) !== 0 || !this.inRom(this.textAddress, this.textByteCount)) {
@@ -210,13 +206,13 @@ export class ExecutionImageValidator {
 		return true;
 	}
 
-	private checkNames(address: number, count: number, bank: GlobalBank, registered: boolean): boolean {
+	private checkNames(address: number, count: number, bank: GlobalBank): boolean {
 		if (this.names.length < count) this.names = new Uint32Array(count);
 		const ids = this.names.subarray(0, count);
 		for (let index = 0; index < count; ++index) {
 			const at = address + BLUA32_GLOBAL_NAME_RECORD_SIZE * index, id = this.word(at);
 			const flags = this.word(at + BLUA32_GLOBAL_NAME_FLAGS_OFFSET);
-			if (!this.isImageString(id) || (!registered && bank.find(id) !== undefined)
+			if (!this.isImageString(id) || bank.find(id) !== undefined
 				|| (flags & ~(BLUA32_GLOBAL_CONST | BLUA32_GLOBAL_LINKED)) !== 0
 				|| (flags === BLUA32_GLOBAL_LINKED)) {
 				return this.fail(at, 'BLua32 global name is invalid.');

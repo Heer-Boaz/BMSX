@@ -81,7 +81,6 @@ struct CpuRuntimeState {
 	ExecutionDomainId programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	GlobalBankState systemGlobals;
 	GlobalBankState globals;
-	ExecutionDomainMask executionResidencyMask = 0;
 	bool hardHalted = false;
 	u32 rootThreadAddress = 0;
 	u32 activeThreadAddress = 0;

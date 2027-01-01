@@ -21,7 +21,6 @@ export function publishedCpuState(state: CpuRuntimeState) {
 	return {
 		activeExecutionDomainId: state.activeExecutionDomainId,
 		programExecutionDomainId: state.programExecutionDomainId,
-		executionResidencyMask: state.executionResidencyMask,
 		systemGlobalCount: state.systemGlobals.count, globalCount: state.globals.count,
 		hardHalted: state.hardHalted,
 		rootThreadAddress: state.rootThreadAddress, activeThreadAddress: state.activeThreadAddress,

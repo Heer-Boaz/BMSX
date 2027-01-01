@@ -117,13 +117,13 @@ void CPU::reset() {
 	// The previous session's Strings are garbage now: none can repeat a
 	// String of the directories registered below.
 	m_heap.collect();
-	if (m_imageValidator.validate(systemBoot, m_globalBank, m_systemGlobalBank, false) != CARTRIDGE_FAULT_NONE)
+	if (m_imageValidator.validate(systemBoot, m_globalBank, m_systemGlobalBank) != CARTRIDGE_FAULT_NONE)
 		throw BMSX_RUNTIME_ERROR(m_imageValidator.fault.reason);
 	m_systemImage = &installImage(systemBoot);
 	// A cart that fails validation stays unpublished; the BIOS reads why.
 	u32 cartFault = CARTRIDGE_FAULT_NONE, cartFaultAddress = 0u;
 	if (const auto cartBoot = m_executionAddressSpace.resolveDomain(CART_EXECUTION_DOMAIN_ID)) {
-		cartFault = m_imageValidator.validate(*cartBoot, m_globalBank, m_systemGlobalBank, false);
+		cartFault = m_imageValidator.validate(*cartBoot, m_globalBank, m_systemGlobalBank);
 		if (cartFault == CARTRIDGE_FAULT_NONE) installImage(*cartBoot);
 		else cartFaultAddress = m_imageValidator.fault.address;
 	}
@@ -314,9 +314,6 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 	for (size_t i = 0; i < m_completionValueCount; ++i)
 		completionStorage[i] = m_completionValues.get(i);
 	state.completionValues = std::move(completionStorage);
-	for (size_t index = 0; index < m_executionImagesByDomain.size(); ++index) {
-		if (m_executionImagesByDomain[index]) state.executionResidencyMask |= 1u << index;
-	}
 	state.hardHalted = (m_runSignals & RunHardHalted) != 0u;
 	state.waitingForInterrupt = (m_runSignals & RunWaitingInterrupt) != 0u;
 	state.interruptEventPending = m_interruptEventPending;
@@ -346,24 +343,9 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_rootView.select(state.rootThreadAddress);
 	for (auto& view : m_transferViews) view.select(0u);
 	m_activeThread = &m_rootView;
-	for (auto& image : m_executionImagesByDomain) {
-		image.reset();
-	}
+	// The images are the ROM's, published at reset: a restore leaves them.
 	m_systemGlobalBank.bind(state.systemGlobals);
 	m_globalBank.bind(state.globals);
-	// The saved RAM holds the registered directories and bank names, in
-	// image order.
-	u32 globalNameBase = 0u;
-	for (size_t index = 0; index < m_executionImagesByDomain.size(); ++index) {
-		if ((state.executionResidencyMask & (1u << index)) != 0u) {
-			const auto boot = m_executionAddressSpace.resolveDomain(static_cast<ExecutionDomainId>(index) - 1);
-			if (m_imageValidator.validate(*boot, m_globalBank, m_systemGlobalBank, true) != CARTRIDGE_FAULT_NONE)
-				throw BMSX_RUNTIME_ERROR(m_imageValidator.fault.reason);
-			publishImage(*boot, globalNameBase);
-			globalNameBase += m_imageValidator.globalNameCount;
-		}
-	}
-	m_systemImage = m_executionImagesByDomain[static_cast<size_t>(SYSTEM_EXECUTION_DOMAIN_ID + 1)].get();
 
 	m_rootView.bindFrameViews();
 	m_activeThread = &bindThread(state.activeThreadAddress);

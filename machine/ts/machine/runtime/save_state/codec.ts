@@ -1117,7 +1117,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.completionThreadAddress);
 	writer.u32(state.completionValues.length);
 	for (const value of state.completionValues) writer.u64(value);
-	writer.u32(state.executionResidencyMask);
 	writer.bool(state.hardHalted);
 	writer.bool(state.waitingForInterrupt);
 	writer.bool(state.interruptEventPending);
@@ -1154,7 +1153,6 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 		activeThreadAddress: reader.u32(),
 		completionThreadAddress: reader.u32(),
 		completionValues: reader.u64s(reader.u32()) as Value[],
-		executionResidencyMask: reader.u32(),
 		hardHalted: reader.bool(),
 		waitingForInterrupt: reader.bool(),
 		interruptEventPending: reader.bool(),

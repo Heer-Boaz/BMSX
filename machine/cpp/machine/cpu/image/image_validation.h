@@ -25,9 +25,7 @@ class ExecutionImageValidator {
 public:
 	ExecutionImageValidator(Memory& memory, StringPool& strings) : m_memory(memory), m_strings(strings) {}
 
-	// `registered` is a restore: the image's names are already in the banks
-	// and its directory in the string pool, as the saved RAM holds them.
-	u32 validate(const Blua32ExecutionBoot& boot, const GlobalBank& globals, const GlobalBank& systemGlobals, bool registered);
+	u32 validate(const Blua32ExecutionBoot& boot, const GlobalBank& globals, const GlobalBank& systemGlobals);
 	// The validated image's ROM words from `address` on, in host order.
 	const u32* romWords(u32 address) const { return reinterpret_cast<const u32*>(m_rom + (address - m_romBase)); }
 	// The validated image's ROM, from its base on.
@@ -54,7 +52,7 @@ private:
 	bool table(u32 address, u32 count, u32 recordSize, u32 alignment) const;
 	bool readHeader(u32 address);
 	bool checkDirectory();
-	bool checkNames(u32 address, u32 count, const GlobalBank& bank, bool registered);
+	bool checkNames(u32 address, u32 count, const GlobalBank& bank);
 	bool checkLinkedValues(u32 address, u32 count);
 	bool readTables();
 	bool checkTemplates();
