@@ -33,23 +33,28 @@
 
 static volatile sig_atomic_t g_signal_quit_requested = 0;
 enum { kInputTimelineAutoQuitGraceFrames = 0 };
+// The run loop answers an exit request within a frame. A core that never
+// returns from a frame leaves it unanswered: the host then ends itself, with
+// the console's display restored, before the launcher kills it.
+enum { kExitRequestDeadlineSeconds = 2 };
 
 static void crash_handler(int sig, siginfo_t* si, void* ctx_) {
+	const char* event = sig == SIGALRM ? "STUCK" : "CRASH";
 #if defined(__arm__)
 	ucontext_t* uc = (ucontext_t*)ctx_;
 	unsigned long pc = uc->uc_mcontext.arm_pc;
 	unsigned long sp = uc->uc_mcontext.arm_sp;
-	fprintf(stderr, "\nCRASH sig=%d addr=%p pc=%08lx lr=%08lx sp=%08lx\n",
-			sig, si->si_addr, pc, (unsigned long)uc->uc_mcontext.arm_lr, sp);
+	fprintf(stderr, "\n%s sig=%d addr=%p pc=%08lx lr=%08lx sp=%08lx\n",
+			event, sig, si->si_addr, pc, (unsigned long)uc->uc_mcontext.arm_lr, sp);
 #elif defined(__aarch64__)
 	ucontext_t* uc = (ucontext_t*)ctx_;
 	unsigned long pc = uc->uc_mcontext.pc;
 	unsigned long sp = uc->uc_mcontext.sp;
-	fprintf(stderr, "\nCRASH sig=%d addr=%p pc=%016lx sp=%016lx\n",
-			sig, si->si_addr, pc, sp);
+	fprintf(stderr, "\n%s sig=%d addr=%p pc=%016lx sp=%016lx\n",
+			event, sig, si->si_addr, pc, sp);
 #else
 	(void)ctx_;
-	fprintf(stderr, "\nCRASH sig=%d addr=%p\n", sig, si->si_addr);
+	fprintf(stderr, "\n%s sig=%d addr=%p\n", event, sig, si->si_addr);
 #endif
 
 	fflush(stderr);
@@ -69,10 +74,12 @@ static void install_crash_handlers(void) {
 	sigaction(SIGBUS,  &sa, NULL);
 	sigaction(SIGILL,  &sa, NULL);
 	sigaction(SIGABRT, &sa, NULL);
+	sigaction(SIGALRM, &sa, NULL);
 }
 
 static void on_signal(int signum) {
 	(void)signum;
+	if (!g_signal_quit_requested) alarm(kExitRequestDeadlineSeconds);
 	g_signal_quit_requested = 1;
 }
 
@@ -345,6 +352,7 @@ int main(int argc, char** argv) {
 	sigemptyset(&shutdown_signals);
 	sigaddset(&shutdown_signals, SIGINT);
 	sigaddset(&shutdown_signals, SIGTERM);
+	sigaddset(&shutdown_signals, SIGALRM);
 	pthread_sigmask(SIG_UNBLOCK, &shutdown_signals, NULL);
 
 	BmsxCoreSession session;
@@ -593,6 +601,8 @@ int main(int argc, char** argv) {
 		}
 #endif
 	}
+	// The loop has answered: saving the suspend point may take longer.
+	signal(SIGALRM, SIG_IGN);
 	const uint64_t guest_ticks_completed = input_timeline_elapsed_frames();
 	const bool workload_complete = !session.single_guest_tick || guest_ticks_completed == guest_tick_limit;
 	if (!workload_complete) {
