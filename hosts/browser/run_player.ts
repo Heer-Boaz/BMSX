@@ -27,10 +27,7 @@ export async function runBrowserPlayer(pendingMedia: Promise<BrowserBootMedia>):
 		const machineInput = new NetplayInput(startup.input);
 		const config = await pendingNetplay;
 		const online = config === null ? null : new BrowserOnline(config);
-		if (online !== null) {
-			const main = startup.menuOptions.main;
-			startup.menuOptions = { ...startup.menuOptions, get main() { return [...main, ...online.commands]; } };
-		}
+		if (online !== null) startup.menuOptions = { ...startup.menuOptions, get online() { return online.commands; } };
 		const machine = createBrowserMachine(startup, media, browserCartridgePath(document.body.dataset.defaultRom), machineInput);
 		startup.controlView?.showButtons(parseCartridgePackage(media.cartridgeRom).manifest.buttons);
 		const { runtime, presenter, audioOutput, systemOutput, presentation, frameSession, hostOverlayMenu } = machine;

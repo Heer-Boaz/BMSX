@@ -149,7 +149,7 @@ function createBrowserStartup(gamescreen: HTMLCanvasElement, videoBackend: GPUBa
 		controlView,
 		videoBackend,
 		logOutput: new ConsoleLogOutput(),
-		menuOptions: { settings: storage === null ? null : storedSettings(storage), main, display, touch },
+		menuOptions: { settings: storage === null ? null : storedSettings(storage), main, online: [], display, touch },
 	};
 }
 

@@ -120,8 +120,10 @@ export interface HostMenuSettings {
 /** What only one frontend has. */
 export type HostMenuFrontendOptions = {
 	readonly settings: HostMenuSettings | null;
-	/** Read whenever the menu opens: its commands may differ from one time to the next. */
-	readonly main: readonly (HostMenuValueOption | HostMenuFrontendCommand)[];
+	readonly main: readonly HostMenuValueOption[];
+	/** Playing with someone else, on a page of its own; empty where the frontend has nobody to play
+	 * with. Read whenever the menu opens: what a player can do differs from one time to the next. */
+	readonly online: readonly HostMenuFrontendCommand[];
 	readonly display: readonly HostMenuValueOption[];
 	/** What the touch controls look like, while there are any. */
 	readonly touch: HostMenuValueOption | null;
@@ -353,6 +355,8 @@ export class HostOverlayMenu {
 	private readonly rootPage: HostMenuPage;
 	private readonly rootOptions: HostMenuOption[] = [];
 	private readonly displayPage: HostMenuPage;
+	private readonly onlineOptions: HostMenuOption[] = [];
+	private readonly onlinePage: HostMenuPage;
 	private menuPage: HostMenuPage;
 	private readonly timeline = new HostRewindTimeline();
 	private readonly controlsView: HostControlsView;
@@ -367,7 +371,7 @@ export class HostOverlayMenu {
 		private readonly rewind: HostRewind,
 		private readonly execution: HostExecutionControl,
 		private readonly keyboardInteraction: HostKeyboardInteraction,
-		private readonly frontendOptions: HostMenuFrontendOptions = { settings: null, main: [], display: [], touch: null },
+		private readonly frontendOptions: HostMenuFrontendOptions = { settings: null, main: [], online: [], display: [], touch: null },
 		private readonly saves: HostSaves | null = null,
 	) {
 		this.presenter = presenter;
@@ -378,6 +382,7 @@ export class HostOverlayMenu {
 		const displayOptions: HostMenuOption[] = [];
 		this.rootPage = { title: TITLE_TEXT, options: rootOptions, parent: null, selected: 0 };
 		const displayPage = this.displayPage = { title: 'DISPLAY', options: displayOptions, parent: this.rootPage, selected: 0 };
+		this.onlinePage = { title: 'ONLINE', options: this.onlineOptions, parent: this.rootPage, selected: 0 };
 		const crtPage: HostMenuPage = { title: 'CRT FILTER', options: this.crtOptions, parent: displayPage, selected: 0 };
 		displayOptions.push(
 			...frontendOptions.display,
@@ -420,7 +425,11 @@ export class HostOverlayMenu {
 	}
 
 	private fillRoot(): void {
-		const { rootOptions, frontendOptions } = this;
+		const { rootOptions, onlineOptions, onlinePage, frontendOptions } = this;
+		const online = frontendOptions.online;
+		onlineOptions.length = 0;
+		onlineOptions.push(...online, BACK_OPTION);
+		onlinePage.selected = 0;
 		rootOptions.length = 0;
 		rootOptions.push({ kind: 'continue', label: 'CONTINUE' }, { kind: 'rewind', label: 'REWIND' });
 		if (this.saves !== null) rootOptions.push({ kind: 'save', label: 'SAVE…' }, { kind: 'load', label: 'LOAD…' });
@@ -429,6 +438,9 @@ export class HostOverlayMenu {
 			{ kind: 'controls', label: 'CONTROLS…' },
 			{ kind: 'page', label: this.displayPage.title, page: this.displayPage },
 			...frontendOptions.main,
+		);
+		if (online.length !== 0) rootOptions.push({ kind: 'page', label: onlinePage.title, page: onlinePage });
+		rootOptions.push(
 			{ kind: 'action', label: 'REBOOT SYSTEM', action: HostMenuInput.RebootSystem, question: 'REBOOT THE SYSTEM?', acceptText: 'REBOOT' },
 			{ kind: 'action', label: 'EXIT GAME', action: HostMenuInput.ExitGame, question: 'EXIT THE GAME?', acceptText: 'EXIT' },
 		);
