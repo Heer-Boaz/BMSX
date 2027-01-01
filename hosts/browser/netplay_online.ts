@@ -41,7 +41,9 @@ export class BrowserOnline {
 		this.notify = notify;
 		window.addEventListener('pagehide', () => netplay.leave());
 		const address = new URL(window.location.href);
-		if (address.searchParams.has('room')) this.enter(address, false);
+		if (!address.searchParams.has('room')) return;
+		this.enter(address, false);
+		notify('JOINING ONLINE GAME');
 	}
 
 	private enter(address: URL, hosting: boolean): void {

@@ -15,13 +15,9 @@ declare const BMSX_BROWSER_DEBUG: boolean;
 
 /** Where players find each other stands beside the BIOS, for every game of a site. A site without it has nobody to play with. */
 async function loadNetplayConfig(): Promise<NetplayConfig | null> {
-	try {
-		const response = await fetch(new URL('../netplay.json', new URL(document.body.dataset.systemRom!, window.location.href)));
-		const config = response.ok ? await response.json() as Partial<NetplayConfig> : {};
-		return config.signal === undefined ? null : { signal: config.signal, iceServers: config.iceServers ?? [] };
-	} catch {
-		return null;
-	}
+	const response = await fetch(new URL('../netplay.json', new URL(document.body.dataset.systemRom!, window.location.href)));
+	const config = response.ok ? await response.json() as Partial<NetplayConfig> : {};
+	return config.signal === undefined ? null : { signal: config.signal, iceServers: config.iceServers ?? [] };
 }
 
 export async function runBrowserPlayer(pendingMedia: Promise<BrowserBootMedia>): Promise<void> {

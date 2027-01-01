@@ -24,6 +24,8 @@ const BUFFERED_BYTES = 1 << 20;
 const HELLO_MS = 1000;
 /** How long a guest calls for the host. */
 const HELLOS = 10;
+/** How long two players who met in the room look for a path between their browsers. */
+const REACH_MS = 20000;
 
 async function recode(bytes: Uint8Array, coder: CompressionStream | DecompressionStream): Promise<Uint8Array> {
 	return new Uint8Array(await new Response(new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(coder)).arrayBuffer());
@@ -62,6 +64,12 @@ export class RtcNetplayLink implements NetplayLink {
 			await connection.setLocalDescription();
 			send({ kind: 'description', from: this.id, to: this.peer, description: connection.localDescription! });
 		};
+		// The players met in the room, and their browsers found no path to each other.
+		const unreachable = (): void => {
+			if (this.found) return;
+			this.close();
+			closed('PLAYER CANNOT BE REACHED');
+		};
 		signal.onopen = (): void => {
 			if (hosting) return;
 			let hellos = 0;
@@ -84,12 +92,14 @@ export class RtcNetplayLink implements NetplayLink {
 					// The first guest to call is the one.
 					if (!hosting || this.peer !== undefined) return;
 					this.peer = message.from;
+					setTimeout(unreachable, REACH_MS);
 					this.adopt(connection.createDataChannel('session'));
 					this.adopt(connection.createDataChannel('pads', { ordered: false, maxRetransmits: 0 }));
 					await describe();
 					break;
 				case 'description':
 					if (message.to !== this.id) return;
+					if (this.peer === undefined) setTimeout(unreachable, REACH_MS);
 					this.peer = message.from;
 					await connection.setRemoteDescription(message.description);
 					if (message.description.type === 'offer') await describe();
@@ -108,7 +118,9 @@ export class RtcNetplayLink implements NetplayLink {
 		};
 		connection.ondatachannel = ({ channel }): void => this.adopt(channel);
 		connection.onconnectionstatechange = (): void => {
-			if (connection.connectionState === 'failed') netplay.left();
+			if (connection.connectionState !== 'failed') return;
+			if (this.found) netplay.left();
+			else unreachable();
 		};
 	}
 
