@@ -1,7 +1,7 @@
 import type { HostNetplay } from '../common/netplay/host';
 import type { HostMenuFrontendCommand } from '../common/host_overlay_menu';
 import { BrowserClipboard } from './clipboard';
-import { RtcNetplayLink } from './netplay_rtc_link';
+import { RtcNetplayLink, type NetplayConfig } from './netplay_rtc_link';
 
 /** Playing with someone over the internet, as the player sees it in the menu. A player invites
  * another by making a room, whose address is this page's from then on. Until someone comes the
@@ -16,7 +16,7 @@ export class BrowserOnline {
 		const address = new URL(window.location.href);
 		address.searchParams.set('room', Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''));
 		window.history.replaceState(null, '', address);
-		this.enter(address);
+		this.enter(address, true);
 		this.copy();
 	} }];
 	private readonly invited: readonly HostMenuFrontendCommand[] = [
@@ -28,7 +28,7 @@ export class BrowserOnline {
 	];
 	private readonly together: readonly HostMenuFrontendCommand[] = [{ kind: 'command', label: 'LEAVE ONLINE GAME', run: () => this.netplay.leave() }];
 
-	public constructor(private readonly signalUrl: string) {}
+	public constructor(private readonly config: NetplayConfig) {}
 
 	/** The rows of the menu, as things stand. */
 	public get commands(): readonly HostMenuFrontendCommand[] {
@@ -41,14 +41,14 @@ export class BrowserOnline {
 		this.notify = notify;
 		window.addEventListener('pagehide', () => netplay.leave());
 		const address = new URL(window.location.href);
-		if (address.searchParams.has('room')) this.enter(address);
+		if (address.searchParams.has('room')) this.enter(address, false);
 	}
 
-	private enter(address: URL): void {
-		this.link = new RtcNetplayLink(this.netplay, this.signalUrl, address.searchParams.get('room')!, found => {
+	private enter(address: URL, hosting: boolean): void {
+		this.link = new RtcNetplayLink(this.netplay, this.config, address.searchParams.get('room')!, hosting, notice => {
 			if (this.link === null) return;
 			this.end();
-			if (!found) this.notify('ONLINE PLAY CANNOT BE REACHED');
+			if (notice !== null) this.notify(notice);
 		});
 	}
 

@@ -12,12 +12,16 @@ import { javascriptProductFilename } from './targets';
 const root = join(import.meta.dirname, '../..');
 const host = join(root, 'dist');
 const GAMES = 'games.json';
+const NETPLAY = 'netplay.json';
 const COVER = 'cover.png';
 
 type SiteOptions = {
 	title?: string;
 	previous?: string;
 	media?: { directory: string; base: URL };
+	/** Where the players of this site find each other: a WebSocket address that passes on, within a path,
+	 * what each sends to the others, and the ICE servers of their connections. Without it nobody plays together. */
+	netplay?: { signal: string; iceServers: { urls: string | string[]; username?: string; credential?: string }[] };
 };
 
 /** The cartridge is a public URL, or a path from the site's root. */
@@ -77,6 +81,7 @@ export async function buildBrowserSite(site: string, roms: readonly string[], op
 		entries.push(`<li><a href="${target}/"><img src="${target}/${covered ? COVER : 'icon-512.png'}" alt=""><span class="label">${escapeUTF8(title)}</span></a></li>`);
 	}
 	await writeFile(join(site, GAMES), JSON.stringify(games, null, '\t') + '\n');
+	await writeFile(join(site, NETPLAY), JSON.stringify(options.netplay ?? {}, null, '\t') + '\n');
 	const index = join(site, 'index.html');
 	const template = await readFile(index, 'utf8');
 	await writeFile(index, template.replace(/\{\{BMSX_(LIBRARY|GAMES)\}\}/g,

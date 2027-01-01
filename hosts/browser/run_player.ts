@@ -7,18 +7,30 @@ import { browserCartridgePath, type BrowserBootMedia } from './media';
 import { HostNetplay } from '../common/netplay/host';
 import { NetplayInput } from '../common/netplay/input';
 import { BrowserOnline } from './netplay_online';
+import type { NetplayConfig } from './netplay_rtc_link';
 import { Input } from '../common/input/manager';
 import { ControlSource, HOST_QUICK_LOAD_BUTTON, HOST_QUICK_SAVE_BUTTON } from '../common/input/shortcuts';
 
 declare const BMSX_BROWSER_DEBUG: boolean;
 
+/** Where players find each other stands beside the BIOS, for every game of a site. A site without it has nobody to play with. */
+async function loadNetplayConfig(): Promise<NetplayConfig | null> {
+	try {
+		const response = await fetch(new URL('../netplay.json', new URL(document.body.dataset.systemRom!, window.location.href)));
+		const config = response.ok ? await response.json() as Partial<NetplayConfig> : {};
+		return config.signal === undefined ? null : { signal: config.signal, iceServers: config.iceServers ?? [] };
+	} catch {
+		return null;
+	}
+}
+
 export async function runBrowserPlayer(pendingMedia: Promise<BrowserBootMedia>): Promise<void> {
+	const pendingNetplay = loadNetplayConfig();
 	try {
 		const [media, startup] = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, pendingMedia);
 		const machineInput = new NetplayInput(startup.input);
-		// Where players find each other. Without it there is nobody to play with.
-		const signal = new URLSearchParams(window.location.search).get('signal') ?? document.body.dataset.netplaySignal;
-		const online = signal === undefined ? null : new BrowserOnline(signal);
+		const config = await pendingNetplay;
+		const online = config === null ? null : new BrowserOnline(config);
 		if (online !== null) {
 			const main = startup.menuOptions.main;
 			startup.menuOptions = { ...startup.menuOptions, get main() { return [...main, ...online.commands]; } };

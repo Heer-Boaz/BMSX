@@ -1,71 +1,110 @@
 import type { HostNetplay, NetplayLink } from '../common/netplay/host';
 
-type Signal =
-	| { kind: 'peer' }
+/** What the players say to each other through the room, each to one other player, or to whoever is there. */
+type Signal = { from: string; to?: string } & (
+	| { kind: 'hello' }
 	| { kind: 'description'; description: RTCSessionDescriptionInit }
-	| { kind: 'candidate'; candidate: RTCIceCandidateInit };
+	| { kind: 'candidate'; candidate: RTCIceCandidateInit });
+
+/** Where players find each other, as the site that serves the player says. */
+export type NetplayConfig = {
+	/** A WebSocket address. Everything a player sends to a path of it reaches the others on that path. */
+	readonly signal: string;
+	readonly iceServers: RTCIceServer[];
+};
 
 type SessionMessage =
 	| { kind: 'state'; from: number; session: number; bytes: number }
 	| { kind: 'pause'; paused: boolean }
 	| { kind: 'leave' };
 
-const ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
 // A message every browser takes whole.
 const CHUNK_BYTES = 16 << 10;
 const BUFFERED_BYTES = 1 << 20;
+const HELLO_MS = 1000;
+/** How long a guest calls for the host. */
+const HELLOS = 10;
 
 async function recode(bytes: Uint8Array, coder: CompressionStream | DecompressionStream): Promise<Uint8Array> {
 	return new Uint8Array(await new Response(new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(coder)).arrayBuffer());
 }
 
 /** Two players over the internet, browser to browser. Both open the same room of the signal
- * server, which passes on what the browsers need to find each other and nothing after that. The
- * player who was in the room first shares their machine.
+ * address, which passes on what the browsers need to find each other and nothing after that. The
+ * player who invited is the host and shares their machine; the player who opened the invitation
+ * is the guest, who calls for the host until the host answers.
  *
  * The machine, a pause and a leave go over a channel that delivers everything in order; the pads go
  * over one that never sends again, because every pad packet repeats what the other end still lacks. */
 export class RtcNetplayLink implements NetplayLink {
-	private readonly connection = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+	private readonly connection: RTCPeerConnection;
 	private readonly signal: WebSocket;
+	private readonly id = crypto.getRandomValues(new Uint32Array(1))[0].toString(16);
+	/** The player this one talks to, once there is one. */
+	private peer: string | undefined;
+	private found = false;
 	private session!: RTCDataChannel;
 	private pads!: RTCDataChannel;
-	/** The other player's number: the one who was in the room first is player 0. */
-	private other = 0;
+	/** The other player's number: the host is player 0. */
+	private readonly other: number;
 	private sending = Promise.resolve();
 	private incoming: { from: number; session: number; bytes: Uint8Array; filled: number } | null = null;
 
-	/** `closed` is called once, when the players are no longer together or never got to be. */
-	public constructor(private readonly netplay: HostNetplay, signalUrl: string, room: string, private readonly closed: (found: boolean) => void) {
-		const { connection } = this;
-		const signal = this.signal = new WebSocket(`${signalUrl}/${room}`);
+	/** `closed` is called once, when the players are no longer together or never got to be; with
+	 * a line for the player when they never got to be. */
+	public constructor(private readonly netplay: HostNetplay, config: NetplayConfig, room: string, hosting: boolean,
+		private readonly closed: (notice: string | null) => void) {
+		this.other = hosting ? 1 : 0;
+		const connection = this.connection = new RTCPeerConnection({ iceServers: config.iceServers });
+		const signal = this.signal = new WebSocket(`${config.signal}/${room}`);
 		const send = (message: Signal): void => signal.send(JSON.stringify(message));
+		const describe = async (): Promise<void> => {
+			await connection.setLocalDescription();
+			send({ kind: 'description', from: this.id, to: this.peer, description: connection.localDescription! });
+		};
+		signal.onopen = (): void => {
+			if (hosting) return;
+			let hellos = 0;
+			const call = (): void => {
+				if (this.peer !== undefined || signal.readyState !== WebSocket.OPEN) return;
+				if (hellos === HELLOS) {
+					signal.close();
+					return;
+				}
+				hellos += 1;
+				send({ kind: 'hello', from: this.id });
+				setTimeout(call, HELLO_MS);
+			};
+			call();
+		};
 		signal.onmessage = async ({ data }: MessageEvent<string>): Promise<void> => {
 			const message = JSON.parse(data) as Signal;
 			switch (message.kind) {
-				case 'peer':
-					this.other = 1;
+				case 'hello':
+					// The first guest to call is the one.
+					if (!hosting || this.peer !== undefined) return;
+					this.peer = message.from;
 					this.adopt(connection.createDataChannel('session'));
 					this.adopt(connection.createDataChannel('pads', { ordered: false, maxRetransmits: 0 }));
-					await connection.setLocalDescription();
-					send({ kind: 'description', description: connection.localDescription! });
+					await describe();
 					break;
 				case 'description':
+					if (message.to !== this.id) return;
+					this.peer = message.from;
 					await connection.setRemoteDescription(message.description);
-					if (message.description.type === 'offer') {
-						await connection.setLocalDescription();
-						send({ kind: 'description', description: connection.localDescription! });
-					}
+					if (message.description.type === 'offer') await describe();
 					break;
 				case 'candidate':
-					await connection.addIceCandidate(message.candidate);
+					if (message.to === this.id) await connection.addIceCandidate(message.candidate);
 					break;
 			}
 		};
-		// The players never found each other: the signal server cannot be reached.
-		signal.onerror = (): void => closed(false);
+		// The room closed before the players were together: it cannot be reached, or nobody answered.
+		signal.onclose = (): void => {
+			if (!this.found) closed(hosting || this.peer !== undefined ? 'ONLINE PLAY CANNOT BE REACHED' : 'HOST UNAVAILABLE');
+		};
 		connection.onicecandidate = ({ candidate }): void => {
-			if (candidate !== null && signal.readyState === WebSocket.OPEN) send({ kind: 'candidate', candidate: candidate.toJSON() });
+			if (candidate !== null && signal.readyState === WebSocket.OPEN) send({ kind: 'candidate', from: this.id, to: this.peer, candidate: candidate.toJSON() });
 		};
 		connection.ondatachannel = ({ channel }): void => this.adopt(channel);
 		connection.onconnectionstatechange = (): void => {
@@ -84,12 +123,13 @@ export class RtcNetplayLink implements NetplayLink {
 		channel.bufferedAmountLowThreshold = BUFFERED_BYTES;
 		channel.onopen = (): void => {
 			// The browsers have found each other.
+			this.found = true;
 			this.signal.close();
 			if (this.other === 1) this.netplay.share(this);
 		};
 		channel.onclose = (): void => {
 			this.netplay.left();
-			this.closed(true);
+			this.closed(null);
 		};
 		channel.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>): void => {
 			if (typeof data !== 'string') {
@@ -151,6 +191,7 @@ export class RtcNetplayLink implements NetplayLink {
 
 	/** Nobody came, and nobody is waited for any longer. */
 	public close(): void {
+		this.found = true;
 		this.signal.close();
 		this.connection.close();
 	}
