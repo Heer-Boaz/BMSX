@@ -101,7 +101,8 @@ export function buildAnimationSourceDocument(resource: ResourceIdentity, snapsho
 			label: source === undefined ? `Clip ${clips.length + 1} / source` : id ?? `Clip ${clips.length + 1}`, preserveCase: id !== undefined });
 	}
 	const framesField = findNamedLuaTableField(root.table, 'frames');
-	const framesSource = framesField === null ? undefined : readTable(reader, root.file, framesField.value, root.structural);
+	const framesSource = framesField === null ? undefined
+		: readTable(reader, root.file, framesField.value, root.structural) ?? readFrameList(reader, root.file, framesField.value, root.structural);
 	const frames: AnimationFrameSource[] = [];
 	if (framesSource?.array) for (const field of framesSource.table.fields) {
 		const value = reader.expression(framesSource.file, field.value)?.expression;
@@ -123,6 +124,19 @@ function readTable(reader: LuaSourceReader, file: FileSemanticData, expression: 
 		structural: parentStructural && written.file.syntaxError === null
 		&& !reader.snapshot.symbolResolver.authoredSources.tableMutations().has(table)
 		&& table.fields.every(field => field.kind !== LuaTableFieldKind.ExpressionKey || staticLuaTableFieldName(field) !== null) };
+}
+
+/** Frames in a static array: its elements are the written list, `repeat` elements included. */
+function readFrameList(reader: LuaSourceReader, file: FileSemanticData, expression: LuaExpression, parentStructural: boolean): AnimationTableSource | undefined {
+	const written = reader.expression(file, expression);
+	if (written === undefined) return undefined;
+	const snapshot = reader.snapshot, read = snapshot.staticSourceReads.read(written.file, written.expression);
+	if (read?.kind !== 'typed' || read.storage === undefined || read.storage.kind === 'bss') return undefined;
+	const declaration = snapshot.symbolResolver.staticDeclarations.storage(read.storage);
+	if (declaration.kind === LuaSyntaxKind.BssDeclarationStatement) return undefined;
+	const owner = snapshot.getFileData(read.storage.file)!;
+	reader.files.add(owner);
+	return readTable(reader, owner, declaration.initializer, parentStructural);
 }
 
 function readCoordinate(reader: LuaSourceReader, source: AnimationTableSource): AnimationKeySource['coordinate'] {

@@ -1919,40 +1919,62 @@ through its declared allocation before the GPU completion fence.
 
 ## Frame timelines
 
-`timeline.build_frame_sequence` writes out a list of frames. An entry holds one
-value for `hold` frames, or plays a `sequence` of its own `repetitions` times:
+A timeline with `frame_count` frames hands the number of each frame to its `apply`,
+from 0. With `frames` it hands over a value of its own for each frame. `frames` is the
+address of a static array with one element per frame, which the timeline reads where it
+stands: in the ROM (`rodata`), or in RAM (`data`, `bss`) for values that the program
+works out itself. Nothing is copied.
 
 ```lua
-frames = timeline.build_frame_sequence({
-	{ value = lying, hold = 50 },
-	{ repetitions = 8, sequence = {
-		{ value = moving, hold = 10 },
-		{ value = lying, hold = 10 },
-	} },
-	{ value = lying, hold = 100 },
-}),
+rodata punch_frames: word[] = {
+	rom.image_punch_1,
+	repeat 6 rom.image_punch_2,
+	repeat 3 rom.image_punch_3,
+}
+
+punch = { frames = punch_frames, frame_count = #punch_frames, apply = show },
 ```
 
-To repeat a whole timeline a number of times, set `repetitions` in its
-definition instead.
+`repeat 6 value` writes the value six times, in any static array: a frame that is held.
+The count is a whole number or the name of a constant (`repeat hold_ticks value`), and
+`repeat 3 { a, b }` writes the values between the braces three times after each other.
+`#punch_frames` is 10, also from another module that holds the list in a field. A word
+is read without a sign: for a list of numbers below zero make `frame_size` 4 and read
+the address as `*i32`. The value of a frame in a `word[]` is the word: an image, or
+another whole number.
+
+For more than one word per frame the array holds records, and `frame_size` is the size
+of one. The value of a frame is then the address of its record:
+
+```lua
+struct shake_frame
+	distance: i16
+	white: u8
+end
+rodata shake_frames: shake_frame[] = {
+	repeat 4 { distance = 3, white = 1 },
+	{ distance = -2, white = 0 },
+	{ distance = 1, white = 0 },
+}
+
+shake = {
+	frames = shake_frames, frame_count = #shake_frames, frame_size = sizeof(shake_frame),
+	apply = function(self, address)
+		local frame<const>: *shake_frame = address
+		self.x, self.white = self.x + frame.distance, frame.white ~= 0
+	end,
+},
+```
+
+With `frame_size` the value is always the address, also for a record of one word. A
+number with a fraction is a record with an `f32` field.
+
+To repeat a whole timeline a number of times, set `repetitions` in its definition.
 
 Images named `walk_1`, `walk_2` and so on, without a gap, are a series. The build lists them as
-`rom.images_walk`, and an entry shows all of them, or the ones from `first` to `last`, backward
-when `last` is the lower one:
-
-```lua
-frames = timeline.build_frame_sequence({
-	{ images = rom.images_walk, last = 4 },
-	{ images = rom.images_walk, first = 5, hold = 1.5 },
-	{ images = rom.images_walk, first = 4, last = 1 },
-}),
-```
-
-The value of a frame is the image. `step = 2` shows every other image, to make a movement faster
-without shorter frames. With a `hold` of 1.5 the images stay 1 and 2 frames by turns, which can look
-uneven. In the ROM a series is a word with the count, and then the
-images: with `local walk<const>: *word = rom.images_walk`, `walk[0]` is the count and `walk[1]`
-the first image.
+`rom.images_walk`: a word with the count, and then the images. With
+`local walk<const>: *word = rom.images_walk`, `walk[0]` is the count and `walk[1]` the first image,
+so `frames = rom.images_walk + 4, frame_count = walk[0]` shows each of them for one frame.
 
 A playback can begin further on: `start_frame` in the options of `play`, or in the `play_options`
 of a state, is the first frame that it shows. That is how a run takes over from a walk with the
@@ -1981,7 +2003,7 @@ local ease_out_quad<const> = require('cartlib/easing').ease_out_quad
 
 -- Lean back in 3 frames, then lunge in 2, from wherever the picture is now.
 lunge = {
-	frames = timeline.range(5),
+	frame_count = 5,
 	tracks = {
 		{ kind = 'value', path = { 'push' }, interpolation = 'linear', from = 'current', keys = {
 			{ frame = 2, value = -3, ease = ease_out_quad },

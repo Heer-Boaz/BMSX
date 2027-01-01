@@ -156,6 +156,7 @@ export class LuaParser {
 	private readonly path: string;
 	private readonly source: string;
 	private index: number;
+	private staticInitializer = false;
 	private previousToken: LuaToken;
 	private recoverStatements = false;
 	private recoveredSyntaxError: LuaSyntaxError | { span: LuaSyntaxSpan; message: string } | null = null;
@@ -523,7 +524,7 @@ export class LuaParser {
 		this.consume(LuaTokenType.Colon, 'Expected ":" after data symbol name.');
 		const typeRef = this.parseTypeReference();
 		this.consume(LuaTokenType.Equal, 'Expected "=" after data type.');
-		const initializer = this.parseExpression();
+		const initializer = this.parseStaticInitializer();
 		this.match(LuaTokenType.Semicolon);
 		return {
 			kind: LuaSyntaxKind.DataDeclarationStatement,
@@ -534,6 +535,14 @@ export class LuaParser {
 		};
 	}
 
+	/** Only here may an array element be written once for several places: `repeat n value`. */
+	private parseStaticInitializer(): LuaExpression {
+		this.staticInitializer = true;
+		const initializer = this.parseExpression();
+		this.staticInitializer = false;
+		return initializer;
+	}
+
 	private parseRodataDeclaration(): LuaRodataDeclarationStatement {
 		const rodataToken = this.advance();
 		const nameToken = this.consume(LuaTokenType.Identifier, 'Expected rodata symbol name.');
@@ -541,7 +550,7 @@ export class LuaParser {
 		this.consume(LuaTokenType.Colon, 'Expected ":" after rodata symbol name.');
 		const typeRef = this.parseTypeReference();
 		this.consume(LuaTokenType.Equal, 'Expected "=" after rodata type.');
-		const initializer = this.parseExpression();
+		const initializer = this.parseStaticInitializer();
 		this.match(LuaTokenType.Semicolon);
 		return {
 			kind: LuaSyntaxKind.RodataDeclarationStatement,
@@ -1530,6 +1539,18 @@ export class LuaParser {
 						span: this.spanAroundNode(fieldStart, valueExpression, this.previous()),
 						name: nameToken.lexeme,
 						value: valueExpression,
+					};
+					fields.push(field);
+				}
+				else if (this.staticInitializer && this.match(LuaTokenType.Repeat)) {
+					if (!this.check(LuaTokenType.Number) && !this.check(LuaTokenType.Identifier)) throw this.error(this.current(), 'Expected a number or the name of a constant after "repeat".');
+					const count = this.check(LuaTokenType.Number) ? this.parseNumericLiteral() : this.createIdentifierExpression(this.advance());
+					const valueExpression = this.parseExpression();
+					const field: LuaTableArrayField = {
+						kind: LuaTableFieldKind.Array,
+						span: this.spanAroundNode(fieldStart, valueExpression, this.previous()),
+						value: valueExpression,
+						count,
 					};
 					fields.push(field);
 				}

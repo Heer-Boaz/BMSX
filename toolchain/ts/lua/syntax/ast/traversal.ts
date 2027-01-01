@@ -153,6 +153,8 @@ export function walkLuaAst(
 				const field = node.fields[index];
 				if (field.kind === LuaTableFieldKind.ExpressionKey) {
 					walkLuaAst(field.key, visit);
+				} else if (field.kind === LuaTableFieldKind.Array && field.count !== undefined) {
+					walkLuaAst(field.count, visit);
 				}
 				walkLuaAst(field.value, visit);
 			}
@@ -270,6 +272,9 @@ export function visitLuaExpressionChildren(
 				const field = table.fields[index];
 				switch (field.kind) {
 					case LuaTableFieldKind.Array:
+						if (field.count !== undefined) visit(field.count);
+						visit(field.value);
+						break;
 					case LuaTableFieldKind.IdentifierKey:
 						visit(field.value);
 						break;

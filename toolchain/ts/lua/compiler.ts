@@ -3049,7 +3049,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const bytes = new Uint8Array(type.size);
 		const storageRelocs: InitializerReloc[] = [];
 		const out = new DataView(bytes.buffer);
-		visitStaticStorageShape(this.frontend.snapshot.getFileData(this.environment.moduleId)!, type, expression, sectionName,
+		visitStaticStorageShape(this.frontend.snapshot.getFileData(this.environment.moduleId)!, type, expression, sectionName, this.program.types.constants,
 			(byteOffset, scalar, initializer) => this.writeStorageScalar(out, storageRelocs, byteOffset, scalar, initializer, sectionName));
 		return { bytes, storageRelocs };
 	}

@@ -1,7 +1,21 @@
-local timeline_module<const> = require('cartlib/timeline/timeline')
 local timeline_clock_source<const> = require('cartlib/timeline/clock_source')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local world_object<const> = require('cartlib/world/world_object')
+
+struct pose_frame
+	frame: word
+end
+rodata walk_frames: word[] = { 1, 2 }
+rodata fall_frames: word[] = { 3 }
+rodata rise_frames: word[] = { 4, 5 }
+rodata flat_frames: word[] = { 7, 8 }
+rodata pose_frames: pose_frame[] = { { frame = 7 }, { frame = 8 } }
+local three<const> = 3
+rodata held_frames: word[] = { repeat 2 1, 2, repeat three 3 }
+rodata turn_frames: word[] = { 9, repeat 2 { 1, repeat 2 2 } }
+rodata run_frames: word[] = { 10, 11, 12, 13 }
+rodata jump_frames: word[] = { 1, 10, 100 }
+rodata swing_frames: word[] = { 1, 2, 3 }
 
 return {
 	kind = 'unit',
@@ -14,10 +28,10 @@ return {
 			require('cartlib/gx/display').reset_320x240()
 			world.configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1,
 				frame_interval_vblanks = 1, ticks = {}, spaces = { 'stage' } })
-			local walk<const> = { frames = { 1, 2 } }
+			local walk<const> = { frames = walk_frames, frame_count = #walk_frames }
 			local publish<const> = function(target, frame, increment) target.pose = frame + increment end
-			local fall<const> = { frames = { 3 }, apply = publish, params = 0 }
-			local rise<const> = { frames = { 4, 5 }, apply = publish, params = 0 }
+			local fall<const> = { frames = fall_frames, frame_count = #fall_frames, apply = publish, params = 0 }
+			local rise<const> = { frames = rise_frames, frame_count = #rise_frames, apply = publish, params = 0 }
 			local shifted<const> = { params = 10 }
 			library.register('motion', {
 				initial = 'walking',
@@ -78,7 +92,7 @@ return {
 				{ start_time_ms = 0, duration_ms = 80, sequence = inner },
 				{ start_time_ms = 0, duration_ms = 80, sequence = leaf },
 			} }
-			local flat<const> = { frames = { 7, 8 }, frame_duration = 20 }
+			local flat<const> = { frames = flat_frames, frame_count = #flat_frames, frame_duration = 20 }
 			timelines:register('body', flat)
 			timelines:register('body', outer)
 			timelines:register('body', inner)
@@ -105,7 +119,14 @@ return {
 				initial = 'playing',
 				states = {
 					playing = { timelines = { pose = {
-						def = { frames = { { frame = 7 }, { frame = 8 } }, apply = true, clock_source = timeline_clock_source.manual },
+						def = {
+							frames = pose_frames, frame_count = #pose_frames, frame_size = sizeof(pose_frame),
+							apply = function(sprite, address)
+								local pose<const>: *pose_frame = address
+								sprite.frame = pose.frame
+							end,
+							clock_source = timeline_clock_source.manual,
+						},
 						target_path = { 'sprite' },
 						on_finished = '/done',
 					} } },
@@ -133,7 +154,7 @@ return {
 			local owner<const> = setmetatable({ id = 'manual' }, world_object)
 			world_object._initialize(owner)
 			local timelines<const> = timeline_component.new(owner, { clock_mode = 'manual' })
-			local wait<const> = { frames = timeline_module.range(4), clock_source = timeline_clock_source.manual }
+			local wait<const> = { frame_count = 4, clock_source = timeline_clock_source.manual }
 			timelines:register('short', wait)
 			timelines:register('full', wait)
 			local short<const> = timelines:play('short')
@@ -153,41 +174,30 @@ return {
 			timelines:advance('short')
 			assert(full:value() == 3 and short.playing and short:value() == 2)
 		end,
-		a_frame_sequence_repeats_a_part = function()
-			local frames<const> = timeline_module.build_frame_sequence({
-				{ value = 'a', hold = 2 },
-				{ repetitions = 2, sequence = { { value = 'b' }, { value = 'c', hold = 2 } } },
-				{ value = 'a' },
-			})
-			assert(table.concat(frames) == 'aabccbcca')
-		end,
-		a_frame_sequence_shows_a_series_of_images = function()
-			local rom<const> = require('data')
-			local names<const> = { [rom.image_step_1] = '1', [rom.image_step_2] = '2', [rom.image_step_3] = '3' }
-			local shown<const> = function(entry)
-				local frames<const> = timeline_module.build_frame_sequence({ entry })
-				for i = 1, #frames do frames[i] = names[frames[i]] end
-				return table.concat(frames)
-			end
-			assert(shown({ images = rom.images_step }) == '123')
-			assert(shown({ images = rom.images_step, first = 3, last = 2, hold = 2 }) == '3322')
-			assert(shown({ images = rom.images_step, step = 2, hold = 2 }) == '1133')
-			assert(shown({ images = rom.images_step, first = 3, last = 1, step = 2 }) == '31')
-			assert(shown({ images = rom.images_step, hold = 1.5 }) == '1223')
-			assert(shown({ images = rom.images_step, hold = 0.5 }) == '2')
+		a_list_holds_a_value_for_several_frames = function()
+			local owner<const> = setmetatable({ id = 'held', applied = '' }, world_object)
+			world_object._initialize(owner)
+			local timelines<const> = timeline_component.new(owner, { clock_mode = 'manual' })
+			timelines:register('held', { frames = held_frames, frame_count = #held_frames, repetitions = 2,
+				apply = function(self, frame) self.applied = self.applied .. frame end })
+			timelines:play('held')
+			for _ = 1, 12 do timelines:advance('held') end
+			local turns<const>: *word = turn_frames
+			assert(#turn_frames == 7 and turns[0] == 9 and turns[3] == 2 and turns[4] == 1 and turns[6] == 2)
+			assert(#held_frames == 6 and owner.applied == '112333112333', owner.applied)
 		end,
 		playback_begins_at_its_start_frame = function()
 			local owner<const> = setmetatable({ id = 'later' }, world_object)
 			world_object._initialize(owner)
 			local timelines<const> = timeline_component.new(owner, { clock_mode = 'manual' })
 			timelines:register('run', {
-				frames = { 'a', 'b', 'c', 'd' }, playback_mode = 'loop', clock_source = timeline_clock_source.manual,
+				frames = run_frames, frame_count = #run_frames, playback_mode = 'loop', clock_source = timeline_clock_source.manual,
 			})
 			local run<const> = timelines:play('run', { start_frame = 2 })
-			assert(run:value() == 'c')
+			assert(run:value() == 12)
 			timelines:advance('run')
 			timelines:advance('run')
-			assert(run:value() == 'a')
+			assert(run:value() == 10)
 		end,
 		apply_gets_every_frame_once = function()
 			local library<const> = require('cartlib/fsm/library')
@@ -214,7 +224,7 @@ return {
 				states = {
 					standing = { on = { jump = '/jumping' } },
 					jumping = { timelines = { jump = {
-						def = { phase = 'physical', frames = { 1, 10, 100 }, playback_mode = 'once',
+						def = { phase = 'physical', frames = jump_frames, frame_count = #jump_frames, playback_mode = 'once',
 							apply = function(self, step) self.moved = self.moved + step end },
 						on_finished = '/standing',
 					} } },
@@ -250,21 +260,15 @@ return {
 			local owner<const> = setmetatable({ id = 'pingpong', applied = '' }, world_object)
 			world_object._initialize(owner)
 			local timelines<const> = timeline_component.new(owner, { clock_mode = 'manual' })
-			timelines:register('swing', { frames = { 1, 2, 3 }, playback_mode = 'pingpong',
+			timelines:register('swing', { frames = swing_frames, frame_count = #swing_frames, playback_mode = 'pingpong',
 				apply = function(self, frame) self.applied = self.applied .. frame end })
 			timelines:play('swing')
 			-- Each turn holds its end frame for one more advance.
 			for _ = 1, 11 do timelines:advance('swing') end
 			assert(owner.applied == '123212321', owner.applied)
 		end,
-		frame_and_step_outputs = function()
+		step_outputs = function()
 			local apply<const> = require('cartlib/timeline/apply')
-			local frame<const> = { nested = { [300] = 7 } }
-			local track_paths<const> = { { binding_index = 1, path = { 'count' } } }
-			local appliers<const>, paths<const>
-				= apply.compile_frames({ frame, { nested = { [300] = 8 } } }, track_paths)
-			assert(#paths == 2 and paths[1] == track_paths[1] and #track_paths == 1)
-			assert(paths[2].path[1] == 'nested' and paths[2].path[2] == 300)
 			local out<const> = {}
 			local entry<const> = {
 				output_receivers = { {}, out },
@@ -272,25 +276,11 @@ return {
 				bindings = { out, {} },
 				channel_writers = { function(binding, value) binding.count = value end },
 			}
-			appliers[2](entry, { nested = { [300] = 42 } })
-			assert(out[300] == 42)
 			apply.compile_step_apply({ 'visible' }, nil, 1, nil, 2)(entry, false)
 			apply.compile_step_apply({}, nil, 1, 1)(entry, 10)
 			apply.compile_step_apply({}, nil, 2, 1)(entry, 20)
 			assert(out.visible == false and out.count == 10 and entry.bindings[2].count == 20)
 
-			-- Switching programs must not resolve the old paths against a new target.
-			local owner<const> = setmetatable({ id = 'poses' }, world_object)
-			world_object._initialize(owner)
-			local clips<const> = timeline_component.new(owner, { clock_mode = 'manual' })
-			local sprite<const> = { frames = { { sprite = { frame = 2 } } }, apply = true }
-			local label<const> = { frames = { { label = { value = 3 } } }, apply = true }
-			local pose<const> = clips:register('pose', sprite)
-			clips:register('pose', label)
-			local a<const>, b<const> = { sprite = {} }, { label = {} }
-			clips:play('pose', { target = a })
-			assert(clips:play('pose', { target = b, def = label }) == pose)
-			assert(a.sprite.frame == 2 and b.label.value == 3)
 		end,
 		linear_value = function()
 
@@ -336,7 +326,7 @@ return {
 			local frame_target<const> = { nested = { value = -1, other = -1, constant = -1 } }
 			timelines:register('frame_linear', {
 				target = frame_target,
-				frames = timeline_module.range(5),
+				frame_count = 5,
 				frame_duration = 20,
 				tracks = {
 					{
@@ -379,7 +369,7 @@ return {
 			local built_target<const> = { value = -1 }
 			local short<const> = {
 				target = built_target,
-				frames = timeline_module.range(5),
+				frame_count = 5,
 				frame_duration = 20,
 				tracks = {
 					{
@@ -395,7 +385,7 @@ return {
 				},
 			}
 			local long<const> = {
-				target = built_target, frames = timeline_module.range(9),
+				target = built_target, frame_count = 9,
 				frame_duration = 20, tracks = short.tracks,
 			}
 			timelines:register('frame_lengths', short)
@@ -477,7 +467,7 @@ return {
 			timelines:stop('nested_linear')
 
 			timelines:register('manual_schedule', {
-				frames = timeline_module.range(5),
+				frame_count = 5,
 				frame_duration = 20,
 				clock_source = timeline_clock_source.manual,
 			})
@@ -487,7 +477,7 @@ return {
 			assert(manual_schedule:value() == 0)
 			timelines:advance('manual_schedule')
 			assert(manual_schedule:value() == 1)
-			local other<const> = { frames = timeline_module.range(3), frame_duration = 20 }
+			local other<const> = { frame_count = 3, frame_duration = 20 }
 			assert(timelines:register('manual_schedule', other) == manual_schedule)
 			assert(manual_schedule.playing and manual_schedule:value() == 1)
 			timelines:play('manual_schedule', { def = other })
@@ -506,13 +496,13 @@ return {
 			timelines:stop('scheduled')
 
 			timelines:register('platform_schedule', {
-				frames = timeline_module.range(1),
+				frame_count = 1,
 				continuous = true, phase = 'presentation',
 				duration_ms = 100,
 				clock_source = timeline_clock_source.platform,
 			})
 			timelines:register('frame_schedule', {
-				frames = timeline_module.range(1),
+				frame_count = 1,
 				continuous = true, phase = 'presentation',
 				duration_ms = 100,
 				clock_source = timeline_clock_source.frame,
@@ -528,7 +518,7 @@ return {
 			timelines:stop('frame_schedule')
 
 			timelines:register('audio_schedule', {
-				frames = timeline_module.range(1),
+				frame_count = 1,
 				continuous = true, phase = 'presentation',
 				duration_ms = 100,
 				clock_source = timeline_clock_source.audio,
@@ -539,7 +529,7 @@ return {
 			timelines:stop('audio_schedule')
 
 			timelines:register('immediate_schedule', {
-				frames = timeline_module.range(3),
+				frame_count = 3,
 				frame_duration = 0,
 				auto_tick = true,
 			})
@@ -597,7 +587,7 @@ return {
 			local frame_target<const> = { nested = { value = -1 } }
 			timelines:register('frame_cubic', {
 				target = frame_target,
-				frames = timeline_module.range(5),
+				frame_count = 5,
 				frame_duration = 20,
 				tracks = {
 					{
@@ -702,7 +692,7 @@ return {
 			local target<const> = { push = 4, side = 10 }
 			timelines:register('frames', {
 				target = target,
-				frames = timeline_module.range(8),
+				frame_count = 8,
 				frame_duration = 20,
 				tracks = {
 					{ kind = 'value', interpolation = 'linear', from = 'current', path = { 'push' }, keys = {
@@ -1148,7 +1138,7 @@ return {
 
 			local root_loop_count = 0
 			timelines:register('root_loop', {
-				frames = timeline_module.range(1),
+				frame_count = 1,
 				continuous = true, phase = 'presentation',
 				duration_ms = 100,
 				playback_mode = 'loop',
@@ -1352,7 +1342,7 @@ return {
 				end,
 			})
 			local frame_child<const> = {
-				frames = timeline_module.range(5),
+				frame_count = 5,
 				frame_duration = 20,
 				tracks = {
 					{

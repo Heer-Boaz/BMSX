@@ -1,7 +1,7 @@
 import { numberConstantValue, type NumberConstant } from '../number';
 import { MemoryAccessKind } from 'bmsx-spec/blua32/memory_access_kind';
 import type { FileSemanticData } from '../semantic/model';
-import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression } from '../syntax/ast';
+import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression, type LuaTableArrayField, type LuaTableField } from '../syntax/ast';
 import { compileError } from '../errors';
 import type { StaticConstantValue, StaticScalar } from './scalar';
 import { indexedStructType, type StructResolvedType } from './struct_types';
@@ -15,20 +15,51 @@ export type StaticInitializerVisitor = (byteOffset: number, type: StructResolved
 	expression: LuaExpression, value: StaticInitializerScalar) => void;
 export type StaticStorageLeafVisitor = (byteOffset: number, type: StructResolvedType, expression: LuaExpression) => void;
 
+/** The values `repeat n { a, b }` repeats in order, in an array whose elements are not arrays themselves: there braces
+ * with positional fields are no element, and a struct names its fields. Undefined for one repeated element. */
+function repeatedGroup(field: LuaTableArrayField, elementIsArray: boolean): readonly LuaTableField[] | undefined {
+	const value = field.value;
+	if (elementIsArray || field.count === undefined || value.kind !== LuaSyntaxKind.TableConstructorExpression || value.fields.length === 0) return undefined;
+	return value.fields.every(entry => entry.kind === LuaTableFieldKind.Array) ? value.fields : undefined;
+}
+
+/** The elements one field of a static array initializer stands for. */
+export function staticArrayFieldCount(file: FileSemanticData, field: LuaTableField, elementIsArray: boolean, constants: StaticInitializerConstants): number {
+	if (field.kind !== LuaTableFieldKind.Array || field.count === undefined) return 1;
+	const value = constants.evaluateNumeric(file, field.count);
+	const count = value === undefined ? 0 : numberConstantValue(value);
+	if (!Number.isInteger(count) || count <= 0)
+		throw compileError('static-initializer', '"repeat" takes a positive compile-time integer.', file.chunk.locations.range(field.count.span));
+	const group = repeatedGroup(field, elementIsArray);
+	if (group === undefined) return count;
+	let elements = 0;
+	for (const entry of group) elements += staticArrayFieldCount(file, entry, elementIsArray, constants);
+	return count * elements;
+}
+
 /** Validate initializer shape and stream leaves to the owning encoder or source analysis. */
 export function visitStaticStorageShape(file: FileSemanticData, type: StructResolvedType, expression: LuaExpression,
-	section: '.data' | '.rodata', visit: StaticStorageLeafVisitor, byteOffset = 0): void {
+	section: '.data' | '.rodata', constants: StaticInitializerConstants, visit: StaticStorageLeafVisitor, byteOffset = 0): void {
 	if (type.dimensions.length !== 0) {
 		if (expression.kind !== LuaSyntaxKind.TableConstructorExpression)
 			throw compileError('static-initializer', `${section} array '${type.name}' requires a table initializer.`, file.chunk.locations.range(expression.span));
-		const element = indexedStructType(type);
+		const element = indexedStructType(type), elementIsArray = element.dimensions.length !== 0;
 		let index = 0;
-		for (const field of expression.fields) {
-			if (field.kind !== LuaTableFieldKind.Array)
-				throw compileError('static-initializer', `${section} arrays use positional initializers.`, file.chunk.locations.range(field.span));
-			visitStaticStorageShape(file, element, field.value, section, visit, byteOffset + index * element.size);
-			index++;
-		}
+		const place = (fields: readonly LuaTableField[]): void => {
+			for (const field of fields) {
+				if (field.kind !== LuaTableFieldKind.Array)
+					throw compileError('static-initializer', `${section} arrays use positional initializers.`, file.chunk.locations.range(field.span));
+				const group = repeatedGroup(field, elementIsArray);
+				if (group === undefined) {
+					for (const end = index + staticArrayFieldCount(file, field, elementIsArray, constants); index < end; index++)
+						visitStaticStorageShape(file, element, field.value, section, constants, visit, byteOffset + index * element.size);
+				} else {
+					const elements = staticArrayFieldCount(file, field, elementIsArray, constants);
+					for (const end = index + elements; index < end;) place(group);
+				}
+			}
+		};
+		place(expression.fields);
 		if (index !== type.dimensions[0])
 			throw compileError('static-initializer', `${section} array '${type.name}' expects ${type.dimensions[0]} elements.`, file.chunk.locations.range(expression.span));
 		return;
@@ -46,7 +77,7 @@ export function visitStaticStorageShape(file: FileSemanticData, type: StructReso
 			if (initialized.has(field.name))
 				throw compileError('static-initializer', `${section} initializer repeats field '${field.name}' in struct '${type.name}'.`, file.chunk.locations.range(field.span));
 			initialized.add(field.name);
-			visitStaticStorageShape(file, layout.type, field.value, section, visit, byteOffset + layout.offset);
+			visitStaticStorageShape(file, layout.type, field.value, section, constants, visit, byteOffset + layout.offset);
 		}
 		for (const field of type.struct.fields.values()) if (!initialized.has(field.name))
 			throw compileError('static-initializer', `${section} initializer is missing field '${field.name}' in struct '${type.name}'.`, file.chunk.locations.range(expression.span));
@@ -58,7 +89,7 @@ export function visitStaticStorageShape(file: FileSemanticData, type: StructReso
 /** Prove source scalar values without materializing an encoded image. */
 export function visitStaticStorageInitializer(file: FileSemanticData, type: StructResolvedType, expression: LuaExpression,
 	section: '.data' | '.rodata', constants: StaticInitializerConstants, visit: StaticInitializerVisitor): void {
-	visitStaticStorageShape(file, type, expression, section, (byteOffset, scalar, initializer) => {
+	visitStaticStorageShape(file, type, expression, section, constants, (byteOffset, scalar, initializer) => {
 		const access = scalar.access!;
 		if (access.kind === 'const_pool' && section !== '.rodata')
 			throw compileError('static-initializer', 'Static string fields are only valid in .rodata storage.', file.chunk.locations.range(initializer.span));

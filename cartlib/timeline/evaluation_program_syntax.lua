@@ -46,7 +46,6 @@ local symbols<const> = {
 	play_value_runner = generated_symbol('play_value_runner'),
 	position_value_runner = generated_symbol('position_value_runner'),
 	apply_function = generated_symbol('apply_function'),
-	frame_appliers = generated_symbol('frame_appliers'),
 	evaluate_play_tags = generated_symbol('evaluate_play_tags'),
 	evaluate_position_tags = generated_symbol('evaluate_position_tags'),
 	evaluate_play_sequences = generated_symbol('evaluate_play_sequences'),
@@ -115,13 +114,6 @@ local build_dependency_captures<const> = function(values)
 		)
 	end
 	event_evaluator_syntax.capture_dependencies(statements, values)
-	if values.has_apply_function or values.has_frame_appliers then
-		statements[#statements + 1] = local_statement(
-			symbols.frame_value,
-			identifier('frame_value'),
-			true
-		)
-	end
 	return statements
 end
 
@@ -156,6 +148,11 @@ local build_program_captures<const> = function(values)
 		end
 	end
 	if values.has_apply_function then
+		statements[#statements + 1] = local_statement(
+			symbols.frame_value,
+			member_expression(symbols.program, 'frame_value'),
+			true
+		)
 		statements[#statements + 1] = local_statement(
 			symbols.apply_function,
 			member_expression(symbols.program, 'apply'),
@@ -251,27 +248,14 @@ local emit_values<const> = function(statements, values, evaluator_name)
 	))
 end
 
--- A program hands the value of a frame to its callback, or writes it to the
--- paths which that frame names.
+-- A program hands the value of a frame to its callback.
 local emit_sample<const> = function(statements, values)
-	local value<const> = call_expression(symbols.frame_value, { symbols.program, symbols.frame })
-	local apply_statement
-	if values.has_apply_function then
-		apply_statement = call_statement(call_expression(symbols.apply_function, {
-			member_expression(symbols.entry, 'primary_binding'),
-			value,
-			member_expression(symbols.entry, 'params'),
-			symbols.entry,
-		}))
-	else
-		apply_statement = call_statement(call_expression(
-			index_expression(
-				symbols.frame_appliers,
-				binary_expression(syntax.binary_add, symbols.frame, numeric_literal(1))
-			),
-			{ symbols.entry, value }
-		))
-	end
+	local apply_statement<const> = call_statement(call_expression(symbols.apply_function, {
+		member_expression(symbols.entry, 'primary_binding'),
+		call_expression(symbols.frame_value, { symbols.program, symbols.frame }),
+		member_expression(symbols.entry, 'params'),
+		symbols.entry,
+	}))
 	statements[#statements + 1] = if_statement({
 		if_clause(
 			binary_expression(
@@ -334,7 +318,7 @@ local build_evaluator_body<const> = function(values, evaluator_name, update_meth
 	if values.has_values then
 		emit_values(statements, values, evaluator_name)
 	end
-	if values.has_apply_function or values.has_frame_appliers then
+	if values.has_apply_function then
 		emit_sample(statements, values)
 	end
 	if values.has_subsequences then
@@ -395,7 +379,7 @@ function evaluation_program_syntax.build(values)
 		symbols.evaluate_scrub,
 	})
 	statements[#statements + 1] = return_statement({
-		function_expression({ symbols.program, symbols.frame_appliers }, block(factory_body)),
+		function_expression({ symbols.program }, block(factory_body)),
 	})
 	return syntax_factory.chunk(block(statements))
 end

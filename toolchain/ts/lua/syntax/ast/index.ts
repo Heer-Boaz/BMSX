@@ -361,6 +361,8 @@ export const enum LuaTableFieldKind {
 export type LuaTableArrayField = {
 	readonly kind: LuaTableFieldKind.Array;
 	readonly value: LuaExpression;
+	/** `repeat n value` in a static array initializer: the value, or the values listed in braces, n times. */
+	readonly count?: LuaNumericLiteralExpression | LuaIdentifierExpression;
 	readonly span: LuaSyntaxSpan;
 };
 

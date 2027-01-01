@@ -1,6 +1,5 @@
 local clamp<const> = require('cartlib/util/clamp')
 local frame_advance<const> = require('cartlib/timeline/frame_advance')
-local timeline_frame_program<const> = require('cartlib/timeline/frame_program')
 local timeline_playback<const> = require('cartlib/timeline/playback')
 
 local timelinestart_index<const> = timeline_playback.start_index
@@ -45,73 +44,6 @@ end
 -- only the prefix boundary and updater depend on this playback.
 local timeline<const> = { play_rate = 1 }
 timeline.__index = timeline
-
--- Numbered images from ROM: with a step of 2 every other one. A hold counts from the start of the series: with 1.5 they
--- stay 1 and 2 frames by turns, and below 1 some are left out.
-local append_images<const> = function(frames, entry)
-	local images<const>: *word = entry.images
-	local first<const>, last<const>, hold<const> = entry.first or 1, entry.last or images[0], entry.hold or 1
-	local step<const>, before<const> = first <= last and (entry.step or 1) or -(entry.step or 1), #frames
-	for index = first, last, step do
-		local shown<const> = (((index - first) // step + 1) * hold // 1) | 0
-		for frame = #frames + 1, before + shown do frames[frame] = images[index] end
-	end
-end
-
--- An entry holds one value, shows a series of images, or repeats a sequence of its own.
-local append_frame_sequence
-append_frame_sequence = function(frames, sequence)
-	for index = 1, #sequence do
-		local entry<const> = sequence[index]
-		if entry.sequence then
-			for _ = 1, entry.repetitions do
-				append_frame_sequence(frames, entry.sequence)
-			end
-		elseif entry.images then
-			append_images(frames, entry)
-		else
-			local hold<const> = entry.hold or 1
-			for _ = 1, hold do
-				frames[#frames + 1] = entry.value
-			end
-		end
-	end
-	return frames
-end
-
-local build_frame_sequence<const> = function(sequence)
-	return append_frame_sequence({}, sequence)
-end
-
-local build_pingpong_frames<const> = function(frames, include_endpoints)
-	local sequence<const> = {}
-	for index = 1, #frames do
-		sequence[#sequence + 1] = frames[index]
-	end
-	if #frames <= 1 then
-		return sequence
-	end
-	local from_index
-	local to_index
-	if include_endpoints then
-		from_index = #frames
-		to_index = 1
-	else
-		from_index = #frames - 1
-		to_index = 2
-	end
-	for index = from_index, to_index, -1 do
-		sequence[#sequence + 1] = frames[index]
-	end
-	return sequence
-end
-
-local range<const> = function(frame_count)
-	return {
-		__timelinerange = true,
-		length = frame_count,
-	}
-end
 
 -- Authored source cadences do not always divide the presentation cadence.
 -- Lower an elapsed source-unit boundary to the first destination frame which
@@ -608,7 +540,8 @@ function timeline:set_frame_count(frame_count)
 end
 
 function timeline:value()
-	return timeline_frame_program.value(self.program, self.head)
+	local program<const> = self.program
+	return program.frame_value(program, self.head)
 end
 
 function timeline:rewind()
@@ -781,8 +714,5 @@ return {
 	playback_mode = playback_mode,
 	timeline = timeline,
 	select_transport = select_transport,
-	range = range,
 	frame_at_or_after = frame_at_or_after,
-	build_frame_sequence = build_frame_sequence,
-	build_pingpong_frames = build_pingpong_frames,
 }

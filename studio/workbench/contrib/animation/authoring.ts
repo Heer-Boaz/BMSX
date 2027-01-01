@@ -188,7 +188,8 @@ export class AnimationAuthoring {
 		const document = input.document;
 		if (document?.syntaxComplete !== true) return false;
 		const source = document.framesSource;
-		return source === undefined ? document.root.structural && document.framesField === undefined && !this.controller.modelFor(input, document.root.file).readOnly
+		// A timeline's frames are a static array, which this view does not declare.
+		return source === undefined ? document.family === 'sprite' && document.root.structural && document.framesField === undefined && !this.controller.modelFor(input, document.root.file).readOnly
 			: source.structural && source.array && !this.controller.modelFor(input, source.file).readOnly;
 	}
 	public addFrame(input: AnimationEditorInput, quickInput: QuickInputController): void {
@@ -200,7 +201,7 @@ export class AnimationAuthoring {
 			}, item => this.insertFrame(input, quoteLuaString(item.label)));
 			return;
 		}
-		quickInput.input('FRAME', 'Native Lua frame value', '{}', async value => validateLuaTableFieldExpression(value), frame => this.insertFrame(input, frame), lifetime => {
+		quickInput.input('FRAME', 'Static frame value', '0', async value => validateLuaTableFieldExpression(value), frame => this.insertFrame(input, frame), lifetime => {
 			lifetime.add({ dispose: input.onDidInvalidateProjection(() => quickInput.hide()) });
 		});
 	}

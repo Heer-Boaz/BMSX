@@ -1,5 +1,4 @@
 local event_lane_shape<const> = require('cartlib/timeline/event_lane_shape')
-local frame_value<const> = require('cartlib/timeline/frame_program').value
 local timeline_playback<const> = require('cartlib/timeline/playback')
 local timeline_sequence_evaluator<const> = require('cartlib/timeline/sequence_evaluator')
 local timeline_track_evaluator<const> = require('cartlib/timeline/track_evaluator')
@@ -20,8 +19,7 @@ local play_event_shape_shift<const> = 3
 local seek_event_shape_shift<const> = play_event_shape_shift + event_lane_shape.bit_count
 local scrub_event_shape_shift<const> = seek_event_shape_shift + event_lane_shape.bit_count
 local shape_apply_function<const> = 1 << (scrub_event_shape_shift + event_lane_shape.bit_count)
-local shape_frame_appliers<const> = shape_apply_function << 1
-local shape_subsequences<const> = shape_frame_appliers << 1
+local shape_subsequences<const> = shape_apply_function << 1
 local shape_starts<const> = shape_subsequences << 1
 local evaluation_environment<const> = {
 	capture_starts = timeline_track_evaluator.capture_starts,
@@ -31,7 +29,6 @@ local evaluation_environment<const> = {
 	bind_position_sequences = timeline_sequence_evaluator.bind_position,
 	emit_event_range = timeline_track_evaluator.emit_event_range,
 	emit_time_event_range = timeline_track_evaluator.emit_time_event_range,
-	frame_value = frame_value,
 }
 local evaluation_factory_by_shape<const> = {}
 
@@ -40,7 +37,7 @@ local evaluation_factory_by_shape<const> = {}
 local apply_value<const> = function(entry, _owner, _previous_frame, frame, _previous_time_ms, _time_ms, _direction, flags)
 	if flags & sample_flag ~= 0 then
 		local program<const> = entry.program
-		program.apply(entry.primary_binding, frame_value(program, frame), entry.params, entry)
+		program.apply(entry.primary_binding, program.frame_value(program, frame), entry.params, entry)
 	end
 end
 local apply_evaluation<const> = { play = apply_value, jump = apply_value, scrub = apply_value, has_callbacks = true }
@@ -51,7 +48,7 @@ local idle_evaluation<const> = { play = evaluate_nothing, jump = evaluate_nothin
 -- evaluators. Ranges stay in registers; an authored callback gets the playing
 -- timeline itself, which already stands at the destination of the range.
 -- The second result tells whether there is anything to evaluate.
-function evaluation_program.compile(program, prepared_tracks, frame_appliers)
+function evaluation_program.compile(program, prepared_tracks)
 	local has_values<const> = prepared_tracks.value_track_count > 0
 	local has_position_values<const> = prepared_tracks.has_frame_steps or prepared_tracks.has_time_steps
 	local scalar_program<const> = prepared_tracks.scalar_program
@@ -69,7 +66,6 @@ function evaluation_program.compile(program, prepared_tracks, frame_appliers)
 	local has_seek_events<const> = seek_event_shape ~= 0
 	local has_scrub_events<const> = scrub_event_shape ~= 0
 	local has_apply_function<const> = program.apply ~= nil
-	local has_frame_appliers<const> = frame_appliers ~= nil
 	local has_subsequences<const> = program.subsequences ~= nil
 	local shape = 0
 	if has_values then
@@ -87,9 +83,6 @@ function evaluation_program.compile(program, prepared_tracks, frame_appliers)
 		| scrub_event_shape << scrub_event_shape_shift
 	if has_apply_function then
 		shape = shape | shape_apply_function
-	end
-	if has_frame_appliers then
-		shape = shape | shape_frame_appliers
 	end
 	if has_subsequences then
 		shape = shape | shape_subsequences
@@ -128,7 +121,7 @@ function evaluation_program.compile(program, prepared_tracks, frame_appliers)
 	local evaluation<const> = { has_callbacks = has_apply_function or prepared_tracks.has_evaluation_callbacks }
 	local factory<const> = factories_by_operands[operand_signature]
 	if factory ~= nil then
-		evaluation.play, evaluation.jump, evaluation.scrub = factory(program, frame_appliers)
+		evaluation.play, evaluation.jump, evaluation.scrub = factory(program)
 		return evaluation, true
 	end
 	local has_position_difference<const> = has_tags
@@ -155,7 +148,6 @@ function evaluation_program.compile(program, prepared_tracks, frame_appliers)
 	syntax_values.seek_event_shape = seek_event_shape
 	syntax_values.scrub_event_shape = scrub_event_shape
 	syntax_values.has_apply_function = has_apply_function
-	syntax_values.has_frame_appliers = has_frame_appliers
 	syntax_values.has_subsequences = has_subsequences
 	syntax_values.jump_evaluator = jump_evaluator
 	syntax_values.scrub_evaluator = scrub_evaluator
@@ -172,7 +164,7 @@ function evaluation_program.compile(program, prepared_tracks, frame_appliers)
 		evaluation_environment
 	)()
 	factories_by_operands[operand_signature] = compiled_factory
-	evaluation.play, evaluation.jump, evaluation.scrub = compiled_factory(program, frame_appliers)
+	evaluation.play, evaluation.jump, evaluation.scrub = compiled_factory(program)
 	return evaluation, true
 end
 

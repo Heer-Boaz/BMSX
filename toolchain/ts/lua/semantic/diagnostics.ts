@@ -348,6 +348,7 @@ function collectAllowedReservedMemoryOffsets(chunk: LuaChunk): Set<number> {
 				for (let index = 0; index < expression.fields.length; index += 1) {
 					const field = expression.fields[index];
 					if (field.kind === LuaTableFieldKind.Array) {
+						if (field.count !== undefined) visitExpression(field.count);
 						visitExpression(field.value);
 						continue;
 					}

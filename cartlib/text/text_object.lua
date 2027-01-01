@@ -226,25 +226,19 @@ end
 
 -- The motion curve is shared. Retarget from the currently displayed block,
 -- including when a second selection interrupts the overshoot.
-local highlight_move_frames<const> = {}
-for i = 0, highlight_move_in_frames - 1 do
-	highlight_move_frames[i + 1] = { ease = smoothstep(i / (highlight_move_in_frames - 1)) }
-end
-for i = 0, highlight_move_settle_frames - 1 do
-	highlight_move_frames[highlight_move_in_frames + i + 1] = {
-		ease = smoothstep(i / (highlight_move_settle_frames - 1)), settle = true,
-	}
-end
-
 local apply_highlight_move<const> = function(self, frame)
 	local y, h = self.highlight_from_y, self.highlight_from_h
 	local to_y, to_h = self.highlight_over_y, self.highlight_over_h
-	if frame.settle then
+	local ease
+	if frame < highlight_move_in_frames then
+		ease = smoothstep(frame / (highlight_move_in_frames - 1))
+	else
 		y, h = to_y, to_h
 		to_y, to_h = self.highlight_target_y, self.highlight_target_h
+		ease = smoothstep((frame - highlight_move_in_frames) / (highlight_move_settle_frames - 1))
 	end
-	self.highlight_anim_y = y + (to_y - y) * frame.ease
-	self.highlight_anim_h = h + (to_h - h) * frame.ease
+	self.highlight_anim_y = y + (to_y - y) * ease
+	self.highlight_anim_h = h + (to_h - h) * ease
 end
 
 local line_advance<const> = function(font, blank_lines)
@@ -289,7 +283,7 @@ fsm_library.register(text_object_fsm_id, {
 		[highlight_move_timeline_id] = {
 			def = {
 				phase = 'presentation',
-				frames = highlight_move_frames,
+				frame_count = highlight_move_in_frames + highlight_move_settle_frames,
 				frame_duration = highlight_move_frame_duration,
 				apply = apply_highlight_move,
 			},

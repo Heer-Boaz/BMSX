@@ -1,5 +1,4 @@
 local clock<const> = require('cartlib/clock')
-local timeline_apply<const> = require('cartlib/timeline/apply')
 local timeline_evaluation_program<const> = require('cartlib/timeline/evaluation_program')
 local timeline_frame_program<const> = require('cartlib/timeline/frame_program')
 local timeline_playback<const> = require('cartlib/timeline/playback')
@@ -43,12 +42,12 @@ function timeline_program.compile(definition)
 	if cached ~= nil then
 		return cached
 	end
-	local frame_source<const> = definition.frames
+	local frame_count<const> = definition.frame_count
 	local track_defs<const> = definition.tracks or empty_defs
 	local subsequence_defs<const> = definition.subsequences or empty_defs
 	local continuous = definition.continuous
 	if continuous == nil
-	and frame_source == nil
+	and frame_count == nil
 	and (#track_defs > 0
 		or #subsequence_defs > 0
 		or definition.duration_ms ~= nil
@@ -75,23 +74,19 @@ function timeline_program.compile(definition)
 		playback_mode_by_name,
 		timeline_program.compile
 	)
-	local frames<const>, length<const>, source_length<const>
-		= timeline_frame_program.expand(frame_source, definition.repetitions or 1)
+	local repetitions<const> = definition.repetitions or 1
+	local length<const> = (frame_count or 0) * repetitions
 	if not continuous then
 		duration_ms = length * frame_duration
 	elseif duration_ms == nil and subsequences ~= nil then
 		duration_ms = subsequences.duration_ms
 	end
-	local output_paths = prepared_tracks.output_paths
+	local output_paths<const> = prepared_tracks.output_paths
 	local writer_outputs<const> = prepared_tracks.writer_outputs
-	local apply = definition.apply
-	local frame_appliers
-	if apply ~= nil and type(apply) ~= 'function' then
-		apply = nil
-		frame_appliers, output_paths = timeline_apply.compile_frames(frames, output_paths)
-	end
 	local program<const> = { frame_duration = frame_duration, length = length, duration_ms = duration_ms }
-	program.frames, program.source_length, program.apply = frames, source_length, apply
+	program.frames, program.frame_size, program.apply = definition.frames, definition.frame_size, definition.apply
+	if repetitions > 1 then program.source_length = frame_count end
+	program.frame_value = timeline_frame_program.reader(program.frames, program.frame_size, repetitions > 1)
 	program.continuous = continuous
 	program.binding_ids = binding_ids
 	program.default_binding, program.default_params = definition.target, definition.params
@@ -103,7 +98,7 @@ function timeline_program.compile(definition)
 	if #output_paths > 0 then program.output_paths = output_paths end
 	if #writer_outputs > 0 then program.writer_outputs = writer_outputs end
 	local evaluation<const>, has_evaluation_work<const>
-		= timeline_evaluation_program.compile(program, prepared_tracks, frame_appliers)
+		= timeline_evaluation_program.compile(program, prepared_tracks)
 	program.evaluation = evaluation
 	program.evaluate_play = evaluation.play
 	program.transport = select_transport(

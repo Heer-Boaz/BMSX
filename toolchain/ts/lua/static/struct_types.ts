@@ -5,6 +5,7 @@ import type { LuaSyntaxSpan } from '../syntax/source_locations';
 import type { Decl, FileSemanticData, LuaSemanticWorkspaceSnapshot, SymbolID } from '../semantic/model';
 import { StaticConstants, type StaticBindings } from './constants';
 import { compileError } from '../errors';
+import { staticArrayFieldCount } from './initializers';
 
 export type StructScalarAccess =
 	| { kind: 'memory'; memoryKind: MemoryAccessKind }
@@ -119,7 +120,9 @@ export class StructTypes {
 				if (statement.initializer.kind !== LuaSyntaxKind.TableConstructorExpression) {
 					throw compileError('static-initializer', `${section} inferred array storage requires a table initializer.`, this.snapshot.getFileData(declaration.file)!.chunk.locations.range(statement.initializer.span));
 				}
-				count = statement.initializer.fields.length;
+				const file = this.snapshot.getFileData(declaration.file)!, elementIsArray = statement.typeRef.arrayLengths.length > 1;
+				count = 0;
+				for (const field of statement.initializer.fields) count += staticArrayFieldCount(file, field, elementIsArray, this.constants);
 				if (count === 0) throw compileError('static-initializer', `${section} inferred array storage requires at least one element.`, this.snapshot.getFileData(declaration.file)!.chunk.locations.range(statement.initializer.span));
 			}
 			const type = this.resolve(declaration.file, statement.typeRef, count);

@@ -1349,6 +1349,7 @@ class SemanticBuilder {
 			const field = expression.fields[index];
 			switch (field.kind) {
 				case LuaTableFieldKind.Array: {
+					if (field.count !== undefined) this.visitExpression(field.count, { tableBaseDecl: null, tableBasePath: null });
 					const valueInfo = this.visitExpression(field.value, { tableBaseDecl: null, tableBasePath: null });
 					if (context.tableOwner) {
 						this.recordValueFlow(
