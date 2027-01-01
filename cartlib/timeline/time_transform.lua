@@ -1,4 +1,3 @@
-local timeline_evaluation_context<const> = require('cartlib/timeline/evaluation_context')
 local timeline_playback<const> = require('cartlib/timeline/playback')
 local time_transform_syntax<const> = require('cartlib/timeline/time_transform_syntax')
 
@@ -18,7 +17,6 @@ local sample_flag<const> = evaluation_flag.sample
 local wrapped_flag<const> = evaluation_flag.wrapped
 local initial_flag<const> = evaluation_flag.initial
 local loop_boundary_flags<const> = boundary.loop | wrapped_flag
-local play_update_method<const> = timeline_playback.update_method.play
 local affine_identity<const> = 0
 local affine_translation<const> = 1
 local affine_scaled<const> = 2
@@ -31,12 +29,8 @@ local shape_position<const> = 0x020
 local shape_loop<const> = 0x040
 local shape_pingpong<const> = 0x080
 local shape_boundary_callback<const> = 0x100
-local shape_evaluation_callbacks<const> = 0x200
-local shape_active<const> = 0x400
+local shape_active<const> = 0x200
 local compile_syntax<const> = lua_compiler.compile_syntax
-local compile_environment<const> = {
-	write_evaluation_context = timeline_evaluation_context.write,
-}
 local transform_by_shape<const> = {}
 
 local transform_shape<const> = function(
@@ -46,7 +40,6 @@ local transform_shape<const> = function(
 	affine,
 	direction,
 	has_boundary_callback,
-	has_evaluation_callbacks,
 	active
 )
 	local shape = 0
@@ -73,9 +66,6 @@ local transform_shape<const> = function(
 	end
 	if has_boundary_callback then
 		shape = shape | shape_boundary_callback
-		if has_evaluation_callbacks then
-			shape = shape | shape_evaluation_callbacks
-		end
 	end
 	if active then
 		shape = shape | shape_active
@@ -90,7 +80,6 @@ local compile_transform<const> = function(
 	affine,
 	direction,
 	has_boundary_callback,
-	has_evaluation_callbacks,
 	active
 )
 	local shape<const> = transform_shape(
@@ -100,7 +89,6 @@ local compile_transform<const> = function(
 		affine,
 		direction,
 		has_boundary_callback,
-		has_evaluation_callbacks,
 		active
 	)
 	local transform<const> = transform_by_shape[shape]
@@ -114,11 +102,9 @@ local compile_transform<const> = function(
 		affine = affine,
 		direction = direction,
 		has_boundary_callback = has_boundary_callback,
-		has_evaluation_callbacks = has_evaluation_callbacks,
 		active = active,
 		sample_flag = sample_flag,
 		initial_flag = initial_flag,
-		play_method = play_update_method,
 		boundary_none = boundary_none,
 		boundary_turn = boundary_turn,
 		loop_boundary_flags = loop_boundary_flags,
@@ -133,15 +119,7 @@ local compile_transform<const> = function(
 		values.boundary_callback_member = 'on_turn'
 		syntax_tree = time_transform_syntax.build_pingpong(values)
 	end
-	local environment = nil
-	if has_boundary_callback and not has_evaluation_callbacks then
-		environment = compile_environment
-	end
-	local compiled<const> = compile_syntax(
-		syntax_tree,
-		'[timeline.time_transform]',
-		environment
-	)()
+	local compiled<const> = compile_syntax(syntax_tree, '[timeline.time_transform]')()
 	transform_by_shape[shape] = compiled
 	return compiled
 end
@@ -168,7 +146,6 @@ function time_transform.compile(
 	clip_duration_ms,
 	child_duration_ms,
 	continuous,
-	has_evaluation_callbacks,
 	has_loop_callback,
 	has_turn_callback
 )
@@ -204,7 +181,6 @@ function time_transform.compile(
 		affine,
 		forward_direction,
 		has_boundary_callback,
-		has_evaluation_callbacks,
 		false
 	), compile_transform(
 		playback_mode,
@@ -213,7 +189,6 @@ function time_transform.compile(
 		affine,
 		backward_direction,
 		has_boundary_callback,
-		has_evaluation_callbacks,
 		false
 	), compile_transform(
 		playback_mode,
@@ -222,7 +197,6 @@ function time_transform.compile(
 		affine,
 		forward_direction,
 		has_boundary_callback,
-		has_evaluation_callbacks,
 		true
 	), compile_transform(
 		playback_mode,
@@ -231,7 +205,6 @@ function time_transform.compile(
 		affine,
 		backward_direction,
 		has_boundary_callback,
-		has_evaluation_callbacks,
 		true
 	), compile_transform(
 		playback_mode,
@@ -239,7 +212,6 @@ function time_transform.compile(
 		bounded,
 		affine,
 		0,
-		false,
 		false,
 		false
 	)

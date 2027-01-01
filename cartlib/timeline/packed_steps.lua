@@ -48,7 +48,7 @@ function packed_steps.bind(address, appliers)
 	}
 end
 
-function packed_steps.apply_frame(entry, steps, span_address, frame, params, evaluation)
+function packed_steps.apply_frame(entry, steps, span_address, frame)
 	local spans<const>: *u16 = span_address
 	local first<const> = spans[frame]
 	local limit<const> = spans[frame + 1]
@@ -58,14 +58,14 @@ function packed_steps.apply_frame(entry, steps, span_address, frame, params, eva
 	local appliers<const> = steps.appliers
 	for _ = first, limit - 1 do
 		local key<const>: *packed_step_key = keys + operations->key * sizeof(packed_step_key)
-		appliers[operations->track](entry, key->value, params, evaluation)
+		appliers[operations->track](entry, key->value)
 		operations = operations + sizeof(packed_step_operation)
 	end
 end
 
 -- Positioning resolves the last key at or before the requested frame,
 -- just as the ordered ordinary step lane does.
-function packed_steps.sample(entry, steps, frame, params, evaluation)
+function packed_steps.sample(entry, steps, frame)
 	local track: *packed_step_track = steps.tracks
 	local keys<const> = steps.keys
 	local appliers<const> = steps.appliers
@@ -79,7 +79,7 @@ function packed_steps.sample(entry, steps, frame, params, evaluation)
 		end
 		if left ~= first then
 			local key<const>: *packed_step_key = keys + (left - 1) * sizeof(packed_step_key)
-			appliers[index](entry, key->value, params, evaluation)
+			appliers[index](entry, key->value)
 		end
 		track = track + sizeof(packed_step_track)
 	end

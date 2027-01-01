@@ -2,8 +2,7 @@ module<const>
 
 -- The value-runner signature is owned once at admission. Evaluation programs
 -- and generated runners consume the same ordered operand list, so absent track
--- domains never cross the 50 Hz call boundary. Callback-bearing runners receive
--- the private sample latch separately from the authored evaluation table.
+-- domains never cross the 50 Hz call boundary.
 local value_runner_signature<const> = {}
 local operand<const> = {
 	entry = 1,
@@ -13,8 +12,6 @@ local operand<const> = {
 	time_ms = 5,
 	direction = 6,
 	flags = 7,
-	sample = 8,
-	evaluation = 9,
 }
 
 value_runner_signature.operand = operand
@@ -42,23 +39,9 @@ function value_runner_signature.compile(values, position)
 		operands[#operands + 1] = operand.direction
 		mask = mask | 0x10
 	end
-	if values.has_frame_steps
-	or values.has_time_steps
-	or (
-		(values.has_scalar_frame_channels or values.has_sample_tracks)
-		and not values.value_has_evaluation_context
-	) then
+	if values.has_frame_steps or values.has_time_steps or values.has_scalar_frame_channels or values.has_sample_tracks then
 		operands[#operands + 1] = operand.flags
 		mask = mask | 0x20
-	end
-	if values.value_has_evaluation_context
-	and (values.has_scalar_frame_channels or values.has_sample_tracks) then
-		operands[#operands + 1] = operand.sample
-		mask = mask | 0x80
-	end
-	if values.value_has_evaluation_context then
-		operands[#operands + 1] = operand.evaluation
-		mask = mask | 0x40
 	end
 	return operands, mask
 end

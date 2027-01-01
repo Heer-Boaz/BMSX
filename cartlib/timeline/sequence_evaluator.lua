@@ -148,14 +148,11 @@ end
 
 -- Each index reserves the union of the storage required at that position
 -- across admitted layouts. No child is an independently ticking transport.
-local reserve_record<const> = function(record, program, clip, records, phase)
+local reserve_record<const> = function(record, program, records, phase)
 	if program.requires_physical and phase ~= 'physical' then
 		error('presentation timeline cannot write a physical transform')
 	end
 	record.phase = phase
-	if program.evaluation.has_callbacks or (clip and (clip.on_loop or clip.on_turn)) then
-		record.evaluation_context = record.evaluation_context or table.create(0, 12)
-	end
 	local binding_ids<const>, output_paths<const> = program.binding_ids, program.output_paths
 	local writer_outputs<const>, tracks<const> = program.writer_outputs, program.tracks
 	if binding_ids then record.bindings = reserve_vector(record.bindings, #binding_ids) end
@@ -175,16 +172,15 @@ end
 function sequence_evaluator.reserve(entry, program)
 	local layout<const> = program.layout
 	if not layout then
-		reserve_record(entry, program, nil, nil, entry.phase)
+		reserve_record(entry, program, nil, entry.phase)
 		return
 	end
 	local records<const> = entry.records or { entry }
 	entry.records = records
 	for i = 1, #layout do
-		local node<const> = layout[i]
 		local record<const> = records[i] or {}
 		records[i] = record
-		reserve_record(record, node.program, node.clip, records, entry.phase)
+		reserve_record(record, layout[i].program, records, entry.phase)
 	end
 end
 

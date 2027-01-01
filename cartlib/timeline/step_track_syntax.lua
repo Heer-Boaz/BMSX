@@ -68,17 +68,6 @@ local flag_set_expression<const> = function(flag, runner_symbols)
 	)
 end
 
--- Property-path steps compile to two-operand appliers. Callback steps alone
--- carry cart parameters and the authored evaluation record across the runner
--- boundary.
-local append_callback_arguments<const> = function(arguments, values, runner_symbols)
-	if values.step_has_evaluation_callbacks then
-		arguments[#arguments + 1] = runner_symbols.params
-		arguments[#arguments + 1] = runner_symbols.evaluation
-	end
-	return arguments
-end
-
 local emit_position_frame_steps<const> = function(statements, values, runner_symbols)
 	statements[#statements + 1] = if_statement({
 		if_clause(
@@ -86,11 +75,11 @@ local emit_position_frame_steps<const> = function(statements, values, runner_sym
 			block({
 				call_statement(call_expression(
 					symbol_sample_step_tracks,
-					append_callback_arguments({
+					{
 						runner_symbols.entry,
 						runner_symbols.steps,
 						runner_symbols.frame,
-					}, values, runner_symbols)
+					}
 				)),
 			})
 		),
@@ -107,8 +96,7 @@ local emit_frame_bucket<const> = function(values, runner_symbols, lane, frame)
 	else
 		arguments[2] = index_expression(spans, frame)
 	end
-	return call_statement(call_expression(symbol_apply_step_bucket,
-		append_callback_arguments(arguments, values, runner_symbols)))
+	return call_statement(call_expression(symbol_apply_step_bucket, arguments))
 end
 
 local emit_play_frame_steps<const> = function(statements, values, runner_symbols)
@@ -144,11 +132,11 @@ local emit_play_frame_steps<const> = function(statements, values, runner_symbols
 			block({
 				call_statement(call_expression(
 					symbol_sample_step_tracks,
-					append_callback_arguments({
+					{
 						runner_symbols.entry,
 						runner_symbols.steps,
 						runner_symbols.frame,
-					}, values, runner_symbols)
+					}
 				)),
 			})
 		),
@@ -178,7 +166,7 @@ local emit_play_frame_steps<const> = function(statements, values, runner_symbols
 	})
 end
 
-local apply_time_boundary_state_statements<const> = function(values, runner_symbols)
+local apply_time_boundary_state_statements<const> = function(runner_symbols)
 	return {
 		local_statement(
 			symbol_state,
@@ -218,10 +206,10 @@ local apply_time_boundary_state_statements<const> = function(values, runner_symb
 				),
 				call_statement(call_expression(
 					member_expression(symbol_key, 'apply'),
-					append_callback_arguments({
+					{
 						runner_symbols.entry,
 						member_expression(symbol_key, 'value'),
-					}, values, runner_symbols)
+					}
 				)),
 			})
 		),
@@ -236,7 +224,7 @@ local apply_time_boundary_state_statements<const> = function(values, runner_symb
 	}
 end
 
-local advance_time_step_statements<const> = function(values, runner_symbols)
+local advance_time_step_statements<const> = function(runner_symbols)
 	return {
 		local_statement(
 			symbol_key,
@@ -277,10 +265,10 @@ local advance_time_step_statements<const> = function(values, runner_symbols)
 						block({
 							call_statement(call_expression(
 								member_expression(symbol_key, 'apply'),
-								append_callback_arguments({
+								{
 									runner_symbols.entry,
 									member_expression(symbol_key, 'value'),
-								}, values, runner_symbols)
+								}
 							)),
 							assignment_statement(symbol_previous_key, symbol_key),
 							assignment_statement(
@@ -303,7 +291,7 @@ local advance_time_step_statements<const> = function(values, runner_symbols)
 	}
 end
 
-local retreat_time_step_statements<const> = function(values, runner_symbols)
+local retreat_time_step_statements<const> = function(runner_symbols)
 	return {
 		local_statement(
 			symbol_key,
@@ -357,10 +345,10 @@ local retreat_time_step_statements<const> = function(values, runner_symbols)
 									block({
 										call_statement(call_expression(
 											member_expression(symbol_previous_key, 'apply'),
-											append_callback_arguments({
+											{
 												runner_symbols.entry,
 												member_expression(symbol_previous_key, 'value'),
-											}, values, runner_symbols)
+											}
 										)),
 									})
 								),
@@ -391,16 +379,16 @@ local emit_play_time_steps<const> = function(statements, values, runner_symbols)
 	reset_body[#reset_body + 1] = if_statement({
 		if_clause(
 			flag_set_expression(values.wrapped_flag, runner_symbols),
-			block(apply_time_boundary_state_statements(values, runner_symbols))
+			block(apply_time_boundary_state_statements(runner_symbols))
 		),
 		else_clause(block({
 			call_statement(call_expression(
 				symbol_sample_time_step_tracks,
-				append_callback_arguments({
+				{
 					runner_symbols.entry,
 					runner_symbols.steps,
 					runner_symbols.time_ms,
-				}, values, runner_symbols)
+				}
 			)),
 		})),
 	})
@@ -412,7 +400,7 @@ local emit_play_time_steps<const> = function(statements, values, runner_symbols)
 				runner_symbols.time_ms,
 				runner_symbols.previous_time_ms
 			),
-			block(advance_time_step_statements(values, runner_symbols))
+			block(advance_time_step_statements(runner_symbols))
 		),
 		if_clause(
 			binary_expression(
@@ -420,19 +408,19 @@ local emit_play_time_steps<const> = function(statements, values, runner_symbols)
 				runner_symbols.time_ms,
 				runner_symbols.previous_time_ms
 			),
-			block(retreat_time_step_statements(values, runner_symbols))
+			block(retreat_time_step_statements(runner_symbols))
 		),
 	})
 end
 
-local emit_position_time_steps<const> = function(statements, values, runner_symbols)
+local emit_position_time_steps<const> = function(statements, runner_symbols)
 	statements[#statements + 1] = call_statement(call_expression(
 		symbol_sample_time_step_tracks,
-		append_callback_arguments({
+		{
 			runner_symbols.entry,
 			runner_symbols.steps,
 			runner_symbols.time_ms,
-		}, values, runner_symbols)
+		}
 	))
 end
 
@@ -450,7 +438,7 @@ function step_track_syntax.emit_position(statements, values, runner_symbols)
 		emit_position_frame_steps(statements, values, runner_symbols)
 	end
 	if values.has_time_steps then
-		emit_position_time_steps(statements, values, runner_symbols)
+		emit_position_time_steps(statements, runner_symbols)
 	end
 end
 

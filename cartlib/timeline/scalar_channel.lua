@@ -22,7 +22,6 @@ local sample_flag<const> = timeline_playback.evaluation_flag.sample
 
 scalar_channel.empty_program = {
 	track_count = 0,
-	has_callbacks = false,
 	cached_segment_count = 0,
 	linear_tracks = {},
 	linear_time_tracks = {},
@@ -144,7 +143,7 @@ local compile_runner_factory<const> = function(channels, definitions)
 			scalar_channel_syntax.build(channels, analysis, sample_flag),
 			'[timeline.scalar_channel]',
 			{ scalar_callbacks = callbacks }
-		)(), analysis.cached_segment_count, true
+		)(), analysis.cached_segment_count
 	end
 	local shape<const> = shape_of_tracks(definitions)
 	local factory = factory_by_shape[shape]
@@ -155,7 +154,7 @@ local compile_runner_factory<const> = function(channels, definitions)
 		)()
 		factory_by_shape[shape] = factory
 	end
-	return factory, analysis.cached_segment_count, false
+	return factory, analysis.cached_segment_count
 end
 
 local frame_at<const> = function(position, length)
@@ -207,8 +206,7 @@ function scalar_channel.prepare(definitions)
 		cubic_tracks = cubic_tracks,
 		cubic_time_tracks = cubic_time_tracks,
 	}
-	program.runner_factory, program.cached_segment_count, program.has_callbacks
-		= compile_runner_factory(program, definitions)
+	program.runner_factory, program.cached_segment_count = compile_runner_factory(program, definitions)
 	return program
 end
 

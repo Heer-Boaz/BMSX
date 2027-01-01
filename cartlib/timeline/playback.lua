@@ -17,7 +17,6 @@ return {
 		turn = 2,
 	},
 	evaluation_flag = {
-		boundary_mask = 0x03,
 		sample = 0x04,
 		wrapped = 0x08,
 		initial = 0x10,

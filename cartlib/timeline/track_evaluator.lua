@@ -393,13 +393,13 @@ function track_evaluator.bind_play_tags(program)
 	end
 end
 
-local apply_step_bucket<const> = function(entry, bucket, params, evaluation)
+local apply_step_bucket<const> = function(entry, bucket)
 	if bucket == nil then
 		return
 	end
 	for index = 1, #bucket do
 		local key<const> = bucket[index]
-		key.apply(entry, key.value, params, evaluation)
+		key.apply(entry, key.value)
 	end
 end
 
@@ -409,12 +409,12 @@ local last_step_key_at<const> = function(track, frame)
 	return keys[index]
 end
 
-local sample_step_tracks<const> = function(entry, steps, frame, params, evaluation)
+local sample_step_tracks<const> = function(entry, steps, frame)
 	local tracks<const> = steps.tracks
 	for index = 1, steps.track_count do
 		local key<const> = last_step_key_at(tracks[index], frame)
 		if key ~= nil then
-			key.apply(entry, key.value, params, evaluation)
+			key.apply(entry, key.value)
 		end
 	end
 end
@@ -432,12 +432,12 @@ local position_time_step_cursor<const> = function(entry, steps, time_ms)
 	entry.next_time_step_key = keys[index]
 end
 
-local sample_time_step_tracks<const> = function(entry, steps, time_ms, params, evaluation)
+local sample_time_step_tracks<const> = function(entry, steps, time_ms)
 	local tracks<const> = steps.time_tracks
 	for index = 1, steps.time_track_count do
 		local key<const> = last_time_step_key_at(tracks[index], time_ms)
 		if key ~= nil then
-			key.apply(entry, key.value, params, evaluation)
+			key.apply(entry, key.value)
 		end
 	end
 	position_time_step_cursor(entry, steps, time_ms)
@@ -454,7 +454,6 @@ function track_evaluator.compile_values(program, sample_tracks)
 	local has_scalar_time_channels<const> = #scalar_program.linear_time_tracks > 0
 		or #scalar_program.cubic_time_tracks > 0
 	local has_sample_tracks<const> = #sample_tracks > 0
-	local value_has_evaluation_context<const> = program.has_evaluation_callbacks
 	local has_primary_sample_binding = false
 	local has_secondary_sample_binding = false
 	local has_pingpong_tracks = false
@@ -504,7 +503,6 @@ function track_evaluator.compile_values(program, sample_tracks)
 		has_frame_steps = has_frame_steps,
 		packed_frame_steps = packed_frame_steps,
 		has_time_steps = has_time_steps,
-		step_has_evaluation_callbacks = program.step_has_evaluation_callbacks,
 		has_scalar_channels = has_scalar_channels,
 		has_scalar_frame_channels = has_scalar_frame_channels,
 		has_scalar_time_channels = has_scalar_time_channels,
@@ -513,7 +511,6 @@ function track_evaluator.compile_values(program, sample_tracks)
 		has_time_spatial_tracks = program.has_spatial_time_channels,
 		has_spatial_frame_channels = program.has_spatial_frame_channels,
 		has_spatial_time_channels = program.has_spatial_time_channels,
-		value_has_evaluation_context = value_has_evaluation_context,
 		has_primary_sample_binding = has_primary_sample_binding,
 		has_secondary_sample_binding = has_secondary_sample_binding,
 		has_wave_tracks = has_wave_tracks,
@@ -532,15 +529,13 @@ function track_evaluator.compile_values(program, sample_tracks)
 	if not has_sample_tracks then
 		if has_frame_steps then shape = shape | 0x001 end
 		if has_time_steps then shape = shape | 0x002 end
-		if program.step_has_evaluation_callbacks then shape = shape | 0x004 end
-		if has_scalar_channels then shape = shape | 0x008 end
-		if has_scalar_frame_channels then shape = shape | 0x010 end
-		if has_scalar_time_channels then shape = shape | 0x020 end
-		if program.sample_time_track_count > 0 then shape = shape | 0x040 end
-		if program.has_spatial_frame_channels then shape = shape | 0x080 end
-		if program.has_spatial_time_channels then shape = shape | 0x100 end
-		if value_has_evaluation_context then shape = shape | 0x200 end
-		if packed_frame_steps then shape = shape | 0x400 end
+		if has_scalar_channels then shape = shape | 0x004 end
+		if has_scalar_frame_channels then shape = shape | 0x008 end
+		if has_scalar_time_channels then shape = shape | 0x010 end
+		if program.sample_time_track_count > 0 then shape = shape | 0x020 end
+		if program.has_spatial_frame_channels then shape = shape | 0x040 end
+		if program.has_spatial_time_channels then shape = shape | 0x080 end
+		if packed_frame_steps then shape = shape | 0x100 end
 		factory = value_factories_without_samples[shape]
 	end
 	if factory == nil then

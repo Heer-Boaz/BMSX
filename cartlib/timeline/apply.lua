@@ -95,12 +95,12 @@ end
 function timeline_apply.compile_step_apply(path, apply, binding_index, writer_index, output_index)
 	if apply ~= nil then
 		if binding_index == 1 then
-			return function(entry, value, params, evaluation)
-				apply(entry.primary_binding, value, params, evaluation)
+			return function(entry, value)
+				apply(entry.primary_binding, value, entry.params, entry)
 			end
 		end
-		return function(entry, value, params, evaluation)
-			apply(entry.bindings[binding_index], value, params, evaluation)
+		return function(entry, value)
+			apply(entry.bindings[binding_index], value, entry.params, entry)
 		end
 	end
 

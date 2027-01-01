@@ -299,7 +299,7 @@ return {
 
 			local timelines<const> = timeline_component.new(owner,{clock_mode='manual'})
 			timelines:on_attach()
-			local target<const> = { value = -1, method = -1 }
+			local target<const> = { value = -1, position_ms = -1 }
 			timelines:register('time_linear', {
 				continuous = true, phase = 'presentation',
 				duration_ms = 100,
@@ -307,9 +307,9 @@ return {
 					{
 						kind = 'value',
 						interpolation = 'linear',
-						apply = function(binding, value, _params, evaluation)
+						apply = function(binding, value, _params, playback)
 							binding.value = value
-							binding.method = evaluation.method
+							binding.position_ms = playback.position_ms
 						end,
 						keys = {
 							{ time_ms = 100, value = 0 },
@@ -320,17 +320,17 @@ return {
 				},
 			})
 			timelines:play('time_linear', { target = target })
-			assert(target.value == 0 and target.method == timeline_module.update_method.play)
+			assert(target.value == 0 and target.position_ms == 0)
 			timelines:tick_gameplay(25)
 			assert(target.value == 10)
 			timelines:tick_gameplay(25)
 			assert(target.value == 20)
 			timelines:seek_time('time_linear', 75)
-			assert(target.value == 10 and target.method == timeline_module.update_method.jump)
+			assert(target.value == 10 and target.position_ms == 75)
 			timelines:scrub_time('time_linear', 100)
-			assert(target.value == 0 and target.method == timeline_module.update_method.scrub)
+			assert(target.value == 0 and target.position_ms == 100)
 			timelines:seek_time('time_linear', 25)
-			assert(target.value == 10 and target.method == timeline_module.update_method.jump)
+			assert(target.value == 10 and target.position_ms == 25)
 			timelines:stop('time_linear')
 
 			local frame_target<const> = { nested = { value = -1, other = -1, constant = -1 } }
@@ -561,7 +561,7 @@ return {
 
 			local timelines<const> = timeline_component.new(owner,{clock_mode='manual'})
 			timelines:on_attach()
-			local target<const> = { value = -1, method = -1 }
+			local target<const> = { value = -1, position_ms = -1 }
 			timelines:register('time_cubic', {
 				continuous = true, phase = 'presentation',
 				duration_ms = 100,
@@ -569,9 +569,9 @@ return {
 					{
 						kind = 'value',
 						interpolation = 'cubic',
-						apply = function(binding, value, _params, evaluation)
+						apply = function(binding, value, _params, playback)
 							binding.value = value
-							binding.method = evaluation.method
+							binding.position_ms = playback.position_ms
 						end,
 						keys = {
 							{ time_ms = 100, value = 10, arrive_tangent = 0 },
@@ -588,10 +588,10 @@ return {
 			assert_close(target.value, 7.5)
 			timelines:seek_time('time_cubic', 75)
 			assert_close(target.value, 9.375)
-			assert(target.method == timeline_module.update_method.jump)
+			assert(target.position_ms == 75)
 			timelines:scrub_time('time_cubic', 100)
 			assert_close(target.value, 10)
-			assert(target.method == timeline_module.update_method.scrub)
+			assert(target.position_ms == 100)
 			timelines:stop('time_cubic')
 
 			local frame_target<const> = { nested = { value = -1 } }
@@ -1152,10 +1152,8 @@ return {
 				continuous = true, phase = 'presentation',
 				duration_ms = 100,
 				playback_mode = 'loop',
-				apply = function(_target, _value, _params, evaluation)
-					if evaluation.wrapped then
-						assert(evaluation.boundary == timeline_module.playback_boundary.loop)
-						assert(not evaluation.initial)
+				apply = function(_target, _value, _params, playback)
+					if playback.wrapped and playback.position_ms == 0 then
 						root_loop_count = root_loop_count + 1
 					end
 				end,
@@ -1177,8 +1175,8 @@ return {
 						start_time_ms = 0,
 						duration_ms = 250,
 						playback_mode = 'loop',
-						on_loop = function(_target, evaluation)
-							assert(evaluation.boundary == timeline_module.playback_boundary.loop)
+						on_loop = function(_target, playback)
+							assert(playback.direction == 1)
 							loop_count = loop_count + 1
 						end,
 						on_finished = function()
@@ -1301,8 +1299,8 @@ return {
 						start_time_ms = 0,
 						duration_ms = 250,
 						playback_mode = 'pingpong',
-						on_turn = function(_target, evaluation)
-							assert(evaluation.boundary == timeline_module.playback_boundary.turn)
+						on_turn = function(_target, playback)
+							assert(playback.position_ms == (pingpong_turn_count == 0 and 100 or 0))
 							pingpong_turn_count = pingpong_turn_count + 1
 						end,
 						on_finished = function()

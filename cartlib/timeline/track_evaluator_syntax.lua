@@ -36,8 +36,6 @@ local runner_symbols<const> = {
 	time_ms = generated_symbol('time_ms'),
 	direction = generated_symbol('direction'),
 	flags = generated_symbol('flags'),
-	sample = generated_symbol('sample'),
-	evaluation = generated_symbol('evaluation'),
 	params = generated_symbol('params'),
 	primary_binding = generated_symbol('primary_binding'),
 	bindings = generated_symbol('bindings'),
@@ -62,8 +60,6 @@ local runner_symbol_by_operand<const> = {
 	[operand.time_ms] = runner_symbols.time_ms,
 	[operand.direction] = runner_symbols.direction,
 	[operand.flags] = runner_symbols.flags,
-	[operand.sample] = runner_symbols.sample,
-	[operand.evaluation] = runner_symbols.evaluation,
 }
 
 local operand_references<const> = function(operands)
@@ -82,14 +78,8 @@ local scalar_runner_arguments<const> = function(values)
 	if values.has_scalar_time_channels then
 		arguments[#arguments + 1] = runner_symbols.time_ms
 	end
-	if values.has_scalar_frame_channels and not values.value_has_evaluation_context then
+	if values.has_scalar_frame_channels then
 		arguments[#arguments + 1] = runner_symbols.flags
-	end
-	if values.has_scalar_frame_channels and values.value_has_evaluation_context then
-		arguments[#arguments + 1] = runner_symbols.sample
-	end
-	if values.value_has_evaluation_context then
-		arguments[#arguments + 1] = runner_symbols.evaluation
 	end
 	return arguments
 end
@@ -143,7 +133,7 @@ local emit_sample_track<const> = function(statements, track, tau, sample_functio
 			{
 				target,
 				runner_symbols.params,
-				runner_symbols.evaluation,
+				runner_symbols.entry,
 				runner_symbols.time_seconds,
 			}
 		))
@@ -230,7 +220,7 @@ local emit_sample<const> = function(statements, values, sample_function_symbols)
 		return
 	end
 	local body<const> = {}
-	if values.has_sample_params and not values.has_frame_steps and not values.has_time_steps then
+	if values.has_sample_params then
 		body[#body + 1] = local_statement(
 			runner_symbols.params,
 			member_expression(runner_symbols.entry, 'params'),
@@ -265,13 +255,8 @@ local emit_sample<const> = function(statements, values, sample_function_symbols)
 	if values.has_wave_tracks then
 		body[#body + 1] = local_statement(runner_symbols.wave_value, nil, false)
 	end
-	local sample_condition
-	if values.value_has_evaluation_context then
-		sample_condition = runner_symbols.sample
-	else
-		sample_condition = binary_expression(syntax.binary_not_equal,
-			binary_expression(syntax.binary_bitwise_and, runner_symbols.flags, numeric_literal(values.sample_flag)), numeric_literal(0))
-	end
+	local sample_condition<const> = binary_expression(syntax.binary_not_equal,
+		binary_expression(syntax.binary_bitwise_and, runner_symbols.flags, numeric_literal(values.sample_flag)), numeric_literal(0))
 	if values.has_time_spatial_tracks then
 		for index = 1, #body do statements[#statements + 1] = body[index] end
 		local pending = {}
@@ -302,17 +287,6 @@ local emit_value_runner<const> = function(
 	position,
 	sample_function_symbols
 )
-	if values.step_has_evaluation_callbacks
-	or (
-		values.has_sample_params
-		and (values.has_frame_steps or values.has_time_steps)
-	) then
-		statements[#statements + 1] = local_statement(
-			runner_symbols.params,
-			member_expression(runner_symbols.entry, 'params'),
-			true
-		)
-	end
 	if position then
 		step_track_syntax.emit_position(statements, values, runner_symbols)
 	else

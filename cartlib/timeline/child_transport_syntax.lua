@@ -8,7 +8,6 @@ local syntax_factory<const> = lua_compiler.syntax_factory
 local child_transport_syntax<const> = {}
 local syntax<const> = syntax_factory.syntax
 local block<const> = syntax_factory.block
-local identifier<const> = syntax_factory.identifier
 local numeric_literal<const> = syntax_factory.number_literal
 local member_expression<const> = syntax_factory.member_expression
 local call_expression<const> = syntax_factory.call_expression
@@ -63,66 +62,13 @@ local direction_expression<const> = function(direction, dynamic_direction, symbo
 	return numeric_literal(direction)
 end
 
-local emit_boundary_callback<const> = function(
-	statements,
-	values,
-	symbols,
-	previous_frame_symbol,
-	frame_symbol,
-	previous_time_symbol,
-	time_symbol,
-	direction,
-	dynamic_direction
-)
-	if not values.has_boundary_callback then
-		return
-	end
-	statements[#statements + 1] = local_statement(
-		symbols.context,
-		target_member(symbols, 'evaluation_context'),
-		true
-	)
-	if not values.has_evaluation_callbacks then
-		local previous_frame
-		local frame
-		if previous_frame_symbol == nil then
-			previous_frame = numeric_literal(0)
-			frame = numeric_literal(0)
-		else
-			previous_frame = previous_frame_symbol
-			frame = frame_symbol
-		end
+local emit_boundary_callback<const> = function(statements, values, symbols)
+	if values.has_boundary_callback then
 		statements[#statements + 1] = call_statement(call_expression(
-			identifier('write_evaluation_context'),
-			{
-				symbols.context,
-				symbols.program,
-				numeric_literal(values.play_method),
-				previous_frame,
-				frame,
-				previous_time_symbol,
-				time_symbol,
-				direction_expression(direction, dynamic_direction, symbols),
-				binary_expression(
-					syntax.binary_not_equal,
-					binary_expression(
-						syntax.binary_bitwise_and,
-						symbols.flags,
-						numeric_literal(values.sample_flag)
-					),
-					numeric_literal(0)
-				),
-				symbols.flags,
-			}
+			member_expression(symbols.clip, values.boundary_callback_member),
+			{ target_member(symbols, 'primary_binding'), symbols.target }
 		))
 	end
-	statements[#statements + 1] = call_statement(call_expression(
-		member_expression(symbols.clip, values.boundary_callback_member),
-		{
-			target_member(symbols, 'primary_binding'),
-			symbols.context,
-		}
-	))
 end
 
 local emit_continuous_range<const> = function(
@@ -176,17 +122,7 @@ local emit_continuous_range<const> = function(
 		symbols.flags,
 	}))
 	if range_flags ~= values.boundary_none then
-			emit_boundary_callback(
-				statements,
-				values,
-				symbols,
-				nil,
-				nil,
-				previous_time_symbol,
-				time_symbol,
-				direction,
-				dynamic_direction
-		)
+		emit_boundary_callback(statements, values, symbols)
 	end
 end
 
@@ -320,17 +256,7 @@ local emit_frame_range<const> = function(
 		symbols.flags,
 	}))
 	if range_flags ~= values.boundary_none then
-		emit_boundary_callback(
-			statements,
-			values,
-			symbols,
-			symbols.previous_frame,
-			symbols.frame,
-			previous_time_symbol,
-			time_symbol,
-			direction,
-			dynamic_direction
-		)
+		emit_boundary_callback(statements, values, symbols)
 	end
 end
 

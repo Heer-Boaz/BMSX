@@ -82,7 +82,6 @@ function sequence_program.compile(definitions, parent_binding_index_by_id, playb
 				definition.duration_ms,
 				program.duration_ms,
 				program.continuous,
-				program.evaluation.has_callbacks,
 				definition.on_loop ~= nil,
 				definition.on_turn ~= nil
 			)

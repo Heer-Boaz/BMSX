@@ -36,15 +36,12 @@ local symbols<const> = {
 	time_ms = generated_symbol('time_ms'),
 	direction = generated_symbol('direction'),
 	flags = generated_symbol('flags'),
-	sample = generated_symbol('sample'),
-	evaluation = generated_symbol('evaluation'),
 	capture_starts = generated_symbol('capture_starts'),
 	starts = generated_symbol('starts'),
 	bind_play_tags = generated_symbol('bind_play_tags'),
 	bind_position_tags = generated_symbol('bind_position_tags'),
 	bind_play_sequences = generated_symbol('bind_play_sequences'),
 	bind_position_sequences = generated_symbol('bind_position_sequences'),
-	write_evaluation_context = generated_symbol('write_evaluation_context'),
 	frame_value = generated_symbol('frame_value'),
 	play_value_runner = generated_symbol('play_value_runner'),
 	position_value_runner = generated_symbol('position_value_runner'),
@@ -69,8 +66,6 @@ local symbol_by_operand<const> = {
 	[operand.time_ms] = symbols.time_ms,
 	[operand.direction] = symbols.direction,
 	[operand.flags] = symbols.flags,
-	[operand.sample] = symbols.sample,
-	[operand.evaluation] = symbols.evaluation,
 }
 
 local evaluator_parameters<const> = function()
@@ -120,13 +115,7 @@ local build_dependency_captures<const> = function(values)
 		)
 	end
 	event_evaluator_syntax.capture_dependencies(statements, values)
-	if values.has_evaluation_context then
-		statements[#statements + 1] = local_statement(
-			symbols.write_evaluation_context,
-			identifier('write_evaluation_context'),
-			true
-		)
-	elseif values.has_frame_appliers then
+	if values.has_apply_function or values.has_frame_appliers then
 		statements[#statements + 1] = local_statement(
 			symbols.frame_value,
 			identifier('frame_value'),
@@ -211,38 +200,6 @@ local build_program_captures<const> = function(values)
 	return statements
 end
 
-local emit_evaluation_context<const> = function(statements, values, update_method)
-	statements[#statements + 1] = local_statement(
-		symbols.sample,
-		binary_expression(
-			syntax.binary_not_equal,
-			binary_expression(
-				syntax.binary_bitwise_and,
-				symbols.flags,
-				numeric_literal(values.sample_flag)
-			),
-			numeric_literal(0)
-		),
-		true
-	)
-	statements[#statements + 1] = local_statement(
-		symbols.evaluation,
-		call_expression(symbols.write_evaluation_context, {
-			member_expression(symbols.entry, 'evaluation_context'),
-			symbols.program,
-			numeric_literal(update_method),
-			symbols.previous_frame,
-			symbols.frame,
-			symbols.previous_time_ms,
-			symbols.time_ms,
-			symbols.direction,
-			symbols.sample,
-			symbols.flags,
-		}),
-		true
-	)
-end
-
 local emit_tags<const> = function(statements, evaluator_name)
 	if evaluator_name == 'play' then
 		statements[#statements + 1] = call_statement(call_expression(
@@ -294,60 +251,36 @@ local emit_values<const> = function(statements, values, evaluator_name)
 	))
 end
 
+-- A program hands the value of a frame to its callback, or writes it to the
+-- paths which that frame names.
 local emit_sample<const> = function(statements, values)
-	local sample_statements<const> = {}
+	local value<const> = call_expression(symbols.frame_value, { symbols.program, symbols.frame })
+	local apply_statement
 	if values.has_apply_function then
-		sample_statements[#sample_statements + 1] = call_statement(call_expression(
-			symbols.apply_function,
-			{
-				member_expression(symbols.entry, 'primary_binding'),
-				member_expression(symbols.evaluation, 'value'),
-				member_expression(symbols.entry, 'params'),
-				symbols.evaluation,
-			}
-		))
-	end
-	if values.has_frame_appliers then
-		local frame_value
-		if values.has_evaluation_context then
-			frame_value = member_expression(symbols.evaluation, 'value')
-		else
-			frame_value = call_expression(symbols.frame_value, {
-				symbols.program,
-				symbols.frame,
-			})
-		end
-		sample_statements[#sample_statements + 1] = call_statement(call_expression(
+		apply_statement = call_statement(call_expression(symbols.apply_function, {
+			member_expression(symbols.entry, 'primary_binding'),
+			value,
+			member_expression(symbols.entry, 'params'),
+			symbols.entry,
+		}))
+	else
+		apply_statement = call_statement(call_expression(
 			index_expression(
 				symbols.frame_appliers,
-				binary_expression(
-					syntax.binary_add,
-					symbols.frame,
-					numeric_literal(1)
-				)
+				binary_expression(syntax.binary_add, symbols.frame, numeric_literal(1))
 			),
-			{
-				symbols.entry,
-				frame_value,
-			}
+			{ symbols.entry, value }
 		))
 	end
-	local sample_condition
-	if values.has_evaluation_context then
-		sample_condition = symbols.sample
-	else
-		sample_condition = binary_expression(
-			syntax.binary_not_equal,
-			binary_expression(
-				syntax.binary_bitwise_and,
-				symbols.flags,
-				numeric_literal(values.sample_flag)
-			),
-			numeric_literal(0)
-		)
-	end
 	statements[#statements + 1] = if_statement({
-		if_clause(sample_condition, block(sample_statements)),
+		if_clause(
+			binary_expression(
+				syntax.binary_not_equal,
+				binary_expression(syntax.binary_bitwise_and, symbols.flags, numeric_literal(values.sample_flag)),
+				numeric_literal(0)
+			),
+			block({ apply_statement })
+		),
 	})
 end
 
@@ -395,9 +328,6 @@ local build_evaluator_body<const> = function(values, evaluator_name, update_meth
 			),
 		})
 	end
-	if values.has_evaluation_context then
-		emit_evaluation_context(statements, values, update_method)
-	end
 	if values.has_tags then
 		emit_tags(statements, evaluator_name)
 	end
@@ -429,7 +359,7 @@ function evaluation_program_syntax.build(values)
 		symbols.evaluate_play,
 		build_evaluator_body(values, 'play', values.play_method)
 	)
-	if not values.has_evaluation_context and values.jump_evaluator == 'play' then
+	if values.jump_evaluator == 'play' then
 		factory_body[#factory_body + 1] = local_statement(
 			symbols.evaluate_jump,
 			symbols.evaluate_play,
@@ -441,13 +371,13 @@ function evaluation_program_syntax.build(values)
 			build_evaluator_body(values, values.jump_evaluator, values.jump_method)
 		)
 	end
-	if not values.has_evaluation_context and values.scrub_evaluator == 'play' then
+	if values.scrub_evaluator == 'play' then
 		factory_body[#factory_body + 1] = local_statement(
 			symbols.evaluate_scrub,
 			symbols.evaluate_play,
 			true
 		)
-	elseif not values.has_evaluation_context and values.scrub_evaluator == values.jump_evaluator then
+	elseif values.scrub_evaluator == values.jump_evaluator and not values.has_subsequences then
 		factory_body[#factory_body + 1] = local_statement(
 			symbols.evaluate_scrub,
 			symbols.evaluate_jump,

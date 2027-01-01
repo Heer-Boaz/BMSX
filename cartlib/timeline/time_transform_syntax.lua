@@ -60,7 +60,6 @@ local symbols<const> = {
 	program = generated_symbol('program'),
 	frame_duration = generated_symbol('frame_duration'),
 	last_frame = generated_symbol('last_frame'),
-	context = generated_symbol('context'),
 	flags = generated_symbol('flags'),
 	previous_frame = generated_symbol('previous_frame'),
 	frame = generated_symbol('frame'),

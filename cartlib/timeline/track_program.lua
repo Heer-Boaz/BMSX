@@ -19,7 +19,6 @@ local empty_prepared<const> = {
 	value_runner_factory = nil,
 	has_frame_steps = false,
 	has_time_steps = false,
-	step_has_evaluation_callbacks = false,
 	play_event_shape = 0,
 	seek_event_shape = 0,
 	scrub_event_shape = 0,
@@ -141,7 +140,6 @@ function track_program.prepare(track_defs, binding_index_by_id, packed_frame_ste
 	local scalar_defs<const> = {}
 	local has_frame_steps = false
 	local has_time_steps = false
-	local step_has_evaluation_callbacks = false
 	local play_event_shape = 0
 	local seek_event_shape = 0
 	local scrub_event_shape = 0
@@ -241,15 +239,14 @@ function track_program.prepare(track_defs, binding_index_by_id, packed_frame_ste
 			if interpolation == 'step' then
 				if track.apply ~= nil then
 					has_evaluation_callbacks = true
-					step_has_evaluation_callbacks = true
 				end
 				local apply<const> = timeline_apply.compile_step_apply(
 					track.path, track.apply, binding_index, writer_index, output_index
 				)
 				if packed_frame_steps ~= nil then
 					if track.boolean then
-						step_defs[#step_defs + 1] = function(entry, value, params, evaluation)
-							apply(entry, value ~= 0, params, evaluation)
+						step_defs[#step_defs + 1] = function(entry, value)
+							apply(entry, value ~= 0)
 						end
 					else
 						step_defs[#step_defs + 1] = apply
@@ -301,7 +298,6 @@ function track_program.prepare(track_defs, binding_index_by_id, packed_frame_ste
 	prepared.value_track_count = prepared.sample_track_count + #step_defs + #scalar_defs
 	prepared.has_frame_steps = has_frame_steps
 	prepared.has_time_steps = has_time_steps
-	prepared.step_has_evaluation_callbacks = step_has_evaluation_callbacks
 	prepared.play_event_shape = play_event_shape
 	prepared.seek_event_shape = seek_event_shape
 	prepared.scrub_event_shape = scrub_event_shape

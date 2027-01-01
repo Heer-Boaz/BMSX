@@ -12,20 +12,10 @@ local boundary_turn<const> = timeline_playback.boundary.turn
 local sample_flag<const> = timeline_playback.evaluation_flag.sample
 local wrapped_flag<const> = timeline_playback.evaluation_flag.wrapped
 local initial_flag<const> = timeline_playback.evaluation_flag.initial
-local update_method<const> = {
-	play = timeline_playback.update_method.play,
-	jump = timeline_playback.update_method.jump,
-	scrub = timeline_playback.update_method.scrub,
-}
 local playback_mode<const> = {
 	once = playback_once,
 	loop = playback_loop,
 	pingpong = timeline_playback.mode.pingpong,
-}
-local playback_boundary<const> = {
-	none = boundary_none,
-	loop = boundary_loop,
-	turn = boundary_turn,
 }
 -- Traversal publishes initial state once at this boundary. Evaluators consume
 -- the bit directly instead of rediscovering it from the frame sentinel.
@@ -248,6 +238,8 @@ local update_continuous_loop<const> = function(self, owner, delta_time)
 	local evaluated = false
 	while previous_time_ms + remaining >= duration_ms do
 		remaining = remaining - (duration_ms - previous_time_ms)
+		self.position_ms = 0
+		self.wrapped = true
 		evaluate_play(
 			self,
 			owner,
@@ -258,12 +250,12 @@ local update_continuous_loop<const> = function(self, owner, delta_time)
 			1,
 			sample_range_flags | loop_boundary_flags
 		)
-		self.wrapped = true
 		evaluated = true
 		previous_time_ms = 0
 	end
 	if remaining > 0 or not evaluated then
 		local time_ms<const> = previous_time_ms + remaining
+		self.position_ms = time_ms
 		evaluate_play(
 			self,
 			owner,
@@ -274,9 +266,7 @@ local update_continuous_loop<const> = function(self, owner, delta_time)
 			1,
 			sample_range_flags
 		)
-		previous_time_ms = time_ms
 	end
-	self.position_ms = previous_time_ms
 end
 
 local update_continuous_loop_initial<const> = function(self, owner, delta_time)
@@ -292,6 +282,8 @@ local update_continuous_loop_initial<const> = function(self, owner, delta_time)
 	local evaluated = false
 	while previous_time_ms + remaining >= duration_ms do
 		remaining = remaining - (duration_ms - previous_time_ms)
+		self.position_ms = 0
+		self.wrapped = true
 		evaluate_play(
 			self,
 			owner,
@@ -302,7 +294,6 @@ local update_continuous_loop_initial<const> = function(self, owner, delta_time)
 			1,
 			flags | loop_boundary_flags
 		)
-		self.wrapped = true
 		evaluated = true
 		previous_frame = 0
 		previous_time_ms = 0
@@ -310,6 +301,7 @@ local update_continuous_loop_initial<const> = function(self, owner, delta_time)
 	end
 	if remaining > 0 or not evaluated then
 		local time_ms<const> = previous_time_ms + remaining
+		self.position_ms = time_ms
 		evaluate_play(
 			self,
 			owner,
@@ -320,9 +312,7 @@ local update_continuous_loop_initial<const> = function(self, owner, delta_time)
 			1,
 			flags
 		)
-		previous_time_ms = time_ms
 	end
-	self.position_ms = previous_time_ms
 end
 
 local update_continuous_pingpong<const> = function(self, owner, delta_time)
@@ -353,6 +343,7 @@ local update_continuous_pingpong<const> = function(self, owner, delta_time)
 			remaining = 0
 			boundary = boundary_none
 		end
+		self.position_ms = time_ms
 		evaluate_play(
 			self,
 			owner,
@@ -365,7 +356,6 @@ local update_continuous_pingpong<const> = function(self, owner, delta_time)
 		)
 		previous_time_ms = time_ms
 	end
-	self.position_ms = previous_time_ms
 end
 
 local update_continuous_pingpong_initial<const> = function(self, owner, delta_time)
@@ -400,6 +390,7 @@ local update_continuous_pingpong_initial<const> = function(self, owner, delta_ti
 			remaining = 0
 			boundary = boundary_none
 		end
+		self.position_ms = time_ms
 		evaluate_play(
 			self,
 			owner,
@@ -414,7 +405,6 @@ local update_continuous_pingpong_initial<const> = function(self, owner, delta_ti
 		previous_time_ms = time_ms
 		flags = sample_flag
 	end
-	self.position_ms = previous_time_ms
 end
 
 function timeline:advance(owner)
@@ -788,9 +778,7 @@ end
 
 return {
 	timelinestart_index = timelinestart_index,
-	update_method = update_method,
 	playback_mode = playback_mode,
-	playback_boundary = playback_boundary,
 	timeline = timeline,
 	select_transport = select_transport,
 	range = range,

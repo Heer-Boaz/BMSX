@@ -30,7 +30,6 @@ local symbol_frame<const> = generated_symbol('frame')
 local symbol_time_ms<const> = generated_symbol('time_ms')
 local symbol_flags<const> = generated_symbol('flags')
 local symbol_sample<const> = generated_symbol('sample')
-local symbol_evaluation<const> = generated_symbol('evaluation')
 local symbol_keys<const> = generated_symbol('keys')
 local symbol_value<const> = generated_symbol('value')
 local symbol_params<const> = generated_symbol('params')
@@ -77,7 +76,7 @@ local track_families<const> = {
 	cubic_time_family,
 }
 
-local evaluator_parameters<const> = function(channels, analysis)
+local evaluator_parameters<const> = function(channels)
 	local parameters<const> = { symbol_entry }
 	if #channels.linear_tracks > 0 or #channels.cubic_tracks > 0 then
 		parameters[#parameters + 1] = symbol_frame
@@ -85,16 +84,8 @@ local evaluator_parameters<const> = function(channels, analysis)
 	if #channels.linear_time_tracks > 0 or #channels.cubic_time_tracks > 0 then
 		parameters[#parameters + 1] = symbol_time_ms
 	end
-	if (#channels.linear_tracks > 0 or #channels.cubic_tracks > 0)
-	and analysis.callback_functions == nil then
+	if #channels.linear_tracks > 0 or #channels.cubic_tracks > 0 then
 		parameters[#parameters + 1] = symbol_flags
-	end
-	if (#channels.linear_tracks > 0 or #channels.cubic_tracks > 0)
-	and analysis.callback_functions ~= nil then
-		parameters[#parameters + 1] = symbol_sample
-	end
-	if analysis.callback_functions ~= nil then
-		parameters[#parameters + 1] = symbol_evaluation
 	end
 	return parameters
 end
@@ -480,7 +471,7 @@ local emit_track<const> = function(
 				binding,
 				symbol_value,
 				symbol_params,
-				symbol_evaluation,
+				symbol_entry,
 			}
 		))
 	else
@@ -547,20 +538,15 @@ local emit_frame_lane<const> = function(
 	end
 	emit_tracks(body, linear_frame_family, channels.linear_tracks, false, callback_symbols)
 	emit_tracks(body, cubic_frame_family, channels.cubic_tracks, true, callback_symbols)
-	local sample_condition
-	if analysis.callback_functions ~= nil then
-		sample_condition = symbol_sample
-	else
-		sample_condition = binary_expression(
-			syntax.binary_not_equal,
-			binary_expression(
-				syntax.binary_bitwise_and,
-				symbol_flags,
-				numeric_literal(sample_flag)
-			),
-			numeric_literal(0)
-		)
-	end
+	local sample_condition<const> = binary_expression(
+		syntax.binary_not_equal,
+		binary_expression(
+			syntax.binary_bitwise_and,
+			symbol_flags,
+			numeric_literal(sample_flag)
+		),
+		numeric_literal(0)
+	)
 	statements[#statements + 1] = if_statement({
 		if_clause(sample_condition, block(body)),
 	})
@@ -681,7 +667,7 @@ function scalar_channel_syntax.build(channels, analysis, sample_flag)
 	end
 	factory_body[#factory_body + 1] = return_statement({
 		function_expression(
-			evaluator_parameters(channels, analysis),
+			evaluator_parameters(channels),
 			block(evaluator_body)
 		),
 	})
