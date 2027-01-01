@@ -1,0 +1,7 @@
+{
+	"name": "netplay_test",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	}
+}

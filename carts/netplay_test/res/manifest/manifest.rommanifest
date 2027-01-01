@@ -1,0 +1,5 @@
+shortname: netplay_test
+title: Netplay Test
+buttons: []
+hardware:
+    - type: rom

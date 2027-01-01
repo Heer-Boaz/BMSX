@@ -20,6 +20,7 @@ export class HostRewind {
 	public revision = 0;
 	public active = false;
 	public stopped = false;
+	private enabled = true;
 	private request = RewindRequest.None;
 	private requestedCycles = 0;
 	private seekIsCurrent: (() => boolean) | undefined;
@@ -50,7 +51,29 @@ export class HostRewind {
 		};
 	}
 
-	public get available(): boolean { return this.runtime.history.checkpointCount !== 0; }
+	public get available(): boolean { return this.enabled && this.runtime.history.checkpointCount !== 0; }
+
+	/** Off while something else owns the runtime's history. Turning it off ends its recording. */
+	public setEnabled(enabled: boolean): void {
+		if (!enabled) this.end();
+		this.enabled = enabled;
+	}
+
+	private end(): void {
+		const history = this.runtime.history;
+		if (history.mode !== HistoryMode.Disabled) {
+			history.stop();
+			this.presenter.backend.releaseGxGpuVramCheckpoints();
+		}
+		this.active = false;
+		this.request = RewindRequest.None;
+		this.afterSeek = RewindRequest.None;
+		this.playbackActive = false;
+		this.presentationPending = false;
+		this.stepTargetTick = 0;
+		this.stopped = false;
+		this.audioOutput.muteRewind(false);
+	}
 	public get seeking(): boolean { return this.request === RewindRequest.Seek || this.request === RewindRequest.Step || (this.request !== RewindRequest.Pause && !this.playbackActive && this.runtime.history.mode === HistoryMode.Replaying); }
 	public get playing(): boolean { return this.request !== RewindRequest.Pause && (this.playbackActive || this.request === RewindRequest.Play || this.afterSeek === RewindRequest.Play); }
 	public get audioMuted(): boolean { return this.active && !this.playbackActive; }
@@ -164,22 +187,11 @@ export class HostRewind {
 
 	/** Frame-entry command service; also called after presentation for a newly pending checkpoint. */
 	public service(collect: boolean): void {
-		if (!this.tasks.ready) return;
+		if (!this.tasks.ready || !this.enabled) return;
 		const runtime = this.runtime;
 		const history = runtime.history;
 		if (!collect) {
-			if (history.mode !== HistoryMode.Disabled) {
-				history.stop();
-				this.presenter.backend.releaseGxGpuVramCheckpoints();
-			}
-			this.active = false;
-			this.request = RewindRequest.None;
-			this.afterSeek = RewindRequest.None;
-			this.playbackActive = false;
-			this.presentationPending = false;
-			this.stepTargetTick = 0;
-			this.stopped = false;
-			this.audioOutput.muteRewind(false);
+			this.end();
 			return;
 		}
 		if (history.mode === HistoryMode.Disabled) {

@@ -41,6 +41,7 @@ const suites = {
 	studio: { about: "Studio's tests, by its own runner", steps: [bios, cart('studio_test'), cart('edit_restart_test'), studioTests] },
 	rompacker: { about: 'tests/rompacker', steps: [areas('rompacker')] },
 	'cartlib-tools': { about: "cartlib's tooling tests, by its own runner: the asset build, converters and ROM tooling", steps: [bios, cartlibTests] },
+	netplay: { about: 'a machine that players on several hosts share', steps: [bios, cart('netplay_test'), areas('netplay')] },
 	'browser-platform': { about: 'tests/platform/browser_*', steps: [...browserPlayer, areas('browser-platform')] },
 	release: { about: 'carts outside the repository, built and played with the installed releases alone', steps: [product('toolchain'), product('node-headless-player'), product('player'), product('studio'), [node, '--test', 'tests/release/outside.test.mjs']] },
 

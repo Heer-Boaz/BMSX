@@ -80,6 +80,7 @@ export class HostSaves {
 			presentation.requestRestoredPresentation();
 			this.session.syncMachineOutput(runtime, this.audioOutput);
 			this.audioOutput.restart(runtime.timing.ufpsScaled);
+			this.session.onMachineReplaced?.();
 			loaded = true;
 		}, this.onError);
 		return loaded;

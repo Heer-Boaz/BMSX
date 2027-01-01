@@ -20,8 +20,9 @@ case "${1-}" in
 		;;
 	rompacker) files=(tests/rompacker/*.ts) ;;
 	browser-platform) files=(tests/platform/browser_*.test.ts) ;;
+	netplay) files=(tests/platform/netplay*.test.ts) ;;
 	machine|toolchain) files=(tests/"$1"/*.test.ts) ;;
-	*) echo 'Expected a Node test area: all, headless, machine, toolchain, rompacker or browser-platform' >&2; exit 2 ;;
+	*) echo 'Expected a Node test area: all, headless, machine, toolchain, rompacker, netplay or browser-platform' >&2; exit 2 ;;
 esac
 if [[ $# != 1 ]]; then
 	echo 'For selected files or test-name patterns, use npm test -- <node options> <test files>.' >&2
@@ -81,6 +82,9 @@ else
 			;;
 		machine|toolchain)
 			start_shards "$1" "$shards" "$compiled"/tests/"$1"/*.test.mjs
+			;;
+		netplay)
+			start_lane netplay --test "$compiled"/tests/platform/netplay*.test.mjs
 			;;
 		*)
 			start_lane "$1" --test --test-concurrency=16 "$compiled"/tests/"$1"/*.mjs

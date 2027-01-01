@@ -59,9 +59,16 @@ try {
 			'--system-rom', 'dist/system/bmsx-bios.rom']);
 	});
 
+	const netplay = bios.then(async ready => {
+		if (ready && await run('Cart netplay_test', 'npm', ['run', 'build:cart', '--', 'carts/netplay_test'])) {
+			await run('netplay', 'bash', ['scripts/test_node_areas.sh', 'netplay']);
+		}
+	});
+
 	const stages = await Promise.allSettled([
 		units,
 		replay,
+		netplay,
 		Promise.all([units, tooling, builtinRom]).then(([, toolingReady, romReady]) => {
 			if (toolingReady && romReady) return run('BIOS Lua builtins', process.execPath, [suites, 'cart',
 				'emptycart', 'carts/emptycart/tests/bios_runtime_assert.lua']);

@@ -4,6 +4,7 @@ import { createHostServices, createPresentedMachine } from '../common/host_machi
 import { HostOverlayMenu, HostOverlayOutcome } from '../common/host_overlay_menu';
 import { OnScreenKeyboard } from '../common/input/on_screen_keyboard';
 import { HostKeyboardInteraction } from '../common/input/host_keyboard_interaction';
+import type { InputControllerInputSource } from 'bmsx-machine/machine/devices/input/contracts';
 import type { BrowserStartup } from './boot';
 import type { BrowserBootMedia } from './media';
 import { BrowserOnscreenKeyboard } from './onscreen_keyboard';
@@ -15,10 +16,10 @@ import { BROWSER_KEYBOARD_PAGES } from './onscreen_keyboard_layout';
 declare const BMSX_BROWSER_DEBUG: boolean;
 
 /** The machine with the host services the browser host runs it with: overlay menu, on-screen
- * keyboard and host controls bound to the page. */
-export function createBrowserMachine(startup: BrowserStartup, media: BrowserBootMedia, cartridgePath: string) {
+ * keyboard and host controls bound to the page. `machineInput` is what the machine latches. */
+export function createBrowserMachine(startup: BrowserStartup, media: BrowserBootMedia, cartridgePath: string, machineInput: InputControllerInputSource) {
 	const { input, browserInput, logOutput } = startup;
-	const machine = createPresentedMachine(media.systemRom, media.cartridgeRom, startup.machineModel, input, startup.videoOutput, startup.videoBackend, true);
+	const machine = createPresentedMachine(media.systemRom, media.cartridgeRom, startup.machineModel, machineInput, startup.videoOutput, startup.videoBackend, true);
 	const services = createHostServices(machine, new HostAudioDevice(startup.audio), logOutput);
 	const { runtime, presenter, presentation } = machine;
 	const { rewind, execution, frameSession, audioOutput } = services;

@@ -85,6 +85,13 @@ type HostMenuCommandOption = {
 	readonly label: string;
 };
 
+/** A row of one frontend: A does what it says, and the game goes on. */
+export type HostMenuFrontendCommand = {
+	readonly kind: 'command';
+	readonly label: string;
+	readonly run: () => void;
+};
+
 /**
  * Up and down choose a row, left and right change its value, A does what it says and B leaves a page.
  * CONTINUE, or the shortcut that opened the menu, goes back to the game.
@@ -93,7 +100,8 @@ type HostMenuOption =
 	| HostMenuValueOption
 	| HostMenuActionOption
 	| HostMenuPageOption
-	| HostMenuCommandOption;
+	| HostMenuCommandOption
+	| HostMenuFrontendCommand;
 
 type HostMenuPage = {
 	readonly title: string;
@@ -112,7 +120,8 @@ export interface HostMenuSettings {
 /** What only one frontend has. */
 export type HostMenuFrontendOptions = {
 	readonly settings: HostMenuSettings | null;
-	readonly main: readonly HostMenuValueOption[];
+	/** Read whenever the menu opens: its commands may differ from one time to the next. */
+	readonly main: readonly (HostMenuValueOption | HostMenuFrontendCommand)[];
 	readonly display: readonly HostMenuValueOption[];
 	/** What the touch controls look like, while there are any. */
 	readonly touch: HostMenuValueOption | null;
@@ -342,6 +351,8 @@ export class HostOverlayMenu {
 		setIndex: index => { this.presenter.show_resource_usage_gizmo = boolFromIndex(index); },
 	};
 	private readonly rootPage: HostMenuPage;
+	private readonly rootOptions: HostMenuOption[] = [];
+	private readonly displayPage: HostMenuPage;
 	private menuPage: HostMenuPage;
 	private readonly timeline = new HostRewindTimeline();
 	private readonly controlsView: HostControlsView;
@@ -363,10 +374,10 @@ export class HostOverlayMenu {
 		this.uiInput = new HostUiInput(input, presenter);
 		this.controlsView = new HostControlsView(input, frontendOptions.touch);
 		this.savesView = saves === null ? null : new HostSavesView(saves);
-		const rootOptions: HostMenuOption[] = [];
+		const rootOptions = this.rootOptions;
 		const displayOptions: HostMenuOption[] = [];
 		this.rootPage = { title: TITLE_TEXT, options: rootOptions, parent: null, selected: 0 };
-		const displayPage: HostMenuPage = { title: 'DISPLAY', options: displayOptions, parent: this.rootPage, selected: 0 };
+		const displayPage = this.displayPage = { title: 'DISPLAY', options: displayOptions, parent: this.rootPage, selected: 0 };
 		const crtPage: HostMenuPage = { title: 'CRT FILTER', options: this.crtOptions, parent: displayPage, selected: 0 };
 		displayOptions.push(
 			...frontendOptions.display,
@@ -375,16 +386,7 @@ export class HostOverlayMenu {
 			this.usageOption,
 			BACK_OPTION,
 		);
-		rootOptions.push({ kind: 'continue', label: 'CONTINUE' }, { kind: 'rewind', label: 'REWIND' });
-		if (saves !== null) rootOptions.push({ kind: 'save', label: 'SAVE…' }, { kind: 'load', label: 'LOAD…' });
-		rootOptions.push(
-			{ kind: 'keyboard', label: 'ON-SCREEN KEYBOARD' },
-			{ kind: 'controls', label: 'CONTROLS…' },
-			{ kind: 'page', label: displayPage.title, page: displayPage },
-			...frontendOptions.main,
-			{ kind: 'action', label: 'REBOOT SYSTEM', action: HostMenuInput.RebootSystem, question: 'REBOOT THE SYSTEM?', acceptText: 'REBOOT' },
-			{ kind: 'action', label: 'EXIT GAME', action: HostMenuInput.ExitGame, question: 'EXIT THE GAME?', acceptText: 'EXIT' },
-		);
+		this.fillRoot();
 		this.menuPage = this.rootPage;
 		for (const option of [...rootOptions, ...displayOptions, ...this.crtOptions]) if (option.kind === 'value') this.loadSetting(option);
 		if (frontendOptions.touch !== null) this.loadSetting(frontendOptions.touch);
@@ -415,6 +417,21 @@ export class HostOverlayMenu {
 			this.usagePercents[index] = { x: USAGE_BAR_X + USAGE_BAR_WIDTH + 1, y: rowY + 1, z: USAGE_Z + 3, items: '', item_start: 0, item_end: 0, font: null, color: COLOR_USAGE_TEXT, has_background_color: false, background_color: 0xff000000, layer: LAYER_2D_IDE };
 			this.usagePercentShown[index] = -1;
 		}
+	}
+
+	private fillRoot(): void {
+		const { rootOptions, frontendOptions } = this;
+		rootOptions.length = 0;
+		rootOptions.push({ kind: 'continue', label: 'CONTINUE' }, { kind: 'rewind', label: 'REWIND' });
+		if (this.saves !== null) rootOptions.push({ kind: 'save', label: 'SAVE…' }, { kind: 'load', label: 'LOAD…' });
+		rootOptions.push(
+			{ kind: 'keyboard', label: 'ON-SCREEN KEYBOARD' },
+			{ kind: 'controls', label: 'CONTROLS…' },
+			{ kind: 'page', label: this.displayPage.title, page: this.displayPage },
+			...frontendOptions.main,
+			{ kind: 'action', label: 'REBOOT SYSTEM', action: HostMenuInput.RebootSystem, question: 'REBOOT THE SYSTEM?', acceptText: 'REBOOT' },
+			{ kind: 'action', label: 'EXIT GAME', action: HostMenuInput.ExitGame, question: 'EXIT THE GAME?', acceptText: 'EXIT' },
+		);
 	}
 
 	public get executionMode(): HostMenuExecution {
@@ -476,7 +493,7 @@ export class HostOverlayMenu {
 		this.showNotice(await saves.load(slot) ? 'LOADED' : 'NOT LOADED');
 	}
 
-	private showNotice(text: string): void {
+	public showNotice(text: string): void {
 		this.noticeGlyphs.items = text;
 		this.noticeGlyphs.item_end = text.length;
 		this.noticeEndMs = this.input.getPlayerInput(1).pollTimestampMs + NOTICE_MS;
@@ -914,6 +931,10 @@ export class HostOverlayMenu {
 			case 'keyboard':
 				this.transitionTo(HostOverlayPage.Keyboard);
 				return HostMenuInput.Inactive;
+			case 'command':
+				option.run();
+				this.transitionTo(HostOverlayPage.Closed);
+				return HostMenuInput.Inactive;
 			case 'continue':
 				this.transitionTo(HostOverlayPage.Closed);
 				return HostMenuInput.Inactive;
@@ -965,6 +986,7 @@ export class HostOverlayMenu {
 			case HostOverlayPage.Saves:
 				break;
 		}
+		if (this.page === HostOverlayPage.Closed && next !== HostOverlayPage.Closed) this.fillRoot();
 		this.page = next;
 		this.askedAction = HostMenuInput.Inactive;
 		const sources = next === HostOverlayPage.Closed ? HostUiInputSource.None

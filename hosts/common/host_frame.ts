@@ -46,6 +46,7 @@ function rebootMachine(
 	input.setFrameDurationMs(runtime.timing.frameDurationMs);
 	audioOutput.restart(runtime.timing.ufpsScaled);
 	audioOutput.muteSystem(false);
+	session.onMachineReplaced?.();
 }
 
 function executeHostMenuAction(
