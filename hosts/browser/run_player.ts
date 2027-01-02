@@ -7,7 +7,6 @@ import { browserCartridgePath, type BrowserBootMedia } from './media';
 import { HostNetplay } from '../common/netplay/host';
 import { NetplayInput } from '../common/netplay/input';
 import { BrowserOnline, hostsRoom } from './netplay_online';
-import { showBrowserRunFailure } from './run_failure';
 import type { NetplayConfig } from './netplay_rtc_link';
 import { Input } from '../common/input/manager';
 import { ControlSource, HOST_QUICK_LOAD_BUTTON, HOST_QUICK_SAVE_BUTTON } from '../common/input/shortcuts';
@@ -27,10 +26,6 @@ export async function runBrowserPlayer(pendingMedia: Promise<BrowserBootMedia>):
 	try {
 		const [media, startup] = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, pendingMedia,
 			room === null || hostsRoom(room) ? START_TEXT : 'Press any key, button or touch screen to join the online game...');
-		// What fails outside a frame, in its own time, is shown like a frame that fails: nothing goes wrong unseen.
-		const failed = (error: unknown): void => showBrowserRunFailure(error, startup.browserInput, () => {});
-		window.addEventListener('error', event => failed(event.error ?? event.message));
-		window.addEventListener('unhandledrejection', event => failed(event.reason));
 		const machineInput = new NetplayInput(startup.input);
 		startup.input.seating = machineInput;
 		const config = await pendingNetplay;

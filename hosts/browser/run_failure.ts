@@ -1,19 +1,9 @@
 import type { BrowserInputHub } from './input';
 
-/** What going on means for every failure the screen that shows stands for; null while none shows. */
-let resumes: (() => void)[] | null = null;
-
-/** Something failed, in a frame or outside one, and the player says what is next: try to go on
- * from where the game stands, or load the page again. A frame that failed draws no more until
- * then. The reason is for whoever has to find the cause; one screen stands for all that fails
- * while it shows. */
+/** A frame failed, and no more are drawn until the player says what is next: try to go on from
+ * where the game stands, or load the page again. The reason is for whoever has to find the cause. */
 export function showBrowserRunFailure(error: unknown, input: BrowserInputHub, resume: () => void): void {
 	console.error(error);
-	if (resumes !== null) {
-		resumes.push(resume);
-		return;
-	}
-	const going = resumes = [resume];
 	const failure = (document.getElementById('run-failure-screen') as HTMLTemplateElement).content.firstElementChild!.cloneNode(true) as HTMLElement;
 	failure.querySelector('#run-failure-reason')!.textContent = error instanceof Error ? error.message : String(error);
 	const choices = Array.from(failure.querySelectorAll('button'));
@@ -52,8 +42,7 @@ export function showBrowserRunFailure(error: unknown, input: BrowserInputHub, re
 		input.keyScreen = null;
 		window.cancelAnimationFrame(polling);
 		failure.remove();
-		resumes = null;
-		for (const go of going) go();
+		resume();
 	});
 	choices[1].addEventListener('click', () => window.location.reload());
 	document.getElementById('player-surface')!.append(failure);
