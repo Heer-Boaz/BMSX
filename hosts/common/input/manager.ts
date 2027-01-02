@@ -76,7 +76,28 @@ export function makeButtonState(partialState?: Partial<ButtonState>): ButtonStat
 	return { pressed, justpressed, justreleased, waspressed, wasreleased, repeatpressed, repeatcount, consumed, presstime, timestamp, pressedAtMs, releasedAtMs, pressId, value, value2d };
 }
 
-/** A device that plays for one player. A player can have several; every connected one has a player. */
+/** Who plays a pad of the machine. */
+export const enum PadOwner {
+	/** The devices of this host. */
+	Here,
+	/** A player at another host. */
+	Elsewhere,
+}
+
+/** Which of this host's players plays each pad of the machine. A host has its own players, first
+ * to last, each with their devices. Alone, they are the players of the machine in that order. In
+ * a machine shared with other hosts they are the players the session says: the host's first
+ * player may be the machine's second. The pads this host fills, and everything that names a
+ * player to the person playing, follow it. */
+export interface HostSeating {
+	/** This host's player, counted from 0, whose devices are pad `pad` of the machine, counted from 0. Every player has one pad. */
+	seatOfPad(pad: number): number;
+	ownerOfPad(pad: number): PadOwner;
+}
+
+const ALONE: HostSeating = { seatOfPad: pad => pad, ownerOfPad: () => PadOwner.Here };
+
+/** A device that plays for one of this host's players. A player can have several; every connected one has a player. */
 export type PlayerDevice = {
 	/** Its picture in the menu. */
 	readonly icon: GamepadDevice['icon'] | 'device_keyboard';
@@ -142,6 +163,7 @@ export class Input implements InputControllerInputSource, InputEventSink {
 	private readonly keyboardDevice: PlayerDevice = { icon: 'device_keyboard', gamepad: null, playerIndex: Input.DEFAULT_KEYBOARD_PLAYER_INDEX };
 	/** Every device that plays, in the order of connection. */
 	public readonly playerDevices: PlayerDevice[] = [this.keyboardDevice];
+	public seating = ALONE;
 	/** Tells the frontend of a gamepad that joins, so it can restore what its buttons do. */
 	public onGamepadConnected: (gamepad: GamepadSource) => void = () => {};
 
@@ -252,7 +274,7 @@ export class Input implements InputControllerInputSource, InputEventSink {
 
 	// disable-next-line single_line_method_pattern -- Routed ICU output addresses a player port; Input owns the physical device.
 	public applyPhysicalVibrationEffect(padIndex: number, durationMs: number, intensity: number): void {
-		this.getPlayerInput(padIndex + 1).applyInputControllerVibrationEffect(durationMs, intensity);
+		this.playerInputs[this.seating.seatOfPad(padIndex)].applyInputControllerVibrationEffect(durationMs, intensity);
 	}
 
 	public setFrameDurationMs(frameDurationMs: number): void {
@@ -508,7 +530,9 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		}
 		switch (device.kind) {
 			case 'gamepad': {
-				const free = this.playerInputs.findIndex(player => !player.inputHandlers.gamepad.connected);
+				// A gamepad joins the first player without one whom this host plays.
+				const free = this.playerInputs.findIndex((player, seat) =>
+					!player.inputHandlers.gamepad.connected && this.seating.ownerOfPad(this.padOfPlayer(seat + 1)) === PadOwner.Here);
 				const playerDevice = { icon: device.icon, gamepad: new GamepadSource(device), playerIndex: free < 0 ? Input.PLAYERS_MAX : free + 1 };
 				this.deviceBindings.set(device.id, { source: 'gamepad', playerDevice });
 				this.playerDevices.push(playerDevice);
@@ -622,7 +646,7 @@ export class Input implements InputControllerInputSource, InputEventSink {
 			this.samplePadSnapshot(pad, snapshot, captured);
 		}
 		// Who types in the supervisor's terminal presses no buttons.
-		if (!captured && !supervisor) this.keyboardInput.writeInputControllerPadSnapshot(snapshot.pads[this.keyboardDevice.playerIndex - 1]);
+		if (!captured && !supervisor) this.keyboardInput.writeInputControllerPadSnapshot(snapshot.pads[this.padOfPlayer(this.keyboardDevice.playerIndex)]);
 	}
 
 	public setInputControllerPlayback(playback: InputControllerPlayback | null): void {
@@ -637,7 +661,7 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		const padSnapshot = snapshot.pads[pad];
 		padSnapshot.buttons = 0;
 		padSnapshot.axesQ16.fill(0);
-		const handler = this.playerInputs[pad].inputHandlers.gamepad;
+		const handler = this.playerInputs[this.seating.seatOfPad(pad)].inputHandlers.gamepad;
 		if (handler.supportsVibrationEffect) {
 			snapshot.rumbleSupportMask = (snapshot.rumbleSupportMask | (1 << pad)) >>> 0;
 		}
@@ -645,16 +669,15 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		if (!captured) handler.writeInputControllerPadSnapshot(padSnapshot);
 	}
 
-	public getGlobalShortcutRegistry(): GlobalShortcutRegistry {
-		return this.globalShortcuts;
+	/** The pad of the machine, counted from 0, that this host's player `playerIndex`, counted from 1, plays. */
+	public padOfPlayer(playerIndex: number): number {
+		let pad = 0;
+		while (this.seating.seatOfPad(pad) !== playerIndex - 1) pad += 1;
+		return pad;
 	}
 
-	/** The devices of two players change places. */
-	public swapPlayerDevices(first: number, second: number): void {
-		for (const device of this.playerDevices) {
-			if (device.playerIndex === first) this.movePlayerDevice(device, second);
-			else if (device.playerIndex === second) this.movePlayerDevice(device, first);
-		}
+	public getGlobalShortcutRegistry(): GlobalShortcutRegistry {
+		return this.globalShortcuts;
 	}
 
 	public movePlayerDevice(device: PlayerDevice, playerIndex: number): void {

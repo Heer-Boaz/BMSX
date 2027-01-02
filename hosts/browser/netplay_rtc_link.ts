@@ -3,6 +3,7 @@ import type { HostNetplay, NetplayLink } from '../common/netplay/host';
 /** What the players say to each other through the room, each to one other player, or to whoever is there. */
 type Signal = { from: string; to?: string } & (
 	| { kind: 'hello' }
+	| { kind: 'full' }
 	| { kind: 'description'; description: RTCSessionDescriptionInit }
 	| { kind: 'candidate'; candidate: RTCIceCandidateInit });
 
@@ -14,7 +15,7 @@ export type NetplayConfig = {
 };
 
 type SessionMessage =
-	| { kind: 'state'; from: number; session: number; bytes: number }
+	| { kind: 'state'; session: number; pads: number; bytes: number }
 	| { kind: 'pause'; paused: boolean }
 	| { kind: 'leave' };
 
@@ -43,6 +44,8 @@ async function recode(bytes: Uint8Array, coder: CompressionStream | Decompressio
  * again, as a phone does after the player looked at something else, calls under that name, and the
  * host, who stays in the room to hear it, knows that its guest is at the door again.
  *
+ * A host plays with the first guest who calls, and tells any other that the game is full.
+ *
  * A host is in the room for as long as the invitation stands, and a guest until the players are
  * together. A phone drops the room while its player looks at something else, to send the invitation
  * for one, and the room's server drops who says nothing for a while: a player goes back in when
@@ -61,17 +64,14 @@ export class RtcNetplayLink implements NetplayLink {
 	private over = false;
 	private session!: RTCDataChannel;
 	private pads!: RTCDataChannel;
-	/** The other player's number: the host is player 0. */
-	private readonly other: number;
 	private sending = Promise.resolve();
-	private incoming: { from: number; session: number; bytes: Uint8Array; filled: number } | null = null;
+	private incoming: { session: number; pads: number; bytes: Uint8Array; filled: number } | null = null;
 
-	/** `together` is called when the players share a machine. `closed` is called once, when they are
-	 * no longer together or never got to be; with a line for the player when they never got to be.
-	 * It is not called for a link that this player closed or left. */
-	public constructor(private readonly netplay: HostNetplay, config: NetplayConfig, room: string, hosting: boolean,
-		private readonly together: () => void, private readonly closed: (notice: string | null) => void) {
-		this.other = hosting ? 1 : 0;
+	/** `closed` is called once, when the players are no longer together or never got to be; with a
+	 * line for the player when they never got to be. It is not called for a link that this player
+	 * closed or left. */
+	public constructor(private readonly netplay: HostNetplay, config: NetplayConfig, room: string, private readonly hosting: boolean,
+		private readonly closed: (notice: string | null) => void) {
 		const name = `bmsx.netplay.${room}`;
 		this.id = (hosting ? null : sessionStorage.getItem(name)) ?? crypto.getRandomValues(new Uint32Array(1))[0].toString(16);
 		if (!hosting) sessionStorage.setItem(name, this.id);
@@ -102,15 +102,15 @@ export class RtcNetplayLink implements NetplayLink {
 				};
 				call();
 			};
-			signal.onmessage = async ({ data }: MessageEvent<string>): Promise<void> => {
-				const message = JSON.parse(data) as Signal;
+			const hear = async (message: Signal): Promise<void> => {
 				switch (message.kind) {
 					case 'hello':
 						if (!hosting) return;
 						// The first guest to call is the one. When they call again after the players were
 						// together, their page was loaded again: they are gone here and come in anew.
 						if (this.peer !== undefined) {
-							if (this.found && message.from === this.peer) this.end(null);
+							if (message.from !== this.peer) send({ kind: 'full', from: this.id, to: message.from });
+							else if (this.found) this.end(null);
 							return;
 						}
 						this.peer = message.from;
@@ -129,8 +129,12 @@ export class RtcNetplayLink implements NetplayLink {
 					case 'candidate':
 						if (message.to === this.id) await connection.addIceCandidate(message.candidate);
 						break;
+					case 'full':
+						if (message.to === this.id) this.end('THE GAME IS FULL');
+						break;
 				}
 			};
+			signal.onmessage = ({ data }: MessageEvent<string>): void => void hear(JSON.parse(data) as Signal).catch(this.failed);
 			signal.onclose = (): void => {
 				if (signal !== this.signal || this.over || (this.found && !hosting)) return;
 				// Players who are together play on without the room; a room nobody can get into is over.
@@ -155,6 +159,12 @@ export class RtcNetplayLink implements NetplayLink {
 		};
 	}
 
+	/** Something the link does in its own time went wrong: the player is told, and the cause is for whoever has to find it. */
+	private readonly failed = (error: unknown): void => {
+		console.error(error);
+		this.end('ONLINE PLAY FAILED');
+	};
+
 	/** The players are no longer together, or never got to be, and not by this player's doing. */
 	private end(notice: string | null): void {
 		if (this.over) return;
@@ -167,7 +177,7 @@ export class RtcNetplayLink implements NetplayLink {
 		channel.binaryType = 'arraybuffer';
 		if (channel.label === 'pads') {
 			this.pads = channel;
-			channel.onmessage = ({ data }: MessageEvent<ArrayBuffer>): void => this.netplay.receivePads(this.other, new Uint32Array(data));
+			channel.onmessage = ({ data }: MessageEvent<ArrayBuffer>): void => this.netplay.receivePads(new Uint32Array(data));
 			return;
 		}
 		this.session = channel;
@@ -175,12 +185,11 @@ export class RtcNetplayLink implements NetplayLink {
 		channel.onopen = (): void => {
 			// The browsers have found each other. The host stays in the room, for a guest who comes back.
 			this.found = true;
-			if (this.other === 0) {
+			if (!this.hosting) {
 				this.signal.close();
 				return;
 			}
 			this.netplay.share(this);
-			this.together();
 		};
 		channel.onclose = (): void => this.end(null);
 		channel.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>): void => {
@@ -191,7 +200,7 @@ export class RtcNetplayLink implements NetplayLink {
 			const message = JSON.parse(data) as SessionMessage;
 			switch (message.kind) {
 				case 'state':
-					this.incoming = { from: message.from, session: message.session, bytes: new Uint8Array(message.bytes), filled: 0 };
+					this.incoming = { session: message.session, pads: message.pads, bytes: new Uint8Array(message.bytes), filled: 0 };
 					break;
 				case 'pause':
 					this.netplay.otherPause(message.paused);
@@ -210,33 +219,31 @@ export class RtcNetplayLink implements NetplayLink {
 		if (incoming.filled < incoming.bytes.length) return;
 		this.incoming = null;
 		void recode(incoming.bytes, new DecompressionStream('deflate-raw'))
-			.then(state => {
-				this.netplay.join(incoming.from, incoming.session, state, this);
-				this.together();
-			});
+			.then(state => this.netplay.join(incoming.session, incoming.pads, state, this))
+			.catch(this.failed);
 	}
 
 	private tell(message: SessionMessage): void {
 		if (this.session.readyState === 'open') this.session.send(JSON.stringify(message));
 	}
 
-	public sendPads(_player: number, packet: Uint32Array): void {
+	public sendPads(packet: Uint32Array): void {
 		if (this.pads.readyState === 'open') this.pads.send(packet as Uint32Array<ArrayBuffer>);
 	}
 
 	/** A machine is mostly memory that holds little: it goes packed, a piece at a time, and waits
 	 * when the channel holds more than it has sent. One machine goes after another. */
-	public sendState(_player: number, session: number, state: Uint8Array): void {
+	public sendState(session: number, pads: number, state: Uint8Array): void {
 		this.sending = this.sending.then(async () => {
 			const channel = this.session, packed = await recode(state, new CompressionStream('deflate-raw'));
-			this.tell({ kind: 'state', from: 1 - this.other, session, bytes: packed.length });
+			this.tell({ kind: 'state', session, pads, bytes: packed.length });
 			for (let offset = 0; offset < packed.length && channel.readyState === 'open'; offset += CHUNK_BYTES) {
 				channel.send(packed.subarray(offset, offset + CHUNK_BYTES) as Uint8Array<ArrayBuffer>);
 				if (channel.bufferedAmount > BUFFERED_BYTES) {
 					await new Promise(resolve => channel.addEventListener('bufferedamountlow', resolve, { once: true }));
 				}
 			}
-		});
+		}).catch(this.failed);
 	}
 
 	public sendPause(paused: boolean): void {
@@ -246,7 +253,6 @@ export class RtcNetplayLink implements NetplayLink {
 	/** This player is done with the link, whether or not anybody came. */
 	public close(): void {
 		this.over = true;
-		this.found = true;
 		document.removeEventListener('visibilitychange', this.shown);
 		this.signal.close();
 		this.connection.close();

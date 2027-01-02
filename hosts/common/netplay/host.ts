@@ -4,6 +4,7 @@ import {
 	RuntimeRestoreOrigin, type RuntimeCheckpointState,
 } from 'bmsx-machine/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from 'bmsx-machine/machine/runtime/save_state/codec';
+import { INPUT_CONTROLLER_PAD_COUNT } from 'bmsx-machine/machine/devices/input/contracts';
 import type { VideoMemoryImage } from 'bmsx-common/memory_image';
 import { APU_SAMPLE_RAM_BYTES } from 'bmsx-spec/audio/apu';
 import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
@@ -12,19 +13,19 @@ import type { HostFrameSession } from '../frame_session';
 import { LogLevel, type LogOutput } from '../log';
 import type { RenderPresentationState } from '../presentation_state';
 import { executeHostLogicalTick, executeHostUpdate, serviceNextGxBackendRequest, type HostUpdate } from '../machine_step';
-import type { Input } from '../input/manager';
 import type { NetplayInput } from './input';
 import { NETPLAY_WINDOW, NetplaySession } from './session';
 
-/** The way to the other players. What arrives from them goes to `receivePads` and `join`. */
+/** The way to the other host. What arrives from it goes to `receivePads` and `join`. */
 export interface NetplayLink {
 	/** A pad packet. It may be lost, repeated or overtaken. */
-	sendPads(player: number, packet: Uint32Array): void;
-	/** The machine a player goes on from, and the number of the session that starts there. It arrives whole. */
-	sendState(player: number, session: number, state: Uint8Array): void;
-	/** This player's host has stopped running frames, or runs them again. It arrives, in order with the machines. */
+	sendPads(packet: Uint32Array): void;
+	/** The machine the other host goes on from, the number of the session that starts there, and
+	 * the pads of the machine that are the sender's. It arrives whole. */
+	sendState(session: number, pads: number, state: Uint8Array): void;
+	/** This host has stopped running frames, or runs them again. It arrives, in order with the machines. */
 	sendPause(paused: boolean): void;
-	/** This player plays on alone. */
+	/** This host plays on alone. */
 	sendLeave(): void;
 }
 
@@ -39,16 +40,15 @@ type KeptFrame = {
 	video: VideoMemoryImage;
 	state: RuntimeCheckpointState | undefined;
 };
-/** Frames between kept machine states: keeping one costs about as much as running two frames. */
-const CHECKPOINT_FRAMES = 1;
 const CATCH_UP_FRAMES = 3;
 const LEAD_FRAMES = 2;
 const LEAD_PACE = 0.75;
-const PLAYERS = 2;
+const ALL_PADS = (1 << INPUT_CONTROLLER_PAD_COUNT) - 1;
 /** A player is told of a wait that lasts longer than a hitch in the link. */
 const WAIT_NOTICE_MS = 500;
 
-/** Runs a machine that players on other hosts share: every player's host runs it, on the same pads.
+/** Runs a machine that two hosts share: both run it, on the same pads. Every pad of the machine is
+ * one host's: the host that shared it keeps a pad for each of its players, and the rest are the other's.
  * The session says which pads each frame has; this keeps the machine at every frame's start, and
  * when a frame ran on a wrong guess it puts the machine back there and runs the frames again,
  * unseen and unheard.
@@ -60,7 +60,8 @@ export class HostNetplay {
 	/** The session the machine is in, or null. */
 	public session: NetplaySession | null = null;
 	private link!: NetplayLink;
-	private local = 0;
+	/** A bit per pad of the machine that this host plays. */
+	private mine = 0;
 	/** The number of the newest session this player started or was sent. */
 	private sessions = 0;
 	/** Frames the machine has run since the session started. */
@@ -73,25 +74,30 @@ export class HostNetplay {
 	private paused = false;
 	private otherPaused = false;
 	private kept: KeptFrame[] = [];
+	/** The players share a machine from here: after the first machine and after every later one. */
+	public onTogether: () => void = () => {};
+	/** Sending or taking a machine failed. The machine may be half another's: the session cannot go on. */
+	public onFailed: (error: unknown) => void = () => {};
 
 	public constructor(
 		private readonly runtime: Runtime,
 		private readonly presenter: VideoPresenter,
 		private readonly presentation: RenderPresentationState,
 		private readonly input: NetplayInput,
-		/** The player's own devices: what played the first player alone plays their place in a session. */
-		private readonly devices: Input,
 		private readonly frameSession: HostFrameSession,
 		private readonly audioOutput: HostAudioOutput,
 		private readonly logOutput: LogOutput,
 		/** Shows the player a line about the session. */
 		private readonly notify: (text: string) => void,
+		/** How many players sit at this host. */
+		private readonly players: () => number,
 	) {}
 
-	/** Take a second player in: they get this machine as it stands, and from there both share it. */
+	/** Take another host in: it gets this machine as it stands, and from there both share it. This
+	 * host keeps the first pads, one for each of its players, and leaves at least one. */
 	public share(link: NetplayLink): void {
 		this.link = link;
-		this.local = 0;
+		this.mine = (1 << Math.min(this.players(), INPUT_CONTROLLER_PAD_COUNT - 1)) - 1;
 		this.send();
 	}
 
@@ -102,18 +108,16 @@ export class HostNetplay {
 			await this.presenter.backend.captureGxGpuVramSnapshot(runtime.machine.gxGpu);
 			const state = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 			this.sessions += 1;
-			for (let player = 0; player < PLAYERS; player += 1) {
-				if (player !== this.local) this.link.sendState(player, this.sessions, state);
-			}
+			this.link.sendState(this.sessions, this.mine, state);
 			this.start();
 		}, this.onError);
 	};
 
-	/** Play on the machine a player sent: at first as the second player, later as who this player
-	 * already is. When two players send a machine at once, the lower-numbered player's is the one. */
-	public join(from: number, session: number, state: Uint8Array, link: NetplayLink): void {
-		if (this.session === null) this.local = 1;
-		else if (session < this.sessions || (session === this.sessions && from > this.local)) return;
+	/** Play on the machine the other host sent, at the pads that are not its own. When both send a
+	 * machine at once, that of the host with the first pad is the one. */
+	public join(session: number, pads: number, state: Uint8Array, link: NetplayLink): void {
+		if (this.session !== null && (session < this.sessions || (session === this.sessions && (this.mine & 1) !== 0))) return;
+		this.mine = ALL_PADS & ~pads;
 		this.link = link;
 		this.sessions = session;
 		void this.frameSession.rewind.tasks.schedule(() => {
@@ -125,14 +129,12 @@ export class HostNetplay {
 			this.presentation.requestRestoredPresentation();
 			this.frameSession.syncMachineOutput(runtime, this.audioOutput);
 			this.audioOutput.restart(runtime.timing.ufpsScaled);
-			// The controls move with the player: what they had as the first player is now their own place's.
-			if (this.session === null) this.devices.swapPlayerDevices(1, this.local + 1);
 			this.start();
 		}, this.onError);
 	}
 
-	public receivePads(player: number, packet: Uint32Array): void {
-		if (this.session !== null) this.session.receive(player, packet);
+	public receivePads(packet: Uint32Array): void {
+		if (this.session !== null) this.session.receive(packet);
 	}
 
 	/** This player's host stops running frames, or runs them again. */
@@ -166,7 +168,7 @@ export class HostNetplay {
 		const runtime = this.runtime, frameSession = this.frameSession;
 		frameSession.rewind.setEnabled(false);
 		frameSession.onMachineReplaced = this.send;
-		this.input.session = this.session = new NetplaySession(this.local, PLAYERS, this.sessions);
+		this.input.session = this.session = new NetplaySession(this.mine, this.sessions);
 		this.frame = 0;
 		this.present = 0;
 		this.tickOpen = false;
@@ -184,10 +186,10 @@ export class HostNetplay {
 			}
 		}
 		this.capture();
+		this.onTogether();
 	}
 
 	private stop(): void {
-		if (this.local !== 0) this.devices.swapPlayerDevices(1, this.local + 1);
 		this.input.session = this.session = null;
 		this.paused = this.otherPaused = false;
 		this.kept = [];
@@ -214,12 +216,13 @@ export class HostNetplay {
 
 	private readonly onError = (error: unknown): void => {
 		this.logOutput.log(LogLevel.Error, error instanceof Error ? error.message : String(error));
+		this.onFailed(error);
 	};
 
-	/** Back to the newest kept frame start at or before the oldest frame that ran on a wrong guess. */
+	/** Back to the start of the oldest frame that ran on a wrong guess. */
 	private restore(session: NetplaySession): void {
-		const runtime = this.runtime, wrong = session.rollbackFrame;
-		this.frame = wrong - wrong % CHECKPOINT_FRAMES;
+		const runtime = this.runtime;
+		this.frame = session.rollbackFrame;
 		session.rollback(this.frame);
 		const kept = this.kept[this.frame % KEPT_FRAMES];
 		runtime.machine.memory.ramData().set(kept.ram);
@@ -229,11 +232,10 @@ export class HostNetplay {
 		this.presenter.backend.restoreGxGpuVramCheckpoint(kept.video);
 	}
 
-	/** The machine has run a frame. Its state is kept where a later rollback can still need it: at
-	 * every CHECKPOINT_FRAMES frames, unless every pad up to the next kept frame is already held. */
+	/** The machine has run a frame. Its state is kept unless no rollback can come back here: every pad of the frame is already held. */
 	private ran(session: NetplaySession): void {
 		this.frame += 1;
-		if (this.frame % CHECKPOINT_FRAMES === 0 && this.frame + CHECKPOINT_FRAMES > session.confirmed) this.capture();
+		if (this.frame >= session.confirmed) this.capture();
 	}
 
 	/** A frame nobody sees or hears: it ran before, on a wrong guess. */
@@ -257,9 +259,7 @@ export class HostNetplay {
 		const elapsedMs = frameSession.execution.consumeElapsedTime(hostDeltaMs);
 		// A player who runs ahead does all the guessing: their machine takes its time until the others are level.
 		this.owedMs = Math.min(this.owedMs + (session.ahead >= LEAD_FRAMES ? elapsedMs * LEAD_PACE : elapsedMs), CATCH_UP_FRAMES * frameMs);
-		for (let player = 0; player < session.players; player += 1) {
-			if (player !== session.local) this.link.sendPads(player, session.packetFor(player));
-		}
+		this.link.sendPads(session.packet());
 		if (!session.joined) {
 			// A player who shared the machine from the menu has not run a frame of it yet.
 			if (this.otherPaused) this.notify('PLAYER PAUSED');

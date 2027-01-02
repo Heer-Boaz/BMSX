@@ -5,7 +5,7 @@ import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import type { GlyphRenderSubmission, HostImageRenderSubmission } from 'bmsx-machine/render/shared/submissions';
 import type { HostMenuValueOption } from './host_overlay_menu';
 import type { GamepadSource } from './input/gamepad';
-import { Input, type PlayerDevice } from './input/manager';
+import { Input, PadOwner, type PlayerDevice } from './input/manager';
 import type { HostUiInput } from './input/ui';
 import { createIcon, createLabel, HostMarkedButton, setLabelText, textWidth } from './marked_button';
 import { createRect } from './text_button';
@@ -32,7 +32,8 @@ function createArrow(text: string): GlyphRenderSubmission {
 	return label;
 }
 
-/** A column for every player, with the devices that play for them. Every device works for itself: left and right move it, A opens its buttons. */
+/** A column for every player of the machine, with the devices that play for them. Every device works for itself:
+ * left and right move it, A opens its buttons. A player who plays at another host has no devices here and takes none. */
 export class HostControlsView {
 	private hovered = -1;
 	/** The pointer took the device to another player, so its release is no click. */
@@ -46,6 +47,11 @@ export class HostControlsView {
 	private readonly players = Array.from({ length: Input.PLAYERS_MAX }, (_, index) => {
 		const label = createLabel(922, COLOR_TITLE);
 		setLabelText(label, `PLAYER ${index + 1}`);
+		return label;
+	});
+	private readonly elsewhere = Array.from({ length: Input.PLAYERS_MAX }, () => {
+		const label = createLabel(922, COLOR_DIM);
+		setLabelText(label, 'ONLINE');
 		return label;
 	});
 	private readonly devices: { icon: HostImageRenderSubmission; left: GlyphRenderSubmission; right: GlyphRenderSubmission }[] = [];
@@ -76,7 +82,7 @@ export class HostControlsView {
 		if (ui.pointerJustPressed) this.dragged = false;
 		const clicked = ui.activatePointer(target) && !this.dragged;
 		playerDevices.forEach((device, index) => {
-			if (ui.pointerCapturedBy(FIRST_DEVICE + index) && this.move(device, this.playerAt(ui.pointerPosition.x))) this.dragged = true;
+			if (ui.pointerCapturedBy(FIRST_DEVICE + index) && this.move(device, this.columnAt(ui.pointerPosition.x))) this.dragged = true;
 		});
 		if (clicked && target >= FIRST_DEVICE) this.lastDevice = playerDevices[target - FIRST_DEVICE];
 		if (ui.buttonJustPressed(Button.B) || clicked && target === BACK) return HostControlsAction.Back;
@@ -89,20 +95,36 @@ export class HostControlsView {
 			const now = device.gamepad === null ? ui.keyboardButtonsWord : gamepadButtons(device.gamepad);
 			const before = this.held.get(device), pressed = now & ~(before ?? now);
 			this.held.set(device, now);
-			if ((pressed & LEFT) !== 0) this.move(device, device.playerIndex - 1);
-			if ((pressed & RIGHT) !== 0) this.move(device, device.playerIndex + 1);
+			if ((pressed & LEFT) !== 0) this.move(device, this.nearest(device, -1));
+			if ((pressed & RIGHT) !== 0) this.move(device, this.nearest(device, 1));
 			if ((before === undefined ? now : pressed) !== 0) this.lastDevice = device;
 		}
 	}
 
-	private move(device: PlayerDevice, player: number): boolean {
-		if (player < 1 || player > Input.PLAYERS_MAX || player === device.playerIndex) return false;
-		this.input.movePlayerDevice(device, player);
+	/** The column of the machine's player that the device plays. */
+	private column(device: PlayerDevice): number {
+		return this.input.padOfPlayer(device.playerIndex);
+	}
+
+	/** The nearest column on one side of the device that takes it, or -1. */
+	private nearest(device: PlayerDevice, step: number): number {
+		const { seating } = this.input;
+		for (let column = this.column(device) + step; column >= 0 && column < Input.PLAYERS_MAX; column += step) {
+			if (seating.ownerOfPad(column) === PadOwner.Here) return column;
+		}
+		return -1;
+	}
+
+	/** Puts the device with the player of a column, if that is one of this host's to play. */
+	private move(device: PlayerDevice, column: number): boolean {
+		const { seating } = this.input;
+		if (column < 0 || column === this.column(device) || seating.ownerOfPad(column) !== PadOwner.Here) return false;
+		this.input.movePlayerDevice(device, seating.seatOfPad(column) + 1);
 		return true;
 	}
 
-	private playerAt(x: number): number {
-		return Math.min(Input.PLAYERS_MAX, Math.max(1, Math.floor((x - this.columns[0].area.left) / COLUMN_STEP) + 1));
+	private columnAt(x: number): number {
+		return Math.min(Input.PLAYERS_MAX - 1, Math.max(0, Math.floor((x - this.columns[0].area.left) / COLUMN_STEP)));
 	}
 	private targetAt(x: number, y: number): number {
 		if (point_in_rect(x, y, this.back.area)) return BACK;
@@ -110,12 +132,13 @@ export class HostControlsView {
 		if (point_in_rect(x, y, this.buttons.area)) return BUTTONS;
 		if (!point_in_rect(x, y, this.panel.area)) return -1;
 		const row = Math.floor((y - this.devicesTop) / ROW_HEIGHT);
-		return row >= 0 && this.input.playerDevices[row]?.playerIndex === this.playerAt(x) ? FIRST_DEVICE + row : -1;
+		const device = this.input.playerDevices[row];
+		return row >= 0 && device !== undefined && this.column(device) === this.columnAt(x) ? FIRST_DEVICE + row : -1;
 	}
 
 	public update(bounds: Readonly<RectBounds>, font: BFont, ui: HostUiInput): void {
 		const { title, panel, hovered, touchOption } = this;
-		const { playerDevices } = this.input;
+		const { playerDevices, seating } = this.input;
 		const columnHeight = GAP + font.lineHeight + playerDevices.length * ROW_HEIGHT + GAP;
 		const width = AREA_WIDTH + 2 * PADDING, height = font.lineHeight + columnHeight + HostMarkedButton.HEIGHT + 2 * GAP + 2 * PADDING;
 		const panelLeft = (bounds.left + bounds.right - width) >> 1, panelTop = (bounds.top + bounds.bottom - height) >> 1;
@@ -132,10 +155,19 @@ export class HostControlsView {
 			const columnLeft = left + index * COLUMN_STEP, column = this.columns[index], player = this.players[index];
 			write_rect_bounds(column.area, columnLeft, columnsTop, columnLeft + COLUMN_WIDTH, columnsBottom);
 			player.font = font;
-			player.color = playerDevices.some(({ playerIndex }) => playerIndex === index + 1) ? COLOR_TITLE : COLOR_DIM;
+			const played = playerDevices.some(device => this.column(device) === index);
+			const away = seating.ownerOfPad(index) === PadOwner.Elsewhere;
+			player.color = played || away ? COLOR_TITLE : COLOR_DIM;
 			player.x = columnLeft + ((COLUMN_WIDTH - textWidth(font, player.items as string)) >> 1); player.y = columnsTop + GAP;
 			this.queue(Host2DKind.Rect, column);
 			this.queue(Host2DKind.Glyphs, player);
+			if (away && !played) {
+				const label = this.elsewhere[index];
+				label.font = font;
+				label.x = columnLeft + ((COLUMN_WIDTH - textWidth(font, label.items as string)) >> 1);
+				label.y = this.devicesTop + ((ROW_HEIGHT - font.lineHeight + 1) >> 1);
+				this.queue(Host2DKind.Glyphs, label);
+			}
 		}
 		playerDevices.forEach((device, index) => this.queueDevice(device, index, left, font));
 		const rowTop = columnsBottom + GAP, backMark = ui.buttonMark(Button.B), buttonsMark = ui.buttonMark(Button.A);
@@ -155,7 +187,7 @@ export class HostControlsView {
 	private queueDevice(device: PlayerDevice, index: number, left: number, font: BFont): void {
 		const { icon, left: leftArrow, right: rightArrow } = this.devices[index] ??= {
 			icon: createIcon(922, 'device_gamepad'), left: createArrow('←'), right: createArrow('→') };
-		const columnLeft = left + (device.playerIndex - 1) * COLUMN_STEP, top = this.devicesTop + index * ROW_HEIGHT + ((ROW_HEIGHT - DEVICE_HEIGHT + 1) >> 1);
+		const columnLeft = left + this.column(device) * COLUMN_STEP, top = this.devicesTop + index * ROW_HEIGHT + ((ROW_HEIGHT - DEVICE_HEIGHT + 1) >> 1);
 		icon.imgid = device.icon;
 		icon.colorize = (this.held.get(device) ?? 0) !== 0 || this.hovered === FIRST_DEVICE + index ? COLOR_HELD : COLOR_DEVICE;
 		icon.pos.x = columnLeft + ((COLUMN_WIDTH - DEVICE_WIDTH) >> 1); icon.pos.y = top;
@@ -163,8 +195,8 @@ export class HostControlsView {
 		leftArrow.font = rightArrow.font = font;
 		leftArrow.y = rightArrow.y = top + ((DEVICE_HEIGHT - font.lineHeight + 1) >> 1);
 		leftArrow.x = columnLeft + ARROW_MARGIN; rightArrow.x = columnLeft + COLUMN_WIDTH - ARROW_MARGIN - textWidth(font, '→');
-		if (device.playerIndex > 1) this.queue(Host2DKind.Glyphs, leftArrow);
-		if (device.playerIndex < Input.PLAYERS_MAX) this.queue(Host2DKind.Glyphs, rightArrow);
+		if (this.nearest(device, -1) >= 0) this.queue(Host2DKind.Glyphs, leftArrow);
+		if (this.nearest(device, 1) >= 0) this.queue(Host2DKind.Glyphs, rightArrow);
 	}
 
 	private queue(kind: Host2DKind, ref: Host2DRef): void {

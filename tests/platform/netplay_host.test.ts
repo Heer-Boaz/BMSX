@@ -30,7 +30,7 @@ const PAD_WORDS = 7;
 const DIRECTIONS = [0, 0x1000, 0x2000, 0x4000, 0x8000];
 
 /** A host as the player hosts build it, on the headless backend. In a session `pad` is what this
- * player's first pad reads per frame. */
+ * host's first pad of the machine reads per frame. */
 class Host {
 	public readonly netplay: HostNetplay;
 	public readonly saves: HostSaves;
@@ -50,7 +50,7 @@ class Host {
 			sampleInputControllerSnapshot: (snapshot: InputControllerSnapshot, context): void => {
 				this.input.sampleInputControllerSnapshot(snapshot, context);
 				const session = this.netplay.session;
-				if (session !== null) snapshot.pads[session.local].buttons = pad(session.frame);
+				if (session !== null) snapshot.pads[31 - Math.clz32(session.mine & -session.mine)].buttons = pad(session.frame);
 			},
 			supervisorRequestLineHigh: () => false,
 			applyInputControllerVibrationEffect(): void {},
@@ -63,8 +63,8 @@ class Host {
 		const keyboardModel = new OnScreenKeyboard(this.input, NATIVE_KEYBOARD_PAGES);
 		const keyboard = new HostKeyboardInteraction(this.input, keyboardModel, presenter, new HostOnScreenKeyboard(presenter, keyboardModel));
 		this.menu = new HostOverlayMenu(presenter, runtime, this.input, this.services.rewind, this.services.execution, keyboard);
-		this.netplay = new HostNetplay(runtime, presenter, presentation, source, this.input, this.services.frameSession, this.services.audioOutput, this.log,
-			text => { if (this.notices.at(-1) !== text) this.notices.push(text); });
+		this.netplay = new HostNetplay(runtime, presenter, presentation, source, this.services.frameSession, this.services.audioOutput, this.log,
+			text => { if (this.notices.at(-1) !== text) this.notices.push(text); }, () => 1);
 		const saved: Uint8Array[] = [];
 		this.saves = new HostSaves({
 			readPicture: async () => undefined,
@@ -120,11 +120,11 @@ test('players share a machine: one joins it over a slow link, both end as a host
 	let state: Uint8Array | undefined;
 	const hosts = [new Host(script(0)), new Host(script(1))];
 	const link = (local: number) => ({
-		sendPads: (player: number, packet: Uint32Array): void => { wire.push({ at: time + 4, to: player, packet: packet.slice() }); },
+		sendPads: (packet: Uint32Array): void => { wire.push({ at: time + 4, to: 1 - local, packet: packet.slice() }); },
 		// The first machine goes to the second player and to the reference, by hand below.
-		sendState: (player: number, session: number, bytes: Uint8Array): void => {
+		sendState: (session: number, owned: number, bytes: Uint8Array): void => {
 			if (session === 1) state = bytes;
-			else hosts[player].netplay.join(local, session, bytes, link(player));
+			else hosts[1 - local].netplay.join(session, owned, bytes, link(1 - local));
 		},
 		sendPause: (paused: boolean): void => { hosts[1 - local].netplay.otherPause(paused); },
 		sendLeave: (): void => { hosts[1 - local].netplay.left(); },
@@ -133,7 +133,7 @@ test('players share a machine: one joins it over a slow link, both end as a host
 	const deliver = (): void => {
 		for (let index = 0; index < wire.length;) {
 			if (wire[index].at > time) { index += 1; continue; }
-			hosts[wire[index].to].netplay.receivePads(1 - wire[index].to, wire[index].packet);
+			hosts[wire[index].to].netplay.receivePads(wire[index].packet);
 			wire.splice(index, 1);
 		}
 	};
@@ -165,8 +165,8 @@ test('players share a machine: one joins it over a slow link, both end as a host
 	hosts[0].netplay.share(link(0));
 	await hosts[0].frame(true);
 	assert.ok(state, 'the first player sends their machine');
-	hosts[1].netplay.join(0, 1, state, link(1));
-	reference.netplay.join(0, 1, state, alone);
+	hosts[1].netplay.join(1, 1, state, link(1));
+	reference.netplay.join(1, 1, state, alone);
 	for (const host of [hosts[1], reference]) await host.frame(false);
 	for (const host of hosts) assert.equal(host.digest(), reference.digest(), 'everyone starts from the first player\'s machine');
 
@@ -181,7 +181,7 @@ test('players share a machine: one joins it over a slow link, both end as a host
 		for (; fed < Math.min(end, reference.session.frame + 8); fed += 1) {
 			known[3] = fed;
 			known[5] = pads[0][fed];
-			reference.netplay.receivePads(0, known);
+			reference.netplay.receivePads(known);
 		}
 		await reference.frame(true);
 	}
@@ -189,7 +189,7 @@ test('players share a machine: one joins it over a slow link, both end as a host
 	assert.equal(reference.rollbacks, 0);
 	for (const host of hosts) {
 		assert.ok(host.rollbacks > 0, 'guesses were wrong and corrected');
-		assert.equal(host.digest(), reference.digest(), `player ${host.session.local} equals the host that never guessed`);
+		assert.equal(host.digest(), reference.digest(), `player ${hosts.indexOf(host)} equals the host that never guessed`);
 	}
 
 	// The second player saves, both play on, and the second player goes back to the save.

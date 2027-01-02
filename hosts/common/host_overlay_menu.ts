@@ -996,6 +996,7 @@ export class HostOverlayMenu {
 
 	private openPage(page: HostMenuPage): void {
 		page.selected = 0;
+		while (page.options[page.selected].kind === 'note') page.selected += 1;
 		this.showPage(page);
 	}
 

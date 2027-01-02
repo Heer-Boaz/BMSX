@@ -5,6 +5,14 @@ import { RtcNetplayLink, type NetplayConfig } from './netplay_rtc_link';
 
 type Rows = readonly (HostMenuNote | HostMenuFrontendCommand)[];
 
+/** Where a tab keeps the room its player invited to: loaded again, the page is that room's host again. */
+const HOSTED_ROOM = 'bmsx.netplay.hosting';
+
+/** Whether this tab's player is the one who invited to the room. */
+export function hostsRoom(room: string): boolean {
+	return sessionStorage.getItem(HOSTED_ROOM) === room;
+}
+
 /** As much of an address as the menu shows on a line. */
 const LINK_COLUMNS = 28;
 
@@ -31,6 +39,7 @@ export class BrowserOnline {
 	private readonly invite: HostMenuFrontendCommand = { kind: 'command', label: 'INVITE A PLAYER', run: () => {
 		const address = new URL(window.location.href);
 		address.searchParams.set('room', Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''));
+		sessionStorage.setItem(HOSTED_ROOM, address.searchParams.get('room')!);
 		this.enter(address, true);
 		this.copy();
 	} };
@@ -40,8 +49,7 @@ export class BrowserOnline {
 	/** The rows of a player who waits, at this moment; null when nobody waits. */
 	private waiting: (() => Rows) | null = null;
 	private clock = 0;
-	private readonly hosting: Rows = [{ kind: 'note', label: 'PLAYER 2 PLAYS WITH YOU' }, this.leaving];
-	private readonly guest: Rows = [{ kind: 'note', label: 'YOU ARE PLAYER 2' }, this.leaving];
+	private isHost = false;
 
 	/** The rows of the ONLINE page, as things stand: another list whenever they change. */
 	public rows: Rows = this.alone;
@@ -52,10 +60,21 @@ export class BrowserOnline {
 	public start(netplay: HostNetplay, menu: HostOverlayMenu): void {
 		this.netplay = netplay;
 		this.menu = menu;
-		window.addEventListener('pagehide', () => this.leave());
-		const address = new URL(window.location.href);
-		if (!address.searchParams.has('room')) return;
-		this.enter(address, false);
+		netplay.onTogether = (): void => this.together();
+		netplay.onFailed = (error): void => {
+			console.error(error);
+			this.leave();
+			this.menu.showNotice('ONLINE PLAY FAILED');
+			this.rows = [{ kind: 'note', label: 'ONLINE PLAY FAILED' }, this.invite];
+		};
+		// A page that goes tells the other player, and keeps its room for when it is loaded again.
+		window.addEventListener('pagehide', () => {
+			this.netplay.leave();
+			this.link?.close();
+		});
+		const address = new URL(window.location.href), room = address.searchParams.get('room');
+		if (room === null) return;
+		this.enter(address, hostsRoom(room));
 		menu.openOnline();
 	}
 
@@ -68,25 +87,15 @@ export class BrowserOnline {
 		this.rows = this.waiting();
 		window.clearInterval(this.clock);
 		this.clock = window.setInterval(() => { this.rows = this.waiting!(); }, 1000);
-		this.link = new RtcNetplayLink(this.netplay, this.config, address.searchParams.get('room')!, hosting, () => {
-			// A host who shares the machine again, after a load, has the same guest.
-			if (this.waiting === null) return;
-			this.wait();
-			this.rows = hosting ? this.hosting : this.guest;
-			if (hosting) {
-				this.menu.showNotice('PLAYER 2 JOINED');
-				return;
-			}
-			this.menu.dismiss();
-			this.menu.showNotice('YOU ARE PLAYER 2');
-		}, notice => {
+		this.isHost = hosting;
+		this.link = new RtcNetplayLink(this.netplay, this.config, address.searchParams.get('room')!, hosting, notice => {
 			// The host's guest is gone: the room waits for the next one.
 			if (hosting && notice === null) {
 				this.enter(address, true);
 				return;
 			}
 			this.end();
-			this.menu.showNotice(notice ?? 'PLAYER LEFT');
+			if (notice !== null) this.menu.showNotice(notice);
 			// A guest can ask again: the host may have been away for a moment.
 			this.rows = hosting ? [{ kind: 'note', label: notice! }, this.invite] : [
 				{ kind: 'note', label: notice ?? 'THE HOST LEFT' },
@@ -94,6 +103,23 @@ export class BrowserOnline {
 				this.invite,
 			];
 		});
+	}
+
+	/** The players share a machine. A machine shared again, after a load, changes nothing for who waits no more. */
+	private together(): void {
+		if (this.waiting === null) return;
+		this.wait();
+		// The guest's players are the machine's from the first pad that is not the host's.
+		const mine = this.netplay.session!.mine, guests = this.isHost ? ~mine : mine;
+		const player = 32 - Math.clz32(guests & -guests);
+		const line = this.isHost ? `PLAYER ${player} PLAYS WITH YOU` : `YOU ARE PLAYER ${player}`;
+		this.rows = [{ kind: 'note', label: line }, this.leaving];
+		if (this.isHost) {
+			this.menu.showNotice(`PLAYER ${player} JOINED`);
+			return;
+		}
+		this.menu.dismiss();
+		this.menu.showNotice(line);
 	}
 
 	/** Nobody waits any more. */
@@ -108,7 +134,10 @@ export class BrowserOnline {
 		const text = address.host + address.pathname + address.search;
 		for (let start = 0; start < text.length; start += LINK_COLUMNS) rows.push({ kind: 'note', label: text.slice(start, start + LINK_COLUMNS) });
 		// A phone sends an address to another app; elsewhere the clipboard takes it.
-		if (navigator.share !== undefined) rows.push({ kind: 'command', label: 'SHARE INVITATION LINK', run: () => void navigator.share({ url: address.href }).catch(() => {}) });
+		if (navigator.share !== undefined) rows.push({ kind: 'command', label: 'SHARE INVITATION LINK', run: () => void navigator.share({ url: address.href }).catch((error: DOMException) => {
+			// A player who closes the share sheet has said no; anything else is told.
+			if (error.name !== 'AbortError') this.menu.showNotice('SHARING FAILED');
+		}) });
 		rows.push(
 			{ kind: 'command', label: 'COPY INVITATION LINK', run: () => this.copy() },
 			{ kind: 'command', label: 'CANCEL INVITATION', run: () => this.leave() },
@@ -129,6 +158,7 @@ export class BrowserOnline {
 		this.link = null;
 		this.wait();
 		this.rows = this.alone;
+		sessionStorage.removeItem(HOSTED_ROOM);
 		const address = new URL(window.location.href);
 		address.searchParams.delete('room');
 		window.history.replaceState(null, '', address);
