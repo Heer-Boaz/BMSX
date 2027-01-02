@@ -29,6 +29,10 @@ void HostPowerRow::move(i32 step) {
 	letGo();
 }
 
+void HostPowerRow::point(i32 column) {
+	if (column != this->column) enter(column);
+}
+
 void HostPowerRow::letGo() {
 	m_pressed = false;
 	m_heldSinceMs = -1;

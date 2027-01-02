@@ -97,7 +97,7 @@ export async function createStudioDriver(host: StudioHost) {
 	}), log);
 	const keyboardModel = new OnScreenKeyboard(input, NATIVE_KEYBOARD_PAGES);
 	const keyboardView = new HostOnScreenKeyboard(presenter, keyboardModel);
-	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, keyboardView);
+	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, keyboardView);
 	const menu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction);
 	const media = await loadRomToolingMedia(bios, cart, host.files);
 	const context = { id: TEST_STUDIO_CARTRIDGE_CONTEXT_ID, projectRoot: media.cartridge!.index.projectRootPath };

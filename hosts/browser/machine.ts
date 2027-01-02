@@ -26,13 +26,11 @@ export function createBrowserMachine(startup: BrowserStartup, media: BrowserBoot
 	const { rewind, execution, frameSession, audioOutput } = services;
 	const saves = new HostSaves(new BrowserSaveStorage(new URL(cartridgePath, window.location.href).pathname.split('/').pop()!), runtime, presenter, presentation, frameSession, audioOutput, logOutput);
 	const keyboardModel = new OnScreenKeyboard(input, BROWSER_KEYBOARD_PAGES);
-	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, undefined);
+	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, undefined);
 	const hostOverlayMenu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction, startup.menuOptions, saves);
 	browserInput.setOnscreenKeyboard(new BrowserOnscreenKeyboard(document, keyboardModel, () => hostOverlayMenu.dismiss(HostOverlayOutcome.Cancel)));
-	browserInput.setForegroundPointerCapture(keyboardInteraction.capturesPointer);
+	browserInput.setOverHost(hostOverlayMenu.coversPoint);
 	browserInput.setHostControls(new BrowserHostControls(document, hostOverlayMenu.requestToggleKeyboard, hostOverlayMenu.requestToggleMenu, hostOverlayMenu.requestToggleOnline));
-	const { controlView } = startup;
-	if (controlView !== null) input.onDidChangeEditingInputEnabled(() => controlView.setMenuOpen(hostOverlayMenu.exclusiveInput));
 	if (!BMSX_BROWSER_DEBUG) {
 		window.addEventListener('beforeunload', event => {
 			event.preventDefault();

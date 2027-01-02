@@ -14,6 +14,7 @@ public:
 	void enter(i32 column) override;
 	void move(i32 step) override;
 	void press() override;
+	void point(i32 column) override;
 	void click(i32) override {}
 	void pointerPressed(i32 column, i32 x) override;
 	void tick(const HostUiInput& ui, f64 nowMs, bool held) override;

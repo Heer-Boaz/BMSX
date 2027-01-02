@@ -30,6 +30,7 @@ export class HostPowerRow extends HostMenuRow {
 		super.move(step);
 		this.letGo();
 	}
+	public override point(column: number): void { if (column !== this.column) this.enter(column); }
 	private letGo(): void {
 		this.pressed = false;
 		this.heldSinceMs = -1;

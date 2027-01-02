@@ -3,7 +3,6 @@ import { HostUiInput } from './ui';
 import { OnScreenKeyboard } from './on_screen_keyboard';
 import { OnScreenKeyboardAction, OnScreenKeyboardCommand, ON_SCREEN_KEYBOARD_POSITION_TARGET } from './on_screen_keyboard_keys';
 import { HostOnScreenKeyboard } from '../host_on_screen_keyboard';
-import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import { INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT, InputControllerGamepadButtonBit as Button } from 'bmsx-machine/machine/devices/input/contracts';
 
 const COMMAND_BINDINGS = [
@@ -24,21 +23,13 @@ const COMMAND_BINDINGS = [
 
 /** Keyboard device interaction; modal eligibility belongs to HostUiInput, not this policy. */
 export class HostKeyboardInteraction {
-	private readonly capturePoint = { x: 0, y: 0 };
 	private pointerAction = OnScreenKeyboardAction.None;
 
 	public constructor(
 		private readonly input: Input,
 		public readonly model: OnScreenKeyboard,
-		private readonly presenter: VideoPresenter,
 		public readonly bitmapView: HostOnScreenKeyboard | undefined,
 	) {}
-
-	public readonly capturesPointer = (x: number, y: number): boolean => {
-		return this.model.visible && this.bitmapView !== undefined
-			&& this.presenter.mapDisplayPointToViewport(x, y, this.capturePoint)
-			&& this.bitmapView.containsPoint(this.capturePoint.x, this.capturePoint.y);
-	};
 
 	public open(): void {
 		this.pointerAction = OnScreenKeyboardAction.None;

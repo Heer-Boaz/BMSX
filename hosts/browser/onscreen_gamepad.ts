@@ -109,7 +109,6 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 	private tipX = 0;
 	private tipY = 0;
 	private tipActive = false;
-	private shown = true;
 	private publishedTipX = 0;
 	private publishedTipY = 0;
 	private publishedTipActive = false;
@@ -177,12 +176,6 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 		this.publishChanges(previousButtons);
 	}
 
-	/** Controls that are out of sight let go of what they held and take no new contact. */
-	public setShown(shown: boolean): void {
-		this.shown = shown;
-		if (!shown) this.cancelContacts();
-	}
-
 	public setVibration(durationMs: number, intensity: number): void {
 		this.vibration?.setVibration(durationMs, intensity);
 	}
@@ -202,9 +195,9 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 		return () => { this.viewListener = null; };
 	}
 
-	/** Acquire a directional gesture or a live button bank, including its neutral face area. */
-	public beginContact(id: number, x: number, y: number, halfWidth: number, halfHeight: number, active: boolean): boolean {
-		if (!this.shown) return false;
+	/** Acquire a directional gesture or a live button bank, including its neutral face area. `overHost`: the host shows
+	 * something to press here, and only the directions and the face buttons, where the thumbs are, go before that. */
+	public beginContact(id: number, x: number, y: number, halfWidth: number, halfHeight: number, active: boolean, overHost: boolean): boolean {
 		const geometry = this.geometry;
 		const padX = x - geometry.padX;
 		const padY = y - geometry.padY;
@@ -222,6 +215,7 @@ export class BrowserOnscreenGamepad implements GamepadDevice {
 			halfWidth, halfHeight, geometry.faceRadius)) {
 			return false;
 		}
+		if (overHost && purpose === ContactPurpose.Buttons && (buttons === 0 || this.sampledBank !== OnscreenActionBank.Face)) return false;
 		if (purpose === ContactPurpose.Buttons && buttons !== 0 && this.sampledBank === OnscreenActionBank.LeftShoulder) {
 			purpose = ContactPurpose.LeftShoulder;
 		}

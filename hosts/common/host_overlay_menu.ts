@@ -132,6 +132,7 @@ export class HostOverlayMenu {
 	/** What the menu ended with in this frame. */
 	private finished = HostMenuInput.Inactive;
 	private pendingRequest = HostOverlayRequest.None;
+	private readonly pressPoint = { x: 0, y: 0 };
 	/** What came of saving or loading, for a moment. */
 	private notice = '';
 	private noticeEndMs = 0;
@@ -216,6 +217,14 @@ export class HostOverlayMenu {
 	public get exclusiveInput(): boolean {
 		return this.page === HostOverlayPage.Menu || this.page === HostOverlayPage.Gamepad;
 	}
+
+	/** Whether the overlay shows something to press at a place of the display. */
+	public readonly coversPoint = (x: number, y: number): boolean => {
+		const { pressPoint } = this;
+		if (!this.exclusiveInput || !this.presenter.mapDisplayPointToViewport(x, y, pressPoint)) return false;
+		return this.page === HostOverlayPage.Menu ? this.pauseMenu.covers(this.canvas, pressPoint.x, pressPoint.y)
+			: this.gamepadView.targetAt(pressPoint.x, pressPoint.y) >= 0;
+	};
 
 	/** Host frontends and physical shortcuts enter the same frame-boundary transition. The menu and rewind
 	 * belong to whoever plays the game; Studio's own controls have the input at other times. */

@@ -23,6 +23,8 @@ const PAGE_TITLE_HEIGHT = 24, CANCEL_SIZE = 24, SOLO_CONTENT_LEFT = 30;
 
 /** The targets of the pointer that belong to no row. */
 const BAR_ROW = 8, BACK_ROW = 9;
+/** The column of BACK_ROW for the game above rows that take the place of the bar. */
+const GAME = 1;
 const ON_BAR = -1;
 
 /** A place on the bar at the bottom, with the rows that stand above it while the player is there. */
@@ -199,6 +201,12 @@ export class HostPauseMenu {
 		else if (ui.buttonRepeatEdge(Button.Down)) this.moveDown();
 	}
 
+	/** Whether the menu shows something to press here. */
+	public covers(canvas: HostMenuCanvas, x: number, y: number): boolean {
+		const target = canvas.targetAt(x, y);
+		return target >= 0 && target !== HostMenuCanvas.target(BACK_ROW, GAME);
+	}
+
 	private tickPointer(target: number, captured: number, clicked: boolean): void {
 		const { ui } = this, row = HostMenuCanvas.rowOf(target), column = HostMenuCanvas.columnOf(target);
 		const onRow = target >= 0 && row < BAR_ROW;
@@ -277,7 +285,7 @@ export class HostPauseMenu {
 		const windowTop = top - (this.rewinding ? 11 : 5);
 		canvas.window(windowTop);
 		canvas.row = BACK_ROW;
-		canvas.hit(0, 0, 0, canvas.frame.logicalWidth, windowTop);
+		canvas.hit(GAME, 0, 0, canvas.frame.logicalWidth, windowTop);
 		canvas.tile(left, cancelTop, CANCEL_SIZE, CANCEL_SIZE, MenuColor.Tile);
 		canvas.iconIn('menu_cancel', left, cancelTop, CANCEL_SIZE, CANCEL_SIZE, MenuColor.Ink);
 		canvas.hit(0, left - 6, cancelTop - 6, CANCEL_SIZE + 10, CANCEL_SIZE + 16);
@@ -289,6 +297,7 @@ export class HostPauseMenu {
 		for (const row of page.rows) top -= row.height + page.rowGap;
 		canvas.window(top);
 		canvas.row = BACK_ROW;
+		canvas.hit(GAME, 0, 0, canvas.frame.logicalWidth, top);
 		canvas.tile(left, top + 4, 20, 16, MenuColor.Tile);
 		canvas.iconIn('menu_cancel', left, top + 4, 20, 16, MenuColor.Ink);
 		canvas.hit(0, left - 8, top - 4, 40, 26);

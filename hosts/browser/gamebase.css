@@ -230,7 +230,7 @@ body.boot-error, body.boot-error #boot {
 #button-controls { width: 208px; height: 208px; }
 .utility-surface { width: 44px; height: 44px; }
 .shoulder-surface { width: 112px; height: 56px; }
-.control-surface[hidden], .controls-covered > .control-surface { display: none; }
+.control-surface[hidden] { display: none; }
 
 .control-surface svg {
 	display: block;

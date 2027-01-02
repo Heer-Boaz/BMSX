@@ -19,6 +19,8 @@ constexpr i32 kPageTitleHeight = 24, kCancelSize = 24, kSoloContentLeft = 30;
 
 // The targets of the pointer that belong to no row.
 constexpr i32 kBarRow = 8, kBackRow = 9;
+// The column of kBackRow for the game above rows that take the place of the bar.
+constexpr i32 kGame = 1;
 
 constexpr const char* kSwitchValues[] = {"OFF", "ON"};
 constexpr const char* kOverscanValues[] = {"OFF", "2.5%", "5%"};
@@ -204,7 +206,7 @@ void HostPauseMenu::drawSolo(HostMenuCanvas& canvas, i32 left, i32 bottom) {
 	const i32 windowTop = top - (rewinding() ? 11 : 5);
 	canvas.window(windowTop);
 	canvas.row = kBackRow;
-	canvas.hit(0, 0, 0, canvas.frame().logicalWidth, windowTop);
+	canvas.hit(kGame, 0, 0, canvas.frame().logicalWidth, windowTop);
 	canvas.tile(left, cancelTop, kCancelSize, kCancelSize, MenuColor::Tile);
 	canvas.iconIn("menu_cancel", left, cancelTop, kCancelSize, kCancelSize, MenuColor::Ink);
 	canvas.hit(0, left - 6, cancelTop - 6, kCancelSize + 10, kCancelSize + 16);
@@ -216,6 +218,7 @@ void HostPauseMenu::drawPage(HostMenuCanvas& canvas, i32 left, i32 bottom) {
 	for (const auto& row : rows()) top -= row->height + m_page->rowGap;
 	canvas.window(top);
 	canvas.row = kBackRow;
+	canvas.hit(kGame, 0, 0, canvas.frame().logicalWidth, top);
 	canvas.tile(left, top + 4, 20, 16, MenuColor::Tile);
 	canvas.iconIn("menu_cancel", left, top + 4, 20, 16, MenuColor::Ink);
 	canvas.hit(0, left - 8, top - 4, 40, 26);

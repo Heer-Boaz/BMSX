@@ -209,7 +209,7 @@ export class BrowserInputHub implements InputSource {
 	private canvasButtons = 0;
 	private readonly nativePointer = { pointerId: 0, pointerType: '', x: 0, y: 0, buttons: 0, pressedButtons: 0, releasedButtons: 0, cancelledButtons: 0,
 		modifiers: KeyModifier.none, spaceDown: false, timestamp: 0 };
-	private foregroundPointerCapture: ((x: number, y: number) => boolean) | null = null;
+	private overHost: (x: number, y: number) => boolean = () => false;
 	private nativeClipboardEnabled: ((action: ClipboardAction) => boolean) | undefined;
 	private readonly nativeClipboardKeys = new Set<string>();
 	private nextPressId = 1;
@@ -405,9 +405,9 @@ export class BrowserInputHub implements InputSource {
 		this.nativeWheelHandler = handler;
 	}
 
-	/** Foreground host UI owns new contacts inside its actual displayed surface. */
-	setForegroundPointerCapture(handler: (x: number, y: number) => boolean): void {
-		this.foregroundPointerCapture = handler;
+	/** Tells whether the host shows something to press at a place of the page. */
+	setOverHost(overHost: (x: number, y: number) => boolean): void {
+		this.overHost = overHost;
 	}
 
 	/** The browser keyboard retains native key-contact leases, independently of the canvas pointer. */
@@ -532,13 +532,12 @@ export class BrowserInputHub implements InputSource {
 			this.gestureSurface.setPointerCapture(event.pointerId);
 			return;
 		}
-		const foreground = this.foregroundPointerCapture !== null
-			&& this.foregroundPointerCapture(event.clientX, event.clientY);
-		if (!foreground && !this.onscreenKeyboard?.visible && this.onscreenGamepad) {
+		if (!this.onscreenKeyboard?.visible && this.onscreenGamepad) {
 			const estimated = touch && event.width === 1 && event.height === 1;
 			const halfWidth = touch ? estimated ? ESTIMATED_TOUCH_HALF_SIZE : event.width / 2 : 0;
 			const halfHeight = touch ? estimated ? ESTIMATED_TOUCH_HALF_SIZE : event.height / 2 : 0;
-			if (this.onscreenGamepad.beginContact(event.pointerId, event.clientX, event.clientY, halfWidth, halfHeight, active)) {
+			if (this.onscreenGamepad.beginContact(event.pointerId, event.clientX, event.clientY, halfWidth, halfHeight, active,
+				this.overHost(event.clientX, event.clientY))) {
 				event.preventDefault();
 				event.stopImmediatePropagation();
 				this.gestureSurface.setPointerCapture(event.pointerId);

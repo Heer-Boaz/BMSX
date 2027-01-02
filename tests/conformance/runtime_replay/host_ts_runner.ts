@@ -62,7 +62,7 @@ async function main(): Promise<void> {
 	const { audioOutput, runtimeTasks: tasks, execution, rewind, frameSession: session, systemOutput: output } = createHostServices(machine, new HostAudioDevice(sink), log);
 	const keyboardModel = new OnScreenKeyboard(input, NATIVE_KEYBOARD_PAGES);
 	const keyboardView = new HostOnScreenKeyboard(presenter, keyboardModel);
-	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, keyboardView);
+	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, keyboardView);
 	const saved: Uint8Array[] = [];
 	const saves = new HostSaves({
 		readPicture: async () => undefined,

@@ -60,7 +60,7 @@ export function createHeadlessMachine(systemRom: Uint8Array, cartridgeRom: Uint8
 	const { runtime, presenter } = machine;
 	const { rewind, execution } = services;
 	const keyboardModel = new OnScreenKeyboard(input, NATIVE_KEYBOARD_PAGES);
-	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, new HostOnScreenKeyboard(presenter, keyboardModel));
+	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, new HostOnScreenKeyboard(presenter, keyboardModel));
 	const hostOverlayMenu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction);
 	return { ...machine, ...services, inputHub, input, videoOutput, videoBackend, logOutput, hostOverlayMenu };
 }

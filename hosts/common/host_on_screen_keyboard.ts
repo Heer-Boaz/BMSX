@@ -158,7 +158,6 @@ export class HostOnScreenKeyboard {
 		}
 		return -1;
 	}
-	public containsPoint(x: number, y: number): boolean { return this.hitTestAt(x, y) >= 0; }
 	public queueRenderCommands(): void {
 		const model = this.model;
 		if (model.page !== this.renderedPage) {

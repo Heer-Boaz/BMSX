@@ -61,7 +61,7 @@ class Host {
 		const sink = { sampleRate: 48000, active: false, setRuntimeAudioPuller(): void {}, pumpRuntimeAudio(): void {}, resume(): void {}, suspend(): void {}, setEmulationFrameTimeSec(): void {} };
 		this.services = createHostServices(this.machine, new HostAudioDevice(sink), this.log);
 		const keyboardModel = new OnScreenKeyboard(this.input, NATIVE_KEYBOARD_PAGES);
-		const keyboard = new HostKeyboardInteraction(this.input, keyboardModel, presenter, new HostOnScreenKeyboard(presenter, keyboardModel));
+		const keyboard = new HostKeyboardInteraction(this.input, keyboardModel, new HostOnScreenKeyboard(presenter, keyboardModel));
 		this.menu = new HostOverlayMenu(presenter, runtime, this.input, this.services.rewind, this.services.execution, keyboard);
 		this.netplay = new HostNetplay(runtime, presenter, presentation, source, this.services.frameSession, this.services.audioOutput, this.log,
 			text => { if (this.notices.at(-1) !== text) this.notices.push(text); }, () => 1);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import type { Locator, Page } from 'playwright';
 import { PNG } from 'pngjs';
 import { renderPlayerPage } from '../../scripts/products/player_page';
@@ -42,11 +42,11 @@ async function servePlayer(page: Page) {
 	});
 }
 
-async function loadPlayer(page: Page) {
+async function loadPlayer(page: Page, start = () => page.keyboard.press('Enter')) {
 	await servePlayer(page);
 	await page.goto('http://localhost/player/');
 	await page.getByText('Press any key').waitFor();
-	await page.keyboard.press('Enter');
+	await start();
 	const screen = page.locator('#gamescreen');
 	await waitForPicture(screen, 'blue');
 	return screen;
@@ -109,16 +109,21 @@ test('picture fits the available 4:3 frame independently of CRT, then zooms arou
 	assert.ok(landscape.x > 0 && landscape.x + landscape.width < 844);
 });
 
-test('a touch on REBOOT does nothing until it is held', async t => {
-	const page = await openBrowserTestPage(t, { viewport: { width: 1024, height: 768 }, hasTouch: true });
-	const screen = await loadPlayer(page);
+/** The quick menu on a phone so small that the touch controls lie over it. */
+async function openTouchMenu(t: TestContext) {
+	const page = await openBrowserTestPage(t, { viewport: { width: 667, height: 375 }, hasTouch: true });
+	// Who starts with a touch gets the touch controls.
+	const screen = await loadPlayer(page, () => page.touchscreen.tap(333, 187));
 	const touch = await page.context().newCDPSession(page);
-	// On the 256x192 picture, which fills this page.
 	const press = async (x: number, y: number, ms: number) => {
-		await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x * 4, y: y * 4 }] });
+		await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
 		await page.waitForTimeout(ms);
 		await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await waitForBrowserFrame(page);
 	};
+	const box = (await screen.boundingBox())!;
+	/** On the 256x192 picture. */
+	const pressPicture = (x: number, y: number, ms: number) => press(box.x + x * box.width / 256, box.y + y * box.height / 192, ms);
 	/** The firmware starts with pictures of its own. */
 	const rebooted = async () => {
 		for (const deadline = Date.now() + 1000; Date.now() < deadline;) {
@@ -129,11 +134,24 @@ test('a touch on REBOOT does nothing until it is held', async t => {
 		return false;
 	};
 	await pressStudioChord(page, 'F10');
-	const power = [225, 170] as const, reboot = [190, 138] as const;
-	await press(...power, 100);
-	await waitForBrowserFrame(page);
-	await press(...reboot, 100);
+	return { page, press, holdReboot: (ms: number) => pressPicture(190, 138, ms), pressPicture, rebooted };
+}
+
+test('a touch on REBOOT does nothing until it is held', async t => {
+	const { pressPicture, holdReboot, rebooted } = await openTouchMenu(t);
+	// POWER, where START lies over it.
+	await pressPicture(222, 172, 100);
+	await holdReboot(100);
 	assert.equal(await rebooted(), false);
-	await press(...reboot, 1000);
+	await holdReboot(1000);
+	assert.equal(await rebooted(), true);
+});
+
+test('the touch controls stay in landscape, and the D-pad works the menu also where it lies over a button of it', async t => {
+	const { page, press, holdReboot, rebooted } = await openTouchMenu(t);
+	const pad = (await page.locator('#d-pad-controls').boundingBox())!;
+	// Right, four times: from PLAY to POWER, past SAVES, which has QUICK SAVE here.
+	for (let place = 0; place < 4; place += 1) await press(pad.x + pad.width * 0.93, pad.y + pad.height * 0.62, 100);
+	await holdReboot(1000);
 	assert.equal(await rebooted(), true);
 });
