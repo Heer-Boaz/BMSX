@@ -51,8 +51,16 @@ export class BrowserOnline {
 	private clock = 0;
 	private isHost = false;
 
-	/** The rows of the ONLINE page, as things stand: another list whenever they change. */
-	public rows: Rows = this.alone;
+	private shown: Rows = this.alone;
+	private readonly button = document.getElementById('host-online-control')!;
+
+	/** The rows of the ONLINE page, as things stand: another list whenever they change. The button
+	 * of the touch controls says in the same breath whether this player is alone, waits or plays with another. */
+	public get rows(): Rows { return this.shown; }
+	private set rows(rows: Rows) {
+		this.shown = rows;
+		this.button.dataset.online = this.waiting !== null ? 'waiting' : this.link === null ? 'alone' : 'together';
+	}
 
 	public constructor(private readonly config: NetplayConfig) {}
 

@@ -335,6 +335,10 @@ body.boot-error, body.boot-error #boot {
 	pointer-events: none;
 }
 .host-control-surface[aria-pressed="true"] { border-color: #e2f7ff; color: #e2f7ff; }
+/* Alone, the button invites; with an invitation out or a player in, it says so. */
+#host-online-control[data-online="waiting"] { border-color: #ffd166; color: #ffd166; }
+#host-online-control[data-online="together"] { border-color: #7be0a0; color: #7be0a0; }
+#host-online-control:not([data-online="alone"]) .host-online-invite { display: none; }
 
 /* Touch keyboard: packaged structure, runtime state and labels only. */
 

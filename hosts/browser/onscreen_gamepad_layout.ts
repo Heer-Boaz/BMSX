@@ -67,6 +67,8 @@ export class OnscreenGamepadLayout {
 		private readonly bottomButtonY: number,
 		private readonly bottomButtonRadius: number,
 		private readonly shoulderPaintRadius: number,
+		/** Whether a host action sits in the middle of the footer, between the hands. */
+		private readonly middleHost: boolean,
 	) {}
 
 	/** `pictureHeight` is the tallest picture that a portrait deck leaves room for above it. */
@@ -173,14 +175,15 @@ export class OnscreenGamepadLayout {
 		this.shoulderReach = Math.max(this.leftRing, this.rightRing) + this.halfWidth;
 	}
 
-	/** One footer per hand: host action, stick click and menu key, all with true circle clearance. */
+	/** One footer per hand: host action, stick click and menu key, all with true circle clearance.
+	 * A host action in the middle takes its place between the two menu keys. */
 	private measureHandClearances(): void {
 		this.padRadius = this.padSize / 2;
 		this.faceRadius = this.faceWidth * this.faceScale / 2;
 		this.primaryRadius = Math.max(this.padRadius, this.faceHeight * this.faceScale / 2);
 		this.hostSize = this.clickSize;
-		this.utilityGap = Math.min(this.gap,
-			(this.width - this.margin * 2 - 2 * (this.hostSize + this.clickSize + this.menuSize)) / 5);
+		const footer = this.width - this.margin * 2 - 2 * (this.hostSize + this.clickSize + this.menuSize);
+		this.utilityGap = Math.min(this.gap, this.middleHost ? (footer - this.hostSize) / 6 : footer / 5);
 		const hostRadius = this.hostSize / 2;
 		const clickRadius = this.clickSize / 2;
 		const menuRadius = this.menuSize / 2;

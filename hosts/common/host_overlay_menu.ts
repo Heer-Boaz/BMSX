@@ -202,7 +202,7 @@ const enum HostOverlayPage {
 	Rewind,
 }
 
-const enum HostOverlayRequest { None = 0, ToggleMenu = 1, ToggleKeyboard = 2, OpenRewind = 4, QuickSave = 8, QuickLoad = 16 }
+const enum HostOverlayRequest { None = 0, ToggleMenu = 1, ToggleKeyboard = 2, OpenRewind = 4, QuickSave = 8, QuickLoad = 16, ToggleOnline = 32 }
 
 export const enum HostOverlayOutcome { Cancel, Accept, Discard, Retain }
 
@@ -489,6 +489,8 @@ export class HostOverlayMenu {
 	/** Host frontends and physical shortcuts enter the same frame-boundary transition. The menu and rewind
 	 * belong to whoever plays the game; Studio's own controls have the input at other times. */
 	public readonly requestToggleMenu = (): void => { if (this.input.playsGame) this.pendingRequest |= HostOverlayRequest.ToggleMenu; };
+	/** Straight to the page about playing with someone else, or away from it. */
+	public readonly requestToggleOnline = (): void => { if (this.input.playsGame) this.pendingRequest |= HostOverlayRequest.ToggleOnline; };
 	public readonly requestToggleKeyboard = (): void => { this.pendingRequest |= HostOverlayRequest.ToggleKeyboard; };
 	public readonly requestOpenRewind = (): void => { if (this.input.playsGame) this.pendingRequest |= HostOverlayRequest.OpenRewind; };
 
@@ -507,6 +509,9 @@ export class HostOverlayMenu {
 			this.transitionTo(this.page === HostOverlayPage.Keyboard ? HostOverlayPage.Closed : HostOverlayPage.Keyboard);
 		} else if ((request & HostOverlayRequest.ToggleMenu) !== 0) {
 			this.transitionTo(this.page === HostOverlayPage.Closed ? HostOverlayPage.Options : HostOverlayPage.Closed);
+		} else if ((request & HostOverlayRequest.ToggleOnline) !== 0) {
+			if (this.page === HostOverlayPage.Options && this.menuPage === this.onlinePage) this.transitionTo(HostOverlayPage.Closed);
+			else this.openPage(this.onlinePage);
 		} else if (request !== HostOverlayRequest.None && this.page === HostOverlayPage.Closed && this.saves!.ready) {
 			if ((request & HostOverlayRequest.QuickSave) !== 0) void this.save(this.saves!, HostSaves.QUICK);
 			else if (this.saves!.pictures[HostSaves.QUICK] === null) this.showNotice('NO QUICK SAVE');

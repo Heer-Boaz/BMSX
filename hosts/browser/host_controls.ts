@@ -6,18 +6,19 @@ export class BrowserHostControls {
 	private readonly contactButtons: number[] = [];
 	private readonly contactPressed: boolean[] = [];
 	private readonly contactEligible: boolean[] = [];
-	private readonly buttonContacts = new Uint32Array(2);
-	private readonly buttonPressed = new Uint32Array(2);
-	private readonly buttonActivated = new Uint8Array(2);
-	private readonly buttonBounds = new Float64Array(6);
+	private readonly buttonContacts = new Uint32Array(3);
+	private readonly buttonPressed = new Uint32Array(3);
+	private readonly buttonActivated = new Uint8Array(3);
+	private readonly buttonBounds = new Float64Array(9);
 	private contactCount = 0;
 
-	public constructor(document: Document, onKeyboard: () => void, onMenu: () => void) {
+	public constructor(document: Document, onKeyboard: () => void, onMenu: () => void, onOnline: () => void) {
 		this.buttons = [
 			document.getElementById('host-keyboard-control') as HTMLButtonElement,
 			document.getElementById('host-menu-control') as HTMLButtonElement,
+			document.getElementById('host-online-control') as HTMLButtonElement,
 		];
-		this.commands = [onKeyboard, onMenu];
+		this.commands = [onKeyboard, onMenu, onOnline];
 		for (const button of this.buttons) button.addEventListener('click', this.onClick);
 	}
 

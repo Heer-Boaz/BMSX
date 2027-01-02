@@ -30,7 +30,7 @@ export function createBrowserMachine(startup: BrowserStartup, media: BrowserBoot
 	const hostOverlayMenu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction, startup.menuOptions, saves);
 	browserInput.setOnscreenKeyboard(new BrowserOnscreenKeyboard(document, keyboardModel, () => hostOverlayMenu.dismiss(HostOverlayOutcome.Cancel)));
 	browserInput.setForegroundPointerCapture(keyboardInteraction.capturesPointer);
-	browserInput.setHostControls(new BrowserHostControls(document, hostOverlayMenu.requestToggleKeyboard, hostOverlayMenu.requestToggleMenu));
+	browserInput.setHostControls(new BrowserHostControls(document, hostOverlayMenu.requestToggleKeyboard, hostOverlayMenu.requestToggleMenu, hostOverlayMenu.requestToggleOnline));
 	if (!BMSX_BROWSER_DEBUG) {
 		window.addEventListener('beforeunload', event => {
 			event.preventDefault();

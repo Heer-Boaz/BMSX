@@ -74,7 +74,7 @@ async function startBrowserStudio(): Promise<void> {
 			? { system: document.body.dataset.systemRom!, cartridge: browserCartridgePath(document.body.dataset.defaultRom) }
 			: published.output!;
 		const [{ media, files }, options] = await prepareBrowserStartup(BMSX_BROWSER_DEBUG,
-			loadStudioMedia(output.system, output.cartridge), START_TEXT);
+			loadStudioMedia(output.system, output.cartridge), START_TEXT, false);
 		const sourceMedia = await loadRomToolingMedia(media.systemRom, media.cartridgeRom, files);
 		const workspace = configuration.workspace;
 		// A raw-media open admits its selected source folder. Only a build receipt

@@ -48,7 +48,7 @@ export interface BrowserStartup {
 export const START_TEXT = 'Press any key, button or touch screen to start...';
 
 /** Loading and shader compilation overlap. Both move the bar. `startText` asks the player to begin. */
-export async function prepareBrowserStartup<T>(debug: boolean, pendingMedia: Promise<T>, startText: string): Promise<[T, BrowserStartup]> {
+export async function prepareBrowserStartup<T>(debug: boolean, pendingMedia: Promise<T>, startText: string, online: boolean): Promise<[T, BrowserStartup]> {
 	const gamescreen = document.getElementById('gamescreen');
 	if (!(gamescreen instanceof HTMLCanvasElement)) {
 		throw new Error('#gamescreen must be a <canvas> to construct the browser host.');
@@ -71,11 +71,11 @@ export async function prepareBrowserStartup<T>(debug: boolean, pendingMedia: Pro
 		await waitForStart();
 	}
 	loading.textContent = 'Starting...';
-	return [media, createBrowserStartup(gamescreen, videoBackend)];
+	return [media, createBrowserStartup(gamescreen, videoBackend, online)];
 }
 
 /** The frame loop retains startup services, not the buffers used to install the ROMs. */
-function createBrowserStartup(gamescreen: HTMLCanvasElement, videoBackend: GPUBackend): BrowserStartup {
+function createBrowserStartup(gamescreen: HTMLCanvasElement, videoBackend: GPUBackend, online: boolean): BrowserStartup {
 	gamescreen.hidden = false;
 	gamescreen.style.display = 'block';
 	const clock = new BrowserHostClock();
@@ -83,7 +83,7 @@ function createBrowserStartup(gamescreen: HTMLCanvasElement, videoBackend: GPUBa
 		? new BrowserOnscreenGamepad(clock, navigator.vibrate ? new BrowserVibration(clock, navigator) : null)
 		: null;
 	const controlView = onscreenGamepad
-		? new BrowserOnscreenGamepadView(gamescreen.ownerDocument, window, onscreenGamepad)
+		? new BrowserOnscreenGamepadView(gamescreen.ownerDocument, window, onscreenGamepad, online)
 		: null;
 	const touch: HostMenuValueOption | null = onscreenGamepad ? {
 		kind: 'value', label: 'TOUCH', setting: 'touch',

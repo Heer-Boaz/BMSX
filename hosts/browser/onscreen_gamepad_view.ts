@@ -53,6 +53,7 @@ export class BrowserOnscreenGamepadView {
 	private readonly padSurface: HTMLElement;
 	private readonly hostKeyboardControl: HTMLButtonElement;
 	private readonly hostMenuControl: HTMLButtonElement;
+	private readonly hostOnlineControl: HTMLButtonElement;
 	private readonly actionSurfaces: ActionSurface[] = [];
 	private readonly padArtworkWidth: number;
 	private readonly padArtworkHeight: number;
@@ -97,11 +98,14 @@ export class BrowserOnscreenGamepadView {
 		document: Document,
 		private readonly window: Window,
 		private readonly model: BrowserOnscreenGamepad,
+		/** Whether the site offers playing online: its button sits between the hands. */
+		private readonly online: boolean,
 	) {
 		this.layoutObserver = window.bmsxInputTrace;
 		this.padSurface = document.getElementById('d-pad-controls');
 		this.hostKeyboardControl = document.getElementById('host-keyboard-control') as HTMLButtonElement;
 		this.hostMenuControl = document.getElementById('host-menu-control') as HTMLButtonElement;
+		this.hostOnlineControl = document.getElementById('host-online-control') as HTMLButtonElement;
 		this.padArtwork = document.getElementById('d-pad-artwork') as unknown as SVGGElement;
 		this.stickArtwork = document.getElementById('left-stick-artwork') as unknown as SVGGElement;
 		this.stickTip = document.getElementById('left-stick-tip') as unknown as SVGCircleElement;
@@ -153,7 +157,7 @@ export class BrowserOnscreenGamepadView {
 		const shoulderBezel = this.actionSurfaces[ActionSurfaceIndex.LeftBumper].artwork.firstElementChild;
 		const shoulderPaintRadius = Number.parseFloat(window.getComputedStyle(shoulderBezel).strokeWidth) / 2;
 		this.metrics = new OnscreenGamepadLayout(face.artworkWidth, face.artworkHeight,
-			bottomButton.y, bottomButton.radius, shoulderPaintRadius);
+			bottomButton.y, bottomButton.radius, shoulderPaintRadius, online);
 		this.unsubscribeView = model.subscribeView(this.scheduleRender);
 		this.scheduleRender();
 	}
@@ -230,6 +234,12 @@ export class BrowserOnscreenGamepadView {
 		this.hostMenuControl.style.height = `${hostSize}px`;
 		this.hostMenuControl.style.transform = `translate(${left + metrics.rightHostX - hostSize / 2}px, ${menuY - hostSize / 2}px)`;
 		this.hostMenuControl.hidden = false;
+		if (this.online) {
+			this.hostOnlineControl.style.width = `${hostSize}px`;
+			this.hostOnlineControl.style.height = `${hostSize}px`;
+			this.hostOnlineControl.style.transform = `translate(${left + (width - hostSize) / 2}px, ${menuY - hostSize / 2}px)`;
+			this.hostOnlineControl.hidden = false;
+		}
 		// Phone shoulders retain physical target and caption sizes independently
 		// of the face bank. Overlay captions retain their existing quiet scale.
 		const shoulderLabelScale = phonePortrait ? 1 : viewportScale;
@@ -284,6 +294,7 @@ export class BrowserOnscreenGamepadView {
 		this.padSurface.hidden = true;
 		this.hostKeyboardControl.hidden = true;
 		this.hostMenuControl.hidden = true;
+		this.hostOnlineControl.hidden = true;
 		for (const surface of this.actionSurfaces) surface.element.hidden = true;
 	}
 

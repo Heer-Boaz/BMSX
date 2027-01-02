@@ -21,14 +21,14 @@ async function loadNetplayConfig(): Promise<NetplayConfig | null> {
 }
 
 export async function runBrowserPlayer(pendingMedia: Promise<BrowserBootMedia>): Promise<void> {
-	const pendingNetplay = loadNetplayConfig();
 	const room = new URL(window.location.href).searchParams.get('room');
 	try {
+		// The touch controls are laid out once, with or without a button for playing online.
+		const config = await loadNetplayConfig();
 		const [media, startup] = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, pendingMedia,
-			room === null || hostsRoom(room) ? START_TEXT : 'Press any key, button or touch screen to join the online game...');
+			room === null || hostsRoom(room) ? START_TEXT : 'Press any key, button or touch screen to join the online game...', config !== null);
 		const machineInput = new NetplayInput(startup.input);
 		startup.input.seating = machineInput;
-		const config = await pendingNetplay;
 		const online = config === null ? null : new BrowserOnline(config);
 		if (online !== null) startup.menuOptions = { ...startup.menuOptions, get online() { return online.rows; } };
 		const machine = createBrowserMachine(startup, media, browserCartridgePath(document.body.dataset.defaultRom), machineInput);
