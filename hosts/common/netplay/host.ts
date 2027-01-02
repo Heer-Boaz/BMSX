@@ -255,7 +255,9 @@ export class HostNetplay {
 			if (player !== session.local) this.link.sendPads(player, session.packetFor(player));
 		}
 		if (!session.joined) {
-			this.wait(elapsedMs);
+			// A player who shared the machine from the menu has not run a frame of it yet.
+			if (this.otherPaused) this.notify('PLAYER PAUSED');
+			else this.wait(elapsedMs);
 			return;
 		}
 		// A readback in flight holds the machine and refers to the state that would go: it ends first.

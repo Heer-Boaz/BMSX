@@ -85,7 +85,13 @@ type HostMenuCommandOption = {
 	readonly label: string;
 };
 
-/** A row of one frontend: A does what it says, and the game goes on. */
+/** A line that says how things stand. The player reads it and cannot choose it. */
+export type HostMenuNote = {
+	readonly kind: 'note';
+	readonly label: string;
+};
+
+/** A row of one frontend: A does what it says. */
 export type HostMenuFrontendCommand = {
 	readonly kind: 'command';
 	readonly label: string;
@@ -101,6 +107,7 @@ type HostMenuOption =
 	| HostMenuActionOption
 	| HostMenuPageOption
 	| HostMenuCommandOption
+	| HostMenuNote
 	| HostMenuFrontendCommand;
 
 type HostMenuPage = {
@@ -121,9 +128,10 @@ export interface HostMenuSettings {
 export type HostMenuFrontendOptions = {
 	readonly settings: HostMenuSettings | null;
 	readonly main: readonly HostMenuValueOption[];
-	/** Playing with someone else, on a page of its own; empty where the frontend has nobody to play
-	 * with. Read whenever the menu opens: what a player can do differs from one time to the next. */
-	readonly online: readonly HostMenuFrontendCommand[];
+	/** Playing with someone else, on a page of its own: how things stand and what the player can do
+	 * about it. Empty where the frontend has nobody to play with. The frontend puts another list here
+	 * when things change, and the page follows while it shows. */
+	readonly online: readonly (HostMenuNote | HostMenuFrontendCommand)[];
 	readonly display: readonly HostMenuValueOption[];
 	/** What the touch controls look like, while there are any. */
 	readonly touch: HostMenuValueOption | null;
@@ -357,6 +365,7 @@ export class HostOverlayMenu {
 	private readonly displayPage: HostMenuPage;
 	private readonly onlineOptions: HostMenuOption[] = [];
 	private readonly onlinePage: HostMenuPage;
+	private onlineShown: HostMenuFrontendOptions['online'] = [];
 	private menuPage: HostMenuPage;
 	private readonly timeline = new HostRewindTimeline();
 	private readonly controlsView: HostControlsView;
@@ -425,11 +434,9 @@ export class HostOverlayMenu {
 	}
 
 	private fillRoot(): void {
-		const { rootOptions, onlineOptions, onlinePage, frontendOptions } = this;
+		const { rootOptions, onlinePage, frontendOptions } = this;
 		const online = frontendOptions.online;
-		onlineOptions.length = 0;
-		onlineOptions.push(...online, BACK_OPTION);
-		onlinePage.selected = 0;
+		this.fillOnline();
 		rootOptions.length = 0;
 		rootOptions.push({ kind: 'continue', label: 'CONTINUE' }, { kind: 'rewind', label: 'REWIND' });
 		if (this.saves !== null) rootOptions.push({ kind: 'save', label: 'SAVE…' }, { kind: 'load', label: 'LOAD…' });
@@ -444,6 +451,21 @@ export class HostOverlayMenu {
 			{ kind: 'action', label: 'REBOOT SYSTEM', action: HostMenuInput.RebootSystem, question: 'REBOOT THE SYSTEM?', acceptText: 'REBOOT' },
 			{ kind: 'action', label: 'EXIT GAME', action: HostMenuInput.ExitGame, question: 'EXIT THE GAME?', acceptText: 'EXIT' },
 		);
+	}
+
+	private fillOnline(): void {
+		const { onlineOptions, onlinePage } = this;
+		const online = this.onlineShown = this.frontendOptions.online;
+		onlineOptions.length = 0;
+		onlineOptions.push(...online, BACK_OPTION);
+		onlinePage.selected = 0;
+		while (onlineOptions[onlinePage.selected].kind === 'note') onlinePage.selected += 1;
+		this.dirtyText = true;
+	}
+
+	/** Opens the menu at the page about playing with someone else. */
+	public openOnline(): void {
+		this.showPage(this.onlinePage);
 	}
 
 	public get executionMode(): HostMenuExecution {
@@ -489,6 +511,7 @@ export class HostOverlayMenu {
 			else if (this.saves!.pictures[HostSaves.QUICK] === null) this.showNotice('NO QUICK SAVE');
 			else void this.load(this.saves!, HostSaves.QUICK);
 		}
+		if (this.frontendOptions.online !== this.onlineShown && this.page !== HostOverlayPage.Closed) this.fillOnline();
 		const currentTimeMs = this.input.getPlayerInput(1).pollTimestampMs;
 		this.measureFps(currentTimeMs);
 		this.uiInput.update(currentTimeMs);
@@ -557,10 +580,10 @@ export class HostOverlayMenu {
 		}
 		const page = this.menuPage;
 		if (this.uiInput.buttonRepeatEdge(BUTTON_UP)) {
-			this.select((page.selected + page.options.length - 1) % page.options.length);
+			this.move(page, page.options.length - 1);
 		}
 		if (this.uiInput.buttonRepeatEdge(BUTTON_DOWN)) {
-			this.select((page.selected + 1) % page.options.length);
+			this.move(page, 1);
 		}
 		// A change is one press: a held direction must not run through the values.
 		if (this.uiInput.buttonJustPressed(BUTTON_LEFT)) {
@@ -572,6 +595,13 @@ export class HostOverlayMenu {
 		return this.uiInput.buttonJustPressed(BUTTON_A)
 			? this.activateSelected()
 			: HostMenuInput.Active;
+	}
+
+	/** To the next row the player can choose, past the lines that only say something. */
+	private move(page: HostMenuPage, step: number): void {
+		let index = page.selected;
+		do index = (index + step) % page.options.length; while (page.options[index].kind === 'note');
+		this.select(index);
 	}
 
 	private select(index: number): void {
@@ -806,7 +836,7 @@ export class HostOverlayMenu {
 			line.y = y;
 			const option = page.options[index];
 			const off = option.kind === 'value' && option.master?.getIndex() === 0;
-			line.color = off ? COLOR_OFF : index === page.selected ? COLOR_TEXT : COLOR_DIM;
+			line.color = off ? COLOR_OFF : index === page.selected || option.kind === 'note' ? COLOR_TEXT : COLOR_DIM;
 			this.queueCommand(Host2DKind.Glyphs, line);
 		}
 		if (this.askedAction !== HostMenuInput.Inactive) {
@@ -945,8 +975,9 @@ export class HostOverlayMenu {
 				return HostMenuInput.Inactive;
 			case 'command':
 				option.run();
-				this.transitionTo(HostOverlayPage.Closed);
-				return HostMenuInput.Inactive;
+				return HostMenuInput.Active;
+			case 'note':
+				return HostMenuInput.Active;
 			case 'continue':
 				this.transitionTo(HostOverlayPage.Closed);
 				return HostMenuInput.Inactive;
@@ -1072,6 +1103,7 @@ export class HostOverlayMenu {
 			return -1;
 		}
 		const index = this.optionFirstRow + (((y - this.optionHitRect.top) / this.optionLineHeight) | 0);
+		if (this.menuPage.options[index].kind === 'note') return -1;
 		if (index !== this.menuPage.selected) this.select(index);
 		return index;
 	}

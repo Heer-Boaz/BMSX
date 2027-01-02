@@ -20,6 +20,7 @@ import { BrowserProgramCheckEngine } from './program_check';
 import {
 	completeBrowserBoot,
 	prepareBrowserStartup,
+	START_TEXT,
 	showBrowserBootError,
 } from 'bmsx-hosts/browser/boot';
 import { browserCartridgePath, fetchBuffer, fetchCartridge } from 'bmsx-hosts/browser/media';
@@ -73,7 +74,7 @@ async function startBrowserStudio(): Promise<void> {
 			? { system: document.body.dataset.systemRom!, cartridge: browserCartridgePath(document.body.dataset.defaultRom) }
 			: published.output!;
 		const [{ media, files }, options] = await prepareBrowserStartup(BMSX_BROWSER_DEBUG,
-			loadStudioMedia(output.system, output.cartridge));
+			loadStudioMedia(output.system, output.cartridge), START_TEXT);
 		const sourceMedia = await loadRomToolingMedia(media.systemRom, media.cartridgeRom, files);
 		const workspace = configuration.workspace;
 		// A raw-media open admits its selected source folder. Only a build receipt

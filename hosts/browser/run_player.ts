@@ -1,7 +1,7 @@
 import { parseCartridgePackage } from 'bmsx-spec/rompack/image';
 import { runHostFrame } from '../common/host_frame';
 import { HostMenuExecution } from '../common/host_overlay_menu';
-import { completeBrowserBoot, prepareBrowserStartup, showBrowserBootError } from './boot';
+import { completeBrowserBoot, prepareBrowserStartup, showBrowserBootError, START_TEXT } from './boot';
 import { createBrowserMachine, runBrowserFrames } from './machine';
 import { browserCartridgePath, type BrowserBootMedia } from './media';
 import { HostNetplay } from '../common/netplay/host';
@@ -23,17 +23,18 @@ async function loadNetplayConfig(): Promise<NetplayConfig | null> {
 export async function runBrowserPlayer(pendingMedia: Promise<BrowserBootMedia>): Promise<void> {
 	const pendingNetplay = loadNetplayConfig();
 	try {
-		const [media, startup] = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, pendingMedia);
+		const [media, startup] = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, pendingMedia,
+			new URL(window.location.href).searchParams.has('room') ? 'Press any key, button or touch screen to join the online game...' : START_TEXT);
 		const machineInput = new NetplayInput(startup.input);
 		const config = await pendingNetplay;
 		const online = config === null ? null : new BrowserOnline(config);
-		if (online !== null) startup.menuOptions = { ...startup.menuOptions, get online() { return online.commands; } };
+		if (online !== null) startup.menuOptions = { ...startup.menuOptions, get online() { return online.rows; } };
 		const machine = createBrowserMachine(startup, media, browserCartridgePath(document.body.dataset.defaultRom), machineInput);
 		startup.controlView?.showButtons(parseCartridgePackage(media.cartridgeRom).manifest.buttons);
 		const { runtime, presenter, audioOutput, systemOutput, presentation, frameSession, hostOverlayMenu } = machine;
 		const netplay = new HostNetplay(runtime, presenter, presentation, machineInput, frameSession, audioOutput, startup.logOutput,
 			text => hostOverlayMenu.showNotice(text));
-		online?.start(netplay, text => hostOverlayMenu.showNotice(text));
+		online?.start(netplay, hostOverlayMenu);
 		// In Studio one of these opens the editor.
 		const shortcuts = startup.input.getGlobalShortcutRegistry();
 		for (let playerIndex = 1; playerIndex <= Input.PLAYERS_MAX; playerIndex += 1) {

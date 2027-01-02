@@ -44,8 +44,11 @@ export interface BrowserStartup {
 	menuOptions: HostMenuFrontendOptions;
 }
 
-/** Loading and shader compilation overlap. Both move the bar. */
-export async function prepareBrowserStartup<T>(debug: boolean, pendingMedia: Promise<T>): Promise<[T, BrowserStartup]> {
+/** What the start page asks of the player. */
+export const START_TEXT = 'Press any key, button or touch screen to start...';
+
+/** Loading and shader compilation overlap. Both move the bar. `startText` asks the player to begin. */
+export async function prepareBrowserStartup<T>(debug: boolean, pendingMedia: Promise<T>, startText: string): Promise<[T, BrowserStartup]> {
 	const gamescreen = document.getElementById('gamescreen');
 	if (!(gamescreen instanceof HTMLCanvasElement)) {
 		throw new Error('#gamescreen must be a <canvas> to construct the browser host.');
@@ -63,7 +66,7 @@ export async function prepareBrowserStartup<T>(debug: boolean, pendingMedia: Pro
 	if (debug) {
 		armAudioUnlock();
 	} else {
-		loading.textContent = 'Press any key, button or touch screen to start...';
+		loading.textContent = startText;
 		document.getElementById('boot').className = 'ready';
 		await waitForStart();
 	}
