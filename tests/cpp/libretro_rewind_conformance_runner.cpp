@@ -189,8 +189,16 @@ void openPower() {
 	press(menuAccept);
 }
 
+// Longer than it has to be held, with the button up.
+void pressTwiceAndWait() {
+	for (int count = 0; count < 2; ++count) press(menuAccept);
+	std::this_thread::sleep_for(std::chrono::milliseconds(900));
+	for (int count = 0; count < 2; ++count) frame();
+}
+
 void holdAccept() {
-	buttons = menuAccept; frame();
+	// The time starts at the frame after the press.
+	buttons = menuAccept; frame(); frame();
 	std::this_thread::sleep_for(std::chrono::milliseconds(810));
 	frame();
 	buttons = 0; frame();
@@ -488,7 +496,7 @@ int main(int argc, char** argv) {
 		checkPausedExternalRestore();
 		openPower();
 		const auto beforeReboot = capture().machineState.schedulerNowCycles;
-		for (int count = 0; count < 2; ++count) press(menuAccept);
+		pressTwiceAndWait();
 		require(audioSuspended && capture().machineState.schedulerNowCycles == beforeReboot, "a short or repeated press never reboots");
 		holdAccept();
 		for (int index = 0; index < 5; ++index) frame();
@@ -496,7 +504,7 @@ int main(int argc, char** argv) {
 			"menu reboot starts a running new timeline and releases audio suspension");
 		openPower();
 		press(1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
-		for (int count = 0; count < 2; ++count) press(menuAccept);
+		pressTwiceAndWait();
 		require(shutdowns == 0 && audioSuspended, "a short or repeated press never leaves the game");
 		holdAccept();
 		require(shutdowns == 1 && shutdownReasons == 1 && shutdownReason == BMSX_SHUTDOWN_REASON_EXIT_GAME,

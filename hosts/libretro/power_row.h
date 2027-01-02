@@ -20,9 +20,13 @@ public:
 	void draw(HostMenuCanvas& canvas, i32 left, i32 top, i32 width, bool focused) override;
 
 private:
+	void letGo();
+
 	HostOverlayMenu& m_overlay;
 	// Since when it is held, or -1.
 	f64 m_heldSinceMs = -1;
+	// Pressed after the last tick, so that the time starts at the next.
+	bool m_pressed = false;
 	f64 m_nowMs = 0;
 };
 

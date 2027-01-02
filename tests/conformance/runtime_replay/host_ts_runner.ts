@@ -377,8 +377,8 @@ async function main(): Promise<void> {
 	await press('select', 'start'); await press('left'); await press('a');
 	const heldAt = cycles();
 	await press('a'); await press('a');
-	assert.equal(await running(), false);
-	assert.equal(cycles(), heldAt);
+	await frames(Math.ceil(900 / runtime.timing.frameDurationMs));
+	assert.equal(cycles(), heldAt, 'nothing happens once the time to hold it has passed');
 	const holdId = pressId++;
 	input.inputButton('gamepad:0', 'a', true, 1, clock.now() + 1, holdId);
 	await frames(Math.ceil(700 / runtime.timing.frameDurationMs));

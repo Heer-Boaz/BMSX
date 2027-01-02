@@ -108,3 +108,32 @@ test('picture fits the available 4:3 frame independently of CRT, then zooms arou
 	assert.ok(Math.abs(-landscape.y / landscape.height - 0.025) < 0.001);
 	assert.ok(landscape.x > 0 && landscape.x + landscape.width < 844);
 });
+
+test('a touch on REBOOT does nothing until it is held', async t => {
+	const page = await openBrowserTestPage(t, { viewport: { width: 1024, height: 768 }, hasTouch: true });
+	const screen = await loadPlayer(page);
+	const touch = await page.context().newCDPSession(page);
+	// On the 256x192 picture, which fills this page.
+	const press = async (x: number, y: number, ms: number) => {
+		await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x * 4, y: y * 4 }] });
+		await page.waitForTimeout(ms);
+		await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	};
+	/** The firmware starts with pictures of its own. */
+	const rebooted = async () => {
+		for (const deadline = Date.now() + 1000; Date.now() < deadline;) {
+			const png = PNG.sync.read(await screen.screenshot());
+			const at = ((png.height >> 1) * png.width + (png.width >> 1)) * 4;
+			if (png.data[at + 2] < 64) return true;
+		}
+		return false;
+	};
+	await pressStudioChord(page, 'F10');
+	const power = [225, 170] as const, reboot = [190, 138] as const;
+	await press(...power, 100);
+	await waitForBrowserFrame(page);
+	await press(...reboot, 100);
+	assert.equal(await rebooted(), false);
+	await press(...reboot, 1000);
+	assert.equal(await rebooted(), true);
+});

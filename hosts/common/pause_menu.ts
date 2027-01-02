@@ -120,7 +120,7 @@ export class HostPauseMenu {
 		this.addPlace('menu_players', 'PLAYERS', 42, online === null ? [new HostSeatsRow(input)] : [new HostSeatsRow(input), this.onlineRow]);
 		this.addPlace('menu_setup', 'SETUP', 30, setupRows);
 		this.addPlace('menu_power', 'POWER', 30, [new HostPowerRow(overlay, canExit)]);
-		this.place = this.places[0];
+		this.reset();
 		for (const choice of [...crt, sound, screen, overscan, options.touch]) if (choice !== null) this.restore(choice);
 	}
 

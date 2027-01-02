@@ -21,15 +21,20 @@ i32 HostPowerRow::columns() const { return kActionCount; }
 
 void HostPowerRow::enter(i32 column) {
 	HostMenuRow::enter(column);
-	m_heldSinceMs = -1;
+	letGo();
 }
 
 void HostPowerRow::move(i32 step) {
 	HostMenuRow::move(step);
+	letGo();
+}
+
+void HostPowerRow::letGo() {
+	m_pressed = false;
 	m_heldSinceMs = -1;
 }
 
-void HostPowerRow::press() { m_heldSinceMs = m_nowMs; }
+void HostPowerRow::press() { m_pressed = true; }
 
 void HostPowerRow::pointerPressed(i32 column, i32) {
 	this->column = column;
@@ -38,8 +43,11 @@ void HostPowerRow::pointerPressed(i32 column, i32) {
 
 void HostPowerRow::tick(const HostUiInput&, f64 nowMs, bool held) {
 	m_nowMs = nowMs;
-	if (!held) m_heldSinceMs = -1;
-	else if (m_heldSinceMs >= 0 && nowMs - m_heldSinceMs >= kHoldMs) m_overlay.finish(kActions[column].action);
+	if (!held) letGo();
+	else if (m_pressed) {
+		m_pressed = false;
+		m_heldSinceMs = nowMs;
+	} else if (m_heldSinceMs >= 0 && nowMs - m_heldSinceMs >= kHoldMs) m_overlay.finish(kActions[column].action);
 }
 
 void HostPowerRow::draw(HostMenuCanvas& canvas, i32 left, i32 top, i32 width, bool focused) {

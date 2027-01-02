@@ -12,6 +12,8 @@ export class HostPowerRow extends HostMenuRow {
 	private readonly actions: PowerAction[] = [{ icon: 'menu_reboot', label: 'HOLD TO REBOOT', action: HostMenuInput.RebootSystem }];
 	/** Since when it is held, or -1. */
 	private heldSinceMs = -1;
+	/** Pressed after the last tick, so that the time starts at the next. */
+	private pressed = false;
 	private nowMs = 0;
 
 	public constructor(private readonly overlay: HostOverlayMenu, canExit: boolean) {
@@ -22,13 +24,17 @@ export class HostPowerRow extends HostMenuRow {
 
 	public override enter(column: number): void {
 		super.enter(column);
-		this.heldSinceMs = -1;
+		this.letGo();
 	}
 	public override move(step: number): void {
 		super.move(step);
+		this.letGo();
+	}
+	private letGo(): void {
+		this.pressed = false;
 		this.heldSinceMs = -1;
 	}
-	public override press(): void { this.heldSinceMs = this.nowMs; }
+	public override press(): void { this.pressed = true; }
 	public override click(): void {}
 	public override pointerPressed(column: number): void {
 		this.column = column;
@@ -36,8 +42,11 @@ export class HostPowerRow extends HostMenuRow {
 	}
 	public override tick(_ui: HostUiInput, nowMs: number, held: boolean): void {
 		this.nowMs = nowMs;
-		if (!held) this.heldSinceMs = -1;
-		else if (this.heldSinceMs >= 0 && nowMs - this.heldSinceMs >= HOLD_MS) this.overlay.finish(this.actions[this.column].action);
+		if (!held) this.letGo();
+		else if (this.pressed) {
+			this.pressed = false;
+			this.heldSinceMs = nowMs;
+		} else if (this.heldSinceMs >= 0 && nowMs - this.heldSinceMs >= HOLD_MS) this.overlay.finish(this.actions[this.column].action);
 	}
 
 	public draw(canvas: HostMenuCanvas, left: number, top: number, width: number, focused: boolean): void {
