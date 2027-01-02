@@ -9,9 +9,9 @@ import { DisplayGeometry } from '../common/display_geometry';
 
 // Only the limiting axis loses the full inset on each side.
 export const PICTURE_MODES = [
-	{ label: 'FIT', visibleFraction: 1 },
-	{ label: 'OVERSCAN 2.5%', visibleFraction: 0.95 },
-	{ label: 'OVERSCAN 5%', visibleFraction: 0.9 },
+	{ label: 'OFF', visibleFraction: 1 },
+	{ label: '2.5%', visibleFraction: 0.95 },
+	{ label: '5%', visibleFraction: 0.9 },
 ] as const;
 const DISPLAY_ASPECT = GX_GPU_DISPLAY_ASPECT_WIDTH / GX_GPU_DISPLAY_ASPECT_HEIGHT;
 

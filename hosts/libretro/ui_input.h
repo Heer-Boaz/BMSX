@@ -22,8 +22,10 @@ public:
 	void update(f64 currentTimeMs);
 	// A press on the gamepad or the keyboard: A confirms, B goes back, X plays or pauses.
 	bool buttonJustPressed(InputControllerGamepadButtonBit button) const;
-	// The menu button A, B or X on the device that was used last.
-	const ButtonMark& buttonMark(InputControllerGamepadButtonBit button) const;
+	// The buttons that went down, on any device.
+	u32 pressedButtonsWord() const { return pressedEdges[Keyboard] | pressedEdges[Gamepads]; }
+	bool buttonPressed(InputControllerGamepadButtonBit button) const;
+	// The menu buttons whose keys are down.
 	u32 keyboardButtonsWord() const { return buttons[Keyboard]; }
 	bool keyboardButtonPressed(InputControllerGamepadButtonBit button) const;
 	bool keyboardButtonJustPressed(InputControllerGamepadButtonBit button) const;
@@ -31,9 +33,10 @@ public:
 	bool gamepadButtonPressed(InputControllerGamepadButtonBit button) const;
 	bool gamepadButtonJustPressed(InputControllerGamepadButtonBit button) const;
 	bool pointerJustPressed() const { return pointerPressed; }
-	bool pointerHeld() const { return pointerDown; }
+	bool pointerJustReleased() const { return pointerReleased; }
 	bool activatePointer(i32 target);
-	bool pointerCapturedBy(i32 target) const;
+	// What the pointer pressed and still holds, or -1.
+	i32 pointerCapture() const { return pointerDown ? pointerTarget : -1; }
 	void consume();
 private:
 	// The gamepads of all players work the UI as one, so a press that arrives by two of them counts once.
@@ -48,7 +51,6 @@ private:
 	i32 pointerTarget = -1;
 	u8 sources = HostUiInputSource::None;
 	u32 keyboardButtons = 0;
-	bool keyboardUsedLast = false;
 	u8 exitCapturedSources = HostUiInputSource::None;
 	std::array<u32, INPUT_CONTROLLER_PAD_COUNT> exitCapturedGamepadButtons{};
 	i64 frameId = 0;

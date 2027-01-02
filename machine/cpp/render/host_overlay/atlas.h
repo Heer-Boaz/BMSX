@@ -22,7 +22,6 @@ struct HostAtlas {
 	u32 width;
 	u32 height;
 	std::span<const u8> pixels;
-	bool srgb;
 };
 
 struct HostSystemAtlas : HostAtlas {

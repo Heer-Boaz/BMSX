@@ -429,12 +429,6 @@ u32 LibretroInput::physicalGamepadAxisWord(
 	return m_physical_gamepad_axes_q16[deviceSlot][static_cast<size_t>(axis)];
 }
 
-void LibretroInput::consumeGamepadButton(
-		u8 deviceSlot,
-		InputControllerGamepadButtonBit button) {
-	m_gamepads[deviceSlot].buttons &= ~(1u << static_cast<u32>(button));
-}
-
 void LibretroInput::consumeGamepadButtons(u8 deviceSlot, u32 buttons) {
 	m_gamepads[deviceSlot].buttons &= ~buttons;
 }

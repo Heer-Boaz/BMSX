@@ -18,14 +18,14 @@ import { createBrowserBackend } from './backend';
 import type { HostAudioSink } from '../common/audio_output';
 import type { LogOutput } from '../common/log';
 import type { GPUBackend } from 'bmsx-machine/render/backend/backend';
-import type { HostMenuFrontendOptions, HostMenuSettings, HostMenuValueOption } from '../common/host_overlay_menu';
+import type { HostMenuChoice, HostMenuFrontendOptions, HostMenuSettings } from '../common/host_overlay_menu';
 import type {} from './input_trace_contract';
 
 const audioState: BootAudioState = {
 	sndcontext: null,
 };
 
-const VOLUMES = [{ label: 'OFF' }, { label: '25%' }, { label: '50%' }, { label: '75%' }, { label: '100%' }] as const;
+const VOLUMES = ['OFF', '25%', '50%', '75%', '100%'] as const;
 
 let startingGamepadIndex = -1;
 let enableOnscreenGamepad = false;
@@ -85,41 +85,38 @@ function createBrowserStartup(gamescreen: HTMLCanvasElement, videoBackend: GPUBa
 	const controlView = onscreenGamepad
 		? new BrowserOnscreenGamepadView(gamescreen.ownerDocument, window, onscreenGamepad, online)
 		: null;
-	const touch: HostMenuValueOption | null = onscreenGamepad ? {
-		kind: 'value', label: 'TOUCH', setting: 'touch',
-		values: [{ label: 'D-PAD' }, { label: 'STICK' }],
+	const touch: HostMenuChoice | null = onscreenGamepad ? {
+		setting: 'touch',
+		values: ['D-PAD', 'STICK'],
 		getIndex: () => onscreenGamepad.directionalMode === 'dpad' ? 0 : 1,
 		setIndex: index => onscreenGamepad.setDirectionalMode(index === 0 ? 'dpad' : 'stick'),
 	} : null;
 	const videoOutput = new BrowserVideoOutput(gamescreen, controlView);
 	videoOutput.refreshLayout();
-	const display: HostMenuValueOption[] = [];
-	if (document.fullscreenEnabled) {
-		display.push({
-			kind: 'value', label: 'FULL SCREEN',
-			values: [{ label: 'OFF' }, { label: 'ON' }],
-			getIndex: () => document.fullscreenElement === null ? 0 : 1,
-			// Not every browser takes a gamepad's word for it; the picture then stays as it is.
-			setIndex: index => void (index === 0 ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}),
-		});
-	}
-	display.push({
-		kind: 'value', label: 'PICTURE', setting: 'picture',
-		values: PICTURE_MODES,
+	// A phone shows the page as large as it gets.
+	const screen: HostMenuChoice | null = document.fullscreenEnabled && onscreenGamepad === null ? {
+		values: ['WINDOW', 'FULL'],
+		getIndex: () => document.fullscreenElement === null ? 0 : 1,
+		// Not every browser takes a gamepad's word for it; the picture then stays as it is.
+		setIndex: index => void (index === 0 ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}),
+	} : null;
+	const overscan: HostMenuChoice = {
+		setting: 'picture',
+		values: PICTURE_MODES.map(({ label }) => label),
 		getIndex: () => videoOutput.picture,
 		setIndex: index => videoOutput.setPicture(index),
-	});
+	};
 	const audio = new WorkerStreamingAudioSink(audioState.sndcontext);
 	let volume = VOLUMES.length - 1;
-	const main: HostMenuValueOption[] = [{
-		kind: 'value', label: 'VOLUME', setting: 'volume',
+	const sound: HostMenuChoice = {
+		setting: 'volume',
 		values: VOLUMES,
 		getIndex: () => volume,
 		setIndex: index => {
 			volume = index;
 			audio.setVolume(index / (VOLUMES.length - 1));
 		},
-	}];
+	};
 	const frames = new BrowserFrameLoop(videoOutput);
 	const inputHub = new BrowserInputHub(
 		gamescreen,
@@ -152,7 +149,9 @@ function createBrowserStartup(gamescreen: HTMLCanvasElement, videoBackend: GPUBa
 		controlView,
 		videoBackend,
 		logOutput: new ConsoleLogOutput(),
-		menuOptions: { settings: storage === null ? null : storedSettings(storage), main, online: [], display, touch },
+		menuOptions: { settings: storage === null ? null : storedSettings(storage), sound, screen, overscan, touch, online: null,
+			// A page closes itself only as an installed app, and not on iOS, which alone knows `standalone`.
+			canExit: window.matchMedia('(display-mode: standalone)').matches && !('standalone' in navigator) },
 	};
 }
 

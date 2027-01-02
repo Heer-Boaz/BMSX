@@ -7,6 +7,7 @@ import { HostPauseReason } from 'bmsx-hosts/common/execution_control';
 import { runHostFrame } from 'bmsx-hosts/common/host_frame';
 import { executeHostUpdate } from 'bmsx-hosts/common/machine_step';
 import { HostOverlayMenu, HostMenuExecution } from 'bmsx-hosts/common/host_overlay_menu';
+import { HostSaves } from 'bmsx-hosts/common/saves';
 import { HostOnScreenKeyboard } from 'bmsx-hosts/common/host_on_screen_keyboard';
 import { HostKeyboardInteraction } from 'bmsx-hosts/common/input/host_keyboard_interaction';
 import { OnScreenKeyboard } from 'bmsx-hosts/common/input/on_screen_keyboard';
@@ -62,7 +63,13 @@ async function main(): Promise<void> {
 	const keyboardModel = new OnScreenKeyboard(input, NATIVE_KEYBOARD_PAGES);
 	const keyboardView = new HostOnScreenKeyboard(presenter, keyboardModel);
 	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, keyboardView);
-	const menu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction);
+	const saved: Uint8Array[] = [];
+	const saves = new HostSaves({
+		readPicture: async () => undefined,
+		readState: async slot => saved[slot],
+		write: async (slot, _picture, state) => { saved[slot] = state; },
+	}, runtime, presenter, presentation, session, audioOutput, log);
+	const menu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction, undefined, saves);
 	const history = runtime.history;
 	const frame = async () => {
 		const publishedSequence = presenter.gameFrameSequence;
@@ -89,7 +96,7 @@ async function main(): Promise<void> {
 	};
 	const openRewind = async () => {
 		await press('select', 'start');
-		await press('down');
+		await press('up');
 		const id = pressId++;
 		input.inputButton('gamepad:0', 'a', true, 1, clock.now() + 1, id);
 		await frame();
@@ -334,6 +341,53 @@ async function main(): Promise<void> {
 	assert.equal(history.checkpointCount, 1, 'new revision starts a new history');
 	assert.ok(suspensions >= 2, 'rewind transitions suspend audio transport');
 	console.log('RUNTIME-HOST-REWIND:PASS');
+
+	const cycles = () => runtime.machine.scheduler.currentNowCycles();
+	const frames = async (count: number) => { for (let index = 0; index < count; index += 1) await frame(); };
+	const running = async () => {
+		const start = cycles();
+		await frames(3);
+		return cycles() !== start;
+	};
+	/** The first row of SAVES: QUICK SAVE, LOAD and, after a load, UNDO. */
+	const openSaves = async () => { await press('select', 'start'); await press('right'); await press('a'); };
+	// The mutation left the menu open.
+	await press('select', 'start');
+	await openSaves();
+	const savedCycles = cycles();
+	await press('a'); await settle();
+	assert.equal(await running(), false, 'the menu stays open after a save');
+	// From the row to the bar, to PLAY, and out.
+	await press('b'); await press('b');
+	assert.equal(await running(), false, 'one step back at a time');
+	await press('a');
+	await frames(60);
+	await openSaves();
+	const leftCycles = cycles();
+	assert.ok(leftCycles > savedCycles);
+	await press('right'); await press('a'); await settle();
+	await frames(3);
+	assert.ok(cycles() > savedCycles && cycles() < leftCycles, 'the game goes on from the save');
+	await openSaves();
+	await press('right'); await press('right'); await press('a'); await settle();
+	await frames(3);
+	assert.ok(cycles() > leftCycles && cycles() < leftCycles + runtime.timing.cpuHz, 'the load is undone');
+
+	// POWER is the last place. A press by mistake, or two, does nothing.
+	await press('select', 'start'); await press('left'); await press('a');
+	const heldAt = cycles();
+	await press('a'); await press('a');
+	assert.equal(await running(), false);
+	assert.equal(cycles(), heldAt);
+	const holdId = pressId++;
+	input.inputButton('gamepad:0', 'a', true, 1, clock.now() + 1, holdId);
+	await frames(Math.ceil(700 / runtime.timing.frameDurationMs));
+	assert.equal(cycles(), heldAt, 'the hold is not over');
+	await frames(Math.ceil(200 / runtime.timing.frameDurationMs)); await settle();
+	input.inputButton('gamepad:0', 'a', false, 0, clock.now() + 1, holdId);
+	await frames(3);
+	assert.ok(cycles() < heldAt && await running(), 'the system starts over, and runs');
+	console.log('RUNTIME-HOST-MENU:PASS');
 	input.dispose();
 	presenter.dispose();
 }

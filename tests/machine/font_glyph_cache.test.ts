@@ -6,7 +6,7 @@ import { Font } from 'bmsx-machine/render/shared/bmsx_font';
 function sourceFixture() {
 	const resolutions = new Map<string, number>();
 	const source: BitmapFontSource = {
-		atlas: { width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]), srgb: false },
+		atlas: { width: 1, height: 1, pixels: new Uint8Array([255, 255, 255, 255]) },
 		resolveGlyph(id) {
 			resolutions.set(id, (resolutions.get(id) ?? 0) + 1);
 			return { width: 1, height: 2, advance: 3, offsetX: -0.5, offsetY: 0.25, u: 0, v: 0, w: 1, h: 1 };

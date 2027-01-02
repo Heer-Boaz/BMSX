@@ -15,7 +15,6 @@ export type HostAtlas = Readonly<{
 	width: number;
 	height: number;
 	pixels: Uint8Array;
-	srgb: boolean;
 }>;
 
 export type HostSystemAtlas = HostAtlas & Readonly<{

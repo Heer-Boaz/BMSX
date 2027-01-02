@@ -82,6 +82,8 @@ export class BrowserOnscreenGamepadView {
 	private readonly unsubscribeView: () => void;
 	private animationFrameId = 0;
 	private shownButtons = -1;
+	private menuOpen = false;
+	private covered = false;
 	private renderedButtons = 0;
 	private renderedMode: OnscreenDirectionalMode = 'dpad';
 	private renderedStickX = 0;
@@ -264,6 +266,21 @@ export class BrowserOnscreenGamepadView {
 		}
 		this.publishGeometry();
 		this.padSurface.hidden = false;
+		this.updateCovered();
+	}
+
+	/** Controls that lie over the picture make way for the menu; beside it they stay, and work the menu. */
+	public setMenuOpen(open: boolean): void {
+		this.menuOpen = open;
+		this.updateCovered();
+	}
+
+	private updateCovered(): void {
+		const covered = this.menuOpen && this.portraitControlTop === null;
+		if (covered === this.covered) return;
+		this.covered = covered;
+		this.padSurface.parentElement.classList.toggle('controls-covered', covered);
+		this.model.setShown(!covered);
 	}
 
 	/** Leaves out the buttons a cartridge does not use; a shoulder button without its partner takes both places. */

@@ -878,22 +878,7 @@ static void sync_runtime_timing(bmsx::Runtime& runtime) {
 		/ static_cast<bmsx::f64>(g_runtime_ufps_scaled));
 }
 
-static void activate_runtime(bmsx::Runtime& runtime) {
-#if BMSX_ENABLE_GLES2
-	g_gles_frame_worker.reset();
-	if (g_active_backend == bmsx::BackendType::OpenGLES2
-		&& read_toggle_option(kOptionGlesThreaded, "Threaded GLES2 submission")) {
-		g_gles_frame_worker = std::make_unique<bmsx::GlesFrameWorker>(runtime,
-			*g_video_presenter, *g_input, *g_presentation, *g_overlay_menu, g_single_guest_tick);
-		logging.log(RETRO_LOG_INFO, "[BMSX] Threaded GLES submission enabled\n");
-	}
-#endif
-	g_rewind.emplace(runtime, *g_video_presenter, *g_presentation);
-	const bool recordRewind = read_toggle_option(kOptionRewindRecording, "Rewind Recording");
-	g_rewind->setRecordingEnabled(recordRewind);
-	g_input->setGamepadHoldAction(read_gamepad_hold_action());
-	apply_gamepad_letters();
-	logging.log(RETRO_LOG_INFO, "[BMSX] Rewind recording %s\n", recordRewind ? "enabled" : "disabled");
+static void start_runtime(bmsx::Runtime& runtime) {
 	g_audio_output->resetPlayback();
 	g_presentation->reset(*g_video_presenter, runtime);
 	sync_runtime_timing(runtime);
@@ -904,6 +889,26 @@ static void activate_runtime(bmsx::Runtime& runtime) {
 	if (g_hw_context_lifecycle == HardwareContextLifecycle::Software) g_rewind->service(true);
 }
 
+static void activate_content() {
+	bmsx::Runtime& runtime = g_content->runtime;
+	g_input->setGamepadHoldAction(read_gamepad_hold_action());
+	apply_gamepad_letters();
+	g_rewind.emplace(runtime, *g_video_presenter, *g_presentation);
+	const bool recordRewind = read_toggle_option(kOptionRewindRecording, "Rewind Recording");
+	g_rewind->setRecordingEnabled(recordRewind);
+	logging.log(RETRO_LOG_INFO, "[BMSX] Rewind recording %s\n", recordRewind ? "enabled" : "disabled");
+	g_overlay_menu.emplace(*g_video_presenter, runtime, *g_input, *g_rewind, *g_keyboard_interaction, g_video_output);
+#if BMSX_ENABLE_GLES2
+	if (g_active_backend == bmsx::BackendType::OpenGLES2
+		&& read_toggle_option(kOptionGlesThreaded, "Threaded GLES2 submission")) {
+		g_gles_frame_worker = std::make_unique<bmsx::GlesFrameWorker>(runtime,
+			*g_video_presenter, *g_input, *g_presentation, *g_overlay_menu, g_single_guest_tick);
+		logging.log(RETRO_LOG_INFO, "[BMSX] Threaded GLES submission enabled\n");
+	}
+#endif
+	start_runtime(runtime);
+}
+
 static void unload_content() {
 #if BMSX_ENABLE_GLES2
 	g_gles_frame_worker.reset();
@@ -911,9 +916,10 @@ static void unload_content() {
 	const bool wasLoaded = g_content != nullptr;
 	if (wasLoaded) {
 		g_input->reset();
-		g_overlay_menu->resetInputState(*g_rewind);
+		g_overlay_menu->dismiss(bmsx::HostOverlayMenu::Outcome::Discard);
 		g_presentation->clearPresentation();
 	}
+	g_overlay_menu.reset();
 	g_rewind.reset();
 	g_content.reset();
 	g_runtime_ufps_scaled = 0;
@@ -930,7 +936,7 @@ static bool load_default_content() {
 		*g_input,
 		logging);
 	if (!g_content) return false;
-	activate_runtime(g_content->runtime);
+	activate_content();
 	logging.log(RETRO_LOG_INFO, "[BMSX] Booted system ROM firmware\n");
 	return true;
 }
@@ -943,7 +949,7 @@ static bool load_content_from_path(const std::string& path) {
 		*g_input,
 		logging);
 	if (!g_content) return false;
-	activate_runtime(g_content->runtime);
+	activate_content();
 	return true;
 }
 
@@ -1118,7 +1124,6 @@ void retro_init(void) {
 	g_keyboard_model.emplace(*g_input, bmsx::NATIVE_KEYBOARD_PAGES);
 	g_keyboard_view.emplace(*g_keyboard_model);
 	g_keyboard_interaction.emplace(*g_keyboard_model, *g_keyboard_view);
-	g_overlay_menu.emplace(*g_input, *g_keyboard_interaction, g_video_output);
 	g_presentation.emplace();
 	g_runtime_ufps_scaled = 0;
 	if (isHardwareBackendActive()) {
@@ -1150,7 +1155,6 @@ void retro_deinit(void) {
 
 	unload_content();
 	g_presentation.reset();
-	g_overlay_menu.reset();
 	g_keyboard_interaction.reset();
 	g_keyboard_view.reset();
 	g_keyboard_model.reset();
@@ -1266,7 +1270,7 @@ void retro_reset(void) {
 	logging.log(RETRO_LOG_INFO, "[BMSX] Reset\n");
 	if (g_content) {
 		g_content->runtime.rebootSystem();
-		activate_runtime(g_content->runtime);
+		start_runtime(g_content->runtime);
 	} else if (!load_default_content()) {
 		logging.log(
 			RETRO_LOG_ERROR,
@@ -1315,7 +1319,7 @@ void retro_run(void) {
 		}
 		const bool recordRewind = read_toggle_option(kOptionRewindRecording, "Rewind Recording");
 		if (!recordRewind && g_overlay_menu->executionMode() == bmsx::HostMenuExecution::Rewind)
-			g_overlay_menu->resetInputState(*g_rewind);
+			g_overlay_menu->dismiss(bmsx::HostOverlayMenu::Outcome::Discard);
 		g_rewind->setRecordingEnabled(recordRewind);
 		g_input->setGamepadHoldAction(read_gamepad_hold_action());
 		apply_gamepad_letters();
@@ -1402,7 +1406,6 @@ void retro_run(void) {
 	try {
 		frameResult = bmsx::runLibretroFrame(
 			runtime,
-			*g_input,
 			*g_overlay_menu,
 			*g_rewind,
 			*g_presentation,
@@ -1429,7 +1432,7 @@ void retro_run(void) {
 		switch (frameResult) {
 			case bmsx::LibretroFrameResult::RebootRequested:
 				runtime.rebootSystem();
-				activate_runtime(runtime);
+				start_runtime(runtime);
 				break;
 			case bmsx::LibretroFrameResult::ExitRequested:
 			case bmsx::LibretroFrameResult::SuspendRequested: {
@@ -1604,7 +1607,7 @@ static bool RETRO_CALLCONV load_rewind_recording(const void* data, size_t size, 
 	const std::span<const bmsx::u8> bytes(static_cast<const bmsx::u8*>(data), size);
 	if (size < stateBytes || !unserialize_state(bytes.first(stateBytes))) return false;
 	if (!g_rewind->playRecording(bmsx::readLE32Array(bytes.subspan(stateBytes)))) return false;
-	if (review) g_overlay_menu->openRewind(*g_rewind);
+	if (review) g_overlay_menu->openRewind();
 	return true;
 }
 

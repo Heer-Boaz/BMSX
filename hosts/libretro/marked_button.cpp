@@ -3,11 +3,9 @@
 
 namespace bmsx {
 namespace {
-constexpr i32 kPadding = 3, kPadButtonSize = 11, kKeyPadding = 2;
+constexpr i32 kPadButtonSize = 11, kKeyPadding = 2;
 constexpr u32 kButtonColor = 0xff46525eu;
-constexpr u32 kHoveredColor = 0xff5bc6ffu;
 constexpr u32 kTextColor = 0xffefefefu;
-constexpr u32 kHoveredTextColor = 0xff070b10u;
 
 void configureRect(RectRenderSubmission& rect, f32 z) {
 	rect.kind = RectRenderKind::Fill;
@@ -65,47 +63,5 @@ void HostButtonMark::queue(Host2DKind* kinds, Host2DRef* refs) const {
 	if (showsKey) { kinds[0] = Host2DKind::Rect; refs[0].rect = &key; }
 	else { kinds[0] = Host2DKind::Img; refs[0].img = &padButton; }
 	kinds[1] = Host2DKind::Glyphs; refs[1].glyphs = &label;
-}
-
-HostMarkedButton::HostMarkedButton(f32 z) : mark(z + 1.0f) {
-	configureRect(rect, z);
-	icon.pos.z = z + 2.0f;
-	icon.layer = Layer2D::IDE;
-	configureLabel(text, z + 2.0f, kTextColor);
-}
-
-i32 HostMarkedButton::width(BFont& font, const ButtonMark& mark, i32 contentWidth) {
-	return HostButtonMark::width(font, mark) + contentWidth + 3 * kPadding;
-}
-
-void HostMarkedButton::layoutText(i32 left, i32 top, BFont& font, const ButtonMark& mark, const std::string& text, bool hovered) {
-	const i32 contentLeft = layoutMark(left, top, width(font, mark, textWidth(font, text)), font, mark, hovered);
-	showsIcon = false;
-	setLabelText(this->text, text);
-	this->text.font = &font;
-	this->text.color = hovered ? kHoveredTextColor : kTextColor;
-	this->text.x = static_cast<f32>(contentLeft); this->text.y = static_cast<f32>(top + ((HEIGHT - static_cast<i32>(font.lineHeight()) + 1) >> 1));
-}
-
-void HostMarkedButton::layoutIcon(i32 left, i32 top, BFont& font, const ButtonMark& mark, const char* imgid, bool hovered) {
-	const i32 contentLeft = layoutMark(left, top, width(font, mark, ICON_SIZE), font, mark, hovered);
-	showsIcon = true;
-	icon.imgid = imgid;
-	icon.colorize = hovered ? kHoveredTextColor : kTextColor;
-	icon.pos.x = static_cast<f32>(contentLeft); icon.pos.y = static_cast<f32>(top + (HEIGHT - ICON_SIZE) / 2);
-}
-
-i32 HostMarkedButton::layoutMark(i32 left, i32 top, i32 width, BFont& font, const ButtonMark& mark, bool hovered) {
-	write_rect_bounds(rect.area, left, top, left + width, top + HEIGHT);
-	rect.color = hovered ? kHoveredColor : kButtonColor;
-	this->mark.layout(left + kPadding, top, HEIGHT, font, mark);
-	return left + HostButtonMark::width(font, mark) + 2 * kPadding;
-}
-
-void HostMarkedButton::queue(Host2DKind* kinds, Host2DRef* refs) const {
-	kinds[0] = Host2DKind::Rect; refs[0].rect = &rect;
-	mark.queue(kinds + 1, refs + 1);
-	if (showsIcon) { kinds[3] = Host2DKind::Img; refs[3].img = &icon; }
-	else { kinds[3] = Host2DKind::Glyphs; refs[3].glyphs = &text; }
 }
 } // namespace bmsx

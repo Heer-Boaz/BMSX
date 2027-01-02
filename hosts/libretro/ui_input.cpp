@@ -22,25 +22,24 @@ constexpr auto keyboardBindings = std::to_array<KeyboardBinding>({
 	{InputControllerGamepadButtonBit::Right, hid_key_usage::ArrowRight},
 });
 
-ButtonMark keyMark(const char* label) { return {label, true, 0xffefefefu, 0xff070b10u}; }
 ButtonMark padMark(const char* label, u32 color, u32 labelColor = 0xffffffffu) { return {label, false, color, labelColor}; }
 ButtonMark namedMark(const char* label) { return {label, true, 0xff54586au, 0xffffffffu}; }
+using Button = InputControllerGamepadButtonBit;
 struct ButtonMarks {
-	ButtonMark a, b, x, y{}, leftBumper{}, rightBumper{}, select{}, start{};
-	const ButtonMark& operator[](InputControllerGamepadButtonBit button) const {
+	ButtonMark a, b, x, y, leftBumper, rightBumper, select, start;
+	const ButtonMark& operator[](Button button) const {
 		switch (button) {
-			case InputControllerGamepadButtonBit::A: return a;
-			case InputControllerGamepadButtonBit::B: return b;
-			case InputControllerGamepadButtonBit::Y: return y;
-			case InputControllerGamepadButtonBit::LeftBumper: return leftBumper;
-			case InputControllerGamepadButtonBit::RightBumper: return rightBumper;
-			case InputControllerGamepadButtonBit::Select: return select;
-			case InputControllerGamepadButtonBit::Start: return start;
+			case Button::A: return a;
+			case Button::B: return b;
+			case Button::Y: return y;
+			case Button::LeftBumper: return leftBumper;
+			case Button::RightBumper: return rightBumper;
+			case Button::Select: return select;
+			case Button::Start: return start;
 			default: return x;
 		}
 	}
 };
-const ButtonMarks keyboardMarks{keyMark("X"), keyMark("C"), keyMark("SPACE")};
 const ButtonMarks gamepadMarks{padMark("A", 0xff1f9a3fu), padMark("B", 0xffe0202cu), padMark("X", 0xff2468e8u), padMark("Y", 0xfff0b414u, 0xff070b10u),
 	namedMark("LB"), namedMark("RB"), namedMark("SELECT"), namedMark("START")};
 const ButtonMarks gamepadNintendoMarks{padMark("B", 0xfff0c020u, 0xff070b10u), padMark("A", 0xffe0202cu), padMark("Y", 0xff1f9a3fu), padMark("X", 0xff2468e8u),
@@ -115,7 +114,6 @@ void HostUiInput::updateButtons(size_t source, u32 physicalButtons, f64 now, f64
 	u32 work = eligible | (buttons[source] & ~physicalButtons);
 	buttons[source] = physicalButtons;
 	pressedEdges[source] = edges;
-	if (edges != 0 && (source == Keyboard || pressedEdges[Keyboard] == 0)) keyboardUsedLast = source == Keyboard;
 	u32 repeating = 0;
 	while (work != 0) {
 		const auto button = std::countr_zero(work);
@@ -125,12 +123,9 @@ void HostUiInput::updateButtons(size_t source, u32 physicalButtons, f64 now, f64
 	}
 	repeatEdges[source] = repeating;
 }
-bool HostUiInput::buttonJustPressed(InputControllerGamepadButtonBit button) const {
-	const u32 mask = 1u << static_cast<u32>(button);
-	return ((pressedEdges[Keyboard] | pressedEdges[Gamepads]) & mask) != 0;
-}
-const ButtonMark& HostUiInput::buttonMark(InputControllerGamepadButtonBit button) const {
-	return keyboardUsedLast ? keyboardMarks[button] : gamepadButtonMark(button, input.nintendoLetters());
+bool HostUiInput::buttonJustPressed(InputControllerGamepadButtonBit button) const { return (pressedButtonsWord() & (1u << static_cast<u32>(button))) != 0; }
+bool HostUiInput::buttonPressed(InputControllerGamepadButtonBit button) const {
+	return (((buttons[Keyboard] & ~blocked[Keyboard]) | (buttons[Gamepads] & ~blocked[Gamepads])) & (1u << static_cast<u32>(button))) != 0;
 }
 bool HostUiInput::keyboardButtonPressed(InputControllerGamepadButtonBit button) const { return (buttons[Keyboard] & (1u << static_cast<u32>(button))) != 0; }
 bool HostUiInput::keyboardButtonJustPressed(InputControllerGamepadButtonBit button) const { return (pressedEdges[Keyboard] & (1u << static_cast<u32>(button))) != 0; }
@@ -148,7 +143,6 @@ bool HostUiInput::activatePointer(i32 target) {
 	pointerTarget = -1;
 	return activated;
 }
-bool HostUiInput::pointerCapturedBy(i32 target) const { return pointerDown && pointerTarget == target; }
 void HostUiInput::consume() {
 	consumeSources(sources);
 	if (exitCapturedSources != HostUiInputSource::None) consumeExitCapturedInput();

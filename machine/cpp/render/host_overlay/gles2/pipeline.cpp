@@ -15,7 +15,6 @@ namespace {
 HostAtlasGLES2Texture& atlasTexture(OpenGLES2Backend& backend, HostOverlayGLES2State& pipeline, const HostAtlas& atlas) {
 	auto entry = pipeline.atlases.find(&atlas);
 	if (entry == pipeline.atlases.end()) {
-		// The GLES2 host pass composites display-space bytes directly, without an sRGB target.
 		auto texture = backend.createTexture(atlas.pixels.data(), static_cast<i32>(atlas.width), static_cast<i32>(atlas.height), RGBA8_LINEAR_TEXTURE_PARAMS);
 		entry = pipeline.atlases.emplace(&atlas, HostAtlasGLES2Texture{texture}).first;
 	}

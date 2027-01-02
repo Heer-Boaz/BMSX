@@ -182,6 +182,20 @@ void press(uint16_t mask) {
 	buttons = mask; frame(); buttons = 0; frame();
 }
 
+// From the game to the first button of POWER, which wants to be held.
+void openPower() {
+	press(quickMenu);
+	press(1u << RETRO_DEVICE_ID_JOYPAD_LEFT);
+	press(menuAccept);
+}
+
+void holdAccept() {
+	buttons = menuAccept; frame();
+	std::this_thread::sleep_for(std::chrono::milliseconds(810));
+	frame();
+	buttons = 0; frame();
+}
+
 std::vector<bmsx::u8> captureBytes() {
 	std::vector<bmsx::u8> envelope(retro_serialize_size());
 	require(retro_serialize(envelope.data(), envelope.size()), "external state capture failed");
@@ -197,7 +211,7 @@ bmsx::RuntimeSaveState capture() {
 
 void openRewind() {
 	press((1u << RETRO_DEVICE_ID_JOYPAD_SELECT) | (1u << RETRO_DEVICE_ID_JOYPAD_START));
-	press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
+	press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
 	buttons = menuAccept; frame();
 	const auto heldCycles = capture().machineState.schedulerNowCycles;
 	for (int index = 0; index < 3; ++index) frame();
@@ -261,7 +275,8 @@ void checkPicturePresentation() {
 	frame();
 	require(width == 304 && height == 228 && geometry.aspect_ratio == 4.0f / 3.0f,
 		"a standard frontend gets a centred crop inside its 4:3 viewport");
-	for (unsigned y = 0; y < height; ++y) {
+	// The menu, on the lower half, marks where the player is with a light that blinks.
+	for (unsigned y = 0; y < height / 2; ++y) {
 		require(std::memcmp(&pixels[y * width], &fit[(y + 6) * 320 + 8], width * 4) == 0,
 			"overscan submits the original rows at the original pitch");
 	}
@@ -269,8 +284,10 @@ void checkPicturePresentation() {
 	frame();
 	require(width == 320 && height == 228 && geometry.aspect_ratio > 1.40f && geometry.aspect_ratio < 1.41f,
 		"wide output uses the side bars rather than cropping both axes");
-	for (int count = 0; count < 4; ++count) press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
-	press(menuAccept);
+	// SETUP, its page PICTURE, and there OVERSCAN.
+	for (int count = 0; count < 2; ++count) press(1u << RETRO_DEVICE_ID_JOYPAD_LEFT);
+	for (int count = 0; count < 2; ++count) press(menuAccept);
+	press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
 	press(1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
 	require(std::strcmp(picture, "overscan_5") == 0 && width == 320 && height == 216,
 		"changing the picture in the paused menu updates the core option live");
@@ -281,7 +298,7 @@ void checkPicturePresentation() {
 	variablesUpdated = true;
 	frame();
 	require(width == 576 && height == 480, "the CRT doubles the same visible scanout");
-	press(1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
+	for (int count = 0; count < 2; ++count) press(1u << RETRO_DEVICE_ID_JOYPAD_LEFT);
 	require(std::strcmp(picture, "fit") == 0 && width == 640 && height == 480,
 		"fit recovers the full CRT picture without a restart");
 	crtPostprocessing = "off";
@@ -308,9 +325,9 @@ void checkCrtPresentation() {
 	const auto blueMinusGreen = [](uint32_t pixel) {
 		return static_cast<int>(pixel & 255u) - static_cast<int>((pixel >> 8u) & 255u);
 	};
-	// A full row below the menu crosses scalar edge pixels, SIMD blocks and the grain wrap.
+	// A full row above the menu crosses scalar edge pixels, SIMD blocks and the grain wrap.
 	const auto crtWidth = width, crtHeight = height;
-	const size_t row = static_cast<size_t>(height - 8u) * width;
+	const size_t row = 4u * static_cast<size_t>(width);
 	for (unsigned x = 0; x < width; x += 2) {
 		require(blueMinusGreen(pixels[row + x]) > 0 && blueMinusGreen(pixels[row + x + 1]) < 0,
 			"the default CRT grille uses complementary columns across the whole picture");
@@ -370,7 +387,7 @@ void checkPausedExternalRestore() {
 	pcrtc.registerWords[bmsx::GX_GPU_PCRTC_BGCOLOR_LOW] = 0x002a579bu;
 	pcrtc.presentWords[bmsx::GX_GPU_PCRTC_BGCOLOR_LOW] = 0x002a579bu;
 	installState(envelope, state);
-	const size_t sample = static_cast<size_t>(height - 8u) * width + 8u;
+	const size_t sample = 4u * static_cast<size_t>(width) + 8u;
 	const auto previousPixel = pixels[sample] & 0x00ffffffu;
 	constexpr uint32_t expectedPixel = 0x009b572au;
 	require(previousPixel != expectedPixel, "loaded scanout differs from the held image");
@@ -469,18 +486,19 @@ int main(int argc, char** argv) {
 		checkPicturePresentation();
 		checkCrtPresentation();
 		checkPausedExternalRestore();
-		press(quickMenu);
-		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
-		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
-		press(menuAccept); press(menuAccept); // Reboot the system from the paused menu.
+		openPower();
+		const auto beforeReboot = capture().machineState.schedulerNowCycles;
+		for (int count = 0; count < 2; ++count) press(menuAccept);
+		require(audioSuspended && capture().machineState.schedulerNowCycles == beforeReboot, "a short or repeated press never reboots");
+		holdAccept();
 		for (int index = 0; index < 5; ++index) frame();
 		require(!audioSuspended && capture().machineState.schedulerNowCycles < savedCycles,
 			"menu reboot starts a running new timeline and releases audio suspension");
-		press(quickMenu);
-		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
-		press(menuAccept);
-		require(shutdowns == 0 && audioSuspended, "exit asks for a second press");
-		press(menuAccept); // Exit from the paused menu.
+		openPower();
+		press(1u << RETRO_DEVICE_ID_JOYPAD_RIGHT);
+		for (int count = 0; count < 2; ++count) press(menuAccept);
+		require(shutdowns == 0 && audioSuspended, "a short or repeated press never leaves the game");
+		holdAccept();
 		require(shutdowns == 1 && shutdownReasons == 1 && shutdownReason == BMSX_SHUTDOWN_REASON_EXIT_GAME,
 			"the paused menu requests game exit without a suspend");
 		retro_unload_game(); retro_deinit();
@@ -523,9 +541,9 @@ int main(int argc, char** argv) {
 		buttons = 0; frame();
 		require(shutdowns == 2 && !audioSuspended, "releasing the long chord cannot repeat shutdown or open the menu");
 		acceptShutdownReason = false;
-		press(quickMenu);
-		press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
-		press(menuAccept); press(menuAccept);
+		buttons = quickMenu; frame();
+		std::this_thread::sleep_for(std::chrono::milliseconds(510));
+		frame();
 		require(shutdowns == 3 && shutdownReasons == 2,
 			"frontends without the private reason still receive normal libretro shutdown");
 		buttons = 0; frame();

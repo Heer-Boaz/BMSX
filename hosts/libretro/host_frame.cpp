@@ -4,7 +4,6 @@
 #endif
 
 #include "host_overlay_menu.h"
-#include "input.h"
 #include "rewind.h"
 #include "machine/runtime/runtime.h"
 #include "presentation_state.h"
@@ -14,7 +13,6 @@ namespace bmsx {
 
 LibretroFrameResult runLibretroFrame(
 	Runtime& runtime,
-	LibretroInput& input,
 	HostOverlayMenu& overlayMenu,
 	HostRewind& rewind,
 	RenderPresentationState& presentation,
@@ -27,8 +25,7 @@ LibretroFrameResult runLibretroFrame(
 
 	const f64 hostDeltaMs = deltaTime * 1000.0;
 
-	const HostMenuInput hostMenuInput =
-		overlayMenu.tickInput(runtime, presenter, rewind, input.pollTimestampMs());
+	const HostMenuInput hostMenuInput = overlayMenu.tickInput();
 	switch (hostMenuInput) {
 		case HostMenuInput::RebootSystem:
 			return LibretroFrameResult::RebootRequested;
@@ -82,13 +79,7 @@ LibretroFrameResult runLibretroFrame(
 		runtime.frameScheduler.clearQueuedTime();
 	}
 	if (!workerConsumedFrame) {
-		if (overlayMenu.queueFrameOverlayCommands(
-			runtime,
-			presenter,
-			rewind
-		)) {
-			presentation.requestHeldPresentation();
-		}
+		if (overlayMenu.queueFrameOverlayCommands(HostResourceUsage::capture(runtime))) presentation.requestHeldPresentation();
 		if (rewind.active) presentation.requestHeldPresentation();
 		presented = presentation.render(presenter, runtime);
 	}

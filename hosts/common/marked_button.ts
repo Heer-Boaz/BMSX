@@ -1,17 +1,13 @@
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import { create_rect_bounds, write_rect_bounds } from 'bmsx-common/rect';
 import { Host2DKind, type Host2DRef } from 'bmsx-machine/render/host_overlay/commands';
 import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
 import { RectRenderKind, type GlyphRenderSubmission, type HostImageRenderSubmission, type RectRenderSubmission } from 'bmsx-machine/render/shared/submissions';
 import type { ButtonMark } from './input/ui';
 
-/** The icons are square. */
-export const ICON_SIZE = 7;
-const PADDING = 3, PAD_BUTTON_SIZE = 11, KEY_PADDING = 2;
+const PAD_BUTTON_SIZE = 11, KEY_PADDING = 2;
 const COLOR_BUTTON = 0xff46525e;
-const COLOR_HOVERED = 0xff5bc6ff;
 const COLOR_TEXT = 0xffefefef;
-const COLOR_HOVERED_TEXT = 0xff070b10;
 
 function createRect(z: number): RectRenderSubmission {
 	return { kind: RectRenderKind.Fill, area: { ...create_rect_bounds(), z }, color: COLOR_BUTTON, layer: LAYER_2D_IDE };
@@ -66,56 +62,5 @@ export class HostButtonMark {
 	public queue(kinds: Host2DKind[], refs: Host2DRef[], at: number): void {
 		kinds[at] = this.showsKey ? Host2DKind.Rect : Host2DKind.Img; refs[at] = this.showsKey ? this.key : this.padButton;
 		kinds[at + 1] = Host2DKind.Glyphs; refs[at + 1] = this.label;
-	}
-}
-
-/** A mouse button that shows the pad button or the key that does the same. */
-export class HostMarkedButton {
-	public static readonly HEIGHT = 15;
-	public static readonly COMMANDS = 2 + HostButtonMark.COMMANDS;
-	private readonly rect: RectRenderSubmission;
-	private readonly mark: HostButtonMark;
-	private readonly text: GlyphRenderSubmission;
-	private readonly icon: HostImageRenderSubmission;
-	private showsIcon = false;
-
-	/** Takes the layers z to z + 2. */
-	public constructor(z: number) {
-		this.rect = createRect(z);
-		this.mark = new HostButtonMark(z + 1);
-		this.text = createLabel(z + 2, COLOR_TEXT);
-		this.icon = createIcon(z + 2, 'play');
-	}
-	public get area(): Readonly<RectBounds> { return this.rect.area; }
-	/** For the width of the text, or ICON_SIZE. */
-	public static width(font: BFont, mark: ButtonMark, contentWidth: number): number {
-		return HostButtonMark.width(font, mark) + contentWidth + 3 * PADDING;
-	}
-	public layoutText(left: number, top: number, font: BFont, mark: ButtonMark, text: string, hovered: boolean): void {
-		const contentLeft = this.layoutMark(left, top, HostMarkedButton.width(font, mark, textWidth(font, text)), font, mark, hovered);
-		this.showsIcon = false;
-		setLabelText(this.text, text);
-		this.text.font = font;
-		this.text.color = hovered ? COLOR_HOVERED_TEXT : COLOR_TEXT;
-		this.text.x = contentLeft; this.text.y = top + ((HostMarkedButton.HEIGHT - font.lineHeight + 1) >> 1);
-	}
-	public layoutIcon(left: number, top: number, font: BFont, mark: ButtonMark, imgid: HostImageRenderSubmission['imgid'], hovered: boolean): void {
-		const contentLeft = this.layoutMark(left, top, HostMarkedButton.width(font, mark, ICON_SIZE), font, mark, hovered);
-		this.showsIcon = true;
-		this.icon.imgid = imgid;
-		this.icon.colorize = hovered ? COLOR_HOVERED_TEXT : COLOR_TEXT;
-		this.icon.pos.x = contentLeft; this.icon.pos.y = top + (HostMarkedButton.HEIGHT - ICON_SIZE) / 2;
-	}
-	/** Returns where the text or the icon starts. */
-	private layoutMark(left: number, top: number, width: number, font: BFont, mark: ButtonMark, hovered: boolean): number {
-		write_rect_bounds(this.rect.area, left, top, left + width, top + HostMarkedButton.HEIGHT);
-		this.rect.color = hovered ? COLOR_HOVERED : COLOR_BUTTON;
-		this.mark.layout(left + PADDING, top, HostMarkedButton.HEIGHT, font, mark);
-		return left + HostButtonMark.width(font, mark) + 2 * PADDING;
-	}
-	public queue(kinds: Host2DKind[], refs: Host2DRef[], at: number): void {
-		kinds[at] = Host2DKind.Rect; refs[at] = this.rect;
-		this.mark.queue(kinds, refs, at + 1);
-		kinds[at + 3] = this.showsIcon ? Host2DKind.Img : Host2DKind.Glyphs; refs[at + 3] = this.showsIcon ? this.icon : this.text;
 	}
 }

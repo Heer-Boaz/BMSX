@@ -160,7 +160,7 @@ export class Input implements InputControllerInputSource, InputEventSink {
 	 * The player whose pad the physical keyboard plays. The console's own keyboard belongs to no player: the game
 	 * reads the same keys there, wherever this device goes.
 	 */
-	private readonly keyboardDevice: PlayerDevice = { icon: 'device_keyboard', gamepad: null, playerIndex: Input.DEFAULT_KEYBOARD_PLAYER_INDEX };
+	public readonly keyboardDevice: PlayerDevice = { icon: 'device_keyboard', gamepad: null, playerIndex: Input.DEFAULT_KEYBOARD_PLAYER_INDEX };
 	/** Every device that plays, in the order of connection. */
 	public readonly playerDevices: PlayerDevice[] = [this.keyboardDevice];
 	public seating = ALONE;

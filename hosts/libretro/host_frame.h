@@ -7,7 +7,6 @@ namespace bmsx {
 class HostOverlayMenu;
 class GlesFrameWorker;
 class HostRewind;
-class LibretroInput;
 class RenderPresentationState;
 class Runtime;
 class VideoPresenter;
@@ -22,7 +21,6 @@ enum class LibretroFrameResult : u8 {
 
 LibretroFrameResult runLibretroFrame(
 	Runtime& runtime,
-	LibretroInput& input,
 	HostOverlayMenu& overlayMenu,
 	HostRewind& rewind,
 	RenderPresentationState& presentation,

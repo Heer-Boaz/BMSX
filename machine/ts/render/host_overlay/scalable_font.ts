@@ -8,7 +8,7 @@ export type ScalableFontGlyph = BitmapFontSourceGlyph & {
 	italic: boolean;
 };
 
-/** Linear RGB signed distances, separate from the sRGB host-image atlas. */
+/** Signed distances in RGB, rather than colours. */
 export type ScalableFontAtlas = HostAtlas & Readonly<{
 	emSize: number;
 	lineHeight: number;

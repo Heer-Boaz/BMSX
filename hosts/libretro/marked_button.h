@@ -31,30 +31,4 @@ private:
 	bool showsKey = false;
 };
 
-// A mouse button that shows the pad button or the key that does the same.
-class HostMarkedButton final {
-public:
-	static constexpr i32 HEIGHT = 15;
-	static constexpr size_t COMMANDS = 2 + HostButtonMark::COMMANDS;
-	// Takes the layers z to z + 2.
-	explicit HostMarkedButton(f32 z);
-	const RectBounds& area() const { return rect.area; }
-	// The icons are square.
-	static constexpr i32 ICON_SIZE = 7;
-	// For the width of the text, or ICON_SIZE.
-	static i32 width(BFont& font, const ButtonMark& mark, i32 contentWidth);
-	void layoutText(i32 left, i32 top, BFont& font, const ButtonMark& mark, const std::string& text, bool hovered);
-	void layoutIcon(i32 left, i32 top, BFont& font, const ButtonMark& mark, const char* imgid, bool hovered);
-	void queue(Host2DKind* kinds, Host2DRef* refs) const;
-
-private:
-	RectRenderSubmission rect;
-	HostButtonMark mark;
-	HostImageRenderSubmission icon;
-	GlyphRenderSubmission text;
-	bool showsIcon = false;
-	// Returns where the text or the icon starts.
-	i32 layoutMark(i32 left, i32 top, i32 width, BFont& font, const ButtonMark& mark, bool hovered);
-};
-
 } // namespace bmsx

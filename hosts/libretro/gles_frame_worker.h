@@ -101,7 +101,6 @@ private:
 	f64 m_hostDeltaMs = 0;
 	bool m_rumbleApplied = false;
 	bool m_overlayPresent = false;
-	bool m_captureUsage = false;
 	bool m_stop = false;
 	std::exception_ptr m_submissionError;
 	std::thread m_thread;

@@ -569,9 +569,7 @@ set(BMSX_LIBRETRO_HOST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../hosts/libretro_hos
 set(BMSX_LIBRETRO_CORE_SOURCES
 	${BMSX_LIBRETRO_DIR}/audio_output.cpp
 	${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
-	${BMSX_LIBRETRO_DIR}/confirm_dialog.cpp
 	${BMSX_LIBRETRO_DIR}/content.cpp
-	${BMSX_LIBRETRO_DIR}/controls_view.cpp
 	${BMSX_LIBRETRO_DIR}/gamepad_remap.cpp
 	${BMSX_LIBRETRO_DIR}/gamepad_view.cpp
 	${BMSX_LIBRETRO_DIR}/host_frame.cpp
@@ -581,15 +579,21 @@ set(BMSX_LIBRETRO_CORE_SOURCES
 	${BMSX_LIBRETRO_DIR}/host_overlay_menu.cpp
 	${BMSX_LIBRETRO_DIR}/input.cpp
 	${BMSX_LIBRETRO_DIR}/keyboard_remap.cpp
+	${BMSX_LIBRETRO_DIR}/keyboard_row.cpp
 	${BMSX_LIBRETRO_DIR}/ui_input.cpp
 	${BMSX_LIBRETRO_DIR}/button_repeat.cpp
 	${BMSX_LIBRETRO_DIR}/libretro_state.cpp
 	${BMSX_LIBRETRO_DIR}/marked_button.cpp
 	${BMSX_LIBRETRO_DIR}/mem_snapshot.cpp
+	${BMSX_LIBRETRO_DIR}/menu_canvas.cpp
+	${BMSX_LIBRETRO_DIR}/pause_menu.cpp
+	${BMSX_LIBRETRO_DIR}/player_rows.cpp
+	${BMSX_LIBRETRO_DIR}/power_row.cpp
 	${BMSX_LIBRETRO_DIR}/presentation_state.cpp
 	${BMSX_LIBRETRO_DIR}/runtime_error.cpp
+	${BMSX_LIBRETRO_DIR}/setup_rows.cpp
 	${BMSX_LIBRETRO_DIR}/rewind.cpp
-	${BMSX_LIBRETRO_DIR}/rewind_timeline.cpp
+	${BMSX_LIBRETRO_DIR}/rewind_row.cpp
 	${BMSX_LIBRETRO_DIR}/host_shortcuts.c
 	${BMSX_LIBRETRO_DIR}/video_output.cpp
 )

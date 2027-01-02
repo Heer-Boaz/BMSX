@@ -69,8 +69,9 @@ public:
 	i32 physicalUsageJustPressed() const;
 	// The buttons whose keys are down.
 	u32 physicalPadButtonsWord() const { return keyboardRemap.buttons(m_keyboard_usage_words); }
+	// Frontends do not tell whether there is a keyboard: there is one once a key went down.
 	bool playerDeviceConnected(u8 device) const {
-		return device == PLAYER_DEVICE_KEYBOARD || (m_connected_gamepad_mask & (1u << (device - PLAYER_DEVICE_FIRST_GAMEPAD))) != 0u;
+		return device == PLAYER_DEVICE_KEYBOARD ? m_ordinary_press_generation != 0u : (m_connected_gamepad_mask & (1u << (device - PLAYER_DEVICE_FIRST_GAMEPAD))) != 0u;
 	}
 	u8 playerOfDevice(u8 device) const { return m_device_players[device]; }
 	void movePlayerDevice(u8 device, u8 player);
@@ -84,9 +85,6 @@ public:
 	u32 physicalGamepadAxisWord(
 		u8 deviceSlot,
 		InputControllerGamepadAxis axis) const;
-	void consumeGamepadButton(
-		u8 deviceSlot,
-		InputControllerGamepadButtonBit button);
 	void consumeGamepadButtons(u8 deviceSlot, u32 buttons);
 	void consumeGamepadInput(u8 deviceSlot);
 	void setGamepadHostShortcutTargets(u32 targets);

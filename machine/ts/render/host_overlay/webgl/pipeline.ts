@@ -3,7 +3,7 @@ import type { HostMeshScene } from '../mesh';
 import { WebGLHostMeshScenes } from './mesh';
 import type { HostOverlayFrame } from '../overlay_queue';
 import type { Host2DPipelineState } from '../../presentation_chain';
-import { RGBA8_LINEAR_TEXTURE_PARAMS, RGBA8_SRGB_TEXTURE_PARAMS } from '../../backend/texture_params';
+import { RGBA8_LINEAR_TEXTURE_PARAMS } from '../../backend/texture_params';
 import type { WebGLBackend } from '../../backend/webgl/backend';
 import { buildGxGpuDisplayProgram } from '../../backend/webgl/gx_gpu_display';
 import {
@@ -83,7 +83,7 @@ export function createHostOverlay(backend: WebGLBackend): HostOverlayRuntime {
 	const instanceFloatBuffer = backend.createVertexBuffer(stream.floatData, 'dynamic');
 	const instanceTextureKindBuffer = backend.createVertexBuffer(stream.textureKinds, 'dynamic');
 	const atlases = new HostAtlasTextures(atlas => backend.createTexture(atlas.pixels, atlas.width, atlas.height,
-		atlas.srgb ? RGBA8_SRGB_TEXTURE_PARAMS : RGBA8_LINEAR_TEXTURE_PARAMS) as WebGLTexture, texture => backend.destroyTexture(texture));
+		RGBA8_LINEAR_TEXTURE_PARAMS) as WebGLTexture, texture => backend.destroyTexture(texture));
 	const glyphSampler = gl.createSampler()!;
 	gl.samplerParameteri(glyphSampler, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 	gl.samplerParameteri(glyphSampler, gl.TEXTURE_MAG_FILTER, gl.LINEAR);

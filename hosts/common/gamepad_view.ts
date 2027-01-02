@@ -7,7 +7,7 @@ import type { GlyphRenderSubmission, HostImageRenderSubmission, PolyRenderSubmis
 import type { GamepadRemap } from './input/gamepad_remap';
 import { KEY_NAMES } from './input/key_names';
 import { KeyboardRemap } from './input/keyboard_remap';
-import { createIcon, createLabel, ICON_SIZE, setLabelText, textWidth } from './marked_button';
+import { createIcon, createLabel, setLabelText, textWidth } from './marked_button';
 import { createRect, TextButton } from './text_button';
 
 const BUTTON_COUNT = INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT;
@@ -52,7 +52,7 @@ const PAD_BUTTONS: Readonly<Record<Button, PadButton>> = {
 };
 const PAD_WIDTH = 192, BODY_TOP = 22, HALF_WIDTH = PAD_WIDTH / 2;
 const HUB = { left: 32, top: 44, right: 45, bottom: 57 } as const;
-const PADDING = 6, GAP = 5, RING = 2;
+const PADDING = 6, GAP = 5, RING = 2, ICON_SIZE = 7;
 type Place = { readonly x: number; readonly y: number };
 
 /** The gamepad stands between two columns with what its buttons do. A line leads from there to the button. */

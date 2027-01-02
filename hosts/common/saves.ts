@@ -25,6 +25,9 @@ export class HostSaves {
 	public static readonly PICTURE_HEIGHT = 48;
 	/** An empty slot has none. */
 	public readonly pictures = new Array<HostBitmap | null>(HostSaves.SLOTS).fill(null);
+	/** The moment that the last load left; null before any. */
+	public undoPicture: HostBitmap | null = null;
+	private undoState: Uint8Array | null = null;
 
 	public constructor(
 		private readonly storage: HostSaveStorage,
@@ -47,10 +50,7 @@ export class HostSaves {
 	public async save(slot: number): Promise<boolean> {
 		let saved = false;
 		await this.session.rewind.tasks.schedule(async () => {
-			const { runtime, presenter } = this;
-			const picture = shrink(await presenter.captureGameFrame());
-			await presenter.backend.captureGxGpuVramSnapshot(runtime.machine.gxGpu);
-			const state = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
+			const { picture, state } = await this.capture();
 			try {
 				await this.storage.write(slot, picture, state);
 				this.showPicture(slot, picture);
@@ -63,18 +63,29 @@ export class HostSaves {
 	}
 
 	/** Resolves to whether it is loaded. */
-	public async load(slot: number): Promise<boolean> {
+	public load(slot: number): Promise<boolean> { return this.goTo(() => this.storage.readState(slot)); }
+
+	/** Back to the moment that the last load left, and from there this undoes itself. */
+	public undoLoad(): Promise<boolean> {
+		const { undoState } = this;
+		return this.goTo(() => Promise.resolve(undoState!));
+	}
+
+	private async goTo(read: () => Promise<Uint8Array>): Promise<boolean> {
 		let loaded = false;
 		await this.session.rewind.tasks.schedule(async () => {
 			const { runtime, presentation } = this;
 			let state: RuntimeSaveState;
 			try {
-				state = decodeRuntimeSaveState(await this.storage.readState(slot),
+				state = decodeRuntimeSaveState(await read(),
 					runtime.machine.memory.ramByteCount(), runtime.machine.gxGpu.readVramSnapshotBytes().byteLength);
 			} catch (error) {
 				this.onError(error);
 				return;
 			}
+			const left = await this.capture();
+			this.undoState = left.state;
+			this.undoPicture = bitmapOf(this.undoPicture, left.picture);
 			applyRuntimeSaveState(runtime, state);
 			presentation.reset(this.presenter, runtime);
 			presentation.requestRestoredPresentation();
@@ -86,15 +97,28 @@ export class HostSaves {
 		return loaded;
 	}
 
+	/** The machine as it is now. */
+	private async capture(): Promise<{ picture: RgbaImage; state: Uint8Array }> {
+		const { runtime, presenter } = this;
+		const picture = shrink(await presenter.captureGameFrame());
+		await presenter.backend.captureGxGpuVramSnapshot(runtime.machine.gxGpu);
+		return { picture, state: encodeRuntimeSaveState(captureRuntimeSaveState(runtime)) };
+	}
+
 	private showPicture(slot: number, picture: RgbaImage): void {
-		const bitmap = this.pictures[slot];
-		if (bitmap === null) this.pictures[slot] = new HostBitmap(picture);
-		else bitmap.update(picture.pixels, picture.width, picture.height);
+		this.pictures[slot] = bitmapOf(this.pictures[slot], picture);
 	}
 
 	private readonly onError = (error: unknown): void => {
 		this.logOutput.log(LogLevel.Error, error instanceof Error ? error.message : String(error));
 	};
+}
+
+/** The bitmap that showed the previous picture takes the new one. */
+function bitmapOf(bitmap: HostBitmap | null, picture: RgbaImage): HostBitmap {
+	if (bitmap === null) return new HostBitmap(picture);
+	bitmap.update(picture.pixels, picture.width, picture.height);
+	return bitmap;
 }
 
 /** Every pixel of the small picture is the average of those it covers. */

@@ -138,8 +138,7 @@ export class WebGLBackend implements GPUBackend {
 		this.bindTexture2D(texture);
 		glSetTexture2DParams(gl, desc);
 		const single = desc.format === 'r8unorm';
-		const format = single ? gl.R8 : desc.format === 'rgba8unorm-srgb' ? gl.SRGB8_ALPHA8 : gl.RGBA8;
-		gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
+		gl.texStorage2D(gl.TEXTURE_2D, 1, single ? gl.R8 : gl.RGBA8, width, height);
 		if (data !== null) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, single ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, data);
 		return texture;
 	}

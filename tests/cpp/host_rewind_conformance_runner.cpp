@@ -199,7 +199,7 @@ int main(int argc, char** argv) {
 		OnScreenKeyboard keyboard(input, NATIVE_KEYBOARD_PAGES);
 		HostOnScreenKeyboard keyboardView(keyboard);
 		HostKeyboardInteraction keyboardInteraction(keyboard, keyboardView);
-		HostOverlayMenu menu(input, keyboardInteraction, video);
+		HostOverlayMenu menu(presenter, runtime, input, rewind, keyboardInteraction, video);
 		LibretroAudioOutput audio;
 		f64 totalTime = 0;
 		size_t audioFrames = 0;
@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
 			input.setFrameDurationMs(runtime.timing.frameDurationMs);
 			totalTime += delta;
 			input.poll(video.visibleViewportBounds, totalTime * 1000.0);
-			runLibretroFrame(runtime, input, menu, rewind, presentation, presenter, delta);
+			runLibretroFrame(runtime, menu, rewind, presentation, presenter, delta);
 			if (rewind.seeking() && !rewind.playing()) require(presenter.gameFrameSequence() == publishedSequence, "seek reconstruction must retain the published game image");
 			audio.setEmulationFrameTimeSec(delta);
 			const auto menuExecution = menu.executionMode();
@@ -237,7 +237,7 @@ int main(int argc, char** argv) {
 		};
 		const auto openRewind = [&]() {
 			press(menuChord);
-			press(1u << RETRO_DEVICE_ID_JOYPAD_DOWN);
+			press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
 			buttons = menuAccept; frame();
 			const auto held = runtime.machine.scheduler.currentNowCycles();
 			for (int index = 0; index < 3; ++index) frame();
@@ -329,7 +329,7 @@ int main(int argc, char** argv) {
 		require(runtime.machine.scheduler.currentNowCycles() == latest && !rewind.playing() && menu.active() && rewind.active, "recorded end pauses, not live takeover");
 		press(1u << RETRO_DEVICE_ID_JOYPAD_LEFT); settle();
 		const auto retained = runtime.machine.scheduler.currentNowCycles();
-		menu.dismiss(rewind);
+		menu.dismiss();
 		for (int index = 0; index < 5; ++index) frame();
 		require(!menu.active() && rewind.active && runtime.machine.scheduler.currentNowCycles() == retained
 			&& history.latestCycles() == latest, "external view navigation retains selected state and recorded future");

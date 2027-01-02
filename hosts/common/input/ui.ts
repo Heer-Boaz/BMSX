@@ -26,17 +26,10 @@ const KEYBOARD_BINDINGS = [
 ] as const;
 /** How a button looks on the device: a coloured pad button, or a key; the same shape shows the buttons that have a name. */
 export type ButtonMark = { label: string; key: boolean; color: number; labelColor: number };
-/** The button that does what is chosen, and the one that goes back. */
-export const CONFIRM_BUTTON = InputControllerGamepadButtonBit.A, BACK_BUTTON = InputControllerGamepadButtonBit.B;
-type MarkedButton = InputControllerGamepadButtonBit.A | InputControllerGamepadButtonBit.B | InputControllerGamepadButtonBit.X;
-type MarkedPadButton = MarkedButton | InputControllerGamepadButtonBit.Y | InputControllerGamepadButtonBit.LeftBumper | InputControllerGamepadButtonBit.RightBumper
-	| InputControllerGamepadButtonBit.Select | InputControllerGamepadButtonBit.Start;
-const keyMark = (label: string): ButtonMark => ({ label, key: true, color: 0xffefefef, labelColor: 0xff070b10 });
+type MarkedPadButton = InputControllerGamepadButtonBit.A | InputControllerGamepadButtonBit.B | InputControllerGamepadButtonBit.X | InputControllerGamepadButtonBit.Y
+	| InputControllerGamepadButtonBit.LeftBumper | InputControllerGamepadButtonBit.RightBumper | InputControllerGamepadButtonBit.Select | InputControllerGamepadButtonBit.Start;
 const padMark = (label: string, color: number, labelColor = 0xffffffff): ButtonMark => ({ label, key: false, color, labelColor });
 const namedMark = (label: string): ButtonMark => ({ label, key: true, color: 0xff54586a, labelColor: 0xffffffff });
-const KEYBOARD_MARKS: Readonly<Record<MarkedButton, ButtonMark>> = {
-	[InputControllerGamepadButtonBit.A]: keyMark('X'), [InputControllerGamepadButtonBit.B]: keyMark('C'), [InputControllerGamepadButtonBit.X]: keyMark('SPACE'),
-};
 export const GAMEPAD_MARKS: Readonly<Record<MarkedPadButton, ButtonMark>> = {
 	[InputControllerGamepadButtonBit.A]: padMark('A', 0xff1f9a3f), [InputControllerGamepadButtonBit.B]: padMark('B', 0xffe0202c), [InputControllerGamepadButtonBit.X]: padMark('X', 0xff2468e8),
 	[InputControllerGamepadButtonBit.Y]: padMark('Y', 0xfff0b414, 0xff070b10),
@@ -65,7 +58,8 @@ export class HostUiInput {
 	private readonly blocked = new Uint32Array(SOURCE_COUNT);
 	private readonly pressedEdges = new Uint32Array(SOURCE_COUNT);
 	private readonly repeatEdges = new Uint32Array(SOURCE_COUNT);
-	private keyboardUsedLast = false;
+	/** Rather than a gamepad. */
+	public keyboardUsedLast = false;
 	private readonly repeats: ButtonRepeat[] = Array.from({ length: SOURCE_COUNT * BUTTON_COUNT }, () => new ButtonRepeat());
 
 	public constructor(private readonly input: Input, private readonly presenter: VideoPresenter) {}
@@ -173,12 +167,11 @@ export class HostUiInput {
 	}
 
 	public buttonJustPressed(button: InputControllerGamepadButtonBit): boolean {
-		const mask = 1 << button;
-		for (let source = 0; source < SOURCE_COUNT; source += 1) if ((this.pressedEdges[source] & mask) !== 0) return true;
-		return false;
+		return (this.pressedButtonsWord & (1 << button)) !== 0;
 	}
-	/** The button on the device that was used last. */
-	public buttonMark(button: MarkedButton): ButtonMark { return (this.keyboardUsedLast ? KEYBOARD_MARKS : GAMEPAD_MARKS)[button]; }
+	/** The buttons that went down, on any device. */
+	public get pressedButtonsWord(): number { return this.pressedEdges[KEYBOARD] | this.pressedEdges[GAMEPADS]; }
+	public buttonPressed(button: InputControllerGamepadButtonBit): boolean { return ((this.buttons[KEYBOARD] & ~this.blocked[KEYBOARD] | this.buttons[GAMEPADS] & ~this.blocked[GAMEPADS]) & (1 << button)) !== 0; }
 	/** The menu buttons whose keys are down. */
 	public get keyboardButtonsWord(): number { return this.buttons[KEYBOARD]; }
 	public keyboardButtonPressed(button: InputControllerGamepadButtonBit): boolean { return (this.buttons[KEYBOARD] & (1 << button)) !== 0; }
@@ -192,6 +185,7 @@ export class HostUiInput {
 	public gamepadButtonJustPressed(button: InputControllerGamepadButtonBit): boolean { return (this.pressedEdges[GAMEPADS] & (1 << button)) !== 0; }
 	public get pointerJustPressed(): boolean { return this.pointerPressed; }
 	public get pointerHeld(): boolean { return this.pointerDown; }
+	public get pointerJustReleased(): boolean { return this.pointerReleased; }
 
 	public activatePointer(target: number): boolean {
 		if (this.pointerPressed) this.pointerTarget = target;
@@ -200,7 +194,8 @@ export class HostUiInput {
 		this.pointerTarget = -1;
 		return activated;
 	}
-	public pointerCapturedBy(target: number): boolean { return this.pointerDown && this.pointerTarget === target; }
+	/** What the pointer pressed and still holds, or -1. */
+	public get pointerCapture(): number { return this.pointerDown ? this.pointerTarget : -1; }
 
 	public consume(): void {
 		this.consumeSources(this.sources, this.keyboardButtons);
