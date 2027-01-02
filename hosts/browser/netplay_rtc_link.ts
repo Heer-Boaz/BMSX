@@ -21,10 +21,9 @@ type SessionMessage =
 // A message every browser takes whole.
 const CHUNK_BYTES = 16 << 10;
 const BUFFERED_BYTES = 1 << 20;
+/** How often a guest calls for the host. */
 const HELLO_MS = 1000;
-/** How long a guest calls for the host. */
-const HELLOS = 30;
-/** How often, and how many times in a row, a host tries to get back into the room. */
+/** How often, and how many times in a row, a player tries to get back into the room. */
 const ROOM_RETRY_MS = 2000;
 const ROOM_TRIES = 5;
 /** How long two players who met in the room look for a path between their browsers. */
@@ -37,15 +36,17 @@ async function recode(bytes: Uint8Array, coder: CompressionStream | Decompressio
 /** Two players over the internet, browser to browser. Both open the same room of the signal
  * address, which passes on what the browsers need to find each other and nothing after that. The
  * player who invited is the host and shares their machine; the player who opened the invitation
- * is the guest, who calls for the host until the host answers.
+ * is the guest, who calls for the host until the host answers or the guest gives up: the host may
+ * be away to send the invitation, and how long to wait for them is the guest's to say.
  *
  * A guest keeps one name for a room as long as its tab lives. A browser that loads the guest's page
  * again, as a phone does after the player looked at something else, calls under that name, and the
  * host, who stays in the room to hear it, knows that its guest is at the door again.
  *
- * A host is in the room for as long as the invitation stands. A phone drops the room while its
- * player looks at something else, to send the invitation for one: the host goes back in when the
- * room closes on them and when their page shows again.
+ * A host is in the room for as long as the invitation stands, and a guest until the players are
+ * together. A phone drops the room while its player looks at something else, to send the invitation
+ * for one, and the room's server drops who says nothing for a while: a player goes back in when
+ * the room closes on them and when their page shows again.
  *
  * The machine, a pause and a leave go over a channel that delivers everything in order; the pads go
  * over one that never sends again, because every pad packet repeats what the other end still lacks. */
@@ -94,14 +95,8 @@ export class RtcNetplayLink implements NetplayLink {
 			signal.onopen = (): void => {
 				failures = 0;
 				if (hosting) return;
-				let hellos = 0;
 				const call = (): void => {
 					if (this.peer !== undefined || signal.readyState !== WebSocket.OPEN) return;
-					if (hellos === HELLOS) {
-						signal.close();
-						return;
-					}
-					hellos += 1;
 					send({ kind: 'hello', from: this.id });
 					setTimeout(call, HELLO_MS);
 				};
@@ -137,23 +132,18 @@ export class RtcNetplayLink implements NetplayLink {
 				}
 			};
 			signal.onclose = (): void => {
-				if (signal !== this.signal || this.over) return;
-				if (hosting) {
-					// Players who are together play on without the room; an invitation nobody can follow is over.
-					failures += 1;
-					if (failures === ROOM_TRIES && !this.found) this.end('ONLINE PLAY CANNOT BE REACHED');
-					else setTimeout(enter, ROOM_RETRY_MS);
-					return;
-				}
-				// The room closed before the players were together: it cannot be reached, or nobody answered.
-				if (!this.found) this.end(this.peer !== undefined ? 'ONLINE PLAY CANNOT BE REACHED' : 'HOST UNAVAILABLE');
+				if (signal !== this.signal || this.over || (this.found && !hosting)) return;
+				// Players who are together play on without the room; a room nobody can get into is over.
+				failures += 1;
+				if (failures === ROOM_TRIES && !this.found) this.end('ONLINE PLAY CANNOT BE REACHED');
+				else setTimeout(enter, ROOM_RETRY_MS);
 			};
 		};
 		enter();
 		this.shown = (): void => {
-			if (document.visibilityState === 'visible') enter();
+			if (document.visibilityState === 'visible' && (hosting || !this.found)) enter();
 		};
-		if (hosting) document.addEventListener('visibilitychange', this.shown);
+		document.addEventListener('visibilitychange', this.shown);
 		connection.onicecandidate = ({ candidate }): void => {
 			if (candidate !== null) send({ kind: 'candidate', from: this.id, to: this.peer, candidate: candidate.toJSON() });
 		};

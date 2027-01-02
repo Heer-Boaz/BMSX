@@ -436,7 +436,7 @@ export class HostOverlayMenu {
 	private fillRoot(): void {
 		const { rootOptions, onlinePage, frontendOptions } = this;
 		const online = frontendOptions.online;
-		this.fillOnline();
+		this.fillOnline(0);
 		rootOptions.length = 0;
 		rootOptions.push({ kind: 'continue', label: 'CONTINUE' }, { kind: 'rewind', label: 'REWIND' });
 		if (this.saves !== null) rootOptions.push({ kind: 'save', label: 'SAVE…' }, { kind: 'load', label: 'LOAD…' });
@@ -453,12 +453,13 @@ export class HostOverlayMenu {
 		);
 	}
 
-	private fillOnline(): void {
+	/** The online page as its frontend has it now, with `selected` chosen where the player can choose it. */
+	private fillOnline(selected: number): void {
 		const { onlineOptions, onlinePage } = this;
 		const online = this.onlineShown = this.frontendOptions.online;
 		onlineOptions.length = 0;
 		onlineOptions.push(...online, BACK_OPTION);
-		onlinePage.selected = 0;
+		onlinePage.selected = selected < onlineOptions.length ? selected : 0;
 		while (onlineOptions[onlinePage.selected].kind === 'note') onlinePage.selected += 1;
 		this.dirtyText = true;
 	}
@@ -511,7 +512,7 @@ export class HostOverlayMenu {
 			else if (this.saves!.pictures[HostSaves.QUICK] === null) this.showNotice('NO QUICK SAVE');
 			else void this.load(this.saves!, HostSaves.QUICK);
 		}
-		if (this.frontendOptions.online !== this.onlineShown && this.page !== HostOverlayPage.Closed) this.fillOnline();
+		if (this.frontendOptions.online !== this.onlineShown && this.page !== HostOverlayPage.Closed) this.fillOnline(this.onlinePage.selected);
 		const currentTimeMs = this.input.getPlayerInput(1).pollTimestampMs;
 		this.measureFps(currentTimeMs);
 		this.uiInput.update(currentTimeMs);
