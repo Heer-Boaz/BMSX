@@ -2,7 +2,7 @@ import type { HostNetplay, NetplayLink } from '../common/netplay/host';
 
 /** What the players say to each other through the room, each to one other player, or to whoever is there. */
 type Signal = { from: string; to?: string } & (
-	| { kind: 'hello' }
+	| { kind: 'hello'; call: string }
 	| { kind: 'full' }
 	| { kind: 'description'; description: RTCSessionDescriptionInit }
 	| { kind: 'candidate'; candidate: RTCIceCandidateInit });
@@ -40,9 +40,11 @@ async function recode(bytes: Uint8Array, coder: CompressionStream | Decompressio
  * is the guest, who calls for the host until the host answers or the guest gives up: the host may
  * be away to send the invitation, and how long to wait for them is the guest's to say.
  *
- * A guest keeps one name for a room as long as its tab lives. A browser that loads the guest's page
- * again, as a phone does after the player looked at something else, calls under that name, and the
- * host, who stays in the room to hear it, knows that its guest is at the door again.
+ * A guest keeps one name for a room as long as its tab lives, and every link of it calls with a
+ * word of its own. A browser that loads the guest's page again, as a phone does after the player
+ * looked at something else, calls under that name with another word, and the host, who stays in
+ * the room to hear it, knows that its guest is at the door again: before the players were
+ * together as much as after.
  *
  * A host plays with the first guest who calls, and tells any other that the game is full.
  *
@@ -60,6 +62,8 @@ export class RtcNetplayLink implements NetplayLink {
 	private readonly id: string;
 	/** The player this one talks to, once there is one. */
 	private peer: string | undefined;
+	/** The word the guest's link calls with: the guest's own, or the one the host answered. */
+	private call = crypto.getRandomValues(new Uint32Array(1))[0].toString(16);
 	private found = false;
 	private over = false;
 	private session!: RTCDataChannel;
@@ -97,7 +101,7 @@ export class RtcNetplayLink implements NetplayLink {
 				if (hosting) return;
 				const call = (): void => {
 					if (this.peer !== undefined || signal.readyState !== WebSocket.OPEN) return;
-					send({ kind: 'hello', from: this.id });
+					send({ kind: 'hello', from: this.id, call: this.call });
 					setTimeout(call, HELLO_MS);
 				};
 				call();
@@ -106,14 +110,15 @@ export class RtcNetplayLink implements NetplayLink {
 				switch (message.kind) {
 					case 'hello':
 						if (!hosting) return;
-						// The first guest to call is the one. When they call again after the players were
-						// together, their page was loaded again: they are gone here and come in anew.
+						// The first guest to call is the one. When they call with another word, their page
+						// was loaded again: the guest this link answered is gone, and they come in anew.
 						if (this.peer !== undefined) {
 							if (message.from !== this.peer) send({ kind: 'full', from: this.id, to: message.from });
-							else if (this.found) this.end(null);
+							else if (message.call !== this.call) this.end(null);
 							return;
 						}
 						this.peer = message.from;
+						this.call = message.call;
 						setTimeout(unreachable, REACH_MS);
 						this.adopt(connection.createDataChannel('session'));
 						this.adopt(connection.createDataChannel('pads', { ordered: false, maxRetransmits: 0 }));

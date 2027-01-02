@@ -74,6 +74,10 @@ export class HostNetplay {
 	private paused = false;
 	private otherPaused = false;
 	private kept: KeptFrame[] = [];
+	/** The sound that waited to be played when the machine went back: it is the players', and running frames again makes none. */
+	private waitingSound = new Int16Array(0);
+	private waitingSoundFrames = -1;
+	private waitingSoundSequence = 0;
 	/** The players share a machine from here: after the first machine and after every later one. */
 	public onTogether: () => void = () => {};
 	/** Sending or taking a machine failed. The machine may be half another's: the session cannot go on. */
@@ -174,6 +178,7 @@ export class HostNetplay {
 		this.tickOpen = false;
 		this.owedMs = 0;
 		this.waitedMs = 0;
+		this.waitingSoundFrames = -1;
 		if (this.kept.length === 0) {
 			const ramBytes = runtime.machine.memory.ramByteCount(), cartBytes = runtime.machine.cartridgeController.ramByteCount();
 			// A backend that holds VRAM itself keeps it per slot; the others get the bytes.
@@ -225,6 +230,20 @@ export class HostNetplay {
 		this.frame = session.rollbackFrame;
 		session.rollback(this.frame);
 		const kept = this.kept[this.frame % KEPT_FRAMES];
+		// Going back empties the machine's sound output. What waited there was made before and is still to be heard.
+		if (this.waitingSoundFrames < 0) {
+			const sound = runtime.machine.audioController.synchronizeOutput();
+			const frames = this.waitingSoundFrames = sound.queuedFrames();
+			// It grows to what the output can hold at most, and then stays.
+			if (this.waitingSound.length < frames * 2) this.waitingSound = new Int16Array(frames * 2);
+			const waiting = this.waitingSound;
+			this.waitingSoundSequence = sound.firstFrameSequence();
+			for (let frame = 0; frame < frames; frame += 1) {
+				const pair = sound.readFramePacked();
+				waiting[frame * 2] = pair;
+				waiting[frame * 2 + 1] = pair >>> 16;
+			}
+		}
 		runtime.machine.memory.ramData().set(kept.ram);
 		applyRuntimeCheckpointState(runtime, kept.state!, RuntimeRestoreOrigin.HistorySeek);
 		runtime.frameScheduler.reset();
@@ -277,7 +296,10 @@ export class HostNetplay {
 				if (this.tickOpen) return;
 				this.ran(session);
 			}
-			runtime.machine.audioController.synchronizeOutput().clear();
+			const sound = runtime.machine.audioController.synchronizeOutput();
+			sound.clear();
+			if (this.waitingSoundFrames > 0) sound.write(this.waitingSound, this.waitingSoundFrames, this.waitingSoundSequence);
+			this.waitingSoundFrames = -1;
 			runtime.machine.systemDebugTransmit.clearOutput();
 			runtime.frameScheduler.clearPendingTickCompletion();
 			screen.requestRestoredPresentation();

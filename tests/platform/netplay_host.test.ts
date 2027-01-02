@@ -84,7 +84,9 @@ class Host {
 		const { runtime, presenter, presentation } = this.machine;
 		const { frameSession, audioOutput, systemOutput } = this.services;
 		if (elapsed) this.clock.advance(runtime.timing.frameDurationMs);
+		const sound = runtime.machine.audioController, waiting = sound.synchronizeOutput().queuedFrames(), rollbacks = this.rollbacks;
 		runHostFrame(frameSession, runtime, presenter, this.input, audioOutput, systemOutput, this.log, presentation, this.menu, this.netplay.update, this.clock.now());
+		if (this.rollbacks !== rollbacks) assert.ok(sound.synchronizeOutput().queuedFrames() >= waiting, 'the sound that waited to be played is still there after the machine went back');
 		await new Promise<void>(resolve => setImmediate(resolve));
 		assert.equal(runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE), 0, 'guest fault');
 		assert.deepEqual(this.errors, []);
