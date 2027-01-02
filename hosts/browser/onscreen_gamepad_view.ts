@@ -98,7 +98,7 @@ export class BrowserOnscreenGamepadView {
 		document: Document,
 		private readonly window: Window,
 		private readonly model: BrowserOnscreenGamepad,
-		/** Whether the site offers playing online: its button sits between the hands. */
+		/** Whether the site offers playing online: its button sits beside the menu's. */
 		private readonly online: boolean,
 	) {
 		this.layoutObserver = window.bmsxInputTrace;
@@ -237,7 +237,7 @@ export class BrowserOnscreenGamepadView {
 		if (this.online) {
 			this.hostOnlineControl.style.width = `${hostSize}px`;
 			this.hostOnlineControl.style.height = `${hostSize}px`;
-			this.hostOnlineControl.style.transform = `translate(${left + (width - hostSize) / 2}px, ${menuY - hostSize / 2}px)`;
+			this.hostOnlineControl.style.transform = `translate(${left + metrics.secondHostX - hostSize / 2}px, ${menuY - hostSize / 2}px)`;
 			this.hostOnlineControl.hidden = false;
 		}
 		// Phone shoulders retain physical target and caption sizes independently

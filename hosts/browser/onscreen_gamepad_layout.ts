@@ -42,6 +42,7 @@ export class OnscreenGamepadLayout {
 	public startX = 0;
 	public rightClickX = 0;
 	public rightHostX = 0;
+	public secondHostX = 0;
 	public padRadius = 0;
 	public faceRadius = 0;
 	public primaryRadius = 0;
@@ -67,8 +68,8 @@ export class OnscreenGamepadLayout {
 		private readonly bottomButtonY: number,
 		private readonly bottomButtonRadius: number,
 		private readonly shoulderPaintRadius: number,
-		/** Whether a host action sits in the middle of the footer, between the hands. */
-		private readonly middleHost: boolean,
+		/** Whether the right hand's footer has a second host action, beside the one in the corner. */
+		private readonly secondHost: boolean,
 	) {}
 
 	/** `pictureHeight` is the tallest picture that a portrait deck leaves room for above it. */
@@ -176,23 +177,25 @@ export class OnscreenGamepadLayout {
 	}
 
 	/** One footer per hand: host action, stick click and menu key, all with true circle clearance.
-	 * A host action in the middle takes its place between the two menu keys. */
+	 * A second host action of the right hand sits beside the first, and moves that hand's other keys inward. */
 	private measureHandClearances(): void {
 		this.padRadius = this.padSize / 2;
 		this.faceRadius = this.faceWidth * this.faceScale / 2;
 		this.primaryRadius = Math.max(this.padRadius, this.faceHeight * this.faceScale / 2);
 		this.hostSize = this.clickSize;
 		const footer = this.width - this.margin * 2 - 2 * (this.hostSize + this.clickSize + this.menuSize);
-		this.utilityGap = Math.min(this.gap, this.middleHost ? (footer - this.hostSize) / 6 : footer / 5);
+		this.utilityGap = Math.min(this.gap, this.secondHost ? (footer - this.hostSize) / 6 : footer / 5);
 		const hostRadius = this.hostSize / 2;
 		const clickRadius = this.clickSize / 2;
 		const menuRadius = this.menuSize / 2;
 		this.leftHostX = this.margin + hostRadius;
 		this.leftClickX = this.leftHostX + hostRadius + this.utilityGap + clickRadius;
 		this.selectX = this.leftClickX + clickRadius + this.utilityGap + menuRadius;
+		const inward = this.secondHost ? this.hostSize + this.utilityGap : 0;
 		this.rightHostX = this.width - this.leftHostX;
-		this.rightClickX = this.width - this.leftClickX;
-		this.startX = this.width - this.selectX;
+		this.secondHostX = this.rightHostX - inward;
+		this.rightClickX = this.width - this.leftClickX - inward;
+		this.startX = this.width - this.selectX - inward;
 		const padX = this.margin + this.padRadius;
 		const faceX = this.width - this.margin - this.faceRadius;
 		const buttonOffset = (this.bottomButtonY - this.faceHeight / 2) * this.faceScale;
@@ -201,10 +204,15 @@ export class OnscreenGamepadLayout {
 		for (let index = 0; index < 3; index += 1) {
 			const radius = index === 0 ? hostRadius : index === 1 ? clickRadius : menuRadius;
 			const leftX = index === 0 ? this.leftHostX : index === 1 ? this.leftClickX : this.selectX;
-			const rightX = this.width - leftX;
+			const rightX = this.width - leftX - inward;
 			this.utilityReach = Math.max(this.utilityReach,
 				Math.sqrt(Math.max(0, (this.padRadius + radius + this.gap) ** 2 - (leftX - padX) ** 2)),
 				buttonOffset + Math.sqrt(Math.max(0, (buttonRadius + radius + this.gap) ** 2 - (rightX - faceX) ** 2)));
+		}
+		// The corner action clears the face keys as before it had a neighbour.
+		if (this.secondHost) {
+			this.utilityReach = Math.max(this.utilityReach,
+				buttonOffset + Math.sqrt(Math.max(0, (buttonRadius + hostRadius + this.gap) ** 2 - (this.rightHostX - faceX) ** 2)));
 		}
 	}
 }
