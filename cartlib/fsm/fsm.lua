@@ -292,9 +292,6 @@ local find_state<const> = function(root, origin, path)
 	target = paths[path]
 	if not target then
 		target = read_path(origin, path)
-		if target == origin then
-			error('empty path is invalid.')
-		end
 		paths[path] = target
 	end
 	return target
