@@ -155,3 +155,28 @@ test('the touch controls stay in landscape, and the D-pad works the menu also wh
 	await holdReboot(1000);
 	assert.equal(await rebooted(), true);
 });
+
+test('the time to hold REBOOT does not count for EXIT', async t => {
+	const page = await openBrowserTestPage(t, { viewport: { width: 1024, height: 768 } });
+	// Only an installed app can close itself, and so has EXIT.
+	await page.addInitScript(() => {
+		const { matchMedia } = window;
+		window.matchMedia = query => query === '(display-mode: standalone)' ? { matches: true } as MediaQueryList : matchMedia.call(window, query);
+		window.close = () => { (window as any).exited = true; };
+	});
+	await loadPlayer(page);
+	const exited = () => page.evaluate(() => (window as any).exited === true);
+	// POWER, and up to REBOOT.
+	for (const key of ['F10', 'ArrowLeft', 'ArrowUp']) await pressStudioChord(page, key);
+	await page.keyboard.down('KeyX');
+	await page.waitForTimeout(500);
+	// To EXIT, on the 256x192 picture that fills this page.
+	await page.mouse.move(186 * 4, 134 * 4);
+	await page.waitForTimeout(500);
+	assert.equal(await exited(), false);
+	await page.keyboard.up('KeyX');
+	await waitForBrowserFrame(page);
+	await page.keyboard.down('KeyX');
+	await page.waitForFunction(() => (window as any).exited === true);
+	await page.keyboard.up('KeyX');
+});
