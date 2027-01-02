@@ -50,7 +50,7 @@ class Host {
 			sampleInputControllerSnapshot: (snapshot: InputControllerSnapshot, context): void => {
 				this.input.sampleInputControllerSnapshot(snapshot, context);
 				const session = this.netplay.session;
-				if (session !== null) snapshot.pads[0].buttons = pad(session.frame);
+				if (session !== null) snapshot.pads[session.local].buttons = pad(session.frame);
 			},
 			supervisorRequestLineHigh: () => false,
 			applyInputControllerVibrationEffect(): void {},
@@ -63,7 +63,7 @@ class Host {
 		const keyboardModel = new OnScreenKeyboard(this.input, NATIVE_KEYBOARD_PAGES);
 		const keyboard = new HostKeyboardInteraction(this.input, keyboardModel, presenter, new HostOnScreenKeyboard(presenter, keyboardModel));
 		this.menu = new HostOverlayMenu(presenter, runtime, this.input, this.services.rewind, this.services.execution, keyboard);
-		this.netplay = new HostNetplay(runtime, presenter, presentation, source, this.services.frameSession, this.services.audioOutput, this.log,
+		this.netplay = new HostNetplay(runtime, presenter, presentation, source, this.input, this.services.frameSession, this.services.audioOutput, this.log,
 			text => { if (this.notices.at(-1) !== text) this.notices.push(text); });
 		const saved: Uint8Array[] = [];
 		this.saves = new HostSaves({

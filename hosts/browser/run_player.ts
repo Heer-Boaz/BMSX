@@ -32,7 +32,7 @@ export async function runBrowserPlayer(pendingMedia: Promise<BrowserBootMedia>):
 		const machine = createBrowserMachine(startup, media, browserCartridgePath(document.body.dataset.defaultRom), machineInput);
 		startup.controlView?.showButtons(parseCartridgePackage(media.cartridgeRom).manifest.buttons);
 		const { runtime, presenter, audioOutput, systemOutput, presentation, frameSession, hostOverlayMenu } = machine;
-		const netplay = new HostNetplay(runtime, presenter, presentation, machineInput, frameSession, audioOutput, startup.logOutput,
+		const netplay = new HostNetplay(runtime, presenter, presentation, machineInput, startup.input, frameSession, audioOutput, startup.logOutput,
 			text => hostOverlayMenu.showNotice(text));
 		online?.start(netplay, hostOverlayMenu);
 		// In Studio one of these opens the editor.

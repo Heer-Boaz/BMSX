@@ -12,6 +12,7 @@ import type { HostFrameSession } from '../frame_session';
 import { LogLevel, type LogOutput } from '../log';
 import type { RenderPresentationState } from '../presentation_state';
 import { executeHostLogicalTick, executeHostUpdate, serviceNextGxBackendRequest, type HostUpdate } from '../machine_step';
+import type { Input } from '../input/manager';
 import type { NetplayInput } from './input';
 import { NETPLAY_WINDOW, NetplaySession } from './session';
 
@@ -78,6 +79,8 @@ export class HostNetplay {
 		private readonly presenter: VideoPresenter,
 		private readonly presentation: RenderPresentationState,
 		private readonly input: NetplayInput,
+		/** The player's own devices: what played the first player alone plays their place in a session. */
+		private readonly devices: Input,
 		private readonly frameSession: HostFrameSession,
 		private readonly audioOutput: HostAudioOutput,
 		private readonly logOutput: LogOutput,
@@ -122,6 +125,8 @@ export class HostNetplay {
 			this.presentation.requestRestoredPresentation();
 			this.frameSession.syncMachineOutput(runtime, this.audioOutput);
 			this.audioOutput.restart(runtime.timing.ufpsScaled);
+			// The controls move with the player: what they had as the first player is now their own place's.
+			if (this.session === null) this.devices.swapPlayerDevices(1, this.local + 1);
 			this.start();
 		}, this.onError);
 	}
@@ -182,6 +187,7 @@ export class HostNetplay {
 	}
 
 	private stop(): void {
+		if (this.local !== 0) this.devices.swapPlayerDevices(1, this.local + 1);
 		this.input.session = this.session = null;
 		this.paused = this.otherPaused = false;
 		this.kept = [];

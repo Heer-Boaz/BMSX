@@ -649,6 +649,14 @@ export class Input implements InputControllerInputSource, InputEventSink {
 		return this.globalShortcuts;
 	}
 
+	/** The devices of two players change places. */
+	public swapPlayerDevices(first: number, second: number): void {
+		for (const device of this.playerDevices) {
+			if (device.playerIndex === first) this.movePlayerDevice(device, second);
+			else if (device.playerIndex === second) this.movePlayerDevice(device, first);
+		}
+	}
+
 	public movePlayerDevice(device: PlayerDevice, playerIndex: number): void {
 		if (device.gamepad !== null) {
 			this.detachGamepad(device.gamepad, device.playerIndex);
