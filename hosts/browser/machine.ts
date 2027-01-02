@@ -12,6 +12,7 @@ import { BrowserHostControls } from './host_controls';
 import { HostSaves } from '../common/saves';
 import { BrowserSaveStorage } from './save_storage';
 import { BROWSER_KEYBOARD_PAGES } from './onscreen_keyboard_layout';
+import { showBrowserRunFailure } from './run_failure';
 
 declare const BMSX_BROWSER_DEBUG: boolean;
 
@@ -43,11 +44,20 @@ export type BrowserMachine = ReturnType<typeof createBrowserMachine>;
 
 /** Poll input and run a frame per display frame until the user exits. */
 export function runBrowserFrames(startup: BrowserStartup, machine: BrowserMachine, frame: (currentTime: number) => HostFrameRunResult): void {
-	const loop = startHostFrames(machine.frameSession, machine.runtime, startup.clock, startup.frames, currentTime => {
-		startup.browserInput.poll(currentTime);
-		if (frame(currentTime) === HostFrameRunResult.ExitRequested) {
-			window.close();
-			if (window.closed) loop.stop();
-		}
-	});
+	// A frame that fails is the last one until the player has seen why and says to go on.
+	const run = (): void => {
+		const loop = startHostFrames(machine.frameSession, machine.runtime, startup.clock, startup.frames, currentTime => {
+			try {
+				startup.browserInput.poll(currentTime);
+				if (frame(currentTime) === HostFrameRunResult.ExitRequested) {
+					window.close();
+					if (window.closed) loop.stop();
+				}
+			} catch (error) {
+				loop.stop();
+				showBrowserRunFailure(error, startup.browserInput, run);
+			}
+		});
+	};
+	run();
 }

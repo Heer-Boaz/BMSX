@@ -201,6 +201,8 @@ export class BrowserInputHub implements InputSource {
 	private hostControls: BrowserHostControls | undefined;
 	private keyboardCapture: ((code: string) => boolean) = null;
 	private nativeKeyHandler: ((event: KeyboardEvent) => boolean) | undefined;
+	/** A screen of the page that stands over the game takes every key while it is there. */
+	public keyScreen: ((event: KeyboardEvent) => void) | null = null;
 	private nativePointerHandler: ((event: PointerInputEvent) => void) | undefined;
 	private nativeWheelHandler: ((event: WheelInputEvent) => boolean) | undefined;
 	private readonly nativeWheel = { x: 0, y: 0, deltaX: 0, deltaY: 0, attachmentDeltaY: 0, modifiers: KeyModifier.none, timestamp: 0 };
@@ -427,6 +429,10 @@ export class BrowserInputHub implements InputSource {
 	};
 
 	private onKeyDown = (event: KeyboardEvent) => {
+		if (this.keyScreen !== null) {
+			this.keyScreen(event);
+			return;
+		}
 		const action = clipboardAction(event.code, event.ctrlKey, event.metaKey, event.shiftKey, event.altKey);
 		if (action !== undefined && this.nativeClipboardEnabled?.(action)) {
 			this.nativeClipboardKeys.add(event.code);
@@ -457,6 +463,10 @@ export class BrowserInputHub implements InputSource {
 	};
 
 	private onKeyUp = (event: KeyboardEvent) => {
+		if (this.keyScreen !== null) {
+			this.keyScreen(event);
+			return;
+		}
 		if (this.nativeClipboardKeys.delete(event.code)) return;
 		const native = this.nativeKeyHandler?.(event);
 		const captured = event.code === this.supervisorRequestKeyCode

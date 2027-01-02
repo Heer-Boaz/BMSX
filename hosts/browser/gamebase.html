@@ -33,6 +33,15 @@
 				<div id="boot-failure-retry">Press any key or touch screen to try again.</div>
 				<div id="boot-failure-hint">If it fails again, close this tab and open the game in a new one.</div>
 			</template>
+			<template id="run-failure-screen">
+				<div id="run-failure" role="alertdialog" aria-labelledby="run-failure-title">
+					<div id="run-failure-title">The game stopped</div>
+					<div id="run-failure-reason"></div>
+					<button type="button">Try to continue</button>
+					<button type="button">Load the page again</button>
+					<div id="run-failure-hint">Continuing goes on from where the game stands. Loading again starts it over.</div>
+				</div>
+			</template>
 			<div id="controller-viewport">
 				<div id="d-pad-controls" class="control-surface" aria-hidden="true" hidden>
 					<svg id="d-pad-svg" viewBox="0 0 100 100" width="100" height="100">

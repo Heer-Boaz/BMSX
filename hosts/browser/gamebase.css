@@ -3,7 +3,8 @@
  * this stylesheet owns presentation. Optional input-trace UI owns its own CSS.
  *
  * Layers inside the fixed player-surface stacking context:
- *   0 canvas, 2 controls, 3 host commands, 1000 boot screen, 11000 keyboard.
+ *   0 canvas, 2 controls, 3 host commands, 1000 boot screen, 11000 keyboard,
+ *   12000 the screen of a game that stopped.
  * The optional trace is a body sibling at 10000. While the keyboard is visible,
  * the whole player-surface context rises to 11000 so it can receive touches
  * above that trace; the keyboard's child z-index alone cannot do this.
@@ -170,6 +171,47 @@ body.boot-error, body.boot-error #boot {
 	margin-top: 1em;
 	color: #ffd9d6;
 	font-size: 0.85em;
+}
+
+/* A game that stopped: over everything, because nothing under it answers any more. */
+#run-failure {
+	position: absolute;
+	inset: 0;
+	z-index: 12000;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 1em;
+	padding: 1em;
+	background-color: rgb(191 32 32 / 92%);
+	color: white;
+	text-align: center;
+	text-wrap: balance;
+	font: clamp(16px, min(2vw, 4vh), 40px)/1.4 monospace;
+	touch-action: manipulation;
+}
+
+#run-failure-title { font-weight: bold; }
+#run-failure-reason, #run-failure-hint {
+	color: #ffd9d6;
+	font-size: 0.85em;
+	overflow-wrap: anywhere;
+}
+
+#run-failure button {
+	min-width: 16em;
+	padding: 0.8em 1.2em;
+	border: 2px solid white;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+}
+
+#run-failure button:focus {
+	outline: none;
+	background: white;
+	color: #bf2020;
 }
 
 /* On-screen controller artwork; numeric layout and hit testing live in the view/model. */
